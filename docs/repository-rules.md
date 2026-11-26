@@ -1,31 +1,68 @@
-# リポジトリ運用と初期設定
+# リポジトリ運用ルール
 
-## 開発ルール
+本書はGit/GitHub、ブランチ、レビュー、並行作業、権限に関する正本。開発・検証は [開発ガイド](development.md)、Contributionと権利関係は [CONTRIBUTING.md](../CONTRIBUTING.md)、公開・版管理は [リリース方針](release.md) を参照する。
 
-- main はレビュー済みの状態を維持する。最新mainから feature/<issue>-<name>、fix/<issue>-<name>、docs/<name> 等のブランチを作成する。
-- Issue で目的、対象範囲、受入条件を共有し、1 PR に関連する変更をまとめる。並行作業は担当範囲を明確にし、同じファイルやデータモデルの競合を避ける。
-- Squash merge を原則とする。PRの変更・検証結果・未確認事項を記載し、レビューで確認する。マージ前に必要なチェックを通過させる。
-- main への直接push、force push、履歴改変を避ける。マージ後は不要な作業ブランチを削除する。リリース・デプロイは別途承認する。
-- 共有文書は日本語を基本とし、コミットメッセージは変更が分かる短い表現とする。バージョン付与・CHANGELOGはリリース開始後にSemVerを基本に運用する案。
+## リポジトリ・作業管理
+
+- 所有者：LGUG-jp、リポジトリ：facifolio-dev、既定ブランチ：main、公開範囲：Private。文書はリポジトリ内で管理し、Wikiは原則使用しない。
+- 不具合、機能追加、リファクタリング、運用変更は原則Issueを起点とする。誤字修正等の軽微な変更は、単独Issueを必須とせずPRに目的と確認結果を記載すればよい。
+- Issueは該当テンプレートを用い、背景・目的・対象範囲・対象外・受入条件・確認方法を必要に応じて記載する。形式的な記入は求めない。
+- 1 PRは関連する変更に限定し、複数の独立したIssueをまとめて解決しない。重要な設計判断は [ADR](adr/README.md) に記録する。
+
+## ブランチとコミット
+
+最新のmainを基点に作業ブランチを作る。Issueを起点にする場合は、番号と短い変更名を含める。
+
+- `feature/<issue-number>-<short-name>`
+- `fix/<issue-number>-<short-name>`
+- `docs/<issue-number>-<short-name>`
+- `refactor/<issue-number>-<short-name>`
+- `chore/<issue-number>-<short-name>`
+
+軽微な文書変更など単独Issueを要しない作業では `docs/<short-name>` 等を用いる。コミットメッセージの説明部分は日本語で、変更内容が分かるよう簡潔に記載する。feat:、fix:、docs:、refactor:、chore: 等の種別プレフィックスは任意。テキストのUTF-8/LFは .gitattributes と .editorconfig を基本とする。
+
+## PRとレビュー
+
+- mainへ直接pushせず、作業ブランチからPRを作成する。共有履歴の強制書換え、force push、main削除を行わない。
+- 関連Issueが継続する場合は Refs #番号、PRのマージで完了する場合は Closes #番号 を使用する。
+- 作成者本人によるレビューを認め、別の人やAIのレビューを一律に必須とはしない。認証、データ保全、公開・権限変更等の重要な変更では影響に応じ追加レビューを検討する。確認すべき観点は [開発ガイド](development.md) に従う。
+- 必要な検証、指摘事項への対応、未確認事項・残存リスクを確認してからマージする。詳細な計画書や別帳票は毎回作らない。
+- Squash mergeを原則とする。マージ後の作業ブランチは自動削除を推奨する。リリース・公開・デプロイは別途承認を得る。
+
+## 並行作業
+
+並行タスクは原則別ブランチまたは別worktreeを使い、担当範囲を着手前に共有する。データモデル、共通機能等の変更競合を早期に調整し、他者の変更を上書きしない。並行作業のためだけに同じ目的のIssueを細分化する必要はない。
+
+## 権限とレビュー担当
+
+管理者権限は設定担当の最小人数に限定し、開発者には必要な範囲のWrite権限を付与する。外部協力者の追加は承認を得て対象範囲・期間を確認し、異動・退職・担当終了等で権限を見直す。
+
+CODEOWNERSは実際のアカウント・チーム・責任範囲が確定してから設定する。仮の名前を置かない。設定時は認証、DB、添付、バックアップ、配備・公開等の重要領域を考慮する。
+
+## 機密情報と誤登録
+
+[SECURITY.md](../SECURITY.md) の情報管理方針に従う。実業務データ、非公開図面・写真、DB、バックアップ、ログ、環境固有設定、認証情報等をGitへ追加しない。コミット前に git status と差分を確認し、.gitignore のみに依存しない。
+
+誤って機密情報をpushした場合、次のコミットで削除するだけでは不十分。直ちに管理者へ非公開で連絡し、拡散を抑え、必要に応じ認証情報の失効・ローテーション、影響調査、履歴からの除去、組織のインシデント対応を行う。履歴改変は管理者が関係者と調整し、明示的に承認した場合に限る。
 
 ## GitHub管理者向け設定チェックリスト
 
-2026-11-26 の初期確認：private、main、MIT Licenseあり。Squash/Merge commit/Rebase の3方式有効、auto-merge無効、mainの保護なし。Rulesetsの取得は現在のプランの制約で403、branch protectionの詳細取得は接続権限により403。以下は推奨設定であり、管理画面への反映は未実施。公開範囲は変更しない。
+2026-11-26の初期確認ではPrivate、main、MIT License、3種類のマージ方式有効、auto-merge無効、main保護なし。Rulesets取得はプラン制約、branch protection詳細取得は接続権限の制約で403。これは初期確認時点の記録であり、現在の設定値を保証しない。以下は推奨設定であり、この文書の更新自体は管理画面へ反映しない。
 
 | 設定場所 | 推奨値 |
 |---|---|
 | About / Description | 自治体向け公共施設・設備管理システム。施設台帳、点検・修繕、光熱費、予算、写真・図面を一元管理。 |
 | Topics | municipal, facility-management, asset-management, civic-tech |
-| Settings / General | Issues 有効、Wiki は原則無効（docsで管理）、Discussions は必要に応じて |
+| Settings / General | Issues 有効、Wiki 原則無効、Discussions は必要に応じて |
 | Pull Requests | Allow squash merging のみ有効、merge commit・rebase 無効 |
-| Pull Requests | Automatically delete head branches 有効、auto-merge は当初無効 |
+| Pull Requests | Automatically delete head branches 有効、auto-merge 当初無効 |
 | Default branch | main |
-| Rules / Rulesets または Branches | プランが対応する場合、mainへのPR必須・レビュー1件（単独開発時は体制確認）、会話解決必須、force push・削除禁止、CI追加後に必須チェック設定 |
+| Rules / Rulesets または Branches | 対応プランの場合、mainへのPR必須・会話解決必須、force push・削除禁止。承認レビュー数は必須にしない。必要なCI導入後にステータスチェックを必須化 |
 | Actions / General | Workflow permissions は read-only を基本、ActionsによるPR作成・承認は原則無効、必要なActionのみ許可 |
-| Access / Collaborators and teams | 必要最小限の権限。メンバーやチームの追加は別途承認 |
+| Access / Collaborators and teams | 最小権限。追加・変更は別途承認 |
 | Security | 利用可能な依存関係・脆弱性・シークレット検出機能を有効化。プラン制限を確認 |
 | Pages | 当初無効。モックの公開は別途判断 |
 
 [General settings](https://github.com/LGUG-jp/facifolio-dev/settings) / [Rulesets](https://github.com/LGUG-jp/facifolio-dev/settings/rules) / [Actions settings](https://github.com/LGUG-jp/facifolio-dev/settings/actions)
 
-プランの制約がある場合は、無理に公開化せず、PRベースのルールを運用で徹底する。管理設定を変更したら実際の値と日付を本書へ反映する。
+プランの制約がある場合は、保護機能のためだけに公開化せず、PRベースの運用で徹底する。設定状況が必要な場合は管理者が確認し、推奨方針と区別する。
