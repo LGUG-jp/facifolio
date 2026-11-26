@@ -1,0 +1,1910 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>公園管理台帳システム モックアップ</title>
+  <style>
+    :root {
+      --bg: #f4f7f2;
+      --surface: #ffffff;
+      --surface-soft: #f8fbf7;
+      --line: #dbe6d9;
+      --line-strong: #c6d5c3;
+      --text: #213127;
+      --muted: #5c6f62;
+      --primary: #2f6f4f;
+      --primary-strong: #22563b;
+      --primary-soft: #e7f2eb;
+      --accent-water: #dff1fb;
+      --accent-water-text: #1f5d86;
+      --accent-electric: #fff1d8;
+      --accent-electric-text: #8b5d00;
+      --accent-repair: #f4e7db;
+      --accent-repair-text: #7a4c23;
+      --accent-urban: #e5f3eb;
+      --accent-child: #eef4ff;
+      --accent-rural: #f6f0e5;
+      --danger: #b54b4b;
+      --shadow: 0 10px 30px rgba(47, 84, 58, 0.08);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 10px;
+      --nav-width: 260px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: "BIZ UDPGothic", "Yu Gothic UI", "Yu Gothic", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background: linear-gradient(180deg, #eff5ee 0%, #f8faf7 100%);
+    }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; text-decoration: none; }
+
+    .app {
+      display: grid;
+      grid-template-columns: var(--nav-width) 1fr;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      background: linear-gradient(180deg, #2b6044 0%, #214b35 100%);
+      color: #fff;
+      padding: 24px 18px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow: auto;
+      box-shadow: 6px 0 24px rgba(10, 30, 17, 0.12);
+    }
+    .brand {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      margin-bottom: 26px;
+      padding: 10px 12px;
+      border-radius: 16px;
+      background: rgba(255,255,255,0.08);
+    }
+    .brand-mark {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      background: rgba(255,255,255,0.18);
+      font-size: 22px;
+    }
+    .brand-title {
+      font-weight: 700;
+      font-size: 17px;
+      line-height: 1.3;
+    }
+    .brand-sub {
+      margin-top: 2px;
+      opacity: 0.78;
+      font-size: 12px;
+    }
+    .nav-group-title {
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0.7;
+      margin: 22px 10px 10px;
+    }
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .nav-item {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: rgba(255,255,255,0.88);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      text-align: left;
+      transition: background 0.2s ease, transform 0.2s ease;
+    }
+    .nav-item:hover { background: rgba(255,255,255,0.08); }
+    .nav-item.active {
+      background: rgba(255,255,255,0.15);
+      color: #fff;
+      font-weight: 700;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08);
+    }
+    .nav-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.12);
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+    .sidebar-note {
+      margin-top: 28px;
+      padding: 14px;
+      background: rgba(255,255,255,0.08);
+      border-radius: 16px;
+      font-size: 12px;
+      line-height: 1.6;
+      color: rgba(255,255,255,0.82);
+    }
+
+    .main {
+      padding: 24px;
+      min-width: 0;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+    .topbar-title h1 {
+      margin: 0;
+      font-size: 28px;
+      line-height: 1.2;
+    }
+    .topbar-title p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .btn, .field, .select {
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--text);
+      height: 42px;
+    }
+    .btn {
+      padding: 0 16px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      box-shadow: 0 2px 6px rgba(33, 49, 39, 0.04);
+    }
+    .btn.primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .btn.primary:hover { background: var(--primary-strong); }
+    .btn.ghost:hover { background: var(--surface-soft); }
+    .field, .select, textarea {
+      padding: 0 12px;
+      width: 100%;
+      color: var(--text);
+      background: #fff;
+    }
+    textarea {
+      min-height: 96px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      padding: 12px;
+      resize: vertical;
+    }
+
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    .grid {
+      display: grid;
+      gap: 18px;
+    }
+    .grid.stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .grid.two { grid-template-columns: 1.35fr 1fr; }
+    .grid.cards-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 20px 0;
+    }
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .card-subtitle {
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 5px;
+    }
+    .card-body { padding: 18px 20px 20px; }
+
+    .stat-card {
+      position: relative;
+      padding: 20px;
+      min-height: 138px;
+    }
+    .stat-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+    .badge-park { background: var(--primary-soft); color: var(--primary); }
+    .badge-repair { background: var(--accent-repair); color: var(--accent-repair-text); }
+    .badge-water { background: var(--accent-water); color: var(--accent-water-text); }
+    .badge-electric { background: var(--accent-electric); color: var(--accent-electric-text); }
+    .stat-value {
+      font-size: 32px;
+      font-weight: 800;
+      line-height: 1.15;
+      margin-bottom: 8px;
+    }
+    .stat-desc {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid transparent;
+    }
+    .chip.urban { background: var(--accent-urban); color: #2d5f46; }
+    .chip.child { background: var(--accent-child); color: #35527a; }
+    .chip.rural { background: var(--accent-rural); color: #735931; }
+    .chip.soft { background: #f3f7f2; border-color: var(--line); color: var(--muted); }
+
+    .filters {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 1fr 1fr auto;
+      gap: 12px;
+      align-items: end;
+    }
+    .filter-group label, .form-group label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th, td {
+      padding: 14px 12px;
+      border-bottom: 1px solid #eef2ed;
+      vertical-align: middle;
+      text-align: left;
+    }
+    th {
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 800;
+      white-space: nowrap;
+      background: #fbfcfb;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    tbody tr:hover { background: #f8fbf8; }
+    .table-wrap {
+      max-height: 420px;
+      overflow: auto;
+      border-top: 1px solid #eef2ed;
+    }
+
+    .stack { display: flex; flex-direction: column; gap: 8px; }
+    .small { font-size: 12px; color: var(--muted); }
+    .mono { font-feature-settings: "tnum" 1; font-variant-numeric: tabular-nums; }
+    .amount { font-weight: 700; }
+    .link-btn {
+      border: 0;
+      background: transparent;
+      color: var(--primary);
+      padding: 0;
+      font-weight: 700;
+      text-align: left;
+    }
+
+    .hero-detail {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 18px;
+      padding: 20px;
+    }
+    .hero-photo {
+      min-height: 240px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #d5e7d8 0%, #f3f8ef 45%, #c4ddc9 100%);
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--line);
+    }
+    .photo-overlay {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 20% 75%, rgba(77, 130, 92, 0.18), transparent 25%),
+        radial-gradient(circle at 75% 20%, rgba(110, 156, 119, 0.18), transparent 24%),
+        linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0));
+    }
+    .photo-illustration {
+      position: absolute;
+      inset: auto 18px 18px 18px;
+      height: 95px;
+      border-radius: 24px 24px 12px 12px;
+      background: linear-gradient(180deg, #89b693, #6b9a76);
+      box-shadow: inset 0 10px 0 rgba(255,255,255,0.1);
+    }
+    .photo-illustration::before,
+    .photo-illustration::after {
+      content: "";
+      position: absolute;
+      bottom: 76px;
+      width: 26px;
+      height: 70px;
+      border-radius: 14px;
+      background: #7ca088;
+    }
+    .photo-illustration::before { left: 28px; }
+    .photo-illustration::after { right: 42px; }
+    .hero-title h2 { margin: 0; font-size: 26px; }
+    .hero-title p { margin: 8px 0 0; color: var(--muted); }
+    .detail-meta {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 20px;
+    }
+    .meta-box {
+      border: 1px solid var(--line);
+      background: var(--surface-soft);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .meta-box span {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+    .meta-box strong {
+      font-size: 15px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      padding: 0 20px;
+      border-top: 1px solid #eff2ef;
+      border-bottom: 1px solid #eff2ef;
+      background: #fcfdfc;
+      overflow: auto;
+    }
+    .tab-btn {
+      padding: 14px 4px;
+      border: 0;
+      background: transparent;
+      font-weight: 700;
+      color: var(--muted);
+      border-bottom: 3px solid transparent;
+      white-space: nowrap;
+    }
+    .tab-btn.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+    .tab-pane { display: none; padding: 18px 20px 20px; }
+    .tab-pane.active { display: block; }
+
+    .key-list {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0,1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .key-tile {
+      background: #fafcf9;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .key-tile span { font-size: 12px; color: var(--muted); display: block; margin-bottom: 6px; }
+    .key-tile strong { font-size: 20px; }
+
+    .list-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .timeline-item {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 14px 16px;
+      display: grid;
+      grid-template-columns: 120px 1fr auto;
+      gap: 16px;
+      align-items: start;
+      background: #fff;
+    }
+    .timeline-date {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--primary);
+      background: var(--primary-soft);
+      border-radius: 999px;
+      padding: 7px 10px;
+      text-align: center;
+      display: inline-block;
+    }
+    .timeline-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .timeline-meta {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .chart-legend {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 8px; }
+    .legend-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      display: inline-block;
+    }
+    canvas {
+      width: 100%;
+      max-width: 100%;
+      display: block;
+      background: linear-gradient(180deg, #fcfdfc 0%, #ffffff 100%);
+      border-radius: 14px;
+      border: 1px solid #eff2ef;
+    }
+
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(19, 28, 22, 0.34);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.24s ease;
+      z-index: 20;
+    }
+    .drawer-backdrop.open {
+      opacity: 1;
+      visibility: visible;
+    }
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      height: 100%;
+      width: min(520px, 96vw);
+      background: #fff;
+      box-shadow: -14px 0 36px rgba(13, 23, 17, 0.18);
+      transform: translateX(100%);
+      transition: transform 0.24s ease;
+      z-index: 21;
+      display: flex;
+      flex-direction: column;
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 18px 20px;
+      border-bottom: 1px solid #eef2ed;
+    }
+    .drawer-title { margin: 0; font-size: 18px; }
+    .drawer-body {
+      padding: 18px 20px 24px;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .form-group.full { grid-column: 1 / -1; }
+    .drawer-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      padding: 16px 20px 20px;
+      border-top: 1px solid #eef2ed;
+      background: #fff;
+    }
+
+    .empty-note {
+      padding: 16px;
+      border-radius: 14px;
+      background: #fbfcfb;
+      border: 1px dashed var(--line-strong);
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .footer-note {
+      margin-top: 24px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.7;
+    }
+
+    @media (max-width: 1200px) {
+      .grid.stats, .grid.cards-3, .key-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid.two, .hero-detail { grid-template-columns: 1fr; }
+      .filters { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { height: auto; position: relative; }
+      .main { padding: 18px; }
+      .topbar { flex-direction: column; align-items: flex-start; }
+      .filters, .form-grid, .detail-meta, .key-list, .grid.stats, .grid.cards-3 { grid-template-columns: 1fr; }
+      .timeline-item { grid-template-columns: 1fr; }
+    }
+
+    /* v0.2: compact and responsive */
+    :root { --nav-width: 224px; --radius-lg: 12px; --shadow: 0 2px 9px rgba(33,49,39,.045); }
+    body { background: #f4f6f3; }
+    .sidebar { background: #24483e; box-shadow: none; padding: 20px 14px; }
+    .brand { padding: 7px 4px; background: transparent; gap: 10px; }
+    .brand-title { font-size: 16px; overflow-wrap: anywhere; }
+    .brand-sub { font-size: 10px; }
+    .brand-mark { flex-shrink:0; }
+    .nav-item { padding: 10px; border-radius: 8px; }
+    .sidebar-note { background:transparent; padding: 10px; font-size:11px; }
+    .main { padding: 22px; }
+    .topbar { gap: 12px; flex-wrap: wrap; }
+    .topbar-title { min-width: 0; }
+    .topbar-title h1 { font-size: 25px; }
+    .toolbar { flex-wrap:wrap; }
+    .toolbar .select { width:auto; }
+    .btn[hidden] { display:none; }
+    .btn { height:auto; min-height:38px; padding: 8px 12px; white-space: normal; justify-content:center; }
+    .grid > *, .key-list > *, .rate-grid > *, .detail-meta > *, .form-grid > *, .timeline-item > *, .filters > *, .hero-detail > * { min-width: 0; }
+    .grid.two { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); }
+    .grid.stats { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    .dashboard-row { margin-top: 16px; }
+    .stat-card { min-height: 116px; padding:16px; }
+    .stat-badge { padding:4px 9px; margin-bottom:10px; font-size:12px; max-width:100%; white-space:normal; }
+    .stat-value { font-size:clamp(20px,2vw,28px); overflow-wrap:anywhere; }
+    .stat-card .chips { gap:4px; }
+    .stat-card .chip { font-size:10px; padding:3px 5px; gap:3px; }
+    .card-header { flex-wrap:wrap; padding:16px 18px 0; }
+    .card-body { padding:16px 18px 18px; }
+    .key-tile strong { font-size:17px; overflow-wrap:anywhere; }
+    .key-tile span, .meta-box strong, .timeline-title, .timeline-meta, .amount, .link-btn, .card-title, td { overflow-wrap:anywhere; }
+    .timeline-item { grid-template-columns: minmax(100px, 120px) minmax(0,1fr) minmax(0,auto); gap:12px; padding:12px; border-radius:9px; }
+    .timeline-date { white-space:nowrap; font-size:12px; }
+    .table-wrap { max-height: 500px; overflow:auto; }
+    th,td { padding:11px 10px; }
+    th { letter-spacing:0; }
+    td .btn { min-height:32px; padding:5px 9px; font-size:12px; }
+    td .chip { white-space:nowrap; }
+    .table-wrap table { min-width:720px; }
+    .inspection-table table { min-width:800px; }
+    .filters { grid-template-columns: minmax(155px,1.4fr) repeat(4,minmax(100px,1fr)) auto; }
+    .inspection-filters, #repairsScreen .filters { grid-template-columns: minmax(155px,1.4fr) repeat(3,minmax(105px,1fr)) auto; }
+    .tabs { gap:24px; }
+    .hero-detail { grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); }
+    .hero-photo { min-height:180px; }
+    .detail-meta { margin-top:12px; }
+    #detailMemo { font-size:14px; line-height:1.6; font-weight:500; }
+    .rate-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .rate-card { border:1px solid var(--line); border-radius:10px; padding:13px; background:#fbfcfa; }
+    .rate-title { font-size:12px; color:var(--muted); font-weight:700; }
+    .rate-number { font-size:28px; font-weight:800; color:var(--primary-strong); margin:7px 0; }
+    .progress { background:#e3eae2; height:9px; border-radius:8px; overflow:hidden; margin:9px 0; }
+    .progress > span { display:block; background:#4b8068; height:100%; border-radius:8px; }
+    .type-progress { display:grid; grid-template-columns:minmax(66px,100px) minmax(0,1fr) auto; align-items:center; gap:10px; font-size:12px; margin-top:8px; }
+    .pending-row { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; padding:11px 0; border-bottom:1px solid #eef2ed; }
+    .status { display:inline-block; border-radius:5px; padding:4px 8px; font-size:12px; font-weight:700; white-space:nowrap; }
+    .status.done { background:#e5f1e8; color:#25583e; }
+    .status.pending { background:#f0f1ef; color:#5c665e; }
+    .status.watch { background:#fff1d8; color:#805500; }
+    .status.issue { background:#fbe6e3; color:#a13a30; }
+    .inline-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+    .inspection-summary { margin-top:14px; font-size:13px; display:flex; gap:16px; flex-wrap:wrap; }
+    .drawer { visibility:hidden; }
+    .drawer.open { visibility:visible; }
+    .drawer-body { flex:1; }
+    .drawer-actions { flex-shrink:0; }
+    .drawer-subtitle:empty, #drawerSubtitle:empty { display:none; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px solid #4b8068; outline-offset:2px; }
+    @media(max-width:1250px) { .filters, .inspection-filters, #repairsScreen .filters { grid-template-columns:repeat(3,minmax(0,1fr)); } .grid.stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:1050px) { .grid.two, .hero-detail { grid-template-columns:minmax(0,1fr); } }
+    @media(max-width:900px) { .main { padding:14px; } .grid.stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .filters,.inspection-filters,#repairsScreen .filters { grid-template-columns:repeat(2,minmax(0,1fr)); } .timeline-item { grid-template-columns:minmax(0,1fr); } }
+    @media(max-width:480px) { .grid.stats,.rate-grid,.filters,.inspection-filters,#repairsScreen .filters { grid-template-columns:minmax(0,1fr); } .toolbar .select { width:100%; } }
+    .btn {white-space:normal;height:auto;min-height:40px;justify-content:center;line-height:1.4;} .toolbar .btn {white-space:nowrap;} .card,.grid>*,.key-tile,.meta-box,.form-group,.hero-detail>* {min-width:0;} .key-list {grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));} .tabs {gap:18px;} .media-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;} .media-card {border:1px solid var(--line);border-radius:10px;overflow:hidden;min-width:0;} .media-card img {width:100%;height:140px;object-fit:cover;display:block;background:#f1f5f0;} .media-card .media-info {padding:10px;overflow-wrap:anywhere;} .hero-photo>img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;} .plan-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,260px);gap:16px;align-items:start;} .plan-stage {position:relative;width:100%;line-height:0;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#f4f7f2;} .plan-stage>img {width:100%;height:auto;display:block;} .plan-stage.placing {cursor:crosshair;outline:2px dashed #4b8068;outline-offset:2px;} .plan-marker {position:absolute;transform:translate(-50%,-50%);width:34px;height:34px;display:grid;place-items:center;border:2px solid white;border-radius:50%;background:#285d44;color:white;box-shadow:0 2px 5px #0004;font-size:17px;line-height:1;padding:0;} .plan-marker:hover,.plan-marker:focus-visible {background:#b27831;z-index:3;} .plan-controls {display:grid;gap:9px;min-width:0;} .plan-list {max-height:320px;overflow:auto;} .plan-list .pending-row {align-items:center;} .budget-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;} .budget-tile {border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0;} .budget-tile.warn {border-color:#d6ad60;background:#fffcf5;} .budget-tile.over {border-color:#d89187;background:#fff8f7;} .budget-tile .rate-number {font-size:25px;overflow-wrap:anywhere;} .budget-tile.warn .progress>span {background:#b98729;} .budget-tile.over .progress>span {background:#b54b4b;} .budget-alert {padding:10px 12px;margin:0 0 12px;border-left:4px solid #b98729;background:#fff4dd;color:#704b00;border-radius:5px;overflow-wrap:anywhere;} .budget-meta {display:grid;grid-template-columns:auto 1fr;gap:6px 10px;font-size:13px;margin-top:12px;} .budget-meta span:nth-child(even){text-align:right;overflow-wrap:anywhere;} .detail-dl {display:grid;grid-template-columns:minmax(80px,110px) minmax(0,1fr);gap:10px;overflow-wrap:anywhere;} .detail-dl dt {color:var(--muted);font-size:13px;} .detail-dl dd {margin:0;} .media-divider {border:0;border-top:1px solid var(--line);margin:22px 0;} .form-group input[type=file] {height:auto;min-height:42px;padding:8px;max-width:100%;} .drawer-body .table-wrap table {min-width:0;} .drawer-body .timeline-item {grid-template-columns:minmax(0,1fr);gap:7px;} .drawer-body .btn {max-width:100%;} .plan-toolbar {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;} .plan-label {font-size:12px;line-height:1.5;color:var(--muted);} .media-card .btn {min-height:32px;font-size:12px;padding:4px 9px;} .file-label {font-size:13px;overflow-wrap:anywhere;} .file-input {max-width:100%;} .drawer-actions .btn[hidden] {display:none;} @media(max-width:1100px){.plan-layout{grid-template-columns:minmax(0,1fr);}.budget-grid{grid-template-columns:repeat(2,minmax(0,1fr));}} @media(max-width:600px){.budget-grid{grid-template-columns:minmax(0,1fr);}.plan-marker{width:28px;height:28px;font-size:14px;}.detail-dl{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">🌳</div>
+        <div>
+          <div class="brand-title">公園管理台帳</div>
+          <div class="brand-sub">PARK MANAGEMENT</div>
+        </div>
+      </div>
+
+      <div class="nav-group-title">メニュー</div>
+      <div class="nav-list">
+        <button class="nav-item active" data-screen-target="dashboardScreen"><span class="nav-icon">🏠</span><span>ダッシュボード</span></button>
+        <button class="nav-item" data-screen-target="parksScreen"><span class="nav-icon">📋</span><span>公園台帳</span></button>
+        <button class="nav-item" data-screen-target="inspectionsScreen"><span class="nav-icon">✓</span><span>点検管理</span></button>
+        <button class="nav-item" data-screen-target="repairsScreen"><span class="nav-icon">🛠️</span><span>修繕管理</span></button>
+        <button class="nav-item" data-screen-target="utilitiesScreen"><span class="nav-icon">💡</span><span>水道・電気料金</span></button>
+        <button class="nav-item" data-screen-target="budgetScreen"><span class="nav-icon">¥</span><span>予算管理</span></button>
+      </div>
+
+      <div class="nav-group-title">クイック登録</div>
+      <div class="nav-list">
+        <button class="nav-item" id="quickAddPark"><span class="nav-icon">＋</span><span>公園を登録</span></button>
+        <button class="nav-item" id="quickAddInspection"><span class="nav-icon">✓</span><span>点検を登録</span></button>
+        <button class="nav-item" id="quickAddRepair"><span class="nav-icon">✎</span><span>修繕を登録</span></button>
+      </div>
+
+      <button class="nav-item" id="quickAddUtility"><span class="nav-icon">＋</span><span>料金を登録</span></button>
+      <div class="sidebar-note">モックアップ v0.3 · 架空データ</div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <div class="topbar-title">
+          <h1 id="pageTitle">ダッシュボード</h1>
+          
+        </div>
+        <div class="toolbar">
+          <select class="select" id="fiscalYearSelector" style="min-width: 140px;">
+            <option value="all">全年度</option>
+            <option value="2026" selected>令和8年度</option>
+            <option value="2025">令和7年度</option>
+          </select>
+          <button class="btn ghost" id="resetDataBtn">サンプルに戻す</button>
+          <button class="btn primary" id="primaryActionBtn">＋ 公園を登録</button>
+        </div>
+      </div>
+
+      <section class="screen active" id="dashboardScreen">
+        <div class="grid stats">
+          <div class="card stat-card"><div class="stat-badge badge-park">管理公園数</div><div class="stat-value mono" id="statParkCount">0</div><div class="chips" id="parkTypeChips"></div></div>
+          <div class="card stat-card"><div class="stat-badge badge-repair">修繕件数</div><div class="stat-value mono" id="statRepairCount">0</div><div class="small">修繕費 <strong id="dashboardRepairCost">0円</strong></div></div>
+          <div class="card stat-card"><div class="stat-badge badge-water">水道料金</div><div class="stat-value mono" id="statWaterTotal">0円</div></div>
+          <div class="card stat-card"><div class="stat-badge badge-electric">電気料金</div><div class="stat-value mono" id="statElectricTotal">0円</div></div>
+        </div>
+        <div class="card dashboard-row"><div class="card-header"><h2 class="card-title">予算執行状況</h2><button class="btn ghost" onclick="showScreen('budgetScreen')">予算管理 →</button></div><div class="card-body" id="dashboardBudget"></div></div>
+        <div class="grid two dashboard-row">
+          <div class="card"><div class="card-header"><h2 class="card-title">点検実施状況</h2><button class="btn ghost" onclick="showScreen('inspectionsScreen')">点検管理 →</button></div>
+            <div class="card-body"><div class="rate-grid" id="inspectionRates"></div><div class="small" style="margin:12px 0 16px">選択期間に1回以上点検した公園（全体点検）・設備（台帳行単位）の割合</div><div id="inspectionTypeRates"></div></div>
+          </div>
+          <div class="card"><div class="card-header"><h2 class="card-title">未点検の公園</h2><button class="btn ghost" onclick="showPendingParks()">一覧を見る →</button></div><div class="card-body" id="pendingParksList"></div></div>
+        </div>
+        <div class="card dashboard-row"><div class="card-header"><h2 class="card-title">最近の修繕履歴</h2><button class="btn ghost" onclick="showScreen('repairsScreen')">一覧を見る →</button></div><div class="card-body"><div class="list-panel" id="recentRepairsList"></div></div></div>
+      </section>
+
+      <section class="screen" id="parksScreen">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">公園台帳一覧</div>
+            </div>
+            <button class="btn primary" onclick="openDrawer('park')">＋ 新規登録</button>
+          </div>
+          <div class="card-body">
+            <div class="filters">
+              <div class="filter-group">
+                <label>検索</label>
+                <input class="field" id="parkSearch" placeholder="公園名・所在地・所管で検索" />
+              </div>
+              <div class="filter-group">
+                <label>公園種別</label>
+                <select class="select" id="parkTypeFilter">
+                  <option value="all">すべて</option>
+                  <option value="都市公園">都市公園</option>
+                  <option value="児童遊園">児童遊園</option>
+                  <option value="農村公園">農村公園</option>
+                </select>
+              </div>
+              <div class="filter-group">
+                <label>所管</label>
+                <select class="select" id="parkDepartmentFilter">
+                  <option value="all">すべて</option>
+                </select>
+              </div>
+              <div class="filter-group">
+                <label>状態</label>
+                <select class="select" id="parkStatusFilter">
+                  <option value="all">すべて</option>
+                  <option value="良好">良好</option>
+                  <option value="注意">注意</option>
+                  <option value="要修繕">要修繕</option>
+                </select>
+              </div>
+              <div class="filter-group"><label>公園点検</label><select class="select" id="parkInspectionFilter"><option value="all">すべて</option><option value="done">実施済</option><option value="pending">未点検</option></select></div><button class="btn ghost" onclick="resetParkFilters()">条件クリア</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>公園名 / 種別</th>
+                  <th>所在地</th>
+                  <th>面積</th>
+                  <th>設備数</th>
+                  <th>最終修繕日</th>
+                  <th>公園点検</th>
+                  <th>状態</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="parksTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="screen" id="parkDetailScreen">
+        <div class="card">
+          <div class="hero-detail">
+            <div class="hero-photo" id="heroPhoto">
+              <div class="photo-overlay"></div>
+              <div class="photo-illustration"></div>
+            </div>
+            <div>
+              <div class="hero-title">
+                <div class="chips"><span class="chip urban" id="detailTypeChip">都市公園</span></div>
+                <h2 id="detailParkName">中央公園</h2>
+                <p id="detailParkSubtitle">公園単位で基本情報・設備・修繕履歴・料金を確認</p>
+              </div>
+              <div class="detail-meta">
+                <div class="meta-box"><span>公園管理番号</span><strong id="detailParkCode">P-001</strong></div>
+                <div class="meta-box"><span>所在地</span><strong id="detailLocation">中央町1丁目</strong></div>
+                <div class="meta-box"><span>面積</span><strong id="detailArea">12,500㎡</strong></div>
+                <div class="meta-box"><span>所管</span><strong id="detailDepartment">都市整備担当</strong></div>
+                <div class="meta-box"><span>設備数</span><strong id="detailFacilityCount">0件</strong></div>
+                <div class="meta-box"><span>直近修繕</span><strong id="detailLatestRepair">-</strong></div>
+              </div>
+            </div>
+          </div>
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="basicTab">基本情報</button>
+            <button class="tab-btn" data-tab="facilityTab">設備</button>
+            <button class="tab-btn" data-tab="inspectionTab">点検履歴</button>
+            <button class="tab-btn" data-tab="repairTab">修繕履歴</button>
+            <button class="tab-btn" data-tab="utilityTab">料金情報</button>
+            <button class="tab-btn" data-tab="mediaTab">写真・図面</button>
+          </div>
+          <div class="tab-pane active" id="basicTab">
+            <div class="inline-heading"><h3 class="card-title">基本情報</h3><button class="btn primary" onclick="openDrawer('park',selectedParkId,selectedParkId)">基本情報を編集</button></div>
+            <div class="key-list">
+              <div class="key-tile"><span>設置年月日</span><strong id="detailEstablished">-</strong></div>
+              <div class="key-tile"><span>期間内修繕件数</span><strong id="detailYearRepairCount">0件</strong></div>
+              <div class="key-tile"><span>期間内修繕費</span><strong id="detailYearRepairCost">0円</strong></div>
+              <div class="key-tile"><span>メモ</span><strong id="detailMemo">-</strong></div>
+            </div>
+
+          </div>
+          <div class="tab-pane" id="facilityTab">
+            <div class="inline-heading"><h3 class="card-title">設備台帳</h3><button class="btn primary" onclick="openDrawer('facility',selectedParkId)">＋ 設備登録</button></div>
+            <div class="table-wrap" style="max-height: 360px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>設備名</th>
+                    <th>種別</th>
+                    <th>設置年月日</th>
+                    <th>数量</th>
+                    <th>状態</th>
+                    <th>点検</th><th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="detailFacilitiesBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tab-pane" id="inspectionTab">
+            <div class="inline-heading"><h3 class="card-title">点検履歴</h3><button class="btn primary" onclick="openDrawer('inspection', selectedParkId)">＋ 点検登録</button></div>
+            <div class="rate-grid" id="detailInspectionRates"></div>
+            <div class="table-wrap inspection-table" style="margin-top:16px"><table><thead><tr><th>点検日</th><th>対象</th><th>結果</th><th>点検者</th><th>点検内容・対応</th><th>操作</th></tr></thead><tbody id="detailInspectionsBody"></tbody></table></div>
+          </div>
+          <div class="tab-pane" id="repairTab">
+            <div class="inline-heading"><h3 class="card-title">修繕履歴（全年度）</h3><button class="btn primary" onclick="openDrawer('repair',selectedParkId)">＋ 修繕登録</button></div>
+            <div class="list-panel" id="detailRepairsList"></div>
+          </div>
+          <div class="tab-pane" id="utilityTab">
+            <div class="inline-heading"><h3 class="card-title">料金履歴</h3><button class="btn primary" onclick="openDrawer('utility',selectedParkId)">＋ 料金登録</button></div>
+            <div class="grid cards-3">
+              <div class="key-tile"><span>期間内水道料金</span><strong id="detailWaterCost">0円</strong></div>
+              <div class="key-tile"><span>期間内電気料金</span><strong id="detailElectricCost">0円</strong></div>
+              <div class="key-tile"><span>期間内合計</span><strong id="detailUtilityTotal">0円</strong></div>
+            </div>
+            <div class="table-wrap" style="max-height: 320px; margin-top: 16px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>年月</th>
+                    <th>水道(円)</th>
+                    <th>電気(円)</th>
+                    <th>合計(円)</th><th>水道使用量(m³)</th><th>電気使用量(kWh)</th><th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="detailUtilitiesBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tab-pane" id="mediaTab"><div id="parkMedia"></div></div>
+        </div>
+      </section>
+
+      <section class="screen" id="inspectionsScreen">
+        <div class="card"><div class="card-header"><h2 class="card-title">点検履歴一覧</h2><button class="btn primary" onclick="openDrawer('inspection')">＋ 点検登録</button></div>
+        <div class="card-body"><div class="filters inspection-filters">
+          <div class="filter-group"><label for="inspectionSearch">検索</label><input class="field" id="inspectionSearch" placeholder="公園名・設備名・点検内容"></div>
+          <div class="filter-group"><label for="inspectionTypeFilter">公園種別</label><select class="select" id="inspectionTypeFilter"><option value="all">すべて</option><option>都市公園</option><option>児童遊園</option><option>農村公園</option></select></div>
+          <div class="filter-group"><label for="inspectionTargetFilter">対象</label><select class="select" id="inspectionTargetFilter"><option value="all">すべて</option><option value="park">公園全体</option><option value="facility">設備</option></select></div>
+          <div class="filter-group"><label for="inspectionResultFilter">結果</label><select class="select" id="inspectionResultFilter"><option value="all">すべて</option><option>異常なし</option><option>経過観察</option><option>要修繕</option></select></div>
+          <button class="btn ghost" onclick="resetInspectionFilters()">条件クリア</button>
+        </div><div class="inspection-summary" id="inspectionSummary"></div></div>
+        <div class="table-wrap inspection-table"><table><thead><tr><th>点検日</th><th>公園名</th><th>対象</th><th>結果</th><th>点検者</th><th>点検内容・対応</th><th>操作</th></tr></thead><tbody id="inspectionsTableBody"></tbody></table></div></div>
+      </section>
+      <section class="screen" id="repairsScreen">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">修繕履歴一覧</div>
+            </div>
+            <button class="btn primary" onclick="openDrawer('repair')">＋ 修繕登録</button>
+          </div>
+          <div class="card-body">
+            <div class="filters">
+              <div class="filter-group">
+                <label>検索</label>
+                <input class="field" id="repairSearch" placeholder="公園名・設備名・修繕内容で検索" />
+              </div>
+              <div class="filter-group">
+                <label>公園種別</label>
+                <select class="select" id="repairTypeFilter">
+                  <option value="all">すべて</option>
+                  <option value="都市公園">都市公園</option>
+                  <option value="児童遊園">児童遊園</option>
+                  <option value="農村公園">農村公園</option>
+                </select>
+              </div>
+              <div class="filter-group">
+                <label>年度</label>
+                <select class="select" id="repairYearFilter">
+                  <option value="all">全年度</option>
+                  <option value="2026">令和8年度</option>
+                  <option value="2025">令和7年度</option>
+                </select>
+              </div>
+              <div class="filter-group">
+                <label>費用帯</label>
+                <select class="select" id="repairCostFilter">
+                  <option value="all">すべて</option>
+                  <option value="small">～50,000円</option>
+                  <option value="medium">50,001～200,000円</option>
+                  <option value="large">200,001円～</option>
+                </select>
+              </div>
+              <button class="btn ghost" onclick="resetRepairFilters()">条件クリア</button>
+            </div>
+            <div class="key-list" style="margin-top: 16px;">
+              <div class="key-tile"><span>該当件数</span><strong class="mono" id="repairResultCount">0件</strong></div>
+              <div class="key-tile"><span>費用合計</span><strong class="mono" id="repairResultCost">0円</strong></div>
+              <div class="key-tile"><span>直近修繕</span><strong id="repairResultLatest">-</strong></div>
+              <div class="key-tile"><span>主な対象</span><strong id="repairResultTarget">-</strong></div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>修繕日</th>
+                  <th>公園名</th>
+                  <th>対象設備</th>
+                  <th>修繕内容</th>
+                  <th>業者</th>
+                  <th>費用</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="repairsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="screen" id="utilitiesScreen">
+        <div class="grid two">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">月別料金推移</div>
+              </div><button class="btn primary" onclick="openDrawer('utility')">＋ 料金登録</button>
+            </div>
+            <div class="card-body">
+              <canvas id="utilityChart" width="860" height="320"></canvas>
+              <div class="chart-legend">
+                <span class="legend-item"><span class="legend-dot" style="background:#4f8fc9"></span>水道料金</span>
+                <span class="legend-item"><span class="legend-dot" style="background:#d49a2b"></span>電気料金</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">料金サマリー</div>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="key-list" style="grid-template-columns: 1fr 1fr;">
+                <div class="key-tile"><span>水道料金累計</span><strong class="mono" id="utilityWaterTotal">0円</strong></div>
+                <div class="key-tile"><span>電気料金累計</span><strong class="mono" id="utilityElectricTotal">0円</strong></div>
+                <div class="key-tile"><span>合計</span><strong class="mono" id="utilityGrandTotal">0円</strong></div>
+                <div class="key-tile"><span>対象公園数</span><strong class="mono" id="utilityParkCount">0件</strong></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top: 18px;">
+          <div class="card-header">
+            <div>
+              <div class="card-title">公園別料金一覧</div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>公園名</th>
+                  <th>種別</th>
+                  <th>水道(円)</th>
+                  <th>電気(円)</th>
+                  <th>合計(円)</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="utilitiesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card dashboard-row"><div class="card-header"><h2 class="card-title">月別料金明細</h2><button class="btn primary" onclick="openDrawer('utility')">＋ 料金登録</button></div><div class="card-body"><div class="filter-group"><label for="utilityParkFilter">公園</label><select id="utilityParkFilter" class="select" style="max-width:320px"></select></div></div><div class="table-wrap"><table><thead><tr><th>対象年月</th><th>公園名</th><th>水道料金</th><th>電気料金</th><th>水道使用量(m³)</th><th>電気使用量(kWh)</th><th>操作</th></tr></thead><tbody id="utilityDetailRows"></tbody></table></div></div>
+      </section>
+      <section class="screen" id="budgetScreen"><div class="card"><div class="card-header"><h2 class="card-title">年度別予算・執行額</h2><button class="btn primary" onclick="openDrawer('budget')">予算を設定</button></div><div class="card-body" id="budgetContent"></div></div><div class="card dashboard-row"><div class="card-header"><h2 class="card-title">公園別執行額</h2></div><div class="table-wrap"><table><thead><tr><th>公園名</th><th>修繕費</th><th>水道料</th><th>電気料</th><th>合計</th></tr></thead><tbody id="budgetParkRows"></tbody></table></div></div></section>
+    </main>
+  </div>
+
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="drawer">
+    <div class="drawer-header">
+      <div>
+        <h3 class="drawer-title" id="drawerTitle">登録</h3>
+        <div class="small" id="drawerSubtitle">モックアップ用の簡易登録フォームです。</div>
+      </div>
+      <button class="btn ghost" id="closeDrawerBtn">閉じる</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+    <div class="drawer-actions">
+      <button class="btn ghost" id="cancelDrawerBtn">キャンセル</button>
+      <button class="btn primary" id="saveDrawerBtn">保存</button>
+    </div>
+  </aside>
+
+  <script>
+    const STORAGE_KEY = 'park-management-mockup-v3';
+
+    const initialData = {
+      parks: [
+        {
+          id: 'P-001',
+          name: '中央公園',
+          type: '都市公園',
+          location: '中央町1丁目',
+          area: 12500,
+          established: '2001-04-01',
+          department: '都市整備担当',
+          status: '良好',
+          memo: '市街地中心部に位置し、遊具・照明・トイレを備える主要公園。',
+          facilities: [
+            { name: '複合遊具', category: '遊具', installed: '2014-03-01', quantity: 1, status: '注意' },
+            { name: 'ブランコ', category: '遊具', installed: '2011-04-01', quantity: 2, status: '良好' },
+            { name: 'トイレ', category: '建築物', installed: '2009-07-01', quantity: 1, status: '良好' },
+            { name: '園路照明', category: '電気設備', installed: '2012-10-01', quantity: 8, status: '良好' },
+            { name: '水飲み場', category: '給水設備', installed: '2010-11-01', quantity: 1, status: '注意' }
+          ]
+        },
+        {
+          id: 'P-002',
+          name: 'さくら児童遊園',
+          type: '児童遊園',
+          location: '楯岡新町二丁目',
+          area: 2300,
+          established: '1998-06-15',
+          department: 'こども・公園担当',
+          status: '注意',
+          memo: '住宅地の小規模公園。小型遊具が中心。',
+          facilities: [
+            { name: 'すべり台', category: '遊具', installed: '2010-05-01', quantity: 1, status: '注意' },
+            { name: '砂場', category: '遊具', installed: '2005-08-01', quantity: 1, status: '良好' },
+            { name: 'ベンチ', category: '休憩設備', installed: '2016-04-01', quantity: 3, status: '良好' }
+          ]
+        },
+        {
+          id: 'P-003',
+          name: '西部農村公園',
+          type: '農村公園',
+          location: '大久保地区',
+          area: 6800,
+          established: '2004-09-20',
+          department: '農林・施設担当',
+          status: '良好',
+          memo: '地域交流スペースを兼ねた農村公園。',
+          facilities: [
+            { name: '四阿', category: '休憩施設', installed: '2004-09-20', quantity: 1, status: '良好' },
+            { name: '防球ネット', category: '工作物', installed: '2015-10-01', quantity: 1, status: '注意' },
+            { name: '屋外照明', category: '電気設備', installed: '2013-07-01', quantity: 4, status: '良好' },
+            { name: '水道栓', category: '給水設備', installed: '2013-07-01', quantity: 2, status: '良好' }
+          ]
+        },
+        {
+          id: 'P-004',
+          name: '東町公園',
+          type: '都市公園',
+          location: '東町二丁目',
+          area: 5400,
+          established: '2008-04-01',
+          department: '都市整備担当',
+          status: '要修繕',
+          memo: '近隣公園。夜間照明設備の更新検討が必要。',
+          facilities: [
+            { name: '健康遊具', category: '遊具', installed: '2012-04-01', quantity: 3, status: '良好' },
+            { name: '園路灯', category: '電気設備', installed: '2008-04-01', quantity: 6, status: '要修繕' },
+            { name: 'トイレ', category: '建築物', installed: '2008-04-01', quantity: 1, status: '注意' }
+          ]
+        },
+        {
+          id: 'P-005',
+          name: 'ひまわり児童遊園',
+          type: '児童遊園',
+          location: '本飯田',
+          area: 1800,
+          established: '2012-05-01',
+          department: 'こども・公園担当',
+          status: '良好',
+          memo: '保育園に近い小規模児童遊園。',
+          facilities: [
+            { name: '鉄棒', category: '遊具', installed: '2012-05-01', quantity: 1, status: '良好' },
+            { name: 'ブランコ', category: '遊具', installed: '2012-05-01', quantity: 1, status: '良好' },
+            { name: '水飲み場', category: '給水設備', installed: '2013-04-01', quantity: 1, status: '良好' }
+          ]
+        }
+      ],
+      repairs: [
+        { id: 'R-001', parkId: 'P-001', date: '2026-10-08', target: '複合遊具', content: 'ボルト緩み調整と部品交換', reason: '定期点検で不具合確認', vendor: '村山設備メンテ', cost: 88000 },
+        { id: 'R-002', parkId: 'P-004', date: '2026-09-18', target: '園路灯', content: 'LED照明器具交換', reason: '老朽化', vendor: '山形電設', cost: 214000 },
+        { id: 'R-003', parkId: 'P-002', date: '2026-08-04', target: 'すべり台', content: '塗装補修', reason: '塗膜劣化', vendor: '北村遊具サービス', cost: 46000 },
+        { id: 'R-004', parkId: 'P-003', date: '2026-07-21', target: '防球ネット', content: 'ネット一部張替え', reason: '破損', vendor: '村山設備メンテ', cost: 125000 },
+        { id: 'R-005', parkId: 'P-001', date: '2026-05-16', target: '水飲み場', content: '蛇口交換', reason: '漏水', vendor: '村山水道工業', cost: 28000 },
+        { id: 'R-006', parkId: 'P-004', date: '2026-04-24', target: 'トイレ', content: '換気扇交換', reason: '故障', vendor: '山形電設', cost: 59000 },
+        { id: 'R-007', parkId: 'P-001', date: '2025-11-11', target: 'ブランコ', content: 'チェーン交換', reason: '摩耗', vendor: '北村遊具サービス', cost: 73000 },
+        { id: 'R-008', parkId: 'P-003', date: '2025-08-20', target: '水道栓', content: '配管補修', reason: '漏水', vendor: '村山水道工業', cost: 68000 }
+      ],
+      utilities: [
+        { parkId: 'P-001', year: '2026', month: '04', water: 8200, electric: 12400 },
+        { parkId: 'P-001', year: '2026', month: '05', water: 8500, electric: 12100 },
+        { parkId: 'P-001', year: '2026', month: '06', water: 9200, electric: 11800 },
+        { parkId: 'P-001', year: '2026', month: '07', water: 10800, electric: 12500 },
+        { parkId: 'P-001', year: '2026', month: '08', water: 13200, electric: 12600 },
+        { parkId: 'P-001', year: '2026', month: '09', water: 9400, electric: 12000 },
+        { parkId: 'P-001', year: '2026', month: '10', water: 7600, electric: 11900 },
+        { parkId: 'P-002', year: '2026', month: '04', water: 1800, electric: 0 },
+        { parkId: 'P-002', year: '2026', month: '05', water: 1700, electric: 0 },
+        { parkId: 'P-002', year: '2026', month: '06', water: 1900, electric: 0 },
+        { parkId: 'P-002', year: '2026', month: '07', water: 2400, electric: 0 },
+        { parkId: 'P-002', year: '2026', month: '08', water: 2600, electric: 0 },
+        { parkId: 'P-002', year: '2026', month: '09', water: 2300, electric: 0 },
+        { parkId: 'P-002', year: '2026', month: '10', water: 1800, electric: 0 },
+        { parkId: 'P-003', year: '2026', month: '04', water: 3900, electric: 4200 },
+        { parkId: 'P-003', year: '2026', month: '05', water: 4100, electric: 4000 },
+        { parkId: 'P-003', year: '2026', month: '06', water: 4500, electric: 4100 },
+        { parkId: 'P-003', year: '2026', month: '07', water: 5900, electric: 4300 },
+        { parkId: 'P-003', year: '2026', month: '08', water: 6300, electric: 4500 },
+        { parkId: 'P-003', year: '2026', month: '09', water: 4700, electric: 4100 },
+        { parkId: 'P-003', year: '2026', month: '10', water: 4100, electric: 4200 },
+        { parkId: 'P-004', year: '2026', month: '04', water: 5200, electric: 9100 },
+        { parkId: 'P-004', year: '2026', month: '05', water: 5100, electric: 8800 },
+        { parkId: 'P-004', year: '2026', month: '06', water: 5600, electric: 9000 },
+        { parkId: 'P-004', year: '2026', month: '07', water: 6200, electric: 9200 },
+        { parkId: 'P-004', year: '2026', month: '08', water: 6700, electric: 9600 },
+        { parkId: 'P-004', year: '2026', month: '09', water: 5800, electric: 9000 },
+        { parkId: 'P-004', year: '2026', month: '10', water: 5300, electric: 9300 },
+        { parkId: 'P-005', year: '2026', month: '04', water: 1500, electric: 0 },
+        { parkId: 'P-005', year: '2026', month: '05', water: 1600, electric: 0 },
+        { parkId: 'P-005', year: '2026', month: '06', water: 1700, electric: 0 },
+        { parkId: 'P-005', year: '2026', month: '07', water: 1900, electric: 0 },
+        { parkId: 'P-005', year: '2026', month: '08', water: 2200, electric: 0 },
+        { parkId: 'P-005', year: '2026', month: '09', water: 1800, electric: 0 },
+        { parkId: 'P-005', year: '2026', month: '10', water: 1600, electric: 0 },
+
+        { parkId: 'P-001', year: '2025', month: '04', water: 7900, electric: 11900 },
+        { parkId: 'P-001', year: '2025', month: '05', water: 8100, electric: 11700 },
+        { parkId: 'P-001', year: '2025', month: '06', water: 8800, electric: 11600 },
+        { parkId: 'P-001', year: '2025', month: '07', water: 9800, electric: 12100 },
+        { parkId: 'P-001', year: '2025', month: '08', water: 12400, electric: 12300 },
+        { parkId: 'P-001', year: '2025', month: '09', water: 9100, electric: 11800 },
+        { parkId: 'P-001', year: '2025', month: '10', water: 7300, electric: 11600 },
+        { parkId: 'P-002', year: '2025', month: '04', water: 1700, electric: 0 },
+        { parkId: 'P-002', year: '2025', month: '05', water: 1600, electric: 0 },
+        { parkId: 'P-002', year: '2025', month: '06', water: 1800, electric: 0 },
+        { parkId: 'P-002', year: '2025', month: '07', water: 2300, electric: 0 },
+        { parkId: 'P-002', year: '2025', month: '08', water: 2400, electric: 0 },
+        { parkId: 'P-002', year: '2025', month: '09', water: 2100, electric: 0 },
+        { parkId: 'P-002', year: '2025', month: '10', water: 1700, electric: 0 },
+        { parkId: 'P-003', year: '2025', month: '04', water: 3600, electric: 3900 },
+        { parkId: 'P-003', year: '2025', month: '05', water: 3800, electric: 3800 },
+        { parkId: 'P-003', year: '2025', month: '06', water: 4200, electric: 3900 },
+        { parkId: 'P-003', year: '2025', month: '07', water: 5400, electric: 4100 },
+        { parkId: 'P-003', year: '2025', month: '08', water: 5900, electric: 4300 },
+        { parkId: 'P-003', year: '2025', month: '09', water: 4500, electric: 3900 },
+        { parkId: 'P-003', year: '2025', month: '10', water: 3900, electric: 4000 },
+        { parkId: 'P-004', year: '2025', month: '04', water: 5000, electric: 8700 },
+        { parkId: 'P-004', year: '2025', month: '05', water: 4900, electric: 8600 },
+        { parkId: 'P-004', year: '2025', month: '06', water: 5200, electric: 8800 },
+        { parkId: 'P-004', year: '2025', month: '07', water: 5900, electric: 9000 },
+        { parkId: 'P-004', year: '2025', month: '08', water: 6200, electric: 9200 },
+        { parkId: 'P-004', year: '2025', month: '09', water: 5600, electric: 8900 },
+        { parkId: 'P-004', year: '2025', month: '10', water: 5200, electric: 9000 },
+        { parkId: 'P-005', year: '2025', month: '04', water: 1400, electric: 0 },
+        { parkId: 'P-005', year: '2025', month: '05', water: 1500, electric: 0 },
+        { parkId: 'P-005', year: '2025', month: '06', water: 1600, electric: 0 },
+        { parkId: 'P-005', year: '2025', month: '07', water: 1800, electric: 0 },
+        { parkId: 'P-005', year: '2025', month: '08', water: 2000, electric: 0 },
+        { parkId: 'P-005', year: '2025', month: '09', water: 1700, electric: 0 },
+        { parkId: 'P-005', year: '2025', month: '10', water: 1500, electric: 0 }
+      ]
+    };
+
+    // IDs identify equipment ledger rows, not individual items in quantity groups.
+    initialData.parks.forEach(p => p.facilities.forEach((f,i) => f.id = `${p.id}-F${i+1}`));
+    initialData.inspections = [
+      ['I-001','P-001','','2026-04-15','異常なし','管理担当','園路・敷地・施設全体を確認',''],
+      ['I-002','P-002','','2026-05-20','経過観察','管理担当','すべり台の塗装劣化を確認','次回点検時に確認'],
+      ['I-003','P-003','','2026-06-10','異常なし','管理担当','公園全体の巡視',''],
+      ['I-004','P-001','P-001-F1','2026-09-25','要修繕','点検担当','ボルトの緩みを確認','10月修繕実施'],
+      ['I-005','P-001','P-001-F2','2026-09-25','異常なし','点検担当','チェーンと座板を確認',''],
+      ['I-006','P-001','P-001-F3','2026-09-25','異常なし','点検担当','設備の動作確認',''],
+      ['I-007','P-002','P-002-F1','2026-07-20','要修繕','点検担当','塗膜劣化','8月補修実施'],
+      ['I-008','P-003','P-003-F2','2026-07-01','要修繕','点検担当','ネット破損','張替え実施'],
+      ['I-009','P-004','P-004-F2','2026-08-10','要修繕','点検担当','照明の不点灯','9月交換実施'],
+      ['I-010','P-001','P-001-F2','2026-11-10','異常なし','点検担当','再点検',''],
+      ['I-011','P-001','','2025-06-15','異常なし','管理担当','公園全体の巡視',''],
+      ['I-012','P-005','','2025-09-05','異常なし','管理担当','公園全体の巡視',''],
+      ['I-013','P-001','P-001-F2','2025-10-20','要修繕','点検担当','チェーン摩耗','交換実施']
+    ].map(([id,parkId,facilityId,date,result,inspector,notes,action])=>({id,parkId,facilityId,date,result,inspector,notes,action}));
+    initialData.budgets = {'2026':{repair:1000000,water:240000,electric:300000},'2025':{repair:800000,water:250000,electric:360000}};
+    initialData.repairs.forEach(r=>{r.facilityId=initialData.parks.find(p=>p.id===r.parkId)?.facilities.find(f=>f.name===r.target)?.id||'';});
+    initialData.parks.forEach(p=>{p.photos=[];p.plans=[];p.facilities.forEach(f=>f.photos=[]);});
+    const demoPlan = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560"><rect width="900" height="560" fill="#f7f8ee"/><rect x="36" y="35" width="828" height="490" rx="20" fill="#dce9cd" stroke="#76916a" stroke-width="3"/><path d="M65 280 H835 M450 62 V498" fill="none" stroke="#fffdf2" stroke-width="48"/><rect x="100" y="86" width="258" height="145" rx="14" fill="#f0dfbf" stroke="#a69b7a" stroke-width="2"/><rect x="540" y="86" width="255" height="145" rx="12" fill="#c3dfb3" stroke="#93b47e"/><rect x="100" y="345" width="258" height="120" rx="12" fill="#c3dfb3"/><rect x="685" y="356" width="105" height="80" fill="#f9f7ec" stroke="#a7aa9c" stroke-width="2"/><g fill="#92b682" stroke="#729568"><circle cx="70" cy="110" r="18"/><circle cx="70" cy="195" r="18"/><circle cx="70" cy="370" r="18"/><circle cx="70" cy="460" r="18"/><circle cx="827" cy="105" r="18"/><circle cx="827" cy="190" r="18"/><circle cx="827" cy="450" r="18"/></g><g font-family="sans-serif" font-size="18" fill="#465844"><text x="115" y="115">遊具広場</text><text x="555" y="115">芝生広場</text><text x="115" y="375">休憩広場</text><text x="695" y="415">トイレ</text><text x="465" y="540">入口</text><text x="805" y="29">N ↑</text></g></svg>`;
+    initialData.parks[0].plans=[{id:'D-001',name:'中央公園 配置図（サンプル）',kind:'image',src:'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(demoPlan))),markers:[{facilityId:'P-001-F1',x:22,y:30},{facilityId:'P-001-F2',x:34,y:30},{facilityId:'P-001-F3',x:82,y:70},{facilityId:'P-001-F4',x:50,y:49},{facilityId:'P-001-F5',x:28,y:72}]}];
+    let state = loadData();
+    state.budgets??={};state.parks.forEach(p=>{p.photos??=[];p.plans??=[];p.facilities.forEach(f=>f.photos??=[]);});
+    let selectedPlanId=null, placingFacilityId=null, drawerContext={};
+    let selectedYear = '2026';
+    let selectedParkId = 'P-001';
+    let drawerMode = null;
+
+    function deepCopy(obj) {
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    function loadData() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (!saved) return deepCopy(initialData);
+        const parsed=JSON.parse(saved);
+        if (!Array.isArray(parsed.parks) || !Array.isArray(parsed.repairs) || !Array.isArray(parsed.utilities)) return deepCopy(initialData);
+        parsed.inspections ??= [];
+        return parsed;
+      } catch (e) {
+        console.warn('データ読み込み失敗。初期データを使用します。', e);
+        return deepCopy(initialData);
+      }
+    }
+
+    function saveData() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) { alert("ブラウザの保存領域が使用できません。変更は画面を閉じるまで保持されます。"); }
+    }
+
+    function resetData() {
+      if (!confirm('サンプルデータに戻しますか？追加・編集内容は破棄されます。')) return;
+      state = deepCopy(initialData);
+      selectedParkId = 'P-001';selectedPlanId=null;placingFacilityId=null;
+      saveData();
+      renderAll();
+    }
+
+    function fmtCurrency(value) {
+      return Number(value || 0).toLocaleString('ja-JP') + '円';
+    }
+
+    function fmtArea(value) {
+      return Number(value || 0).toLocaleString('ja-JP') + '㎡';
+    }
+
+    function fmtDate(dateString) {
+      if (!dateString) return '-';
+      const d = new Date(dateString);
+      if (isNaN(d)) return dateString;
+      return `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function getParkById(id) {
+      return state.parks.find(p => p.id === id);
+    }
+
+    function getRepairsByPark(parkId) {
+      return state.repairs.filter(r => r.parkId === parkId).sort((a,b) => b.date.localeCompare(a.date));
+    }
+
+    function getUtilitiesByPark(parkId, year = selectedYear) {
+      return state.utilities
+        .filter(u => u.parkId === parkId && (year === 'all' || u.year === year))
+        .sort((a,b) => calendarMonth(a).localeCompare(calendarMonth(b)));
+    }
+
+    function getFiscalYears() {
+      return [...new Set(state.utilities.map(u => u.year).concat(state.repairs.map(r => getFiscalYearFromDate(r.date)), state.inspections.map(i=>getFiscalYearFromDate(i.date)), Object.keys(state.budgets||{}), [selectedYear].filter(y=>y!=='all')))].sort().reverse();
+    }
+
+    function getFiscalYearFromDate(dateString) {
+      const d = new Date(dateString);
+      const y = d.getFullYear();
+      const m = d.getMonth() + 1;
+      return String(m >= 4 ? y : y - 1);
+    }
+
+    function getParkTypeClass(type) {
+      if (type === '都市公園') return 'urban';
+      if (type === '児童遊園') return 'child';
+      return 'rural';
+    }
+
+    function updateYearSelectors() {
+      const years = ['all', ...getFiscalYears()];
+      const labels = { all: '全年度' };
+      years.forEach(y => { if (y !== 'all') labels[y] = Number(y)>=2019?`令和${Number(y) - 2018}年度`:`${y}年度`; });
+      const top = document.getElementById('fiscalYearSelector');
+      const repairYear = document.getElementById('repairYearFilter');
+      [top, repairYear].forEach(select => {
+        const current = select.value;
+        select.innerHTML = years.map(y => `<option value="${y}">${labels[y]}</option>`).join('');
+        if (years.includes(current)) select.value = current;
+      });
+      top.value = selectedYear;
+      repairYear.value = selectedYear;
+    }
+
+    function renderDashboard() {
+      document.getElementById('statParkCount').textContent = state.parks.length.toLocaleString('ja-JP');
+
+      const repairsForYear = state.repairs.filter(r => selectedYear === 'all' || getFiscalYearFromDate(r.date) === selectedYear);
+      document.getElementById('statRepairCount').textContent = repairsForYear.length.toLocaleString('ja-JP');
+      document.getElementById('statWaterTotal').textContent = fmtCurrency(state.utilities.filter(u => selectedYear === 'all' || u.year === selectedYear).reduce((sum, u) => sum + u.water, 0));
+      document.getElementById('statElectricTotal').textContent = fmtCurrency(state.utilities.filter(u => selectedYear === 'all' || u.year === selectedYear).reduce((sum, u) => sum + u.electric, 0));
+
+      const typeCount = state.parks.reduce((acc, park) => {
+        acc[park.type] = (acc[park.type] || 0) + 1;
+        return acc;
+      }, {});
+      document.getElementById('parkTypeChips').innerHTML = Object.entries(typeCount).map(([type, count]) => `
+        <span class="chip ${getParkTypeClass(type)}">${type} <strong>${count}</strong></span>
+      `).join('');
+
+      document.getElementById('dashboardRepairCost').textContent = fmtCurrency(repairsForYear.reduce((sum, r) => sum + Number(r.cost || 0), 0));
+      renderInspectionDashboard();
+      const recent = [...repairsForYear].sort((a,b) => b.date.localeCompare(a.date)).slice(0, 5);
+      document.getElementById('recentRepairsList').innerHTML = recent.map(item => {
+        const park = getParkById(item.parkId);
+        return `
+          <div class="timeline-item">
+            <div><span class="timeline-date">${fmtDate(item.date)}</span></div>
+            <div>
+              <div class="timeline-title">${esc(park ? park.name : '-')} / ${esc(item.target)}</div>
+              <div class="timeline-meta">${esc(item.content)}<br>理由：${esc(item.reason)} / 業者：${esc(item.vendor)}</div>
+            </div>
+            <div class="amount mono">${fmtCurrency(item.cost)}</div>
+          </div>
+        `;
+      }).join('') || '<div class="empty-note">対象期間の修繕履歴はありません。</div>';
+    }
+
+    function renderDepartmentFilter() {
+      const departments = [...new Set(state.parks.map(p => p.department))].sort();
+      const select = document.getElementById('parkDepartmentFilter');
+      const current = select.value;
+      select.innerHTML = `<option value="all">すべて</option>` + departments.map(dep => `<option value="${esc(dep)}">${esc(dep)}</option>`).join('');
+      if ([...select.options].some(opt => opt.value === current)) select.value = current;
+    }
+
+    function getFilteredParks() {
+      const search = document.getElementById('parkSearch').value.trim().toLowerCase();
+      const type = document.getElementById('parkTypeFilter').value;
+      const dep = document.getElementById('parkDepartmentFilter').value;
+      const status = document.getElementById('parkStatusFilter').value;
+      return state.parks.filter(park => {
+        const latestRepair = getRepairsByPark(park.id)[0]?.date || '';
+        const matchesSearch = !search || [park.name, park.location, park.department, park.id].join(' ').toLowerCase().includes(search);
+        const matchesType = type === 'all' || park.type === type;
+        const matchesDep = dep === 'all' || park.department === dep;
+        const matchesStatus = status === 'all' || park.status === status;
+        const inspection = document.getElementById('parkInspectionFilter').value;
+        return matchesSearch && matchesType && matchesDep && matchesStatus && (inspection === 'all' || (inspection === 'done') === parkInspected(park.id));
+      });
+    }
+
+    function renderParksTable() {
+      const rows = getFilteredParks().map(park => {
+        const repairs = getRepairsByPark(park.id);
+        const latestRepair = repairs[0]?.date || '-';
+        const facilityCount = park.facilities.reduce((sum, f) => sum + Number(f.quantity || 0), 0);
+        return `
+          <tr>
+            <td>
+              <div class="stack">
+                <button class="link-btn" onclick="selectPark('${park.id}')">${esc(park.name)}</button>
+                <div class="chips"><span class="chip ${getParkTypeClass(park.type)}">${esc(park.type)}</span></div>
+              </div>
+            </td>
+            <td>${esc(park.location)}</td>
+            <td class="mono">${fmtArea(park.area)}</td>
+            <td class="mono">${facilityCount}</td>
+            <td>${latestRepair === '-' ? '-' : fmtDate(latestRepair)}</td>
+            <td>${inspectionStatusChip(park.id)}</td>
+            <td><span class="chip soft">${esc(park.status)}</span></td>
+            <td>
+              <button class="btn ghost" onclick="selectPark('${park.id}')">詳細</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      document.getElementById('parksTableBody').innerHTML = rows || `<tr><td colspan="8"><div class="empty-note">該当する公園がありません。</div></td></tr>`;
+    }
+
+    function selectPark(parkId) {
+      selectedParkId = parkId;selectedPlanId=null;placingFacilityId=null;
+      renderParkDetail();
+      showScreen('parkDetailScreen');
+      document.querySelector('[data-tab="basicTab"]').click();
+    }
+
+    function renderParkDetail() {
+      const park = getParkById(selectedParkId) || state.parks[0];
+      if (!park) return;
+      document.getElementById('detailTypeChip').textContent = park.type;
+      document.getElementById('detailTypeChip').className = `chip ${getParkTypeClass(park.type)}`;
+      document.getElementById('detailParkName').textContent = park.name;
+      document.getElementById('detailParkSubtitle').textContent = `${park.location} / ${park.department}`;
+      document.getElementById('detailParkCode').textContent = park.id;
+      document.getElementById('detailLocation').textContent = park.location;
+      document.getElementById('detailArea').textContent = fmtArea(park.area);
+      document.getElementById('detailDepartment').textContent = park.department;
+      document.getElementById('detailFacilityCount').textContent = `${park.facilities.reduce((sum, f) => sum + Number(f.quantity || 0), 0)}件`;
+      const repairs = getRepairsByPark(park.id);
+      document.getElementById('detailLatestRepair').textContent = repairs[0] ? fmtDate(repairs[0].date) : '-';
+      document.getElementById('detailEstablished').textContent = fmtDate(park.established);
+      const yearRepairs = repairs.filter(r => selectedYear === 'all' || getFiscalYearFromDate(r.date) === selectedYear);
+      document.getElementById('detailYearRepairCount').textContent = `${yearRepairs.length}件`;
+      document.getElementById('detailYearRepairCost').textContent = fmtCurrency(yearRepairs.reduce((sum, r) => sum + Number(r.cost || 0), 0));
+      document.getElementById('detailMemo').textContent = park.memo || '-';
+
+      document.getElementById('detailFacilitiesBody').innerHTML = park.facilities.map(f => `
+        <tr>
+          <td><button class="link-btn" onclick="openDrawer('facilityDetail',selectedParkId,'${f.id}')">${esc(f.name)}</button></td>
+          <td>${esc(f.category)}</td>
+          <td>${fmtDate(f.installed)}</td>
+          <td class="mono">${f.quantity}</td>
+          <td><span class="chip soft">${esc(f.status)}</span></td>
+          <td>${facilityInspected(park.id,f.id) ? '<span class="status done">実施済</span>' : '<span class="status pending">未点検</span>'}</td><td><button class="btn ghost" onclick="openDrawer('facility',selectedParkId,'${f.id}')">編集</button></td>
+        </tr>
+      `).join('');
+
+      document.getElementById('detailRepairsList').innerHTML = repairs.length ? repairs.map(r => `
+        <div class="timeline-item">
+          <div><span class="timeline-date">${fmtDate(r.date)}</span></div>
+          <div>
+            <div class="timeline-title">${esc(r.target)} / ${esc(r.content)}</div>
+            <div class="timeline-meta">理由：${esc(r.reason)}<br>業者：${esc(r.vendor)}</div>
+          </div>
+          <div class="stack"><div class="amount mono">${fmtCurrency(r.cost)}</div><button class="btn ghost" onclick="openDrawer('repair',null,'${r.id}')">編集</button></div>
+        </div>
+      `).join('') : `<div class="empty-note">修繕履歴がありません。</div>`;
+
+      renderDetailInspections(park);
+      const utilities = getUtilitiesByPark(park.id, selectedYear);
+      const waterTotal = utilities.reduce((sum, u) => sum + u.water, 0);
+      const electricTotal = utilities.reduce((sum, u) => sum + u.electric, 0);
+      document.getElementById('detailWaterCost').textContent = fmtCurrency(waterTotal);
+      document.getElementById('detailElectricCost').textContent = fmtCurrency(electricTotal);
+      document.getElementById('detailUtilityTotal').textContent = fmtCurrency(waterTotal + electricTotal);
+      document.getElementById('detailUtilitiesBody').innerHTML = utilities.length ? utilities.map(u => `
+        <tr>
+          <td>${calendarMonth(u).replace('-','/')}</td>
+          <td class="mono">${fmtCurrency(u.water)}</td>
+          <td class="mono">${fmtCurrency(u.electric)}</td>
+          <td class="mono">${fmtCurrency(u.water + u.electric)}</td><td>${u.waterUsage??'—'}</td><td>${u.electricUsage??'—'}</td><td>${utilityEditButton(u)}</td>
+        </tr>
+      `).join('') : `<tr><td colspan="7"><div class="empty-note">対象年度の料金データがありません。</div></td></tr>`;
+      renderMedia(park);
+    }
+
+    function getFilteredRepairs() {
+      const search = document.getElementById('repairSearch').value.trim().toLowerCase();
+      const type = document.getElementById('repairTypeFilter').value;
+      const year = document.getElementById('repairYearFilter').value;
+      const costRange = document.getElementById('repairCostFilter').value;
+
+      return state.repairs.filter(repair => {
+        const park = getParkById(repair.parkId);
+        const matchesSearch = !search || [park?.name || '', repair.target, repair.content, repair.vendor].join(' ').toLowerCase().includes(search);
+        const matchesType = type === 'all' || park?.type === type;
+        const matchesYear = year === 'all' || getFiscalYearFromDate(repair.date) === year;
+        const matchesCost = costRange === 'all'
+          || (costRange === 'small' && repair.cost <= 50000)
+          || (costRange === 'medium' && repair.cost > 50000 && repair.cost <= 200000)
+          || (costRange === 'large' && repair.cost > 200000);
+        return matchesSearch && matchesType && matchesYear && matchesCost;
+      }).sort((a,b) => b.date.localeCompare(a.date));
+    }
+
+    function renderRepairsTable() {
+      const repairs = getFilteredRepairs();
+      const sumCost = repairs.reduce((sum, r) => sum + Number(r.cost || 0), 0);
+      document.getElementById('repairResultCount').textContent = `${repairs.length}件`;
+      document.getElementById('repairResultCost').textContent = fmtCurrency(sumCost);
+      document.getElementById('repairResultLatest').textContent = repairs.length ? fmtDate(repairs[0].date) : '-';
+      const topTarget = repairs.length ? repairs.map(r => r.target).sort((a,b) => repairs.filter(r => r.target===b).length - repairs.filter(r => r.target===a).length)[0] : '-';
+      document.getElementById('repairResultTarget').textContent = topTarget;
+
+      document.getElementById('repairsTableBody').innerHTML = repairs.length ? repairs.map(repair => {
+        const park = getParkById(repair.parkId);
+        return `
+          <tr>
+            <td>${fmtDate(repair.date)}</td>
+            <td>
+              <div class="stack">
+                <button class="link-btn" onclick="selectPark('${repair.parkId}')">${esc(park ? park.name : '-')}</button>
+                <div class="small">${esc(park ? park.type : '')}</div>
+              </div>
+            </td>
+            <td>${esc(repair.target)}</td>
+            <td>${esc(repair.content)}</td>
+            <td>${esc(repair.vendor)}</td>
+            <td class="mono amount">${fmtCurrency(repair.cost)}</td>
+            <td><button class="btn ghost" onclick="openDrawer('repair',null,'${repair.id}')">編集</button></td>
+          </tr>
+        `;
+      }).join('') : `<tr><td colspan="7"><div class="empty-note">該当する修繕履歴がありません。</div></td></tr>`;
+    }
+
+    function renderUtilities() {
+      const year = selectedYear;
+      const yearUtilities = state.utilities.filter(u => year === 'all' || u.year === year);
+      const groupedByPark = state.parks.map(park => {
+        const items = yearUtilities.filter(u => u.parkId === park.id);
+        const water = items.reduce((sum, item) => sum + item.water, 0);
+        const electric = items.reduce((sum, item) => sum + item.electric, 0);
+        return { park, water, electric, total: water + electric };
+      }).filter(row => row.water > 0 || row.electric > 0);
+
+      const waterTotal = groupedByPark.reduce((sum, row) => sum + row.water, 0);
+      const electricTotal = groupedByPark.reduce((sum, row) => sum + row.electric, 0);
+      document.getElementById('utilityWaterTotal').textContent = fmtCurrency(waterTotal);
+      document.getElementById('utilityElectricTotal').textContent = fmtCurrency(electricTotal);
+      document.getElementById('utilityGrandTotal').textContent = fmtCurrency(waterTotal + electricTotal);
+      document.getElementById('utilityParkCount').textContent = `${groupedByPark.length}件`;
+
+      document.getElementById('utilitiesTableBody').innerHTML = groupedByPark.map(row => `
+        <tr>
+          <td>
+            <button class="link-btn" onclick="selectPark('${row.park.id}')">${esc(row.park.name)}</button>
+          </td>
+          <td><span class="chip ${getParkTypeClass(row.park.type)}">${esc(row.park.type)}</span></td>
+          <td class="mono">${row.water.toLocaleString('ja-JP')}</td>
+          <td class="mono">${row.electric.toLocaleString('ja-JP')}</td>
+          <td class="mono amount">${row.total.toLocaleString('ja-JP')}</td>
+          <td><button class="btn ghost" onclick="selectPark('${row.park.id}');document.querySelector('[data-tab=utilityTab]').click()">詳細</button></td>
+        </tr>
+      `).join('');
+
+      drawUtilityChart(year);renderUtilityDetails();
+    }
+
+    function drawUtilityChart(year) {
+      const canvas = document.getElementById('utilityChart');
+      const ctx = canvas.getContext('2d');
+      const width = canvas.width;
+      const height = canvas.height;
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+
+      const months = ['04','05','06','07','08','09','10','11','12','01','02','03'];
+      const monthData=m=>state.utilities.filter(u=>(year==='all'||u.year===year)&&u.month===m);
+      const waterData=months.map(m=>monthData(m).length?monthData(m).reduce((a,u)=>a+u.water,0):null);
+      const electricData=months.map(m=>monthData(m).length?monthData(m).reduce((a,u)=>a+u.electric,0):null);
+      const maxVal = Math.max(...waterData, ...electricData, 10000);
+
+      const pad = { top: 24, right: 24, bottom: 40, left: 56 };
+      const chartW = width - pad.left - pad.right;
+      const chartH = height - pad.top - pad.bottom;
+
+      // grid + labels
+      ctx.strokeStyle = '#e7eee8';
+      ctx.fillStyle = '#708070';
+      ctx.font = '12px sans-serif';
+      for (let i = 0; i <= 4; i++) {
+        const y = pad.top + (chartH / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(width - pad.right, y);
+        ctx.stroke();
+        const value = Math.round(maxVal * (1 - i/4));
+        ctx.fillText(value.toLocaleString('ja-JP'), 8, y + 4);
+      }
+
+      months.forEach((m, i) => {
+        const x = pad.left + (chartW / (months.length - 1)) * i;
+        ctx.fillText(`${Number(m)}月`, x - 10, height - 14);
+      });
+
+      function plotLine(data, color) {
+        ctx.beginPath();
+        let started=false;
+        data.forEach((val, i) => {
+          if(val===null){started=false;return;}
+          const x = pad.left + (chartW / (months.length - 1)) * i;
+          const y = pad.top + chartH - (val / maxVal) * chartH;
+          if (!started) ctx.moveTo(x, y); else ctx.lineTo(x, y);started=true;
+        });
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        data.forEach((val, i) => {
+          if(val===null)return;
+          const x = pad.left + (chartW / (months.length - 1)) * i;
+          const y = pad.top + chartH - (val / maxVal) * chartH;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(x, y, 4, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+      plotLine(waterData, '#4f8fc9');
+      plotLine(electricData, '#d49a2b');
+    }
+
+    function openDrawer(mode, parkId = null, editId = null, extra = null) {
+      drawerMode=mode;drawerContext={parkId,editId,extra};
+      document.getElementById('drawerSubtitle').textContent='';
+      document.getElementById('saveDrawerBtn').hidden=mode==='facilityDetail';
+      if(mode==='inspection')buildInspectionForm(parkId,editId);
+      else buildV3Form(mode,parkId,editId,extra);
+      document.getElementById('drawerBackdrop').classList.add('open');
+      document.getElementById('drawer').classList.add('open');
+    }
+
+    function closeDrawer() {
+      document.getElementById('drawerBackdrop').classList.remove('open');
+      document.getElementById('drawer').classList.remove('open');
+      drawerMode = null;
+    }
+
+    function saveDrawer() {
+      if(drawerMode==='inspection'){if(!saveInspection())return;}
+      else if(!saveV3Form())return;
+      saveData();renderAll();closeDrawer();
+    }
+
+    function showScreen(screenId) {
+      document.querySelectorAll('.screen').forEach(screen => screen.classList.remove('active'));
+      document.getElementById(screenId).classList.add('active');
+      document.querySelectorAll('.nav-item[data-screen-target]').forEach(item => {
+        item.classList.toggle('active', item.dataset.screenTarget === (screenId === 'parkDetailScreen' ? 'parksScreen' : screenId));
+      });
+      const titles = {
+        dashboardScreen: ['ダッシュボード', '公園台帳、修繕履歴、維持管理費を一元的に確認します。'],
+        parksScreen: ['公園台帳', '都市公園・児童遊園・農村公園を同一の台帳で管理します。'],
+        parkDetailScreen: ['公園詳細', '公園単位で基本情報、設備、修繕履歴、料金情報を確認します。'],
+        inspectionsScreen: ['点検管理',''],
+        repairsScreen: ['修繕管理', 'いつ・どこで・何を修繕したかを横断的に確認します。'],
+        utilitiesScreen: ['水道・電気料金', ''], budgetScreen:['予算管理','']
+      };
+      document.getElementById('pageTitle').textContent = titles[screenId][0];
+      const primary = document.getElementById('primaryActionBtn');
+      primary.hidden = !['dashboardScreen','parkDetailScreen'].includes(screenId);
+      primary.textContent = screenId === 'parkDetailScreen' ? '台帳一覧に戻る' : '＋ 公園を登録';
+    }
+
+    function resetParkFilters() {
+      document.getElementById('parkSearch').value = '';
+      document.getElementById('parkTypeFilter').value = 'all';
+      document.getElementById('parkDepartmentFilter').value = 'all';
+      document.getElementById('parkStatusFilter').value = 'all';
+      document.getElementById('parkInspectionFilter').value = 'all';
+      renderParksTable();
+    }
+
+    function resetRepairFilters() {
+      document.getElementById('repairSearch').value = '';
+      document.getElementById('repairTypeFilter').value = 'all';
+      document.getElementById('repairYearFilter').value = selectedYear;
+      document.getElementById('repairCostFilter').value = 'all';
+      renderRepairsTable();
+    }
+
+    function renderAll() {
+      updateYearSelectors();
+      renderDepartmentFilter();
+      renderDashboard();
+      renderParksTable();
+      renderParkDetail();
+      renderRepairsTable();
+      renderInspections();
+      renderUtilities();renderBudget();
+    }
+
+    function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+    function yearInspections() { return state.inspections.filter(i=>selectedYear==='all'||getFiscalYearFromDate(i.date)===selectedYear); }
+    function parkInspected(id) { return yearInspections().some(i=>i.parkId===id&&!i.facilityId); }
+    function facilityInspected(id,fid) { return yearInspections().some(i=>i.parkId===id&&i.facilityId===fid); }
+    function inspectionStatusChip(id) { return parkInspected(id)?'<span class="status done">実施済</span>':'<span class="status pending">未点検</span>'; }
+    function pct(a,b) { return b?Math.round(a/b*100):0; }
+    function rateCard(label,a,b) { return `<div class="rate-card"><div class="rate-title">${label}</div><div class="rate-number mono">${b?pct(a,b)+'%':'—'}</div><div class="progress" role="progressbar" aria-label="${label}" aria-valuenow="${pct(a,b)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct(a,b)}%"></span></div><div class="small">${a} / ${b} 実施済</div></div>`; }
+    function counts(parks) { return { p:parks.filter(p=>parkInspected(p.id)).length, n:parks.length, f:parks.reduce((sum,p)=>sum+p.facilities.filter(f=>facilityInspected(p.id,f.id)).length,0), fn:parks.reduce((sum,p)=>sum+p.facilities.length,0) }; }
+    function renderInspectionDashboard() {
+      const c=counts(state.parks);
+      document.getElementById('inspectionRates').innerHTML=rateCard('公園点検率',c.p,c.n)+rateCard('設備点検率',c.f,c.fn);
+      document.getElementById('inspectionTypeRates').innerHTML='<div class="small">公園種別ごとの全体点検率</div>'+['都市公園','児童遊園','農村公園'].map(t=>{const d=counts(state.parks.filter(p=>p.type===t));return `<div class="type-progress"><span>${t}</span><div class="progress"><span style="width:${pct(d.p,d.n)}%"></span></div><strong>${d.n?pct(d.p,d.n)+'%':'—'} (${d.p}/${d.n})</strong></div>`;}).join('');
+      const pending=state.parks.filter(p=>!parkInspected(p.id));
+      document.getElementById('pendingParksList').innerHTML=`<div class="rate-number mono">${pending.length}<span class="small"> / ${c.n} 公園</span></div>`+(pending.slice(0,5).map(p=>`<div class="pending-row"><div><button class="link-btn" onclick="openParkInspection('${esc(p.id)}')">${esc(p.name)}</button><div class="small">${esc(p.type)}</div></div><button class="btn ghost" onclick="openDrawer('inspection','${esc(p.id)}')">点検登録</button></div>`).join('')||'<div class="empty-note">未点検の公園はありません。</div>');
+    }
+    function showPendingParks() { resetParkFilters(); document.getElementById('parkInspectionFilter').value='pending';renderParksTable();showScreen('parksScreen'); }
+    function openParkInspection(id) { selectPark(id);document.querySelector('[data-tab="inspectionTab"]').click(); }
+    function targetName(i) { return i.facilityId?(getParkById(i.parkId)?.facilities.find(f=>f.id===i.facilityId)?.name||'設備（台帳なし）'):'公園全体'; }
+    function resultChip(result) { return `<span class="status ${result==='要修繕'?'issue':result==='経過観察'?'watch':'done'}">${esc(result)}</span>`; }
+    function inspectionRows(items,withPark) {
+      return items.length?items.map(i=>`<tr><td class="mono">${fmtDate(i.date)}</td>${withPark?`<td><button class="link-btn" onclick="openParkInspection('${esc(i.parkId)}')">${esc(getParkById(i.parkId)?.name||'—')}</button><div class="small">${esc(getParkById(i.parkId)?.type||'')}</div></td>`:''}<td>${esc(targetName(i))}</td><td>${resultChip(i.result)}</td><td>${esc(i.inspector||'—')}</td><td>${esc(i.notes||'—')}${i.action?`<div class="small">対応：${esc(i.action)}</div>`:''}</td><td><button class="btn ghost" onclick="openDrawer('inspection',null,'${esc(i.id)}')">編集</button> <button class="btn ghost" onclick="deleteInspection('${esc(i.id)}')">削除</button></td></tr>`).join(''):`<tr><td colspan="${withPark?7:6}"><div class="empty-note">点検履歴がありません。</div></td></tr>`;
+    }
+    function renderDetailInspections(park) {
+      const c=counts([park]);
+      document.getElementById('detailInspectionRates').innerHTML=rateCard('公園全体点検',c.p,c.n)+rateCard('設備点検率',c.f,c.fn);
+      const items=yearInspections().filter(i=>i.parkId===park.id).sort((a,b)=>b.date.localeCompare(a.date));
+      document.getElementById('detailInspectionsBody').innerHTML=inspectionRows(items,false);
+    }
+    function renderInspections() {
+      const word=document.getElementById('inspectionSearch').value.trim().toLowerCase(), type=document.getElementById('inspectionTypeFilter').value,target=document.getElementById('inspectionTargetFilter').value,result=document.getElementById('inspectionResultFilter').value;
+      const items=yearInspections().filter(i=>{const p=getParkById(i.parkId);return (type==='all'||p?.type===type)&&(target==='all'||(target==='facility')===Boolean(i.facilityId))&&(result==='all'||i.result===result)&&[p?.name,targetName(i),i.notes,i.action,i.inspector].join(' ').toLowerCase().includes(word);}).sort((a,b)=>b.date.localeCompare(a.date));
+      document.getElementById('inspectionSummary').innerHTML=`<strong>${items.length} 件</strong><span>異常なし ${items.filter(i=>i.result==='異常なし').length}件</span><span>経過観察 ${items.filter(i=>i.result==='経過観察').length}件</span><span>要修繕 ${items.filter(i=>i.result==='要修繕').length}件</span>`;
+      document.getElementById('inspectionsTableBody').innerHTML=inspectionRows(items,true);
+    }
+    function resetInspectionFilters() { document.getElementById('inspectionSearch').value='';['inspectionTypeFilter','inspectionTargetFilter','inspectionResultFilter'].forEach(id=>document.getElementById(id).value='all');renderInspections(); }
+    let inspectionEditId=null;
+    function buildInspectionForm(parkId,editId) {
+      inspectionEditId=editId;
+      const item=state.inspections.find(i=>i.id===editId);
+      document.getElementById('drawerTitle').textContent=item?'点検履歴の編集':'点検登録';
+      document.getElementById('drawerSubtitle').textContent='';
+      document.getElementById('drawerBody').innerHTML=`<div class="form-grid">
+      <div class="form-group full"><label for="formInspectionPark">対象公園 *</label><select id="formInspectionPark" class="select">${state.parks.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></div>
+      <div class="form-group full"><label for="formInspectionTarget">点検対象 *</label><select id="formInspectionTarget" class="select"></select></div>
+      <div class="form-group"><label for="formInspectionDate">点検日 *</label><input id="formInspectionDate" class="field" type="date" value="${esc(item?.date||localToday())}"></div>
+      <div class="form-group"><label for="formInspectionResult">点検結果 *</label><select id="formInspectionResult" class="select"><option>異常なし</option><option>経過観察</option><option>要修繕</option></select></div>
+      <div class="form-group full"><label for="formInspectionInspector">点検者・業者</label><input id="formInspectionInspector" class="field" value="${esc(item?.inspector||'')}"></div>
+      <div class="form-group full"><label for="formInspectionNotes">点検内容・指摘事項</label><textarea id="formInspectionNotes">${esc(item?.notes||'')}</textarea></div>
+      <div class="form-group full"><label for="formInspectionAction">対応内容・備考</label><textarea id="formInspectionAction">${esc(item?.action||'')}</textarea></div></div>`;
+      const ps=document.getElementById('formInspectionPark');ps.value=item?.parkId||parkId||state.parks[0]?.id;
+      function fillTargets(){const p=getParkById(ps.value);document.getElementById('formInspectionTarget').innerHTML='<option value="">公園全体</option>'+(p?.facilities||[]).map(f=>`<option value="${esc(f.id)}">${esc(f.name)}（${esc(f.category)}・${f.quantity}）</option>`).join('');}
+      fillTargets();ps.addEventListener('change',fillTargets);
+      document.getElementById('formInspectionTarget').value=item?.facilityId||'';
+      document.getElementById('formInspectionResult').value=item?.result||'異常なし';
+    }
+    function localToday(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+    function saveInspection(){
+      const val=id=>document.getElementById(id).value.trim();
+      const parkId=val('formInspectionPark'),facilityId=val('formInspectionTarget'),date=val('formInspectionDate');
+      const park=getParkById(parkId);if(!park||!date||(facilityId&&!park.facilities.some(f=>f.id===facilityId))){alert('対象公園・点検対象・点検日を確認してください。');return false;}
+      const item={id:inspectionEditId||'I-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),parkId,facilityId,date,result:val('formInspectionResult'),inspector:val('formInspectionInspector'),notes:val('formInspectionNotes'),action:val('formInspectionAction')};
+      const index=state.inspections.findIndex(i=>i.id===item.id);if(index>=0)state.inspections[index]=item;else state.inspections.push(item);
+      if(selectedYear!=='all')selectedYear=getFiscalYearFromDate(date);
+      selectedParkId=parkId;
+      return true;
+    }
+    function deleteInspection(id){if(!confirm('この点検履歴を削除しますか？'))return;state.inspections=state.inspections.filter(i=>i.id!==id);saveData();renderAll();}
+    const $=id=>document.getElementById(id);
+    const val=id=>$(id).value.trim();
+    const uid=prefix=>prefix+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
+    const opt=(items,current)=>items.map(x=>{const [v,l]=Array.isArray(x)?x:[x,x];return `<option value="${esc(v)}" ${String(v)===String(current)?'selected':''}>${esc(l)}</option>`;}).join('');
+    const field=(id,label,value='',type='text',extra='',full=false)=>`<div class="form-group ${full?'full':''}"><label for="${id}">${label}</label><input class="field" id="${id}" type="${type}" value="${esc(value)}" ${extra}></div>`;
+    const selectField=(id,label,items,current,full=false)=>`<div class="form-group ${full?'full':''}"><label for="${id}">${label}</label><select class="select" id="${id}">${opt(items,current)}</select></div>`;
+    const areaField=(id,label,value='')=>`<div class="form-group full"><label for="${id}">${label}</label><textarea id="${id}">${esc(value)}</textarea></div>`;
+    const parkOptions=()=>state.parks.map(p=>[p.id,p.name]);
+    const fiscalLabel=y=>y==='all'?'全年度':Number(y)>=2019?`令和${Number(y)-2018}年度（${y}）`:`${y}年度`;
+    const calendarMonth=u=>`${Number(u.year)+(Number(u.month)<4?1:0)}-${u.month}`;
+    const monthKey=u=>u.year+'-'+u.month;
+    const utilityEditButton=u=>`<button class="btn ghost" onclick="openDrawer('utility','${u.parkId}','${monthKey(u)}')">編集</button>`;
+    function renderUtilityDetails(){
+      const sel=$('utilityParkFilter'), current=sel.value||'all';sel.innerHTML=opt([['all','すべての公園'],...parkOptions()],current);if(!sel.value)sel.value='all';
+      const items=state.utilities.filter(u=>(selectedYear==='all'||u.year===selectedYear)&&(sel.value==='all'||u.parkId===sel.value)).sort((a,b)=>calendarMonth(b).localeCompare(calendarMonth(a))||a.parkId.localeCompare(b.parkId));
+      $('utilityDetailRows').innerHTML=items.map(u=>`<tr><td>${calendarMonth(u).replace('-','/')}</td><td><button class="link-btn" onclick="selectPark('${u.parkId}');document.querySelector('[data-tab=utilityTab]').click()">${esc(getParkById(u.parkId)?.name)}</button></td><td>${fmtCurrency(u.water)}</td><td>${fmtCurrency(u.electric)}</td><td>${u.waterUsage??'—'}</td><td>${u.electricUsage??'—'}</td><td>${utilityEditButton(u)}</td></tr>`).join('')||'<tr><td colspan="7">料金データがありません。</td></tr>';
+    }
+    function budgetActual(year,parkId=null){const ok=p=>!parkId||p===parkId;const rs=state.repairs.filter(r=>ok(r.parkId)&&(year==='all'||getFiscalYearFromDate(r.date)===year));const us=state.utilities.filter(u=>ok(u.parkId)&&(year==='all'||u.year===year));return {repair:rs.reduce((a,r)=>a+Number(r.cost||0),0),water:us.reduce((a,u)=>a+Number(u.water||0),0),electric:us.reduce((a,u)=>a+Number(u.electric||0),0)};}
+    const budgetNames={repair:'修繕費',water:'水道料',electric:'電気料'};
+    function budgetMarkup(year){if(year==='all')return '<div class="empty-note">年度を選択すると、予算執行率とアラートを確認できます。</div>';const b=state.budgets[year]||{},a=budgetActual(year);let alerts=[];const cards=Object.keys(budgetNames).map(k=>{const limit=b[k],spent=a[k],known=limit!==undefined&&limit!==null,rate=known&&limit>0?spent/limit*100:null,over=known&&spent>limit,warn=k!=='repair'&&rate!==null&&rate>60;const status=over?'予算超過':warn?'60%超過':!known?'未設定':limit===0?'予算0円':'正常';if(over||warn)alerts.push(`${budgetNames[k]}：${status}（${rate===null?'予算0円':rate.toFixed(1)+'%'}）`);return `<div class="budget-tile ${over?'over':warn?'warn':''}"><div class="inline-heading"><strong>${budgetNames[k]}</strong><span class="status ${over?'issue':warn?'watch':known?'done':'pending'}">${status}</span></div><div class="rate-number mono">${rate===null?'—':rate.toFixed(1)+'%'}</div><div class="progress"><span style="width:${rate===null?0:Math.min(rate,100)}%"></span></div><div class="budget-meta"><span>予算額</span><span>${known?fmtCurrency(limit):'未設定'}</span><span>執行額</span><span>${fmtCurrency(spent)}</span><span>残額</span><span>${known?fmtCurrency(limit-spent):'—'}</span></div></div>`;}).join('');return `${alerts.length?`<div class="budget-alert" role="status"><strong>予算アラート</strong>　${alerts.join(' ／ ')}</div>`:''}<div class="budget-grid">${cards}</div><div class="small" style="margin-top:10px">${fiscalLabel(year)} · 水道料・電気料は執行率60%超で注意、全費目は予算超過で警告</div>`;}
+    function renderBudget(){const html=budgetMarkup(selectedYear);$('dashboardBudget').innerHTML=html;$('budgetContent').innerHTML=html;$('budgetParkRows').innerHTML=state.parks.map(p=>{const a=budgetActual(selectedYear,p.id);return `<tr><td><button class="link-btn" onclick="selectPark('${p.id}')">${esc(p.name)}</button></td><td>${fmtCurrency(a.repair)}</td><td>${fmtCurrency(a.water)}</td><td>${fmtCurrency(a.electric)}</td><td>${fmtCurrency(a.repair+a.water+a.electric)}</td></tr>`;}).join('');}
+    const icons={play:'🛝',bench:'▰',toilet:'🚻',light:'💡',water:'💧',other:'●'};
+    function markerIcon(key){const shapes={play:'<path d="M3 20V4h7v16M10 6l10 14h2M3 10h7M3 15h7"/>',bench:'<rect x="3" y="4" width="18" height="6" rx="1"/><path d="M2 14h20M4 14v6m16-6v6M6 10v4m12-4v4"/>',toilet:'<circle cx="7" cy="4" r="2"/><circle cx="17" cy="4" r="2"/><path d="M7 8v7m-3-5 3-2 3 2M5 15h4m-4 0v6m4-6v6m5-7 3-6 3 6h-6m2 0v7m2-7v7M12 3v18"/>',light:'<path d="M12 17v4m-3 0h6M8 14a6 6 0 1 1 8 0l-1 3H9zM12 1v1M2 8h2m16 0h2"/>',water:'<path d="M12 2c-2 4-7 9-7 13a7 7 0 0 0 14 0c0-4-5-9-7-13Z"/>',other:'<circle cx="12" cy="12" r="5" fill="currentColor"/>'};return `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes[key]||shapes.other}</svg>`;}
+    const iconNames={play:'遊具',bench:'ベンチ',toilet:'トイレ',light:'電灯',water:'給水設備',other:'その他'};
+    function facilityIcon(f){return f.icon||(/ベンチ|休憩/.test(f.name+' '+f.category)?'bench':/トイレ/.test(f.name)?'toilet':/照明|電灯|園路灯|電気/.test(f.name+' '+f.category)?'light':/水道|水飲み|給水/.test(f.name+' '+f.category)?'water':/遊具|ブランコ|すべり台|鉄棒|砂場/.test(f.name+' '+f.category)?'play':'other');}
+    function buildV3Form(mode,parkId,editId,extra){
+      const p=getParkById(parkId), f=p?.facilities.find(x=>x.id===editId), r=state.repairs.find(x=>x.id===editId), u=state.utilities.find(x=>x.parkId===parkId&&monthKey(x)===editId);let title='',html='';
+      if(mode==='park'){
+        const item=editId?p:null;title=item?'公園基本情報の編集':'公園登録';html=field('xId','公園管理番号',item?.id||'', 'text',item?'readonly':'placeholder="自動採番可"')+field('xName','公園名 *',item?.name||'')+selectField('xType','公園種別',['都市公園','児童遊園','農村公園'],item?.type)+selectField('xStatus','状態',['良好','注意','要修繕'],item?.status)+field('xLocation','所在地',item?.location||'','text','',true)+field('xArea','面積（㎡）',item?.area??'','number','min="0" step="any"')+field('xDate','設置年月日',item?.established||'','date')+field('xDept','所管',item?.department||'','text','',true)+areaField('xMemo','備考',item?.memo);
+      }else if(mode==='facility'){
+        title=f?'設備情報の編集':'設備登録';html=field('xName','設備名 *',f?.name||'','text','',true)+field('xCategory','設備種別 *',f?.category||'','text','placeholder="遊具、休憩設備、電気設備など"')+selectField('xIcon','図面アイコン',Object.entries(iconNames).map(([k,v])=>[k,icons[k]+' '+v]),f?facilityIcon(f):'play')+field('xDate','設置年月日',f?.installed||'','date')+field('xQuantity','数量 *',f?.quantity??1,'number','min="1" step="1"')+selectField('xStatus','状態',['良好','注意','要修繕'],f?.status)+areaField('xMemo','備考・設置場所',f?.memo);
+      }else if(mode==='repair'){
+        title=r?'修繕履歴の編集':'修繕登録';html=field('xDate','修繕日 *',r?.date||localToday(),'date')+field('xCost','費用（円） *',r?.cost??'','number','min="0" step="1"')+selectField('xPark','対象公園 *',parkOptions(),r?.parkId||parkId||state.parks[0]?.id,true)+selectField('xFacility','対象設備',[['','公園全体・その他']],r?.facilityId,true)+field('xTarget','対象箇所（設備未選択時）',r?.target||'','text','placeholder="園路、敷地など"',true)+areaField('xContent','修繕内容 *',r?.content)+areaField('xReason','修繕理由',r?.reason)+field('xVendor','業者',r?.vendor||'','text','',true);
+      }else if(mode==='utility'){
+        title=u?'料金明細の編集':'料金登録';html=selectField('xPark','対象公園 *',parkOptions(),u?.parkId||parkId||state.parks[0]?.id,true)+field('xMonth','対象年月 *',u?calendarMonth(u):localToday().slice(0,7),'month','',true)+field('xWater','水道料金（円）',u?.water??'','number','min="0" step="1"')+field('xElectric','電気料金（円）',u?.electric??'','number','min="0" step="1"')+field('xWaterUsage','水道使用量（m³）',u?.waterUsage??'','number','min="0" step="any"')+field('xElectricUsage','電気使用量（kWh）',u?.electricUsage??'','number','min="0" step="any"')+'<div class="small form-group full">公園・対象年月ごとに1件。料金の空欄は0円、使用量の空欄は未入力として保存します。</div>';
+      }else if(mode==='budget'){
+        const year=selectedYear==='all'?getFiscalYears()[0]||'2026':selectedYear,b=state.budgets[year]||{};title='年度予算の設定';html=field('xYear','年度（西暦） *',year,'number','min="1900" max="2200" step="1"',true)+field('xRepairBudget','修繕費（円）',b.repair??'','number','min="0" step="1"',true)+field('xWaterBudget','水道料（円）',b.water??'','number','min="0" step="1"',true)+field('xElectricBudget','電気料（円）',b.electric??'','number','min="0" step="1"',true)+'<div class="small form-group full">全公園共通の年度予算。空欄は未設定。</div>';
+      }else if(mode==='facilityDetail'){
+        if(!f)return;title='設備詳細';const ins=state.inspections.filter(i=>i.parkId===p.id&&i.facilityId===f.id).sort((a,b)=>b.date.localeCompare(a.date));const rs=getRepairsByPark(p.id).filter(r=>r.facilityId===f.id);html=`<div class="form-group full"><h2 style="margin:0 0 12px">${icons[facilityIcon(f)]} ${esc(f.name)}</h2><dl class="detail-dl"><dt>公園</dt><dd>${esc(p.name)}</dd><dt>設備番号</dt><dd>${esc(f.id)}</dd><dt>種別</dt><dd>${esc(f.category)}</dd><dt>設置年月日</dt><dd>${fmtDate(f.installed)}</dd><dt>数量</dt><dd>${f.quantity}</dd><dt>状態</dt><dd>${esc(f.status)}</dd><dt>備考</dt><dd>${esc(f.memo||'—')}</dd></dl><div class="plan-toolbar"><button class="btn primary" onclick="openDrawer('facility','${p.id}','${f.id}')">編集</button><button class="btn ghost" onclick="openDrawer('repair','${p.id}',null,'${f.id}')">修繕登録</button><button class="btn ghost" onclick="openDrawer('inspection','${p.id}',null);$('formInspectionTarget').value='${f.id}'">点検登録</button></div><hr class="media-divider"><div class="inline-heading"><strong>設備写真</strong><label class="btn ghost">写真追加<input type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="uploadMedia(this,'${p.id}','photo','${f.id}')"></label></div><div class="media-grid">${photoCards(p,f)}</div><hr class="media-divider"><h3>修繕履歴</h3><div class="list-panel">${rs.map(r=>`<div class="timeline-item"><strong>${fmtDate(r.date)}　${esc(r.content)}</strong><span>${fmtCurrency(r.cost)}　${esc(r.vendor)}</span></div>`).join('')||'<div class="empty-note">修繕履歴なし</div>'}</div><h3>点検履歴</h3><div class="list-panel">${ins.map(i=>`<div class="timeline-item"><strong>${fmtDate(i.date)}　${esc(i.result)}</strong><span>${esc(i.notes)}</span></div>`).join('')||'<div class="empty-note">点検履歴なし</div>'}</div></div>`;
+      }
+      $('drawerTitle').textContent=title;$('drawerBody').innerHTML=`<div class="form-grid">${html}</div>`;
+      if(mode==='repair'){const fill=()=>{const park=getParkById(val('xPark'));$('xFacility').innerHTML=opt([['','公園全体・その他'],...(park?.facilities||[]).map(f=>[f.id,f.name])],r?.facilityId||extra||'');};fill();$('xPark').onchange=()=>{fill();$('xFacility').value='';};}
+      if(mode==='budget')$('xYear').onchange=()=>{const b=state.budgets[val('xYear')]||{};$('xRepairBudget').value=b.repair??'';$('xWaterBudget').value=b.water??'';$('xElectricBudget').value=b.electric??'';};
+    }
+    function saveV3Form(){
+      const {parkId,editId}=drawerContext;const p=getParkById(parkId);const number=(id,optional=false)=>val(id)===''?(optional?null:0):Number(val(id));const validNum=(v,integer=false)=>v===null||Number.isFinite(v)&&v>=0&&(!integer||Number.isInteger(v));const bad=msg=>{alert(msg);return false;};
+      if(drawerMode==='park'){const id=editId||val('xId')||uid('P'),area=number('xArea');if(!val('xName')||!validNum(area)||!/^[A-Za-z0-9_-]+$/.test(id)||(!editId&&getParkById(id)))return bad('公園名・管理番号・面積を確認してください。');const item={id,name:val('xName'),type:val('xType'),location:val('xLocation'),area,established:val('xDate'),department:val('xDept'),status:val('xStatus'),memo:val('xMemo')};if(editId&&p)Object.assign(p,item);else state.parks.push({...item,facilities:[],photos:[],plans:[]});selectedParkId=id;
+      }else if(drawerMode==='facility'){const quantity=number('xQuantity');if(!p||!val('xName')||!val('xCategory')||!validNum(quantity,true)||quantity<1)return bad('設備名・種別・数量を確認してください。');const f=p.facilities.find(f=>f.id===editId);const item={name:val('xName'),category:val('xCategory'),installed:val('xDate'),quantity,status:val('xStatus'),memo:val('xMemo'),icon:val('xIcon')};if(f)Object.assign(f,item);else p.facilities.push({...item,id:uid('F'),photos:[]});selectedParkId=p.id;
+      }else if(drawerMode==='repair'){const park=getParkById(val('xPark')),f=park?.facilities.find(f=>f.id===val('xFacility')),cost=number('xCost');if(!park||!val('xDate')||!val('xContent')||val('xCost')===''||!validNum(cost,true))return bad('公園・修繕日・修繕内容・費用を確認してください。');const item={id:editId||uid('R'),parkId:park.id,date:val('xDate'),facilityId:f?.id||'',target:f?.name||val('xTarget')||'公園全体',content:val('xContent'),reason:val('xReason'),vendor:val('xVendor'),cost};const i=state.repairs.findIndex(r=>r.id===editId);if(i>=0)state.repairs[i]=item;else state.repairs.push(item);selectedParkId=park.id;if(selectedYear!=='all')selectedYear=getFiscalYearFromDate(item.date);
+      }else if(drawerMode==='utility'){const park=getParkById(val('xPark')),date=val('xMonth'),water=number('xWater'),electric=number('xElectric'),waterUsage=number('xWaterUsage',true),electricUsage=number('xElectricUsage',true);if(!park||!/^\d{4}-(0[1-9]|1[0-2])$/.test(date)||(!val('xWater')&&!val('xElectric')&&waterUsage===null&&electricUsage===null)||!validNum(water,true)||!validNum(electric,true)||!validNum(waterUsage)||!validNum(electricUsage))return bad('公園・対象年月・料金または使用量を確認してください。');const [cy,month]=date.split('-'),year=String(Number(cy)-(Number(month)<4?1:0));const index=state.utilities.findIndex(u=>u.parkId===parkId&&monthKey(u)===editId);const dupe=state.utilities.findIndex(u=>u.parkId===park.id&&u.year===year&&u.month===month);if(dupe>=0&&dupe!==index)return bad('同じ公園・年月の料金が登録済みです。既存明細を編集してください。');const item={parkId:park.id,year,month,water,electric,waterUsage,electricUsage};if(index>=0)state.utilities[index]=item;else state.utilities.push(item);selectedParkId=park.id;if(selectedYear!=='all')selectedYear=year;
+      }else if(drawerMode==='budget'){const y=number('xYear'),repair=number('xRepairBudget',true),water=number('xWaterBudget',true),electric=number('xElectricBudget',true);if(!Number.isInteger(y)||y<1900||y>2200||![repair,water,electric].every(n=>validNum(n,true)))return bad('年度と予算額を確認してください。');state.budgets[String(y)]={repair,water,electric};selectedYear=String(y);
+      }else return false;return true;
+    }
+    function photoCards(p,f=null){const items=f?f.photos:p.photos;return (items||[]).map(a=>`<div class="media-card"><img src="${esc(a.src)}" alt="${esc(a.name)}"><div class="media-info"><div class="file-label">${esc(a.name)}</div><div class="plan-toolbar" style="margin:8px 0 0"><button class="btn ghost" onclick="viewAsset('${p.id}','${a.id}','${f?.id||''}')">表示</button><button class="btn ghost" onclick="deleteAsset('${p.id}','photo','${a.id}','${f?.id||''}')">削除</button></div></div></div>`).join('')||'<div class="empty-note">写真なし</div>';}
+    function renderMedia(p){
+      const hero=$('heroPhoto');hero.querySelector('img')?.remove();if(p.photos?.length){const img=document.createElement('img');img.src=p.photos[0].src;img.alt=p.photos[0].name;hero.append(img);}
+      const plans=p.plans||[];const plan=plans.find(d=>d.id===selectedPlanId)||plans[0];selectedPlanId=plan?.id||null;const image=plan?.kind==='image';const markers=plan?.markers||[];if(!image)placingFacilityId=null;
+      $('parkMedia').innerHTML=`<div class="inline-heading"><h3 class="card-title">公園写真</h3><label class="btn primary">＋ 写真登録<input type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="uploadMedia(this,'${p.id}','photo')"></label></div><div class="media-grid">${photoCards(p)}</div><hr class="media-divider"><div class="inline-heading"><h3 class="card-title">図面・設備配置</h3><label class="btn primary">＋ 図面登録<input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" hidden onchange="uploadMedia(this,'${p.id}','plan')"></label></div>${plans.length?`<div class="plan-toolbar"><select class="select" style="max-width:340px" aria-label="図面選択" onchange="selectedPlanId=this.value;placingFacilityId=null;renderMedia(getParkById(selectedParkId))">${opt(plans.map(d=>[d.id,d.name]),selectedPlanId)}</select><button class="btn ghost" onclick="viewAsset('${p.id}','${plan.id}')">図面を表示</button><button class="btn ghost" onclick="deleteAsset('${p.id}','plan','${plan.id}')">図面削除</button></div>${image?`<div class="plan-layout"><div><div class="plan-stage ${placingFacilityId?'placing':''}" id="planStage" onclick="placeMarker(event)"><img src="${esc(plan.src)}" alt="${esc(plan.name)}" draggable="false">${markers.map(m=>{const f=p.facilities.find(f=>f.id===m.facilityId);return f?`<button class="plan-marker" style="left:${m.x}%;top:${m.y}%" title="${esc(f.name)}" aria-label="${esc(f.name)}の設備詳細" onclick="event.stopPropagation();if(placingFacilityId)placeMarker(event);else openDrawer('facilityDetail','${p.id}','${f.id}')">${markerIcon(facilityIcon(f))}</button>`:'';}).join('')}</div><div class="plan-label" style="margin-top:8px">${placingFacilityId?'図面上の配置位置をクリックしてください。':'アイコンをクリックすると設備詳細を表示します。'}</div></div><div class="plan-controls"><strong>設備アイコンの配置</strong><select id="markerFacility" class="select" aria-label="配置する設備">${opt(p.facilities.map(f=>[f.id,icons[facilityIcon(f)]+' '+f.name]),placingFacilityId)}</select><button class="btn primary" ${p.facilities.length?'':'disabled'} onclick="startPlacement()">配置・位置変更</button>${placingFacilityId?'<button class="btn ghost" onclick="placingFacilityId=null;renderMedia(getParkById(selectedParkId))">配置キャンセル</button>':''}<div class="small">配置済み ${markers.length} / ${p.facilities.length}</div><div class="plan-list">${markers.map(m=>{const f=p.facilities.find(f=>f.id===m.facilityId);return f?`<div class="pending-row"><button class="link-btn" onclick="openDrawer('facilityDetail','${p.id}','${f.id}')">${icons[facilityIcon(f)]} ${esc(f.name)}</button><button class="btn ghost" onclick="removeMarker('${f.id}')">解除</button></div>`:'';}).join('')||'<div class="empty-note">配置済み設備なし</div>'}</div></div></div>`:'<div class="empty-note">PDF図面が登録されています。「図面を表示」で閲覧できます。アイコンの配置はPNG・JPEG・WebPの図面で行ってください。</div>'}`:'<div class="empty-note">図面なし</div>'}<div class="small" style="margin-top:10px">画像は縮小して保存、PDFは1MB以下。ブラウザの保存容量に依存します。</div>`;
+    }
+    function startPlacement(){const id=$('markerFacility')?.value;if(!id)return;placingFacilityId=id;renderMedia(getParkById(selectedParkId));}
+    function placeMarker(e){if(!placingFacilityId)return;const p=getParkById(selectedParkId),d=p?.plans.find(d=>d.id===selectedPlanId);if(!d||d.kind!=='image'||!p.facilities.some(f=>f.id===placingFacilityId))return;const rect=$('planStage').getBoundingClientRect();const x=Math.max(2,Math.min(98,(e.clientX-rect.left)/rect.width*100)),y=Math.max(3,Math.min(97,(e.clientY-rect.top)/rect.height*100));d.markers=d.markers.filter(m=>m.facilityId!==placingFacilityId);d.markers.push({facilityId:placingFacilityId,x,y});placingFacilityId=null;saveData();renderMedia(p);}
+    function removeMarker(id){const p=getParkById(selectedParkId),d=p?.plans.find(d=>d.id===selectedPlanId);if(!d)return;d.markers=d.markers.filter(m=>m.facilityId!==id);saveData();renderMedia(p);}
+    function toData(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});}
+    async function resizeImage(file,plan){const source=await toData(file);const img=new Image();img.src=source;await img.decode();const max=plan?1800:1100,scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',plan ? .88 : .8);}
+    async function uploadMedia(input,parkId,kind,facilityId=''){const file=input.files?.[0];if(!file)return;const p=getParkById(parkId),f=p?.facilities.find(f=>f.id===facilityId);if(!p||facilityId&&!f)return;try{let src,type;if(['image/png','image/jpeg','image/webp'].includes(file.type)){if(file.size>20*1024*1024)throw Error('画像は20MB以下を選択してください。');src=await resizeImage(file,kind==='plan');type='image';}else if(kind==='plan'&&file.type==='application/pdf'){if(file.size>1024*1024)throw Error('PDFは1MB以下を選択してください。');src=await toData(file);type='pdf';}else throw Error('対応していないファイル形式です。');if(src.length>1400000)throw Error('保存容量を超えています。小さい画像を選択してください。');const target=kind==='plan'?p.plans:f?f.photos:p.photos;const a={id:uid('A'),name:file.name,kind:type,src,markers:[]};target.push(a);try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(e){target.pop();throw Error('ブラウザの保存領域が不足しているか、利用できません。不要な写真・図面を削除してください。');}if(kind==='plan')selectedPlanId=a.id;renderParkDetail();if(f&&drawerMode==='facilityDetail')buildV3Form('facilityDetail',parkId,facilityId);}catch(e){alert(e.message||'ファイルを登録できませんでした。');}finally{input.value='';}}
+    function deleteAsset(parkId,kind,id,facilityId=''){const p=getParkById(parkId),f=p?.facilities.find(f=>f.id===facilityId);if(!p||!confirm('このファイルを削除しますか？'))return;const arr=kind==='plan'?p.plans:f?f.photos:p.photos;const i=arr.findIndex(a=>a.id===id);if(i<0)return;arr.splice(i,1);if(selectedPlanId===id){selectedPlanId=null;placingFacilityId=null;}saveData();renderParkDetail();if(f&&drawerMode==='facilityDetail')buildV3Form('facilityDetail',parkId,facilityId);}
+    function viewAsset(parkId,id,facilityId=''){const p=getParkById(parkId),a=[...(p?.photos||[]),...(p?.plans||[]),...(p?.facilities.find(f=>f.id===facilityId)?.photos||[])].find(a=>a.id===id);if(!a)return;try{const [header,base]=a.src.split(','),type=header.match(/^data:([^;]+)/)?.[1]||'application/octet-stream';const bytes=Uint8Array.from(atob(base),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type}));const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}catch(e){alert('ファイルを表示できませんでした。');}}
+
+    document.getElementById('quickAddUtility').addEventListener('click',()=>openDrawer('utility'));
+    document.getElementById('utilityParkFilter').addEventListener('change',renderUtilityDetails);
+    document.getElementById('quickAddInspection').addEventListener('click',()=>openDrawer('inspection'));
+    document.getElementById('inspectionSearch').addEventListener('input',renderInspections);
+    ['inspectionTypeFilter','inspectionTargetFilter','inspectionResultFilter'].forEach(id=>document.getElementById(id).addEventListener('change',renderInspections));
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drawerMode)closeDrawer();});
+
+    document.querySelectorAll('.nav-item[data-screen-target]').forEach(btn => {
+      btn.addEventListener('click', () => showScreen(btn.dataset.screenTarget));
+    });
+
+    document.getElementById('parkSearch').addEventListener('input', renderParksTable);
+    document.getElementById('parkTypeFilter').addEventListener('change', renderParksTable);
+    document.getElementById('parkDepartmentFilter').addEventListener('change', renderParksTable);
+    document.getElementById('parkStatusFilter').addEventListener('change', renderParksTable);
+    document.getElementById('parkInspectionFilter').addEventListener('change', renderParksTable);
+
+    document.getElementById('repairSearch').addEventListener('input', renderRepairsTable);
+    document.getElementById('repairTypeFilter').addEventListener('change', renderRepairsTable);
+    document.getElementById('repairYearFilter').addEventListener('change', renderRepairsTable);
+    document.getElementById('repairCostFilter').addEventListener('change', renderRepairsTable);
+
+    document.getElementById('fiscalYearSelector').addEventListener('change', (e) => {
+      selectedYear = e.target.value;
+      renderAll();
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('.tab-pane').forEach(pane => pane.classList.remove('active'));
+        document.getElementById(btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    document.getElementById('drawerBackdrop').addEventListener('click', closeDrawer);
+    document.getElementById('closeDrawerBtn').addEventListener('click', closeDrawer);
+    document.getElementById('cancelDrawerBtn').addEventListener('click', closeDrawer);
+    document.getElementById('saveDrawerBtn').addEventListener('click', saveDrawer);
+    document.getElementById('quickAddPark').addEventListener('click', () => openDrawer('park'));
+    document.getElementById('quickAddRepair').addEventListener('click', () => openDrawer('repair'));
+    document.getElementById('primaryActionBtn').addEventListener('click', () => {
+      const activeScreen = document.querySelector('.screen.active')?.id;
+      if(activeScreen === 'parkDetailScreen') showScreen('parksScreen'); else openDrawer('park');
+    });
+    document.getElementById('resetDataBtn').addEventListener('click', resetData);
+
+    renderAll();
+    showScreen('dashboardScreen');
+
+    // expose for inline handlers
+    window.showScreen = showScreen;
+    window.selectPark = selectPark;
+    window.openDrawer = openDrawer;
+    window.resetParkFilters = resetParkFilters;
+    window.resetRepairFilters = resetRepairFilters;
+  </script>
+</body>
+</html>
