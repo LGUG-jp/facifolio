@@ -13,13 +13,13 @@
 
 最新のmainを基点に作業ブランチを作る。Issueを起点にする場合は、番号と短い変更名を含める。
 
-- feature/<issue-number>-<short-name>
-- fix/<issue-number>-<short-name>
-- docs/<issue-number>-<short-name>
-- refactor/<issue-number>-<short-name>
-- chore/<issue-number>-<short-name>
+- `feature/<issue-number>-<short-name>`
+- `fix/<issue-number>-<short-name>`
+- `docs/<issue-number>-<short-name>`
+- `refactor/<issue-number>-<short-name>`
+- `chore/<issue-number>-<short-name>`
 
-軽微な文書変更など単独Issueを要しない作業では docs/<short-name> 等を用いる。コミットメッセージの説明部分は日本語で、変更内容が分かるよう簡潔に記載する。feat:、fix:、docs:、refactor:、chore: 等の種別プレフィックスは任意。テキストのUTF-8/LFは .gitattributes と .editorconfig を基本とする。
+軽微な文書変更など単独Issueを要しない作業では `docs/<short-name>` 等を用いる。コミットメッセージの説明部分は日本語で、変更内容が分かるよう簡潔に記載する。feat:、fix:、docs:、refactor:、chore: 等の種別プレフィックスは任意。テキストのUTF-8/LFは .gitattributes と .editorconfig を基本とする。
 
 ## PRとレビュー
 
