@@ -8,21 +8,25 @@
 
 施設台帳、設備台帳、点検・修繕履歴、水道・電気料金、予算、写真・図面を一元管理し、維持管理と業務引継ぎを支援します。最初の対象は都市公園・児童遊園・農村公園です。将来的な公共施設への展開を考慮しますが、初期開発では公園管理の課題解決を優先します。
 
+LGUG — Local Government Underground の共同開発プロジェクトです。
+
 ## 現在の状態
 
 開発準備段階です。本番アプリケーション、技術構成、運用環境は未確定です。実業務データを投入しないでください。
 
-- [モックアップ v0.3](prototype/park-management-mockup-v3.html)：ダウンロードして Edge / Chrome で開く単一 HTML。架空データ、ブラウザ内保存、サーバー不要。開発時の画面・操作の参考資料であり、本番実装ではありません。
+- [モックアップ v0.3](prototype/park-management-mockup-v3.html)：ダウンロードして Edge / Chrome で開く単一 HTML。架空データ、ブラウザ内保存、サーバー不要。画面・操作の参考資料であり、本番実装ではありません。
 - [要求仕様](docs/requirements.md)
-- [データモデル案](docs/data-model.md)
-- [UI設計](docs/ui-design.md)
 - [開発ロードマップ](docs/roadmap.md)
-- [開発ガイド・検証](docs/development.md)
-- [リポジトリ運用・設定](docs/repository-rules.md)
-- [AIエージェント向け指示](AGENTS.md)
-- [コントリビューション](CONTRIBUTING.md)
-- [セキュリティ](SECURITY.md)
+- [ドキュメント一覧・正本](docs/README.md)：設計、開発、品質、運用、公開の参照先
+
+## 共同開発
+
+不具合報告、改善提案、実装、検証、ドキュメント改善を歓迎します。
+
+[共同開発ガイド](CONTRIBUTING.md)、[リポジトリ運用](docs/repository-rules.md)、[AIエージェント向け指示](AGENTS.md)を参照してください。脆弱性の報告や実データの取り扱いは[セキュリティポリシー](SECURITY.md)に従ってください。
 
 ## ライセンス
 
-既存の [MIT License](LICENSE) に従います。依存ライブラリや画像等の第三者権利は別途確認します。自治体の実データや非公開資料を本リポジトリへ登録しないでください。
+FaciFolio本体は [MIT License](LICENSE) の下で提供します。著作権表示は LGUG - Local Government Underground contributors とし、個々の権利の帰属は変更しません。
+
+Contribution の提供権限・AI生成物・第三者素材の扱いは [CONTRIBUTING.md](CONTRIBUTING.md)、同梱する第三者素材の通知は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照してください。MIT License の採用はリポジトリの公開や、本番利用の承認を意味しません。

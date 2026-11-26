@@ -1,0 +1,29 @@
+# ドキュメント一覧・正本
+
+各文書の責務を以下に定める。同じルールを別文書で再定義せず、必要な箇所から正本を参照する。個別仕様に矛盾があれば、実装で勝手に解決せずIssueで整理し、該当する正本を更新する。
+
+| 管理対象 | 正本・参照先 |
+|---|---|
+| プロジェクト概要・現在地 | [README.md](../README.md) |
+| 要求・業務ルール・受入条件 | [requirements.md](requirements.md) |
+| 論理データ構造・関連 | [data-model.md](data-model.md) |
+| 画面・UI・デザイン | [ui-design.md](ui-design.md) |
+| 開発の段階・優先順位 | [roadmap.md](roadmap.md) |
+| 開発環境・検証・レビュー方法 | [development.md](development.md) |
+| 維持すべき品質条件 | [quality-invariants.md](quality-invariants.md) |
+| Git/GitHub・並行作業・権限 | [repository-rules.md](repository-rules.md) |
+| AIに委任する作業 | [AGENTS.md](../AGENTS.md) |
+| Contribution・提供権限 | [CONTRIBUTING.md](../CONTRIBUTING.md) |
+| 本体ライセンス | [LICENSE](../LICENSE) |
+| 第三者資材・ライセンス通知 | [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) |
+| セキュリティ・脆弱性報告 | [SECURITY.md](../SECURITY.md) |
+| リリース・公開・バージョン | [release.md](release.md) |
+| 個別の設計判断 | [ADR](adr/README.md) |
+| 変更履歴 | [CHANGELOG.md](../CHANGELOG.md) |
+| モックアップ・参考実装 | [prototype](../prototype/README.md) |
+
+## 変更時の扱い
+
+要求、データ構造、セキュリティ、公開方式などの重要な変更は、Issueで理由・影響・受入条件を整理する。技術・設計上の判断はADRに残し、確定した内容を各正本に反映する。ADRは判断の経緯を保持し、現行仕様の代替とはしない。
+
+技術選定後にアーキテクチャ設計・実行環境・具体的なCI手順を追加する。実装と実証の進捗に合わせて配備、更新、バックアップ・復元、管理者・利用者向けガイドを整備する。未確定・未実装の事項を完成済みとして記載しない。
