@@ -27,7 +27,7 @@
 | 機能・品質 | [要求仕様](requirements.md) の対象範囲、[品質不変条件](quality-invariants.md)、必要な回帰・受入検証を満たす |
 | セキュリティ | [SECURITY.md](../SECURITY.md) に従い、認証・認可、添付配信、公開領域、依存脆弱性等を確認 |
 | 運用 | 対応環境で導入・更新・必要なロールバック、バックアップ・復元を確認 |
-| 配布物・権利 | 対象コミットと成果物の対応、公開対象/除外対象、実データ・秘密の混入防止、[LICENSE](../LICENSE)、[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)、貢献者記録を確認 |
+| 配布物・権利 | 対象コミットと成果物の対応、公開対象/除外対象、実データ・秘密の混入防止、[LICENSE](../LICENSE)、[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)、貢献者記録、[閉域配備・長期保守方針](deployment-maintenance.md) に定めるZIP・SHA-256・構成情報を確認 |
 | 文書 | バージョン、変更履歴、対応環境、導入・更新・操作・制約が実装と整合する |
 | 承認 | 検証結果・未確認事項・残存リスクを記録し、管理者が公開を承認する |
 

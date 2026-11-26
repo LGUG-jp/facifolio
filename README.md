@@ -12,7 +12,7 @@ LGUG — Local Government Underground の共同開発プロジェクトです。
 
 ## 現在の状態
 
-開発準備段階です。本番アプリケーション、技術構成、運用環境は未確定です。実業務データを投入しないでください。
+開発準備段階です。閉域Windows Server/IISでの導入・長期保守を優先し、PHP + HTML/CSS + Vanilla TypeScript + SQLiteを基本とする[技術方針案](docs/adr/0001-technology-stack.md)を検討しています。本番アプリケーションは未実装で、対応環境は実機検証後に確定します。実業務データを投入しないでください。
 
 - [モックアップ v0.3](prototype/park-management-mockup-v3.html)：ダウンロードして Edge / Chrome で開く単一 HTML。架空データ、ブラウザ内保存、サーバー不要。画面・操作の参考資料であり、本番実装ではありません。
 - [要求仕様](docs/requirements.md)
