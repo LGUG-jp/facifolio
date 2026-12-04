@@ -2,6 +2,10 @@
 
 LGUG — Local Government Underground の共同開発へのご協力ありがとうございます。機能開発だけでなく、不具合報告、業務要件の提案、検証、文書改善も歓迎します。
 
+## 共通開発標準
+
+[LGUG-jp共通開発標準 v1.0](https://github.com/LGUG-jp/.github/blob/development-standard-v1.0/DEVELOPMENT_STANDARD.md) を、現在の非公開・架空データによる設計・試作段階に適用します。固有の必須条件は [リポジトリ運用](docs/repository-rules.md)、[開発ガイド](docs/development.md)、[品質不変条件](docs/quality-invariants.md)、[リリース方針](docs/release.md) を正本とし、日常作業で共通標準の全文参照を要求しません。本実装・外部公開への移行前には該当する必須条件を確認します。
+
 ## 作業の進め方
 
 1. 類似するIssueを確認し、背景・目的・対象範囲・受入条件を共有します。軽微な変更の扱いは [リポジトリ運用](docs/repository-rules.md) に従います。
