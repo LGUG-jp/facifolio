@@ -2,7 +2,7 @@
 
 - 状態：提案（PRレビューで方針合意、実環境検証で適合性を確認）
 - 日付：2026-11-26
-- 関連：[Issue #2](https://github.com/LGUG-jp/facifolio-dev/issues/2)、[Issue #4](https://github.com/LGUG-jp/facifolio-dev/issues/4)
+- 関連：[Issue #2](https://github.com/LGUG-jp/facifolio/issues/2)、[Issue #4](https://github.com/LGUG-jp/facifolio/issues/4)
 
 ## 背景・制約
 

@@ -4,12 +4,12 @@ LGUG — Local Government Underground の共同開発へのご協力ありがと
 
 ## 共通開発標準
 
-[LGUG-jp共通開発標準 v1.0](https://github.com/LGUG-jp/.github/blob/development-standard-v1.0/DEVELOPMENT_STANDARD.md) を、現在の非公開・架空データによる設計・試作段階に適用します。固有の必須条件は [リポジトリ運用](docs/repository-rules.md)、[開発ガイド](docs/development.md)、[品質不変条件](docs/quality-invariants.md)、[セキュリティ方針](SECURITY.md)、[リリース方針](docs/release.md) を正本とし、日常作業で共通標準の全文参照を要求しません。本実装・外部公開への移行前には該当する必須条件を確認します。
+[LGUG-jp共通開発標準 v1.0](https://github.com/LGUG-jp/.github/blob/development-standard-v1.0/DEVELOPMENT_STANDARD.md) を、現在の公開リポジトリでの架空データによる設計・試作段階に適用します。固有の必須条件は [リポジトリ運用](docs/repository-rules.md)、[開発ガイド](docs/development.md)、[品質不変条件](docs/quality-invariants.md)、[セキュリティ方針](SECURITY.md)、[リリース方針](docs/release.md) を正本とし、日常作業で共通標準の全文参照を要求しません。本実装への移行前および正式リリース前には該当する必須条件を確認します。公開後も [リリース方針](docs/release.md) に定める機密情報の検査を行います。
 
 ## 作業の進め方
 
 1. 類似するIssueを確認し、背景・目的・対象範囲・受入条件を共有します。軽微な変更の扱いは [リポジトリ運用](docs/repository-rules.md) に従います。
-2. 最新の main から作業ブランチを作成します。大きな仕様変更・技術選定はIssueで合意します。
+2. 最新の main から作業ブランチを作成します。Write権限のない外部協力者はフォークを利用し、PRを送ってください。大きな仕様変更・技術選定はIssueで合意します。
 3. 変更を実施し、[開発ガイド](docs/development.md) に従い影響範囲の検証を行います。
 4. PRを作成し、変更内容、関連Issue、検証結果、残るリスクを記載します。レビュー・マージ・並行作業の正本は [リポジトリ運用](docs/repository-rules.md) です。
 
@@ -27,6 +27,8 @@ FaciFolio本体は [MIT License](LICENSE) の下で提供します。Contributor
 共通の著作権表示はプロジェクトとしての表記であり、個々の著作権の譲渡やLGUGへの権利移転を定めるものではありません。現段階では追加のCLAを導入しません。必要性が生じた場合は別途協議します。
 
 ## 安全な共同開発
+
+リポジトリ、コミット履歴、Issue、PRは公開されます。投稿・pushの前に公開可能な内容であることを確認してください。
 
 実際の施設名・非公開住所、図面、写真、点検者情報、庁内構成、認証情報など、実業務データをリポジトリ、Issue、PR、外部AIへ送信しないでください。架空データを使います。権利・機密性が確認できない資料は取り込まないでください。
 

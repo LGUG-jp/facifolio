@@ -4,7 +4,7 @@
 
 ## リポジトリ・作業管理
 
-- 所有者：LGUG-jp、リポジトリ：facifolio-dev、既定ブランチ：main、公開範囲：Private。文書はリポジトリ内で管理し、Wikiは原則使用しない。
+- 所有者：LGUG-jp、リポジトリ：facifolio、既定ブランチ：main、公開範囲：Public。文書はリポジトリ内で管理し、Wikiは原則使用しない。
 - 不具合、機能追加、リファクタリング、運用変更は原則Issueを起点とする。誤字修正等の軽微な変更は、単独Issueを必須とせずPRに目的と確認結果を記載すればよい。
 - Issueは該当テンプレートを用い、背景・目的・対象範囲・対象外・受入条件・確認方法を必要に応じて記載する。形式的な記入は求めない。
 - 1 PRは関連する変更に限定し、複数の独立したIssueをまとめて解決しない。重要な設計判断は [ADR](adr/README.md) に記録する。
@@ -54,22 +54,22 @@ CODEOWNERSは実際のアカウント・チーム・責任範囲が確定して�
 
 ## GitHub管理者向け設定チェックリスト
 
-2026-11-26の初期確認ではPrivate、main、MIT License、3種類のマージ方式有効、auto-merge無効、main保護なし。Rulesets取得はプラン制約、branch protection詳細取得は接続権限の制約で403。これは初期確認時点の記録であり、現在の設定値を保証しない。以下は推奨設定であり、この文書の更新自体は管理画面へ反映しない。
+公開移行後の推奨設定を以下に示す。この文書は管理画面の設定値や検証結果を保証しない。管理者が実際の設定値を確認し、必要な変更を行う。
 
 | 設定場所 | 推奨値 |
 |---|---|
 | About / Description | 自治体向け公共施設・設備管理システム。施設台帳、点検・修繕、光熱費、予算、写真・図面を一元管理。 |
-| Topics | municipal, facility-management, asset-management, civic-tech |
+| Topics | municipal, local-government, facility-management, asset-management, park-management, civic-tech, lgug |
 | Settings / General | Issues 有効、Wiki 原則無効、Discussions は必要に応じて |
 | Pull Requests | Allow squash merging のみ有効、merge commit・rebase 無効 |
 | Pull Requests | Automatically delete head branches 有効、auto-merge 当初無効 |
 | Default branch | main |
 | Rules / Rulesets または Branches | 対応プランの場合、mainへのPR必須・会話解決必須、force push・削除禁止。承認レビュー数は必須にしない。必要なCI導入後にステータスチェックを必須化 |
-| Actions / General | Workflow permissions は read-only を基本、ActionsによるPR作成・承認は原則無効、必要なActionのみ許可 |
+| Actions / General | Workflow permissions は read-only を基本、ActionsによるPR作成・承認は原則無効、必要なActionのみ許可、外部コントリビューターのワークフロー実行は承認を要求 |
 | Access / Collaborators and teams | 最小権限。追加・変更は別途承認 |
-| Security | 利用可能な依存関係・脆弱性・シークレット検出機能を有効化。プラン制限を確認 |
+| Security | Dependency graph、Dependabot alerts/security updates、Secret scanning、Push protection、Private vulnerability reportingを利用可能な範囲で有効化。Code scanningは本実装に合わせて導入 |
 | Pages | 当初無効。モックの公開は別途判断 |
 
-[General settings](https://github.com/LGUG-jp/facifolio-dev/settings) / [Rulesets](https://github.com/LGUG-jp/facifolio-dev/settings/rules) / [Actions settings](https://github.com/LGUG-jp/facifolio-dev/settings/actions)
+[General settings](https://github.com/LGUG-jp/facifolio/settings) / [Rulesets](https://github.com/LGUG-jp/facifolio/settings/rules) / [Actions settings](https://github.com/LGUG-jp/facifolio/settings/actions)
 
-プランの制約がある場合は、保護機能のためだけに公開化せず、PRベースの運用で徹底する。設定状況が必要な場合は管理者が確認し、推奨方針と区別する。
+公開移行に伴い、過去のコミット履歴・Issue・PR・Actionsログ等の公開範囲と機密情報の混入を確認する。公開前の検査結果が確認できない場合の扱いは [リリース方針](release.md) に従う。ローカルの旧origin URLは `git remote set-url origin https://github.com/LGUG-jp/facifolio.git` 等で利用中の認証方式に合わせて更新し、`git remote -v` で確認する。
