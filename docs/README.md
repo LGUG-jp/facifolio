@@ -10,7 +10,7 @@
 | 実装規約・IIS/Docker 配布構成 | [implementation-conventions.md](implementation-conventions.md) |
 | 閉域配備・依存管理・長期保守 | [deployment-maintenance.md](deployment-maintenance.md) |
 | 論理データ構造・関連 | [data-model.md](data-model.md) |
-| DB 分離・認証・認可 | [認証・認可基本設計](authentication-authorization.md)（付属：[最小技術検証条件](authentication-authorization/validation-scenarios.md)） |
+| DB 分離・認証・認可 | [認証・認可基本設計](authentication-authorization.md)（付属：[権限割当・アカウント運用・監査の詳細設計案](authentication-authorization/operations.md)、[最小技術検証条件](authentication-authorization/validation-scenarios.md)） |
 | パラメータ・設定・履歴保全設計 | [parameter-design.md](parameter-design.md)（付属：[標準テンプレート](parameter-design/standard-templates.md)、[机上検証](parameter-design/validation-scenarios.md)） |
 | 画面・UI・デザイン | [ui-design.md](ui-design.md) |
 | 開発の段階・優先順位 | [roadmap.md](roadmap.md) |
