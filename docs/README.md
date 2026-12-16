@@ -11,6 +11,7 @@
 | 閉域配備・依存管理・長期保守 | [deployment-maintenance.md](deployment-maintenance.md) |
 | 論理データ構造・関連 | [data-model.md](data-model.md) |
 | パラメータ・設定・履歴保全設計 | [parameter-design.md](parameter-design.md)（付属：[標準テンプレート](parameter-design/standard-templates.md)、[机上検証](parameter-design/validation-scenarios.md)） |
+| 同時編集・競合制御・性能検証 | [concurrency-and-reliability.md](concurrency-and-reliability.md) |
 | 画面・UI・デザイン | [ui-design.md](ui-design.md) |
 | 開発の段階・優先順位 | [roadmap.md](roadmap.md) |
 | 開発環境・検証・レビュー方法 | [development.md](development.md) |
