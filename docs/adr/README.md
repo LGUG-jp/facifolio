@@ -9,3 +9,4 @@
 ## 記録一覧
 
 - [0001: 閉域運用・継続保守を優先する技術スタック](0001-technology-stack.md)（提案）
+- [0002: パラメータ設計・設定管理と履歴保全方式](0002-parameter-and-history-preservation.md)（提案）
