@@ -7,19 +7,20 @@
 > [!WARNING]
 > **開発初期段階（正式リリース前）**
 >
-> 現在は要求整理・設計・試作を進めており、開発過程を公開しています。仕様・画面・技術構成は今後変更される可能性があります。本番アプリケーションは未実装で、実業務での利用は想定していません。実業務データを入力しないでください。
+> v0.7 で要求探索用の試作を終え、要求整理と基本設計を進めています。仕様・画面・技術構成は今後変更される可能性があります。本番アプリケーションは未実装です。実業務データを入力しないでください。
 
 ## 目的
 
-施設台帳、設備台帳、点検・修繕履歴、水道・電気料金、予算、写真・図面を一元管理し、維持管理と業務引継ぎを支援します。最初の対象は都市公園・児童遊園・農村公園です。将来的な公共施設への展開を考慮しますが、初期開発では公園管理の課題解決を優先します。
+施設・設備の台帳から、点検、作業日誌、修繕、光熱費、予算、写真・図面をたどれるようにし、維持管理と業務引継ぎを支援します。
+公園管理と施設管理の両方を初期設計に含め、まず公園管理の業務を優先します。
 
 LGUG — Local Government Underground の共同開発プロジェクトです。
 
 ## 現在の状態
 
-閉域Windows Server/IISでの導入・長期保守を優先し、PHP + HTML/CSS + Vanilla TypeScript + SQLiteを基本とする[技術方針案](docs/adr/0001-technology-stack.md)を検討しています。対応環境は実機検証後に確定します。
+PHP + HTML/CSS + Vanilla TypeScript + SQLite の[技術方針案](docs/adr/0001-technology-stack.md)を基に、[Windows Server/IIS 用 ZIP と Linux 用 Docker イメージ](https://github.com/LGUG-jp/facifolio/issues/20)を初期設計から検討します。対応環境は実機検証後に確定します。
 
-- [モックアップ v0.3](prototype/park-management-mockup-v3.html)：ダウンロードして Edge / Chrome で開く単一 HTML。架空データ、ブラウザ内保存、サーバー不要。画面・操作の参考資料であり、本番実装ではありません。
+- [公園管理モックアップ v0.7](prototype/facifolio-mockup-v0.7.html)（[開き方と制約](prototype/README.md)）：機能と業務フローの最終参照版です。
 - [要求仕様](docs/requirements.md)
 - [開発ロードマップ](docs/roadmap.md)
 - [ドキュメント一覧・正本](docs/README.md)：設計、開発、品質、運用、公開の参照先
