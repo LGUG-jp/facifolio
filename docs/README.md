@@ -7,6 +7,7 @@
 | プロジェクト概要・現在地 | [README.md](../README.md) |
 | 要求・業務ルール・受入条件 | [requirements.md](requirements.md) |
 | アーキテクチャ・技術構成 | [architecture.md](architecture.md) |
+| 実装規約・IIS/Docker 配布構成 | [implementation-conventions.md](implementation-conventions.md) |
 | 閉域配備・依存管理・長期保守 | [deployment-maintenance.md](deployment-maintenance.md) |
 | 論理データ構造・関連 | [data-model.md](data-model.md) |
 | パラメータ・設定・履歴保全設計 | [parameter-design.md](parameter-design.md)（付属：[標準テンプレート](parameter-design/standard-templates.md)、[机上検証](parameter-design/validation-scenarios.md)） |
