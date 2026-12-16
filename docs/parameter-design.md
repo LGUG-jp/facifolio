@@ -233,7 +233,7 @@ SQLite（`PRAGMA foreign_keys = ON`）を前提とした論理構造。物理テ
 
 ### 4.6 分類 6：権限・利用範囲
 
-認可モデル・DB 分離方式・認証の正式仕様は [Issue #10](https://github.com/LGUG-jp/facifolio/issues/10) を正本とし、本書では設定パラメータとしての境界を定義する。
+認可モデル・DB 分離方式・認証は [Issue #10](https://github.com/LGUG-jp/facifolio/issues/10) で扱う。検証時の判定規則は[認証・認可基本設計](authentication-authorization.md)を参照し、本書では設定パラメータとしての境界を定義する。
 
 | キー / 項目名 | 目的 | 型・表現 | 初期値 | 必須 | 許容値・制約 | 変更者 | 適用範囲 | 変更時の影響 |
 |---|---|---|---|---|---|---|---|---|
