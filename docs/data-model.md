@@ -12,7 +12,7 @@
 | Budget（予算） | ID、年度、費目、予算額、変更情報（補正の扱いは要確認） |
 | Attachment（写真・図面等） | ID、施設ID、設備ID（任意）、種別、保存キー、元ファイル名、MIME、サイズ、作成者・日時 |
 | PlanMarker（図面マーカー） | ID、図面ID、設備ID、ページ（PDF対応時）、正規化座標 x/y（0～1） |
-| User / Role / AuditEvent | 認証方式決定後に設計。誰が何をいつ変更したか、権限・所管境界を管理 |
+| User / Role / AuditEvent | [認証・認可基本設計](authentication-authorization.md)第 2 節の検証用モデルを参照。所属、役割、管理範囲を区別し、誰が何をいつ変更したかを記録 |
 
 ## 関係と不変条件
 
