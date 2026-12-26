@@ -4,7 +4,26 @@
 
 ## 現在の起動方法
 
-[モックアップ v0.7 の開き方と制約](../prototype/README.md)を参照する。アプリケーションの実行・ビルド・DB環境は技術選定後に追記する。
+[公園管理モックアップ v0.7](../prototype/facifolio-mockup-v0.7.html) は単一の HTML ファイルで、Edge または Chrome で直接開ける。パッケージのインストール、ビルド、サーバーや DB の起動、環境変数の設定は不要。架空のデータだけを使い、保存に関する制約は[モックアップの説明](../prototype/README.md)を参照する。
+
+本番アプリケーションの実行・ビルド・DB環境は技術選定後に追記する。
+
+### モックアップの JavaScript 構文チェック（任意）
+
+Node.js が使える場合は、リポジトリのルートで次のコマンドを実行すると、v0.7 の HTML に埋め込まれたスクリプトを実行せずに構文を確認できる。
+
+```sh
+node -e "
+const fs = require('node:fs')
+const html = fs.readFileSync('prototype/facifolio-mockup-v0.7.html', 'utf8')
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)]
+if (scripts.length === 0) throw new Error('スクリプトが見つかりません')
+for (const [, source] of scripts) new (require('node:vm').Script)(source)
+console.log(scripts.length + ' 件の構文チェックに成功しました')
+"
+```
+
+このコマンドは属性のない `<script>` 要素を対象とする。画面操作や `localStorage` への保存は確認できない。
 
 ## 技術選定で決めること
 
