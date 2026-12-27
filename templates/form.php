@@ -6,7 +6,7 @@ $fields = match ($page) {
   'organization' => [
     'municipality' => '自治体名', 'department' => '所管部署',
     'admin' => '管理者のログイン名', 'staff' => '職員のログイン名',
-    'grant' => 'この職員に上記の所管部署の公園台帳を閲覧・登録する権限を付与する',
+    'grant' => 'この職員に上記の所管部署の公園台帳を閲覧・登録・編集する権限を付与する',
   ],
   'standard' => ['domain' => '公園領域を利用し、次の標準設定を適用する'],
   'confirm' => [],
@@ -35,7 +35,7 @@ $submit = match ($page) {
       <dt>自治体名</dt><dd><?= html($input['municipality']) ?></dd>
       <dt>所管部署</dt><dd><?= html($input['department']) ?></dd>
       <dt>管理者</dt><dd><?= html($input['admin']) ?>（台帳権限なし）</dd>
-      <dt>職員</dt><dd><?= html($input['staff']) ?>（上記部署の公園台帳を閲覧・登録）</dd>
+      <dt>職員</dt><dd><?= html($input['staff']) ?>（上記部署の公園台帳を閲覧・登録・編集）</dd>
       <dt>利用領域</dt><dd>公園</dd>
     </dl>
   <?php endif ?>

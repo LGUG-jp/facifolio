@@ -2,10 +2,12 @@
 declare(strict_types=1);
 
 $selected = $v['selected'];
+$inResults = false;
 $baseUrl = '/?page=parks&department_id=' . $v['departmentId'];
 $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
 ?>
 <?php if ($v['saved']): ?><p class="success" role="status">公園を登録しました。</p><?php endif ?>
+<?php if ($v['updated']): ?><p class="success" role="status">変更を受け付けました。現在の公園詳細を表示しています。</p><?php endif ?>
 <form class="search" role="search" method="get" action="/">
   <input type="hidden" name="page" value="parks">
   <input type="hidden" name="department_id" value="<?= html($v['departmentId']) ?>">
@@ -35,6 +37,7 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
       <ul>
         <?php foreach ($v['parks'] as $park):
           $current = $selected && $park['id'] === $selected['id'];
+          $inResults = $inResults || $current;
           ?>
           <li>
             <a id="park-<?= html($park['id']) ?>" href="<?= html($listUrl . '&id=' . $park['id']) ?>#detail"<?= $current ? ' aria-current="true"' : '' ?>>
@@ -53,11 +56,19 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
       <h3><?= html($selected['name']) ?></h3>
       <dl>
         <dt>台帳ID</dt><dd><code><?= html($selected['id']) ?></code></dd>
+        <dt>版</dt><dd><?= html($selected['version']) ?></dd>
         <dt>所管部署</dt><dd><?= html($selected['department']) ?></dd>
         <dt>登録日時</dt><dd><time datetime="<?= html($selected['created_at']) ?>"><?= html((new DateTimeImmutable($selected['created_at']))->format('Y年n月j日 H:i:s')) ?></time></dd>
       </dl>
       <div class="actions">
-        <a href="#park-<?= html($selected['id']) ?>">一覧の選択行へ</a>
+        <?php if ($v['canCreate']): ?>
+          <a class="button" href="<?= html('/?page=edit&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q'])) ?>">公園名を編集</a>
+        <?php endif ?>
+        <?php if ($inResults): ?>
+          <a href="#park-<?= html($selected['id']) ?>">一覧の選択行へ</a>
+        <?php else: ?>
+          <span>選択中の公園は検索条件に一致しません。</span>
+        <?php endif ?>
         <a href="<?= html($listUrl) ?>#results">選択を解除</a>
       </div>
     <?php else: ?>

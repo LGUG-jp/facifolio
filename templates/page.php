@@ -22,6 +22,7 @@ function renderPage(string $page, array $v): void
     'login' => 'ログイン',
     'parks' => $v['department'] === '' ? '利用権限のご案内' : '公園台帳',
     'new' => '公園の登録',
+    'edit' => '公園名の編集',
     'error' => '処理を完了できませんでした',
     default => '初期設定：' . $steps[$page],
   };
@@ -36,6 +37,8 @@ function renderPage(string $page, array $v): void
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= html($title) ?> | FaciFolio</title>
   <link rel="stylesheet" href="/assets/app.css">
+  <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
+  <?php if ($page === 'edit' || ($v['retryPage'] ?? '') === 'edit'): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
 <body>
   <a class="skip" href="#main">本文へ移動</a>
@@ -90,6 +93,9 @@ function renderPage(string $page, array $v): void
         <?php endif ?>
       </div>
     <?php endif ?>
+    <?php if ($error?->status === 500): ?>
+      <p>保存結果を確認し、解決しない場合は管理者に障害識別子 <code><?= html(requestId()) ?></code> をお知らせください。</p>
+    <?php endif ?>
     <?php if ($ledger): ?>
       <?php require __DIR__ . '/parks.php' ?>
     <?php elseif ($page === 'parks'): ?>
@@ -104,13 +110,15 @@ function renderPage(string $page, array $v): void
       </dl>
       <p>発行から<?= intdiv(AUTH_TOKEN_SECONDS, 60) ?>分以内に、本人が一度だけ使用できます。</p>
       <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
+    <?php elseif ($page === 'edit'): ?>
+      <?php require __DIR__ . '/edit.php' ?>
     <?php elseif ($page === 'error'): ?>
       <?php if (isset($v['submittedName'])): ?>
         <p>送信した公園名を控え、登録状況を確認してください。</p>
         <dl><dt>入力した公園名</dt><dd><?= html($v['submittedName']) ?></dd></dl>
       <?php endif ?>
       <?php if (isset($v['retry'])): ?>
-        <form class="fields" method="post" action="/?page=new">
+        <form class="fields" method="post" action="/?page=<?= html($v['retryPage']) ?>">
           <?php csrfInput() ?>
           <?php foreach ($v['retry'] as $field => $value): ?>
             <input type="hidden" name="<?= html($field) ?>" value="<?= html($value) ?>">

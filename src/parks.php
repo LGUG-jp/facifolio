@@ -28,7 +28,7 @@ function searchName(string $name): string
 
 function findPark(PDO $db, int $department, int $id): array
 {
-  $query = $db->prepare("SELECT f.id, f.name, d.name AS department, f.version, f.created_at
+  $query = $db->prepare("SELECT f.id, f.name, f.department_id, d.name AS department, f.version, f.created_at
     FROM facilities f JOIN departments d ON d.id = f.department_id
     WHERE f.domain = 'park' AND f.department_id = ? AND f.id = ?");
   $query->execute([$department, $id]);
@@ -55,34 +55,113 @@ function registerPark(PDO $db, array $input): int
       throw new HttpError(403, 'この部署に公園を登録する権限がありません。');
     }
     $name = textField($input, 'name', '公園名');
-    $key = $input['key'] ?? '';
-    if (!preg_match('/\A[0-9a-f]{32}\z/', $key)) {
-      throw new HttpError(422, '登録画面を開き直してください。');
-    }
+    $key = saveKey($input);
     $hash = hash('sha256', $name);
-    $lookup = $db->prepare("SELECT facility_id, request_hash, expires_at FROM save_receipts
-      WHERE created_by = ? AND operation_type = 'create' AND domain = 'park'
-        AND department_id = ? AND idempotency_key = ?");
-    $lookup->execute([$userId, $department, $key]);
-    $prior = $lookup->fetch();
-    $now = nowJst();
-    if ($prior) {
-      $park = findPark($db, $department, $prior['facility_id']);
-      if ($prior['expires_at'] <= $now || $prior['request_hash'] !== $hash) {
-        throw new HttpError(409, 'この操作は既に受け付けました。一覧で登録内容を確認してください。');
-      }
-      return $park['id'];
+    $scope = [$userId, 'create', $department, $key];
+    $prior = priorSave($db, $scope, $hash);
+    if ($prior !== null) {
+      return findPark($db, $department, $prior)['id'];
     }
     $db->prepare("INSERT INTO facilities(domain, department_id, name, search_name, created_by, created_at)
-      VALUES ('park', ?, ?, ?, ?, ?)")->execute([$department, $name, searchName($name), $userId, $now]);
+      VALUES ('park', ?, ?, ?, ?, ?)")->execute([$department, $name, searchName($name), $userId, nowJst()]);
     $id = (int) $db->lastInsertId();
-    $db->prepare('DELETE FROM save_receipts WHERE rowid IN
-      (SELECT rowid FROM save_receipts WHERE expires_at <= ? LIMIT 50)')->execute([$now]);
-    $db->prepare("INSERT INTO save_receipts VALUES (?, 'create', 'park', ?, ?, ?, ?, ?)")
-      ->execute([$userId, $department, $key, $hash, $id, (new DateTimeImmutable($now))->modify('+1 day')->format(DATE_ATOM)]);
+    recordSave($db, $scope, $hash, $id);
     audit($db, $userId, 'park.create', $id, [
       'department_id' => $department, 'name' => $name, 'version' => 1,
     ]);
     return $id;
   });
+}
+
+function saveKey(array $input): string
+{
+  $key = $input['key'] ?? '';
+  if (!preg_match('/\A[0-9a-f]{32}\z/', $key)) {
+    throw new HttpError(422, '入力画面を開き直してください。');
+  }
+  return $key;
+}
+
+function priorSave(PDO $db, array $scope, string $hash): ?int
+{
+  $lookup = $db->prepare("SELECT facility_id, request_hash, expires_at FROM save_receipts
+    WHERE created_by = ? AND operation_type = ? AND domain = 'park'
+      AND department_id = ? AND idempotency_key = ?");
+  $lookup->execute($scope);
+  $prior = $lookup->fetch();
+  if (!$prior) {
+    return null;
+  }
+  if ($prior['expires_at'] <= nowJst() || $prior['request_hash'] !== $hash) {
+    throw new HttpError(409, 'この操作は既に受け付けました。一覧で保存内容を確認してください。', reason: 'IDEMPOTENCY_CONFLICT');
+  }
+  return $prior['facility_id'];
+}
+
+function recordSave(PDO $db, array $scope, string $hash, int $id): void
+{
+  $now = nowJst();
+  $db->prepare('DELETE FROM save_receipts WHERE rowid IN
+    (SELECT rowid FROM save_receipts WHERE expires_at <= ? LIMIT 50)')->execute([$now]);
+  $db->prepare("INSERT INTO save_receipts VALUES (?, ?, 'park', ?, ?, ?, ?, ?)")
+    ->execute([...$scope, $hash, $id, (new DateTimeImmutable($now))->modify('+1 day')->format(DATE_ATOM)]);
+}
+
+function editablePark(PDO $db, array $access, int $department, int $id): array
+{
+  if (!isset($access[$department])) {
+    throw new HttpError(404, '対象が見つかりません。');
+  }
+  $park = findPark($db, $department, $id);
+  if ($access[$department]['role'] !== 'staff') {
+    throw new HttpError(403, 'この公園を編集する権限がありません。');
+  }
+  return $park;
+}
+
+function updatePark(PDO $db, array $input): void
+{
+  $department = positiveId($input['department_id'] ?? '');
+  $id = positiveId($input['id'] ?? '');
+  $error = transaction($db, function () use ($db, $input, $department, $id) {
+    $userId = currentUser($db)['id'];
+    try {
+      $park = editablePark($db, parkAccess($db, $userId), $department, $id);
+    } catch (HttpError $denied) {
+      audit($db, $userId, 'park.denied', $id, ['department_id' => $department]);
+      return $denied;
+    }
+    $name = textField($input, 'name', '公園名');
+    $expected = $input['expected_version'] ?? '';
+    if ((int) $expected < 1 || (string) (int) $expected !== $expected) {
+      throw new HttpError(422, '編集を開始した版を確認できません。公園詳細から開き直してください。');
+    }
+    $version = (int) $expected;
+    $scope = [$userId, 'update', $department, saveKey($input)];
+    $hash = hash('sha256', json_encode([$id, $version, $name], JSON_THROW_ON_ERROR));
+    if (priorSave($db, $scope, $hash) !== null) {
+      return null;
+    }
+    $change = $db->prepare("UPDATE facilities SET name = ?, search_name = ?, version = version + 1
+      WHERE id = ? AND domain = 'park' AND department_id = ? AND version = ?");
+    $change->execute([$name, searchName($name), $id, $department, $version]);
+    if (!$change->rowCount()) {
+      audit($db, $userId, 'park.conflict', $id, [
+        'department_id' => $department, 'expected_version' => $version, 'version' => $park['version'],
+      ]);
+      return new HttpError(409, '別の職員が先に保存しました。あなたの変更は未保存です。',
+        reason: 'VERSION_CONFLICT', latest: $park);
+    }
+    recordSave($db, $scope, $hash, $id);
+    audit($db, $userId, 'park.update', $id, [
+      'department_id' => $department,
+      'before' => ['name' => $park['name'], 'version' => $version],
+      'after' => ['name' => $name, 'version' => $version + 1],
+    ]);
+    return null;
+  });
+  // 拒否・競合の監査を確定してから HTTP エラーを返す。
+  if ($error !== null) {
+    throw $error;
+  }
 }

@@ -1,6 +1,6 @@
 # 同時編集・競合制御・二重登録防止と性能検証基準
 
-状態：設計案（Issue #19 基本設計ドラフト）。本番コード未実装・実機未検証。実装規約・SQLite 接続設定は [実装規約・配布構成](implementation-conventions.md)、設定・CSV の基本契約は [パラメータ基本設計](parameter-design.md)、品質要件は [品質不変条件](quality-invariants.md) を参照する。関連 Issue：[Issue #19](https://github.com/LGUG-jp/facifolio/issues/19)、[Issue #4](https://github.com/LGUG-jp/facifolio/issues/4)、[Issue #10](https://github.com/LGUG-jp/facifolio/issues/10)、[Issue #12](https://github.com/LGUG-jp/facifolio/issues/12)、[Issue #18](https://github.com/LGUG-jp/facifolio/issues/18)。
+状態：設計案（Issue #19）。公園名の編集で版照合と再送に対応。公園台帳の[予備測定](development.md#公園台帳の負荷を予備測定する)と実機での正式な判定は区別する。実装規約・SQLite 接続設定は [実装規約・配布構成](implementation-conventions.md)、設定・CSV の基本契約は [パラメータ基本設計](parameter-design.md)、品質要件は [品質不変条件](quality-invariants.md) を参照する。関連 Issue：[Issue #19](https://github.com/LGUG-jp/facifolio/issues/19)、[Issue #4](https://github.com/LGUG-jp/facifolio/issues/4)、[Issue #10](https://github.com/LGUG-jp/facifolio/issues/10)、[Issue #12](https://github.com/LGUG-jp/facifolio/issues/12)、[Issue #18](https://github.com/LGUG-jp/facifolio/issues/18)。
 
 本書は、複数職員が同時利用する環境において先行更新の喪失・二重登録・データ破損を防ぎ、SQLite 上で最大同時利用者 10 人規模の業務を安定稼働させるための排他制御・冪等性・エラー契約・性能検証基準を定める。
 
@@ -64,7 +64,7 @@ SQLite の書込ロック制御（`BEGIN IMMEDIATE`）と `version` による楽
 
 | 対象業務 | 保持期間（初期案） | 再送・同時開始時の扱い |
 |---|---|---|
-| **単件新規登録** | **24 時間** | 同一キー・同一 `request_hash`・完了済 → 現在の認可を確認して既存結果を返却。異内容 → 拒否（`IDEMPOTENCY_CONFLICT`） |
+| **単件新規登録・公園名の編集** | **24 時間** | 現在の認可を確認し、同じキー・同じ内容なら保存済みの台帳 ID を返す。編集では対象 ID と編集開始時の版も照合する。内容が異なる場合は拒否（`IDEMPOTENCY_CONFLICT`） |
 | **CSV 取込・一括入力（`import_jobs`）** | **中長期保持**（実行履歴として保持。詳細保存期間は #10 の監査保存期間と整合） | 同一キー・同一内容・完了済 → 現在の認可を確認して既存サマリ返却。処理中 → 処理中通知。エラー修正後の再実行は **新しい `idempotency_key` を発行** |
 | **初期セットアップ（F-20）** | **永続保持**（`template_applications`） | 同一操作者の再送は冪等性キーで吸収し、**異なる担当者による同時開始** は `BEGIN IMMEDIATE` 内の `setup_completed = false` 条件付き更新で排他する。完了後は初期設定経路を永久閉鎖 |
 
