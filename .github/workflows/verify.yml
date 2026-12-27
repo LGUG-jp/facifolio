@@ -25,7 +25,7 @@ jobs:
     name: Repository checks
     needs: application
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - name: 本体の検査が成功したことを確認
@@ -75,3 +75,16 @@ jobs:
 
       - name: 必須テストの実行結果と件数を確認
         run: node scripts/run-tests.mjs
+
+      - name: 同一コミットの ZIP・イメージを生成し、再起動後の台帳を照合
+        shell: bash
+        run: |
+          uname -srmo
+          cat /etc/os-release
+          php -m
+          docker version --format '{{.Server.Version}}'
+          docker compose version
+          node scripts/package.mjs "$RUNNER_TEMP/offline"
+          cd "$RUNNER_TEMP/offline"
+          sha256sum --check SHA256SUMS
+          cut -f2-6,8 runtime.tsv | sort -u

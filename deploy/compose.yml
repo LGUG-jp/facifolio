@@ -1,0 +1,31 @@
+services:
+  web:
+    image: facifolio:git-REVISION
+    pull_policy: never
+    user: "${FACIFOLIO_UID:-33}:${FACIFOLIO_GID:-33}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,mode=1777
+    volumes:
+      - type: bind
+        source: ${FACIFOLIO_DATA:?}/config
+        target: /state/data/config
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${FACIFOLIO_DATA:?}/db
+        target: /state/data/db
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${FACIFOLIO_DATA:?}/storage
+        target: /state/data/storage
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${FACIFOLIO_DATA:?}/logs
+        target: /state/data/logs
+        bind: {create_host_path: false}
+networks:
+  default:
+    internal: true

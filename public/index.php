@@ -2,6 +2,11 @@
 declare(strict_types=1);
 
 ini_set('display_errors', '0');
+// 組み込みサーバーなどが存在しないファイルを index.php に転送しても画面を返さない。
+if (!in_array(explode('?', $_SERVER['REQUEST_URI'], 2)[0], ['/', '/index.php'], true)) {
+  http_response_code(404);
+  exit;
+}
 require_once __DIR__ . '/../src/bootstrap.php';
 require_once __DIR__ . '/../templates/page.php';
 

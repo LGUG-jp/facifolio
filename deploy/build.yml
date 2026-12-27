@@ -1,0 +1,8 @@
+services:
+  web:
+    image: facifolio:git-${REVISION:?}
+    build:
+      context: ${STAGING:?}
+      network: none
+      args:
+        REVISION: ${REVISION:?}
