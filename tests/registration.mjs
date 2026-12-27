@@ -78,6 +78,9 @@ try {
   sql('UPDATE auth_sessions SET last_seen_at=unixepoch()-60 WHERE user_id=2')
   const locked = await app.withLock('IMMEDIATE', () => staff(host, 'parks'))
   check(locked.status === 503, '利用時刻更新のロック超過')
+  const busy = await app.withLock('IMMEDIATE', () => staff(host, 'new', registration))
+  check(busy.status === 503 && hidden(busy.body, 'key') === registration.key && busy.body.includes(registration.name)
+    && busy.body.includes('value="1" selected'), '登録時のロック超過でも同じ入力・所管・キーで再試行')
   const invalid = await staff(host, 'parks&q=' + 'q'.repeat(101))
   check(invalid.status === 422 && !invalid.body.includes('（0件）') && !invalid.body.includes('該当する公園がありません'), '検索失敗を空結果と区別')
   sql(`CREATE TRIGGER audit_error BEFORE INSERT ON audit_events WHEN NEW.action='park.create'

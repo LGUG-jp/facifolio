@@ -103,14 +103,13 @@ function route(PDO $db, string $page, bool $post, array &$view): string
     }
     return $page;
   }
+  $user = currentUser($db, !$post);
   if ($post) {
-    currentUser($db);
     checkCsrf($_POST['csrf'] ?? '');
     if ($page === 'new') {
       $view['submittedName'] = $_POST['name'] ?? '';
     }
   }
-  $user = currentUser($db, true);
   if ($page === 'logout' && $post) {
     logout($db);
     redirectTo('login');
@@ -125,6 +124,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
     }
     $view['key'] = newKey();
     if ($post) {
+      currentUser($db, true);
       $id = registerPark($db, $_POST);
       $_SESSION['registered'] = $id;
       redirectTo('parks&id=' . $id);
