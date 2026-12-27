@@ -73,7 +73,7 @@ $db = "$data\db\facifolio.sqlite"
 $id = [guid]::NewGuid().ToString('N')
 $stage = "$Root\stage-$id"
 $previous = $env:FACIFOLIO_CONFIG_PATH
-$lock = [IO.FileStream]::new("$Root\.facifolio-lock", 'CreateNew', 'Write', 'None', 1, 'DeleteOnClose')
+$lock = [IO.FileStream]::new("$Root\.facifolio-lock", 'CreateNew', 'Write', 'None', 1, [IO.FileOptions]::DeleteOnClose)
 try {
     if ($Action -eq 'install') {
         if ([IO.Directory]::GetFileSystemEntries($Root).Length -ne 1) { throw 'Install requires an empty root.' }

@@ -25,7 +25,9 @@ function manage(action, { source = distribution, target = root, offline = action
   const args = [...ps, '-File', join(source, 'manage.ps1'), action, '-Root', target]
   if (offline) args.push('-Offline')
   // Never include init output (including on unexpected success) in test failures.
-  const result = spawnSync('powershell.exe', args, { cwd: temp, env: { ...env, ...overrides }, stdio: 'ignore' })
+  const result = spawnSync('powershell.exe', args, {
+    cwd: temp, env: { ...env, ...overrides }, stdio: ['ignore', 'ignore', reject ? 'ignore' : 'inherit'],
+  })
   if (result.error) throw result.error
   assert.equal(result.status, reject ? 1 : 0, `${action} (${target}, ${source})`)
 }
