@@ -18,7 +18,7 @@ $equipmentUrl = '/?page=equipment&department_id=' . $v['departmentId'] . '&id=' 
   <details class="equipment" id="equipment-<?= html($row['id']) ?>">
     <summary>
       <?= html($row['name']) ?> ／ <?= $retired ? '撤去済み' : '稼働中' ?>
-      <small><?= html($row['type_name']) ?> ／ 設備ID <?= html($row['id']) ?> ／ 管理番号 <?= html($row['management_no'] ?? '未登録') ?></small>
+      <small><?= html($row['type_name']) ?><?= $row['active'] ? '' : '（種別無効）' ?> ／ 設備ID <?= html($row['id']) ?> ／ 管理番号 <?= html($row['management_no'] ?? '未登録') ?></small>
     </summary>
     <dl>
       <dt>数量</dt><dd><?= html($row['quantity']) ?></dd>

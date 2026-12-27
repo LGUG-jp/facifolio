@@ -23,7 +23,8 @@ function renderPage(string $page, array $v): void
     'parks' => $v['department'] === '' ? '利用権限のご案内' : '公園台帳',
     'new' => '公園の登録',
     'edit' => '公園名の編集',
-    'equipment-settings' => '設備の移設設定',
+    'equipment-settings' => '設備種別と移設の設定',
+    'equipment-type' => $v['typeState']['type'] === null ? '設備種別の追加' : '設備種別の編集',
     'equipment' => match ($v['mode']) {
       'new' => '設備の新設登録', 'incoming' => '移設元を記録しない移設登録', 'move' => '別の公園へ移設',
     },
@@ -43,6 +44,7 @@ function renderPage(string $page, array $v): void
   <link rel="stylesheet" href="/assets/app.css">
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
+  <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
   <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
 <body>
@@ -86,7 +88,7 @@ function renderPage(string $page, array $v): void
     <div class="heading">
       <h1><?= html($title) ?></h1>
       <?php if ($page === 'parks' && $v['user']['is_admin']): ?>
-        <a class="button secondary" href="/?page=equipment-settings">設備の移設設定</a>
+        <a class="button secondary" href="/?page=equipment-settings">設備種別と移設の設定</a>
       <?php endif ?>
       <?php if ($ledger && $v['canCreate']): ?>
         <a class="button" href="/?page=new&amp;department_id=<?= html($v['departmentId']) ?>">公園を登録</a>
@@ -120,6 +122,8 @@ function renderPage(string $page, array $v): void
       <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
     <?php elseif ($page === 'equipment'): ?>
       <?php require __DIR__ . '/equipment.php' ?>
+    <?php elseif ($page === 'equipment-type'): ?>
+      <?php require __DIR__ . '/equipment-type.php' ?>
     <?php elseif ($page === 'equipment-settings'): ?>
       <?php require __DIR__ . '/equipment-settings.php' ?>
     <?php elseif ($page === 'edit'): ?>

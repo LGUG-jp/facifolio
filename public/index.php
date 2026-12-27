@@ -157,6 +157,31 @@ function route(PDO $db, string $page, bool $post, array &$view): string
 function ledger(PDO $db, string $page, bool $post, array $user, array &$view): string
 {
   $view['user'] = $user;
+  if ($page === 'equipment-type') {
+    if (!$post) {
+      $view['typeState'] = equipmentTypeState($db, $user, isset($_GET['type_master_id']) ? positiveId($_GET['type_master_id']) : null);
+      return $page;
+    }
+    $view['user'] = currentUser($db, true);
+    $action = $_POST['action'] ?? '';
+    if ($action === 'preview') {
+      $view['input'] = $_POST;
+      prepareEquipmentType($db, $_POST, $view);
+    } elseif ($action === 'apply' || $action === 'revise') {
+      applyEquipmentType($db, $_POST, $view);
+      if ($action === 'apply') {
+        $_SESSION['settingsSaved'] = true;
+        if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === 'equipment-type') {
+          http_response_code(204);
+          exit;
+        }
+        redirectTo('equipment-settings');
+      }
+    } else {
+      throw new HttpError(400, '設備種別の操作を確認してください。');
+    }
+    return $page;
+  }
   if ($page === 'equipment-settings') {
     $view['settingsSaved'] = !empty($_SESSION['settingsSaved']);
     unset($_SESSION['settingsSaved']);
@@ -310,6 +335,7 @@ try {
       && in_array($error->status, [409, 422, 500, 503], true),
     'equipment' => isset($view['equipment'], $view['key'], $view['mode'], $view['detail']),
     'equipment-settings' => isset($view['settings']),
+    'equipment-type' => isset($view['typeState']) && in_array($error->status, [409, 422, 500, 503], true),
     'standard' => isset($view['types']),
     'confirm', 'new' => isset($view['key']) && !in_array($error->status, [401, 403, 404], true),
     default => false,
@@ -317,7 +343,7 @@ try {
   if (!$canRetry) {
     $page = 'error';
     // 初回の読取りもできない場合は、認可情報を補わず元の送信内容だけで再試行する。
-    if (in_array($_GET['page'] ?? '', ['equipment', 'equipment-settings'], true)
+    if (in_array($_GET['page'] ?? '', ['equipment', 'equipment-settings', 'equipment-type'], true)
         && isset($_SESSION['csrf'], $_POST['csrf']) && is_string($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])
         && in_array($error->status, [401, 403, 404, 503], true)) {
       $labels = [
@@ -325,13 +351,26 @@ try {
         'installed_on' => '当初設置日', 'transferred_on' => '移設日', 'reason' => '理由', 'end_condition' => '終了条件',
         'type_master_id' => '設備種別ID', 'destination_id' => '移設先の台帳ID', 'transfer_rule' => '移設元の記録方法',
         'record_source' => '移設元の記録', 'allow' => '移設権限の操作', 'user_id' => '対象職員ID',
+        'sort_order' => '表示順', 'active' => '利用状態',
       ];
-      $view['submitted'] = array_intersect_key($labels, $_POST);
-      $view['input'] = array_intersect_key($_POST, $labels);
+      if ($_GET['page'] === 'equipment-type') {
+        $labels['name'] = '設備種別名';
+      }
+      $submitted = $_POST;
+      if ($_GET['page'] === 'equipment-type' && isset($_POST['nonce'], $_SESSION['equipment_type_preview'])
+          && hash_equals($_SESSION['equipment_type_preview']['nonce'], $_POST['nonce'])) {
+        $submitted = array_map('strval', $_SESSION['equipment_type_preview']['values']);
+        if ($error->status !== 503) {
+          unset($_SESSION['equipment_type_preview']);
+        }
+      }
+      $view['submitted'] = array_intersect_key($labels, $submitted);
+      $view['input'] = array_intersect_key($submitted, $labels);
       foreach ([
         'record_source' => ['0' => '記録しない', '1' => '記録する'],
         'allow' => ['0' => '解除', '1' => '許可'],
         'transfer_rule' => EQUIPMENT_RULE_LABELS,
+        'active' => ['0' => '無効', '1' => '有効'],
       ] as $field => $options) {
         if (isset($view['input'][$field])) {
           $view['input'][$field] = $options[$view['input'][$field]] ?? '指定なし';
@@ -341,7 +380,7 @@ try {
         $view['retryPage'] = $_GET['page'];
         $view['retry'] = array_intersect_key($_POST, $labels + array_flip([
           'key', 'mode', 'department_id', 'id', 'equipment_id', 'expected_version', 'type_version',
-          'confirm', 'action', 'revision', 'q', 'layout',
+          'confirm', 'action', 'revision', 'nonce', 'q', 'layout',
         ]));
       }
     }
