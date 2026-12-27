@@ -1,0 +1,77 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/database.php';
+require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/setup.php';
+require_once __DIR__ . '/parks.php';
+
+final class HttpError extends RuntimeException
+{
+  public function __construct(
+    public readonly int $status,
+    string $message,
+    public readonly string $field = ''
+  ) {
+    parent::__construct($message);
+  }
+}
+
+function nowJst(): string
+{
+  return (new DateTimeImmutable('now', new DateTimeZone('Asia/Tokyo')))->format(DATE_ATOM);
+}
+
+function newKey(): string
+{
+  return bin2hex(random_bytes(16));
+}
+
+function requestId(): string
+{
+  static $id;
+  return $id ??= newKey();
+}
+
+function securityLog(string $event, ?int $userId = null): void
+{
+  global $config;
+  $entry = json_encode([nowJst(), requestId(), $event, $userId], JSON_THROW_ON_ERROR);
+  if (!isset($config['log_path']) || !@error_log($entry . PHP_EOL, 3, $config['log_path'] . '/security.log')) {
+    error_log('FaciFolio: security log unavailable ' . requestId());
+  }
+}
+
+function audit(PDO $db, ?int $userId, string $action, ?int $targetId, array $details): void
+{
+  $db->prepare('INSERT INTO audit_events(request_id, occurred_at, user_id, action, target_id, details)
+    VALUES (?, ?, ?, ?, ?, ?)')->execute([
+      requestId(), nowJst(), $userId, $action, $targetId,
+      json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+    ]);
+}
+
+function textField(array $data, string $key, string $label, int $max = 100, bool $required = true): string
+{
+  $value = $data[$key] ?? '';
+  if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || preg_match('/\p{Cc}/u', $value)) {
+    throw new HttpError(422, "{$label}に使えない文字が含まれています。", $key);
+  }
+  $value = mb_trim($value);
+  if ($required && $value === '') {
+    throw new HttpError(422, "{$label}を入力してください。", $key);
+  }
+  if (mb_strlen($value) > $max) {
+    throw new HttpError(422, "{$label}は{$max}文字以内で入力してください。", $key);
+  }
+  return $value;
+}
+
+function positiveId(string $value): int
+{
+  $id = (int) $value;
+  if ($id < 1 || (string) $id !== $value) {
+    throw new HttpError(404, '対象が見つかりません。');
+  }
+  return $id;
+}

@@ -1,0 +1,23 @@
+import { execFileSync } from 'node:child_process'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+process.chdir(fileURLToPath(new URL('../', import.meta.url)))
+const files = ['bin', 'public', 'src', 'templates', 'tests', 'scripts'].flatMap(dir => {
+  const paths = readdirSync(dir, { recursive: true }).filter(path => path.endsWith('.php'))
+  if (!paths.length) throw Error(`${dir} に検査対象の PHP がありません`)
+  return paths.map(path => join(dir, path))
+})
+for (const file of files) execFileSync('php', ['-l', file])
+console.log(`PHP 構文 ${files.length} 件成功`)
+execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
+for (const [command, script, group, minimum] of [
+  ['php', 'tests/database.php', 'database', 32],
+  [process.execPath, 'tests/registration.mjs', 'registration', 67],
+]) {
+  const result = execFileSync(command, [script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  const count = result.trim().match(new RegExp(`^${group}: (\\d+) 件検証$`))?.[1]
+  if (!count || Number(count) < minimum) throw Error(`${group} の検証件数が不足しています`)
+  console.log(result.trim())
+}

@@ -1,0 +1,23 @@
+{
+  "common": {
+    "version": 1,
+    "category": "management_type",
+    "items": {
+      "common.mgmt.direct": "直営",
+      "common.mgmt.designated": "指定管理",
+      "common.mgmt.community": "地域管理",
+      "common.mgmt.other": "その他"
+    }
+  },
+  "park": {
+    "version": 1,
+    "category": "facility_type",
+    "items": {
+      "park.ftype.block": "街区公園",
+      "park.ftype.neighborhood": "近隣公園",
+      "park.ftype.district": "地区公園",
+      "park.ftype.playground": "児童遊園",
+      "park.ftype.green": "緑地"
+    }
+  }
+}
