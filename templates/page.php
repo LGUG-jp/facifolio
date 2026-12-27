@@ -47,6 +47,18 @@ function renderPage(string $page, array $v): void
     <?php if ($ledger): ?>
       <span><?= html($v['department']) ?> ／ 公園</span>
     <?php endif ?>
+    <?php if ($ledger && count($v['departments']) > 1): ?>
+      <form class="scope" method="get" action="/">
+        <input type="hidden" name="page" value="parks">
+        <label for="department_id">所管部署</label>
+        <select id="department_id" name="department_id">
+          <?php foreach ($v['departments'] as $id => $name): ?>
+            <option value="<?= html($id) ?>"<?= $id === $v['departmentId'] ? ' selected' : '' ?>><?= html($name) ?></option>
+          <?php endforeach ?>
+        </select>
+        <button class="secondary">部署を切り替え</button>
+      </form>
+    <?php endif ?>
     <?php if ($page !== 'error' && $v['user'] !== null): ?>
       <form class="account" action="/?page=logout" method="post">
         <?php csrfInput() ?>

@@ -8,16 +8,7 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
 <?php if ($v['saved']): ?><p class="success" role="status">公園を登録しました。</p><?php endif ?>
 <form class="search" role="search" method="get" action="/">
   <input type="hidden" name="page" value="parks">
-  <?php if (count($v['departments']) > 1): ?>
-    <label for="department_id">所管部署</label>
-    <select id="department_id" name="department_id">
-      <?php foreach ($v['departments'] as $id => $name): ?>
-        <option value="<?= html($id) ?>"<?= $id === $v['departmentId'] ? ' selected' : '' ?>><?= html($name) ?></option>
-      <?php endforeach ?>
-    </select>
-  <?php else: ?>
-    <input type="hidden" name="department_id" value="<?= html($v['departmentId']) ?>">
-  <?php endif ?>
+  <input type="hidden" name="department_id" value="<?= html($v['departmentId']) ?>">
   <label for="q">公園名 <small>100文字以内</small></label>
   <input type="search" name="q" id="q" value="<?= html($v['q']) ?>"
     <?php if ($error?->field === 'q'): ?>aria-invalid="true" aria-describedby="error-q"<?php endif ?>>
