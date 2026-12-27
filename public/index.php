@@ -2,10 +2,9 @@
 declare(strict_types=1);
 
 ini_set('display_errors', '0');
-// 組み込みサーバーなどが存在しないファイルを index.php に転送しても画面を返さない。
-// IIS では既定のドキュメントへの内部転送前のリクエストを判定する。
-$uri = $_SERVER['UNENCODED_URL'] ?? $_SERVER['REQUEST_URI'];
-if (!in_array(explode('?', $uri, 2)[0], ['/', '/index.php'], true)) {
+// 存在しないパスも index.php に転送する組み込みサーバーに限り、公開経路を補う。
+// IIS と Apache では既定ドキュメントと PHP ハンドラーを Web サーバー側で解決する。
+if (PHP_SAPI === 'cli-server' && !in_array(explode('?', $_SERVER['REQUEST_URI'], 2)[0], ['/', '/index.php'], true)) {
   http_response_code(404);
   exit;
 }

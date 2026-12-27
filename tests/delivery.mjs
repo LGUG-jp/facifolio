@@ -163,12 +163,17 @@ function checkDetail(body, id) {
 }
 
 async function checkStorage(host) {
+  for (const path of ['/', '/index.php']) {
+    const response = await fetch(host + path, { redirect: 'manual', signal: AbortSignal.timeout(8000) })
+    assert.ok(response.status === 200 && response.headers.has('content-security-policy'), `${path} のアプリ応答`)
+    await response.body.cancel()
+  }
   for (const file of ['config/config.json', 'db/facifolio.sqlite', 'logs/security.log']) {
     const saved = statSync(join(data, file))
     assert.ok(saved.isFile() && saved.size > 0, `${file} の保存`)
     const response = await fetch(`${host}/${file}`, { redirect: 'manual', signal: AbortSignal.timeout(8000) })
     await response.body.cancel()
-    assert.ok([403, 404].includes(response.status), `${file} の公開拒否`)
+    assert.ok([403, 404].includes(response.status), `${file} の公開拒否: HTTP ${response.status}`)
   }
   const log = readFileSync(join(data, 'logs/security.log'), 'utf8')
   assert.ok(log.includes('migration.completed') && log.includes('login_success'), '初期化・ログインのログ保持')
