@@ -20,17 +20,30 @@ user_ini.filename =
 "@ | Set-Content -Encoding ascii -Path $ini
 
 $doc = [xml](Get-Content -Raw -LiteralPath $template)
+# PHP 専用。ASP.NET の拡張子なし URL ハンドラーにルートの要求を渡さない。
+$pools = $doc.SelectSingleNode('/configuration/system.applicationHost/applicationPools')
+$pool = $pools.PrependChild($doc.CreateElement('add'))
+$pool.SetAttribute('name', 'FaciFolioPool')
+$pool.SetAttribute('managedRuntimeVersion', '')
 $sites = $doc.SelectSingleNode('/configuration/system.applicationHost/sites')
 foreach ($node in $sites.SelectNodes('site')) { [void]$sites.RemoveChild($node) }
 $site = $doc.CreateElement('site')
 $site.SetAttribute('name', 'FaciFolio')
 $site.SetAttribute('id', '1')
-$site.InnerXml = '<application path="/" applicationPool="Clr4IntegratedAppPool"><virtualDirectory path="/" /></application><bindings><binding protocol="http" /></bindings>'
+$site.InnerXml = '<application path="/" applicationPool="FaciFolioPool"><virtualDirectory path="/" /></application><bindings><binding protocol="http" /></bindings>'
 $site.SelectSingleNode('application/virtualDirectory').SetAttribute('physicalPath', $Root)
 $site.SelectSingleNode('bindings/binding').SetAttribute('bindingInformation', "127.0.0.1:${Port}:")
+$trace = $site.AppendChild($doc.CreateElement('traceFailedRequestsLogging'))
+$trace.SetAttribute('enabled', 'true')
+$trace.SetAttribute('directory', $Work)
 [void]$sites.PrependChild($site)
 
 $web = $doc.SelectSingleNode('/configuration/system.webServer')
+$tracing = $web.SelectSingleNode('tracing')
+if (!$tracing) { $tracing = $web.AppendChild($doc.CreateElement('tracing')) }
+$rules = $tracing.SelectSingleNode('traceFailedRequests')
+if (!$rules) { $rules = $tracing.AppendChild($doc.CreateElement('traceFailedRequests')) }
+$rules.InnerXml = '<clear/><add path="*"><traceAreas><add provider="WWW Server" areas="RequestNotifications,Module" verbosity="Verbose" /></traceAreas><failureDefinitions statusCodes="404" /></add>'
 $fast = $web.SelectSingleNode('fastCgi')
 if (!$fast) { $fast = $web.AppendChild($doc.CreateElement('fastCgi')) }
 $application = $fast.AppendChild($doc.CreateElement('application'))

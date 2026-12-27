@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createServer, isIPv4 } from 'node:net'
 import { isAbsolute, join, resolve } from 'node:path'
@@ -112,6 +112,13 @@ async function ready(host) {
     try {
       const response = await fetch(host, { redirect: 'manual', signal: AbortSignal.timeout(2000) })
       await response.body.cancel()
+      if (iis && response.status !== 200) {
+        for (const file of readdirSync(dir, { recursive: true }).filter(path => /fr[0-9]+\.xml$/i.test(path))) {
+          const trace = readFileSync(join(dir, file), 'utf8')
+          const fields = [...trace.matchAll(/<Data Name="(ModuleName|HttpStatus|HttpSubStatus|ErrorCode|HandlerName)">([a-zA-Z0-9_.-]+)<\/Data>/g)]
+          console.error('IIS 診断:', [...new Set(fields.map(([, key, value]) => `${key}=${value}`))].join(', '))
+        }
+      }
       assert.equal(response.status, 200, `${mode} の初期応答`)
       if (docker) assert.ok(/;\s*Secure(?:;|$)/i.test(response.headers.get('set-cookie')), 'Docker の Secure 属性')
       return host
