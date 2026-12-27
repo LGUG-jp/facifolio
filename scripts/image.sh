@@ -63,10 +63,10 @@ diff -qr -x web.config "$stage/iis" "$stage/layer/app"
 echo 'Docker: 設定・全1レイヤー・ZIPとの共通ファイルを照合'
 id=$(docker image inspect -f '{{.Id}}' "$image")
 # Engine のイメージストアにより ID はマニフェストまたは設定のダイジェストになる。
-[[ $id == "$(jq -r '.config.digest' "$manifest")" || $id == "$(jq -r '.manifests[0].digest' "$saved/index.json")" ]]
-docker image rm "$image" >/dev/null
-docker image load -i "$archive"
-[[ $(docker image inspect -f '{{.Id}}' "$image") == "$id" ]]
+printf '%s\n' "$(jq -r '.config.digest' "$manifest")" "$(jq -r '.manifests[0].digest' "$saved/index.json")" > "$out/image-id.txt"
+grep -Fxq "$id" "$out/image-id.txt"
 docker run --rm --pull=never --network none --read-only "$image" /usr/sbin/apache2 -v
 docker run --rm --pull=never --network none --read-only --tmpfs /tmp "$image" /usr/sbin/apache2 -tf /etc/apache2/apache.conf
 docker run --rm --pull=never --network none --read-only "$image" php -m
+# 搬入先と同じくタグのない状態から manage.sh で読み込み、実際の起動と登録を検査する。
+docker image rm "$image" >/dev/null

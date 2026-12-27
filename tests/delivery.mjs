@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createServer, isIPv4 } from 'node:net'
 import { isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { extractPackage } from '../scripts/iis-package.mjs'
+import { checkBundle } from '../scripts/offline.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { client, hidden } from './fixture.mjs'
 
@@ -40,7 +41,8 @@ function run(command, ...args) {
 const compose = (...args) => run('docker', 'compose', '-p', project, '-f', 'compose.yml', ...args)
 
 async function prepareIis() {
-  extractPackage(join(dir, 'archive/facifolio-iis.zip'), cwd)
+  const archive = join(dir, 'archive')
+  extractPackage(join(archive, 'facifolio-iis.zip'), cwd)
   const socket = createServer()
   socket.listen(0, '127.0.0.1')
   await once(socket, 'listening')
@@ -55,6 +57,10 @@ async function prepareIis() {
   express = prepared.stdout.trim()
   env.PHPRC = join(dir, 'php.ini')
   console.log('FastCGI 用の拡張:', run('php', '-m').split(/\s+/).join(' '))
+
+  // CI の専用 php.ini と検査済み ZIP を保守操作の試験にも使う。
+  copyFileSync('deploy/manage.ps1', join(archive, 'manage.ps1'))
+  await checkBundle(archive, 'iis', { ...process.env, PHPRC: env.PHPRC })
 }
 
 function stopServer() {
