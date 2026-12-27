@@ -30,7 +30,8 @@ async function trial(maximum) {
     const updates = []
     const reads = [], writes = []
     const batches = {}
-    let busy = 0, system = 0, unexpected = 0, detected = 0
+    let busy = 0, readBusy = 0, system = 0, unexpected = 0, detected = 0
+    let maxDelayMs = 0
 
     async function measure(actor, fields) {
       const start = performance.now()
@@ -42,8 +43,10 @@ async function trial(maximum) {
       if (fields) writes.push(elapsed)
       else reads.push(elapsed)
       const { status, error, body, location } = result
-      if (fields && status === 503 && error === 'DB_BUSY_RETRYABLE') busy++
-      else if ([0, 500, 502, 504].includes(status)) system++
+      if (status === 503 && error === 'DB_BUSY_RETRYABLE') {
+        if (fields) busy++
+        else readBusy++
+      } else if ([0, 500, 502, 504].includes(status)) system++
       else if (fields && status === 409 && error === 'VERSION_CONFLICT') return 'conflict'
       else if (fields ? status === 303 && location === `/?page=parks&department_id=1&id=${fields.id}`
         : status === 200 && body.includes('公園300')) return 'ok'
@@ -80,6 +83,7 @@ async function trial(maximum) {
     const start = performance.now()
     const until = ms => delay(Math.max(0, start + ms - performance.now()))
     for (let t = 0; t < seconds; t++) {
+      maxDelayMs = Math.max(maxDelayMs, performance.now() - start - t * 1000)
       const requests = readers.map(actor => measure(actor))
       if (maximum && t < 2) {
         await save(t === 0 ? 'sameVersion' : 'distinct', t === 0 ? [2, 2, 2, 2, 2] : [3, 4, 5, 6, 7])
@@ -105,14 +109,17 @@ async function trial(maximum) {
     const searchMs = timings(reads), saveMs = timings(writes)
     const total = reads.length + writes.length
     const expected = maximum ? 4 : 0
-    const passed = integrity && !busy && !system && !unexpected && detected === expected
+    // 前秒の処理で次の発行枠を逃した場合、頻度不足の測定を合格にしない。
+    const onSchedule = maxDelayMs < 1000 && elapsedMs < (seconds + 1) * 1000
+    const passed = onSchedule && integrity && !busy && !readBusy && !system && !unexpected && detected === expected
       && batches.single.ok === (maximum ? seconds : Math.ceil(seconds / 5))
       && (!maximum || batches.sameVersion.ok === 1 && batches.distinct.ok === 5)
       && searchMs.p95 <= (maximum ? 1000 : 500) && saveMs.p95 <= (maximum ? 3000 : 1000)
     console.log(JSON.stringify({ mode: quick ? 'quick' : 'preliminary', users, parks: parks.length,
       journal: app.sql('PRAGMA journal_mode'), busyTimeoutMs: Number(app.sql('PRAGMA busy_timeout')),
       seconds, elapsedMs, total, searchMs, saveMs, batches, conflictDetection: rate(detected, expected),
-      dbBusy: rate(busy, writes.length), systemFailure: rate(system, total), unexpected, integrity, passed }))
+      dbBusy: rate(busy, writes.length), readBusy: rate(readBusy, reads.length), systemFailure: rate(system, total),
+      unexpected, maxDelayMs, onSchedule, integrity, passed }))
     if (!passed) process.exitCode = 1
   } finally {
     await app.dispose()

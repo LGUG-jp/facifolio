@@ -21,6 +21,7 @@ $invalid = $error?->field === 'name';
     <input type="hidden" name="<?= html($field) ?>" value="<?= html($edit[$field]) ?>">
   <?php endforeach ?>
   <input type="hidden" name="q" value="<?= html($v['q']) ?>">
+  <input type="hidden" name="layout" value="<?= html($v['layout']) ?>">
   <div class="field">
     <label for="name">公園名<span class="required">必須</span></label>
     <input type="text" id="name" name="name" value="<?= html($edit['name']) ?>" required

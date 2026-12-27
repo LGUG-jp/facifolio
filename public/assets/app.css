@@ -121,7 +121,7 @@ label { font-weight: bold; }
 .defaults p { margin-top: var(--space-2); }
 .comparison { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .comparison > div { padding: var(--space-3); background: var(--color-bg-subtle); }
-.comparison p { margin-top: var(--space-2); }
+.comparison p { margin-top: var(--space-2); white-space: pre-wrap; }
 .discard summary { font-size: var(--text-body); }
 .alert, .success { padding: var(--space-3); border-inline-start: var(--space-1) solid; }
 .alert { background: var(--color-danger-bg); }
