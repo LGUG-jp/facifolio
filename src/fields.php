@@ -175,7 +175,7 @@ function ledgerChanges(array $definitions, ?int $type, array $input, ?array $exi
       continue;
     }
     if (($input["revision_$id"] ?? '') !== (string) $d['version']) {
-      throw new HttpError(409, '項目の設定が変わりました。入力内容と新しい設定を確認してください。', reason: 'VERSION_CONFLICT');
+      throw new HttpError(409, '項目の設定が変わりました。入力内容と新しい設定を確認してください。', "field_$id", reason: 'VERSION_CONFLICT');
     }
     $new = validateField($input, $d, $old, $allowMissing);
     if ($new !== $old) $changes[$id] = $new;

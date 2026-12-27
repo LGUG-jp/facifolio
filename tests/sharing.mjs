@@ -92,6 +92,16 @@ try {
     && b.sql('SELECT transfer_rule FROM master_items WHERE id=4') === 'optional', '異なる内部IDへ再対応付けし移設設定を反映')
   check(a.sql('SELECT target_type_id FROM custom_field_definitions WHERE id=1') === '3'
     && a.sql('SELECT value_raw FROM custom_field_values') === '00123.0', '別自治体には影響しない')
+  const local = await preview({ ...data, items: [
+    { ...data.items[1], transfer_rule: 'none' },
+    { ...data.items[2], name: '点灯設定', options: ['早朝'], is_required: 1, value_state_mode: 'extended' },
+    { ...data.items[3], unit: '㎡', sort_order: 17 },
+  ] })
+  check(local.body.includes('現在の設定を維持') && local.body.includes('移設元の記録は任意') && local.body.includes('移設元の記録は不要'),
+    '移設元記録の現行設定とファイルの違いを明示')
+  const diff = local.body.split('<dialog').at(-1)
+  check(['夜間、常時', '早朝', '必須', '任意', '不明・なしも使用', '単位なし', '㎡', '表示順 17', '名称だけ更新'].every(s => diff.includes(s)),
+    '改名でも残る選択肢や項目の設定とファイルを比較')
   const collision = { ...data, items: [{ ...data.items[1], key: 'park.local.different' }] }
   check((await preview(collision)).body.includes('同名の別の設定'), '別IDの同名に割り当てない')
   const rename = { action: 'apply', csrf, nonce: hidden((await preview(only)).body, 'nonce'), take_0: 'on' }

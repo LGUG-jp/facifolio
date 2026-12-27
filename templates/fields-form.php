@@ -35,6 +35,12 @@ foreach ($classes as $key => $items):
   $state = $input["state_$id"] ?? ($old['value_state'] ?? 'entered');
   $warning = $editing && $d['is_required'] && !$old && ($target === null || $target === $fieldForm['row']['type_master_id']);
   $invalid = $error?->field === $key;
+  // 他の入力エラーが先に出たときは、入力した数値と送信時の単位の版を一緒に残す。
+  $revision = $d['version'];
+  $submitted = isset($input[$key]) || isset($input["state_$id"]) || isset($input["revision_$id"]);
+  if ($submitted && !($invalid && $error->reason === 'VERSION_CONFLICT')) {
+    $revision = $input["revision_$id"] ?? '';
+  }
   $hint = match ($d['data_type']) {
     'integer' => '整数', 'number' => '数値（例 12.5）', 'text' => '500文字以内',
     'date' => '年月日（例 2026-04-01）', 'time' => '24時間表記（例 08:30）', default => '1つ選択',
@@ -52,10 +58,13 @@ foreach ($classes as $key => $items):
   $states = ['entered' => '値を入力'];
   if ($d['value_state_mode'] === 'extended') $states += ['unknown' => '不明', 'none' => 'なし'];
   if ($old && !$d['is_required']) $states['clear'] = '消去';
+  if (!isset($states[$state])) {
+    $states[$state] = (['unknown' => '不明', 'none' => 'なし', 'clear' => '消去'][$state] ?? $state) . '（現在は利用できません）';
+  }
   ?>
   <div data-target-type="<?= html($target ?? '') ?>">
     <div class="field">
-      <input type="hidden" name="revision_<?= html($id) ?>" value="<?= html($d['version']) ?>">
+      <input type="hidden" name="revision_<?= html($id) ?>" value="<?= html($revision) ?>">
       <label for="<?= html($key) ?>"><?= html($d['label']) ?>
         <?php if ($d['is_required']): ?><span class="required">必須</span><?php endif ?>
       </label>

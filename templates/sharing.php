@@ -55,21 +55,18 @@ declare(strict_types=1);
         <div class="choice">
           <input id="take-<?= $i ?>" type="checkbox" name="take_<?= $i ?>" <?= isset($v['selection']["take_$i"]) ? 'checked' : '' ?> <?= $entry['action'] === 'skip' ? 'disabled' : '' ?>>
           <label for="take-<?= $i ?>"><?= html(MASTER_SETTING_KINDS[$row['kind']]) ?> ／
-            <?php if ($entry['previous'] !== null): ?><?= html($entry['previous']) ?> → <?php endif ?>
+            <?php if ($entry['previous'] !== null): ?><?= html($entry['previous']) ?> <?= $entry['action'] === 'rename' ? '→' : '／ ファイルでの名称' ?> <?php endif ?>
             <?= html($row['name']) ?>（<?= html($entry['reason']) ?>）
             <small><?= html($row['key']) ?></small>
-            <?php if ($row['kind'] === 'field'): ?>
-              <?= $row['target_entity'] === 'facility' ? '公園' : '設備' ?> ／ <?= html($entry['reference_name'] ?? $row['target'] ?? '全種別') ?>
-              ／ <?= html(MASTER_FIELD_TYPES[$row['data_type']] . ' ' . $row['unit']) ?>
-              <?php if ($row['value_state_mode'] === 'extended'): ?>（不明・なしも使用）<?php endif ?>
-              ／ <?= $row['is_required'] ? '必須' : '任意' ?> <?= html(implode('、', $row['options'])) ?>
-              <?php if ($entry['action'] === 'add' && $row['is_required']): ?>
-                <?= $entry['departments'] ? '閲覧範囲の未入力 ' . $entry['impact']['うち未入力'] . ' 件' : '台帳の閲覧権限がないため件数は非表示です。' ?>
-              <?php endif ?>
-            <?php elseif ($row['kind'] === 'equipment_type'): ?>
-              移設元の記録は<?= html(EQUIPMENT_RULE_LABELS[$row['transfer_rule']] ?? '未設定') ?>
-            <?php elseif (isset($row['parent'])): ?>
-              親地域 <?= html($row['parent']) ?>
+            <?php if ($entry['retained'] !== null): ?>
+              <small>現在の設定を維持　<?= html($entry['retained']) ?></small>
+            <?php endif ?>
+            <small>ファイル　<?= html(shareDetails($row)) ?></small>
+            <?php if (isset($entry['reference_name'])): ?>
+              <small>参照先の名称　<?= html($entry['reference_name']) ?></small>
+            <?php endif ?>
+            <?php if ($row['kind'] === 'field' && $entry['action'] === 'add' && $row['is_required']): ?>
+              <?= $entry['departments'] ? '閲覧範囲の未入力 ' . $entry['impact']['うち未入力'] . ' 件' : '台帳の閲覧権限がないため件数は非表示です。' ?>
             <?php endif ?>
           </label>
         </div>

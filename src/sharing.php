@@ -4,6 +4,11 @@ declare(strict_types=1);
 const SHARE_FORMAT = 'facifolio-config-share';
 const SHARE_LIMIT = 524288;
 
+function shareOptionQuery(PDO $db): PDOStatement
+{
+  return $db->prepare('SELECT label FROM custom_field_options WHERE field_id = ? AND is_active = 1 ORDER BY sort_order, id');
+}
+
 // 内部 ID、人物、部署、業務データを含めず、出力対象を列単位でも限定する。
 function shareItems(PDO $db): array
 {
@@ -24,7 +29,7 @@ function shareItems(PDO $db): array
         default => [],
       };
   }
-  $options = $db->prepare('SELECT label FROM custom_field_options WHERE field_id = ? AND is_active = 1 ORDER BY sort_order, id');
+  $options = shareOptionQuery($db);
   $rows = $db->query("SELECT d.*, m.template_key AS type_key FROM custom_field_definitions d
     LEFT JOIN master_items m ON m.id = d.target_type_id
     WHERE d.domain = 'park' AND d.is_active = 1 AND (d.target_type_id IS NULL OR m.active = 1) ORDER BY d.id");
@@ -109,6 +114,29 @@ function sharePackage(string $json): array
   return $package['items'];
 }
 
+// 名称だけを取り込む場合も、台帳の入力条件は自治体側の設定が残る。
+function shareDetails(array $row): string
+{
+  $parts = [];
+  if (isset($row['data_type'])) {
+    $parts[] = ($row['target_entity'] === 'facility' ? '公園' : '設備') . ' ／ ' . ($row['target'] ?? '全種別');
+    $parts[] = MASTER_FIELD_TYPES[$row['data_type']];
+    if (in_array($row['data_type'], ['integer', 'number'], true)) {
+      $parts[] = $row['unit'] === '' ? '単位なし' : '単位 ' . $row['unit'];
+    }
+    $parts[] = $row['value_state_mode'] === 'extended' ? '不明・なしも使用' : '標準入力';
+    $parts[] = $row['is_required'] ? '必須' : '任意';
+    if ($row['options']) $parts[] = '選択肢 ' . implode('、', $row['options']);
+  } elseif (($row['category'] ?? $row['kind']) === 'equipment_type') {
+    $parts[] = '移設元の記録は' . (EQUIPMENT_RULE_LABELS[$row['transfer_rule']] ?? '未設定');
+  } elseif (isset($row['parent'])) {
+    $parts[] = '親地域 ' . $row['parent'];
+  }
+  $parts[] = '表示順 ' . $row['sort_order'];
+  $parts[] = ($row['is_active'] ?? $row['active'] ?? 1) ? '有効' : '無効';
+  return implode(' ／ ', $parts);
+}
+
 // 同名の別キーは参照先にしない。無効な既存設定も照合対象に含める。
 function sharePlan(PDO $db, array $items, int $actor): array
 {
@@ -116,6 +144,7 @@ function sharePlan(PDO $db, array $items, int $actor): array
     LEFT JOIN master_items p ON p.id = m.parent_id')->fetchAll(), null, 'template_key');
   $fields = array_column($db->query('SELECT d.*, m.template_key AS target FROM custom_field_definitions d
     LEFT JOIN master_items m ON m.id = d.target_type_id')->fetchAll(), null, 'template_key');
+  $options = shareOptionQuery($db);
   $plan = [];
   foreach ($items as $row) {
     $field = $row['kind'] === 'field';
@@ -155,6 +184,10 @@ function sharePlan(PDO $db, array $items, int $actor): array
         }
       }
     }
+    if ($field && $current) {
+      $options->execute([$current['id']]);
+      $current['options'] = $options->fetchAll(PDO::FETCH_COLUMN);
+    }
     $reference = $masters[$row['target'] ?? $row['parent'] ?? ''] ?? null;
     $impact = $departments = [];
     if ($field && $action === 'add' && $row['is_required']) {
@@ -164,6 +197,7 @@ function sharePlan(PDO $db, array $items, int $actor): array
         ['values' => ['target_entity' => $row['target_entity'], 'target_type_id' => $target]]);
     }
     $plan[] = compact('row', 'action', 'reason', 'previous', 'impact', 'departments') + [
+      'retained' => $current ? shareDetails($current) : null,
       'version' => $current['version'] ?? null, 'id' => $current['id'] ?? null,
       'reference_version' => $reference['version'] ?? null, 'reference_name' => $reference['name'] ?? null,
     ];

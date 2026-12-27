@@ -50,6 +50,13 @@ try {
     const r = await request('new', { ...park, ...patch })
     check(r.status === 422 && r.body.includes('中央'), '形式・範囲の検証と入力保持 ' + Object.keys(patch)[0])
   }
+  const draft = { ...credentials(form), department_id: '1', type_master_id: '2', field_8: '12', revision_8: hidden(form.body, 'revision_8') }
+  sql("UPDATE custom_field_definitions SET unit='台分',version=2 WHERE id=8")
+  const badName = await request('new', { ...draft, name: 'あ'.repeat(101) })
+  check(badName.status === 422 && hidden(badName.body, 'revision_8') === '1' && badName.body.includes('value="12"'), '入力エラーでも送信時の単位の版と値を保持')
+  const newUnit = await request('new', { ...draft, ...credentials(badName), name: '中央', revision_8: hidden(badName.body, 'revision_8') })
+  check(newUnit.status === 409 && newUnit.body.includes('href="#field_8"') && newUnit.body.includes('台分')
+    && hidden(newUnit.body, 'revision_8') === '2' && sql('SELECT COUNT(*) FROM facilities') === '2', '設定変更を明示してから新版を再提示')
   const incomplete = { ...park }
   delete incomplete.fields_end
   check((await request('new', incomplete)).status === 422, '入力途中で打ち切られたフォームは保存しない')
@@ -95,7 +102,7 @@ try {
   check((await post(pending)).status === 303, '未入力を維持した他項目変更')
   const reclassify = { ...credentials(await request(edit)), department_id: '1', id: '3', expected_version: '5', type_master_id: '2' }
   check((await post(reclassify)).status === 422, '種別変更で新たに対象となる必須項目は入力必須')
-  check((await post({ ...reclassify, field_8: '12', revision_8: '1', field_6: '1', revision_6: '2' })).status === 303,
+  check((await post({ ...reclassify, field_8: '12', revision_8: '2', field_6: '1', revision_6: '2' })).status === 303,
     '別種別へ変更、旧種別の読み込み済み項目は再保存しない')
   sql('UPDATE custom_field_definitions SET is_active=0 WHERE id=2')
   const changed = await request(detail)
