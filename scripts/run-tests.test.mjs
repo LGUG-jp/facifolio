@@ -27,6 +27,7 @@ for (const [name, source, status] of [
     t.after(() => rmSync(cwd, { recursive: true, force: true }))
     copyFileSync(new URL('./run-tests.mjs', import.meta.url), join(cwd, 'run-tests.mjs'))
     writeFileSync(join(cwd, 'check.test.mjs'), passing)
+    writeFileSync(join(cwd, 'ci-scope.test.mjs'), passing)
     writeFileSync(join(cwd, 'run-tests.test.mjs'), passing)
     if (source !== undefined) writeFileSync(join(cwd, 'check-secrets.test.mjs'), source)
     const result = spawnSync(process.execPath, ['run-tests.mjs'], {
@@ -34,6 +35,6 @@ for (const [name, source, status] of [
     })
     if (result.error) throw result.error
     assert.equal(result.status, status, result.stdout + result.stderr)
-    if (status === 0) assert.match(result.stdout, /成功 36、失敗 0/)
+    if (status === 0) assert.match(result.stdout, /成功 48、失敗 0/)
   })
 }
