@@ -2,24 +2,35 @@
 declare(strict_types=1);
 
 $selected = $v['selected'];
-$listUrl = '/?page=parks' . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
+$baseUrl = '/?page=parks&department_id=' . $v['departmentId'];
+$listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
 ?>
 <?php if ($v['saved']): ?><p class="success" role="status">公園を登録しました。</p><?php endif ?>
 <form class="search" role="search" method="get" action="/">
   <input type="hidden" name="page" value="parks">
+  <?php if (count($v['departments']) > 1): ?>
+    <label for="department_id">所管部署</label>
+    <select id="department_id" name="department_id">
+      <?php foreach ($v['departments'] as $id => $name): ?>
+        <option value="<?= html($id) ?>"<?= $id === $v['departmentId'] ? ' selected' : '' ?>><?= html($name) ?></option>
+      <?php endforeach ?>
+    </select>
+  <?php else: ?>
+    <input type="hidden" name="department_id" value="<?= html($v['departmentId']) ?>">
+  <?php endif ?>
   <label for="q">公園名 <small>100文字以内</small></label>
   <input type="search" name="q" id="q" value="<?= html($v['q']) ?>"
     <?php if ($error?->field === 'q'): ?>aria-invalid="true" aria-describedby="error-q"<?php endif ?>>
   <button class="secondary">検索</button>
-  <?php if ($v['q'] !== ''): ?><a href="/?page=parks">条件を解除</a><?php endif ?>
+  <?php if ($v['q'] !== ''): ?><a href="<?= html($baseUrl) ?>">条件を解除</a><?php endif ?>
   <?php if ($error?->field === 'q'): ?><strong class="invalid" id="error-q"><?= html($error->getMessage()) ?></strong><?php endif ?>
 </form>
 <div class="panes">
   <nav aria-label="公園台帳の操作">
     <details>
       <summary>メニュー</summary>
-      <a href="/?page=parks">公園一覧</a>
-      <?php if ($v['canCreate']): ?><a href="/?page=new">公園の登録</a><?php endif ?>
+      <a href="<?= html($baseUrl) ?>">公園一覧</a>
+      <?php if ($v['canCreate']): ?><a href="/?page=new&amp;department_id=<?= html($v['departmentId']) ?>">公園の登録</a><?php endif ?>
       <?php if ($selected): ?><a href="#detail">選択中の公園へ</a><?php endif ?>
     </details>
   </nav>

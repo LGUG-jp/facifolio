@@ -66,7 +66,7 @@ function renderPage(string $page, array $v): void
     <div class="heading">
       <h1><?= html($title) ?></h1>
       <?php if ($ledger && $v['canCreate']): ?>
-        <a class="button" href="/?page=new">公園を登録</a>
+        <a class="button" href="/?page=new&amp;department_id=<?= html($v['departmentId']) ?>">公園を登録</a>
       <?php endif ?>
     </div>
     <?php if ($error !== null): ?>
@@ -96,6 +96,15 @@ function renderPage(string $page, array $v): void
       <?php if (isset($v['submittedName'])): ?>
         <p>送信した公園名を控え、登録状況を確認してください。</p>
         <dl><dt>入力した公園名</dt><dd><?= html($v['submittedName']) ?></dd></dl>
+      <?php endif ?>
+      <?php if (isset($v['retry'])): ?>
+        <form class="fields" method="post" action="/?page=new">
+          <?php csrfInput() ?>
+          <?php foreach ($v['retry'] as $field => $value): ?>
+            <input type="hidden" name="<?= html($field) ?>" value="<?= html($value) ?>">
+          <?php endforeach ?>
+          <button>同じ内容で再試行</button>
+        </form>
       <?php endif ?>
       <?php if ($error->status === 401): ?>
         <a href="/">開始画面から認証し直す</a>

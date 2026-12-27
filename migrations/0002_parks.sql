@@ -22,6 +22,12 @@ CREATE TABLE user_department_roles (
   FOREIGN KEY (user_id, department_id) REFERENCES memberships
 );
 
+CREATE TRIGGER end_department_role AFTER UPDATE OF active ON memberships
+WHEN NEW.active = 0
+BEGIN
+  DELETE FROM user_department_roles WHERE user_id = NEW.user_id AND department_id = NEW.department_id;
+END;
+
 CREATE TRIGGER end_membership AFTER UPDATE OF active ON users
 WHEN NEW.active = 0
 BEGIN

@@ -122,12 +122,15 @@ function route(PDO $db, string $page, bool $post, array &$view): string
     if (!$view['departments']) {
       throw new HttpError(403, '公園を登録する権限がありません。');
     }
+    if (!$post && isset($_GET['department_id'])) {
+      $view['input']['department_id'] = $_GET['department_id'];
+    }
     $view['key'] = newKey();
     if ($post) {
       currentUser($db, true);
       $id = registerPark($db, $_POST);
       $_SESSION['registered'] = $id;
-      redirectTo('parks&id=' . $id);
+      redirectTo('parks&department_id=' . positiveId($_POST['department_id']) . '&id=' . $id);
     }
     return 'new';
   }
@@ -135,6 +138,14 @@ function route(PDO $db, string $page, bool $post, array &$view): string
     throw new HttpError(404, '対象が見つかりません。');
   }
   $department = array_key_first($access);
+  if (isset($_GET['department_id'])) {
+    $department = positiveId($_GET['department_id']);
+    if (!isset($access[$department])) {
+      throw new HttpError(404, '対象が見つかりません。');
+    }
+  }
+  $view['departments'] = array_column($access, 'name', 'id');
+  $view['departmentId'] = $department;
   $view['department'] = $access[$department]['name'] ?? '';
   $view['canCreate'] = ($access[$department]['role'] ?? '') === 'staff';
   $view['selected'] = null;
@@ -162,7 +173,6 @@ function route(PDO $db, string $page, bool $post, array &$view): string
 $view = ['input' => [], 'municipality' => '', 'user' => null, 'error' => null];
 try {
   $config = loadConfig();
-  $db = connectDb($config);
   startSession($config);
   if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'POST'], true)) {
     header('Allow: GET, POST');
@@ -175,6 +185,7 @@ try {
       }
     }
   }
+  $db = connectDb($config);
   $page = route($db, $_GET['page'] ?? '', $_SERVER['REQUEST_METHOD'] === 'POST', $view);
 } catch (Throwable $failure) {
   $error = match (true) {
@@ -195,6 +206,13 @@ try {
   };
   if (!$canRetry) {
     $page = 'error';
+    // 初回の読取りもできない場合は、認可情報を補わず元の送信内容だけで再試行する。
+    if ($error->status === 503 && ($_GET['page'] ?? '') === 'new'
+      && isset($_SESSION['csrf'], $_POST['csrf'], $_POST['name'], $_POST['department_id'], $_POST['key'])
+      && hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
+      $view['submittedName'] = $_POST['name'];
+      $view['retry'] = array_intersect_key($_POST, array_flip(['name', 'department_id', 'key']));
+    }
   } elseif ($page === 'new' && in_array($error->status, [500, 503], true)) {
     $view['key'] = $_POST['key'] ?? $view['key'];
   }
