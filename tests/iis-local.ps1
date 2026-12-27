@@ -166,11 +166,17 @@ try {
     $iis.CommitChanges()
     $siteAdded = $true
     $previousIni = $env:PHPRC
+    $previousBypass = $env:NO_PROXY
     try {
         $env:PHPRC = $ini
+        # Node may use the environment proxy even for loopback requests.
+        $env:NO_PROXY = '127.0.0.1'
         $initial[-1] | node tests/delivery.mjs iis-local $name $port
         if ($LASTEXITCODE) { throw 'Local IIS test failed.' }
-    } finally { $env:PHPRC = $previousIni }
+    } finally {
+        $env:PHPRC = $previousIni
+        $env:NO_PROXY = $previousBypass
+    }
 } finally {
     $iis.Dispose()
     if ($poolAdded) { Remove-TestIis }
