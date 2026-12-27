@@ -38,11 +38,13 @@ function parkDefaults(): array
 
 function defaultLabels(array $templates): array
 {
-  return [
-    '公園種別：' . implode('、', $templates['park']['items']),
-    '設備種別：' . implode('、', $templates['park']['equipment']),
-    '管理区分：' . implode('、', $templates['common']['items']),
-  ];
+  $labels = [];
+  foreach (['park', 'common'] as $domain) {
+    foreach (standardMasterGroups($templates[$domain]) as $category => $items) {
+      $labels[] = MASTER_CATEGORIES[$category] . '：' . implode('、', $items);
+    }
+  }
+  return $labels;
 }
 
 function completeSetup(PDO $db, array $wizard, string $key): array
@@ -64,13 +66,14 @@ function completeSetup(PDO $db, array $wizard, string $key): array
     $db->prepare('INSERT INTO memberships(user_id, department_id) VALUES (?, ?)')->execute([$staff, $department]);
     $db->prepare("INSERT INTO user_department_roles VALUES (?, ?, 'park', 'staff')")->execute([$staff, $department]);
     $application = $db->prepare("INSERT INTO template_applications VALUES (?, ?, ?, 'setup', ?, ?)");
+    $applied = [];
     foreach ($templates as $domain => $template) {
-      $equipment = $template['equipment'] ?? [];
-      $application->execute([$domain, $template['version'], nowJst(), count($template['items']) + count($equipment), $key]);
-      $keys = array_keys($template['items'] + $equipment);
+      $keys = array_keys(array_merge(...array_values(standardMasterGroups($template))));
+      $application->execute([$domain, $template['version'], nowJst(), count($keys), $key]);
       if (addStandardMasters($db, $domain, $template, $keys) !== $keys) {
         throw new HttpError(409, '標準設定が既に存在します。初期設定の状態を確認してください。');
       }
+      array_push($applied, ...$keys);
     }
     $codes = [
       $values['admin'] => issueActivation($db, $admin),
@@ -78,7 +81,7 @@ function completeSetup(PDO $db, array $wizard, string $key): array
     ];
     audit($db, null, 'setup.complete', $department, [
       'actor' => 'setup', 'admin' => $admin, 'staff' => $staff, 'role' => 'staff', 'domain' => 'park',
-      'items' => array_keys($templates['common']['items'] + $templates['park']['items'] + $templates['park']['equipment']),
+      'items' => $applied,
     ]);
     finishSetup($db);
     return $codes;

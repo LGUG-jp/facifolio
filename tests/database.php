@@ -106,6 +106,15 @@ function testDatabase(string $root): void
   dbCheck(count(masterCandidates($old, 'inspection_type', 1)) === 1 && !masterCandidates($old, 'inspection_type', 2)
     && array_keys(personCandidates($old, 'inspector', 1)) === [1, 2] && array_keys(personCandidates($old, 'inspector', 2)) === [2]
     && array_keys(personCandidates($old, 'worker', 1)) === [1], '点検・作業の候補を役割と部署で分離');
+  $templates = parkDefaults();
+  $templates['park']['playground_type'] = ['park.ptype.test' => '試験遊具'];
+  $templates['park']['inspection_type'] = ['park.itype.test' => '試験点検'];
+  $labels = defaultLabels($templates);
+  dbCheck(in_array('遊具種別：試験遊具', $labels, true) && in_array('点検種別：試験点検', $labels, true)
+    && addStandardMasters($old, 'park', $templates['park'], ['park.itype.test']) === ['park.itype.test']
+    && $old->query("SELECT category FROM master_items WHERE template_key='park.itype.test'")->fetchColumn() === 'inspection_type'
+    && !$old->query("SELECT id FROM master_items WHERE template_key='park.ptype.test'")->fetchColumn(),
+    '遊具・点検の標準分類を確認し、選択したキーだけを展開');
   dbCheck(!$old->query('PRAGMA foreign_key_check')->fetchAll(), '移行後の参照整合性');
 
   $path = createConfig($root . '/data', true);

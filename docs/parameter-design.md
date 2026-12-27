@@ -474,6 +474,8 @@ SQLite（`PRAGMA foreign_keys = ON`）を前提とした論理構造。物理テ
   業務履歴には選択時の ID と名称を保存し、過去の検索に現在の有効条件を使わない。
   入力者は `users.id`、実施者は `persons.id` で記録する。
 - **標準設定**を追加する側は、初回設定と同じ配布データを使う。
+  適用前の一覧には `standardMasterGroups($template)` が返す分類別のキーと名称を使う。
+  配布データに `playground_type` と `inspection_type` があれば、遊具種別と点検種別も対象に含む。
   対象版と権限を確認し、適用記録と同じトランザクションで `addStandardMasters($db, $domain, $template, $selectedKeys)` を呼び、返った追加キーを監査する。
   同じ `template_key` の行は無効でも変更しない。同じ分類で別キーの同名があれば取り消す。
   管理者が選んで取り込む [共有 JSON](../src/sharing.php) は別途許可リストで検証する。
