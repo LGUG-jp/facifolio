@@ -39,13 +39,14 @@
 export FACIFOLIO_DATA=/srv/facifolio/data
 docker image load -i facifolio-linux.tar
 image=$(docker compose -f compose.yml config --images)
-docker run --rm --pull=never --network none --log-driver=none -v /srv/facifolio:/state "$image" php bin/console.php init /state/data
-docker compose -f compose.yml run --rm --no-deps web php bin/console.php check
+docker run --rm --pull=never --network none --log-driver=none -v /srv/facifolio:/state "$image" php /app/bin/console.php init /state/data
+docker compose -f compose.yml run --rm --no-deps web php /app/bin/console.php check
 docker compose -f compose.yml up -d --no-build --pull never
 docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose -f compose.yml ps -q web)"
 ```
 
 `config` は読取専用で、実データのディレクトリは個別にマウントする。
+CI の Docker 試験は隔離した使い捨てホスト内で `Secure` 属性を確認し、試験用 HTTP クライアントが Cookie を直接送る。HTTPS 終端やブラウザでの受入を代替しない。
 
 **両方式の照合**：[初期設定と公園登録](development.md)を行い、OS、Web サーバー、PHP と拡張、SQLite の実版を記録する。
 IIS のプールを再起動するか `docker compose -f compose.yml up -d --no-build --pull never --force-recreate` でコンテナを再作成する。

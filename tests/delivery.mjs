@@ -46,7 +46,7 @@ function init() {
   assert.ok(compose('config', '--images') === tag, 'Compose の版が一致しません')
   return run('docker', 'run', '--rm', '--pull=never', '--network', 'none', '--log-driver=none',
     '--user', `${env.FACIFOLIO_UID}:${env.FACIFOLIO_GID}`, '-v', `${dir}:/state`, tag,
-    'php', 'bin/console.php', 'init', '/state/data', '--local')
+    'php', '/app/bin/console.php', 'init', '/state/data')
 }
 
 async function start() {
@@ -75,6 +75,7 @@ async function start() {
       const response = await fetch(host, { redirect: 'manual', signal: AbortSignal.timeout(2000) })
       await response.body.cancel()
       assert.equal(response.status, 200, 'Apache の初期応答')
+      assert.ok(/;\s*Secure(?:;|$)/i.test(response.headers.get('set-cookie')), 'Docker の Secure 属性')
       return host
     } catch (error) {
       if (!['ECONNREFUSED', 'ECONNRESET', 'UND_ERR_SOCKET'].includes(error.cause?.code)) throw error
@@ -149,7 +150,7 @@ process.once('SIGTERM', () => process.exit(143))
 try {
   const token = init().split(/\r?\n/).at(-1)
   const versions = docker
-    ? compose('run', '--rm', '--no-deps', '-T', 'web', 'php', 'bin/console.php', 'check')
+    ? compose('run', '--rm', '--no-deps', '-T', 'web', 'php', '/app/bin/console.php', 'check')
     : run('php', 'bin/console.php', 'check')
   assert.match(versions, /^PHP \d+\.\d+\.\d+.* \/ SQLite \d+\.\d+\.\d+$/)
   console.log(`${mode}: ${versions}`)

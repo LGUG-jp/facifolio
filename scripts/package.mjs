@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createReadStream, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 
 // 配布対象の追加は明示的に行う。開発ファイルや実設定をディレクトリごと取り込まない。
@@ -25,8 +25,9 @@ const [, , destination, option] = process.argv
 if (!destination || (option && option !== '--zip-only') || process.argv.length > 4) {
   throw Error('node scripts/package.mjs <新規出力ディレクトリ> [--zip-only]')
 }
-const out = resolve(destination)
-const path = relative(process.cwd(), out)
+const requested = resolve(destination)
+const out = join(realpathSync(dirname(requested)), basename(requested))
+const path = relative(realpathSync(process.cwd()), out)
 assert.ok(isAbsolute(path) || /^\.\.[/\\]/.test(path), 'リポジトリの外に出力してください')
 assert.equal(git('status', '--porcelain'), '', '変更のない対象コミットで生成してください')
 const revision = git('rev-parse', 'HEAD')

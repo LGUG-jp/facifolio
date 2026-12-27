@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # package.mjs が用意した専用の一時領域だけをビルドに使う。
 set -euo pipefail
+trap 'echo "イメージ検査失敗: image.sh:$LINENO" >&2' ERR
 export LC_ALL=C DOCKER_HOST=unix:///var/run/docker.sock COMPOSE_DISABLE_ENV_FILE=1
 unset DOCKER_CONTEXT COMPOSE_FILE BUILDX_BUILDER
 stage=$1
@@ -32,6 +33,7 @@ saved=$stage/saved
 mkdir "$saved" "$stage/metadata" "$stage/layer"
 tar -xf "$archive" -C "$saved"
 # 単一構成、単一レイヤーに限定し、削除済みファイルの隠れた層も許さない。
+jq '"保存したマニフェスト: \(.manifests | length)"' -r "$saved/index.json"
 jq -e '(.manifests | length) == 1' "$saved/index.json" >/dev/null
 cp "$saved/index.json" "$stage/index.json"
 blob() {
@@ -41,6 +43,7 @@ blob() {
   printf '%s/blobs/sha256/%s\n' "$saved" "${digest#sha256:}"
 }
 manifest=$(blob "$(jq -r '.manifests[0].digest' "$saved/index.json")")
+jq '"保存したレイヤー: \(.layers | length)"' -r "$manifest"
 jq -e '(.layers | length) == 1' "$manifest" >/dev/null
 config=$(blob "$(jq -r '.config.digest' "$manifest")")
 layer=$(blob "$(jq -r '.layers[0].digest' "$manifest")")
