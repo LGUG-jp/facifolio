@@ -18,9 +18,6 @@ function equipmentTypeState(PDO $db, array $user, ?int $id): array
 function equipmentTypeChange(PDO $db, array $state, array $input): array
 {
   $type = $state['type'];
-  if ($type !== null && ($input['expected_version'] ?? '') !== (string) $type['version']) {
-    throw new HttpError(409, '設備種別の設定が変わりました。現在の値と入力を見比べ、もう一度確認してください。', reason: 'VERSION_CONFLICT');
-  }
   $name = textField($input, 'name', '設備種別名');
   $query = $db->prepare("SELECT 1 FROM master_items WHERE domain = 'park' AND category = 'equipment_type' AND name = ? AND id != ?");
   $query->execute([$name, $type['id'] ?? 0]);
@@ -47,15 +44,29 @@ function equipmentTypeChange(PDO $db, array $state, array $input): array
   return ['name' => $name, 'sort_order' => (int) $order, 'active' => (int) $active];
 }
 
+function equipmentTypeConflict(PDO $db, int $actor, int $expected, array $current): HttpError
+{
+  audit($db, $actor, 'equipment.type_conflict', $current['id'], [
+    'expected_version' => $expected, 'version' => $current['version'],
+  ]);
+  return new HttpError(409, '設備種別または影響件数が変わりました。現在の値と入力を見比べ、変更内容を確認し直してください。',
+    reason: 'VERSION_CONFLICT');
+}
+
 function prepareEquipmentType(PDO $db, array $input, array &$view): void
 {
   $id = isset($input['type_master_id']) ? positiveId($input['type_master_id']) : null;
-  $db->beginTransaction();
-  try {
-    $view['typeState'] = equipmentTypeState($db, currentUser($db), $id);
-    $values = equipmentTypeChange($db, $view['typeState'], $input);
-  } finally {
-    $db->rollBack();
+  $values = transaction($db, function () use ($db, $input, $id, &$view) {
+    $user = currentUser($db);
+    $view['typeState'] = equipmentTypeState($db, $user, $id);
+    $type = $view['typeState']['type'];
+    if ($type !== null && ($input['expected_version'] ?? '') !== (string) $type['version']) {
+      return equipmentTypeConflict($db, $user['id'], (int) ($input['expected_version'] ?? 0), $type);
+    }
+    return equipmentTypeChange($db, $view['typeState'], $input);
+  });
+  if ($values instanceof HttpError) {
+    throw $values;
   }
   // 反映する内容と確認した影響範囲をサーバー側に保持する。他のタブでの確認は古い確認を失効させる。
   $view['preview'] = $_SESSION['equipment_type_preview'] = [
@@ -86,10 +97,7 @@ function applyEquipmentType(PDO $db, array $input, array &$view): void
     $state = equipmentTypeState($db, $user, $id);
     $view['typeState'] = $state;
     if ($state !== $preview['state']) {
-      audit($db, $user['id'], 'equipment.type_conflict', $id, [
-        'expected_version' => $before['version'], 'version' => $state['type']['version'],
-      ]);
-      return new HttpError(409, '設備種別または影響件数が変わりました。変更内容を確認し直してください。', reason: 'VERSION_CONFLICT');
+      return equipmentTypeConflict($db, $user['id'], $before['version'], $state['type']);
     }
     if ($revise) {
       return null;

@@ -73,6 +73,11 @@ try {
   check((await admin(page, applyFields(await admin(page, first)))).status === 303
     && sql("SELECT count(*) FROM master_items WHERE id=1 AND name='大型遊具' AND semantic_role='playground_target' AND version=2") === '1',
     '改名しても個体参照と遊具の意味を変更しない')
+  const staleEdit = await admin(page, { ...first, name: '別名' })
+  check(staleEdit.error === 'VERSION_CONFLICT' && staleEdit.body.includes('別名') && staleEdit.body.includes('大型遊具')
+    && sql(`SELECT count(*) FROM audit_events WHERE action='equipment.type_conflict' AND user_id=1 AND target_id=1
+      AND json_extract(details,'$.expected_version')=1 AND json_extract(details,'$.version')=2`) === '1',
+    '確認に進む前の版競合でも入力と最新値を表示し対象・送信版・現在版を記録')
   const choices = (await staff(form)).body
   check(choices.includes('街区公園') && choices.indexOf('街区公園') < choices.indexOf('大型遊具'), '新規候補を設定した順序に切替')
   const revisedConflict = await other(page, applyFields(noAccess, 'revise'))
