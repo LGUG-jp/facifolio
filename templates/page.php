@@ -1,0 +1,108 @@
+<?php
+declare(strict_types=1);
+
+function html(string|int $value): string
+{
+  return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function csrfInput(): void
+{
+  ?>
+  <input type="hidden" name="csrf" value="<?= html(csrfToken()) ?>">
+  <?php
+}
+
+function renderPage(string $page, array $v): void
+{
+  $steps = ['setup' => '開始認証', 'organization' => '自治体と権限', 'standard' => '標準設定', 'confirm' => '確認と確定'];
+  $title = match ($page) {
+    'complete' => '初期設定が完了しました',
+    'activate' => '初回パスワード設定',
+    'login' => 'ログイン',
+    'parks' => $v['department'] === '' ? '利用権限のご案内' : '公園台帳',
+    'new' => '公園の登録',
+    'error' => '処理を完了できませんでした',
+    default => '初期設定：' . $steps[$page],
+  };
+  $ledger = $page === 'parks' && $v['department'] !== '';
+  $error = $v['error'];
+  $input = $v['input'];
+  ?>
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><?= html($title) ?> | FaciFolio</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <a class="skip" href="#main">本文へ移動</a>
+  <header>
+    <strong class="brand">FaciFolio</strong>
+    <?php if ($v['municipality'] !== ''): ?>
+      <span><?= html($v['municipality']) ?></span>
+    <?php endif ?>
+    <?php if ($ledger): ?>
+      <span><?= html($v['department']) ?> ／ 公園</span>
+    <?php endif ?>
+    <?php if ($page !== 'error' && $v['user'] !== null): ?>
+      <form class="account" action="/?page=logout" method="post">
+        <?php csrfInput() ?>
+        <span><?= html($v['user']['login']) ?></span>
+        <button class="secondary">ログアウト</button>
+      </form>
+    <?php endif ?>
+  </header>
+  <main id="main" class="<?= $ledger ? 'ledger' : 'sheet' ?>" tabindex="-1">
+    <?php if (isset($steps[$page])): ?>
+      <ol class="steps" aria-label="初期設定の進行状況">
+        <?php foreach ($steps as $id => $label): ?>
+          <li<?= $id === $page ? ' aria-current="step"' : '' ?>><?= html($label) ?></li>
+        <?php endforeach ?>
+      </ol>
+    <?php endif ?>
+    <div class="heading">
+      <h1><?= html($title) ?></h1>
+      <?php if ($ledger && $v['canCreate']): ?>
+        <a class="button" href="/?page=new">公園を登録</a>
+      <?php endif ?>
+    </div>
+    <?php if ($error !== null): ?>
+      <div class="alert" role="alert" tabindex="-1" autofocus>
+        <?php if ($error->field !== '' && $page !== 'error'): ?>
+          <a href="#<?= html($error->field) ?>"><?= html($error->getMessage()) ?></a>
+        <?php else: ?>
+          <?= html($error->getMessage()) ?>
+        <?php endif ?>
+      </div>
+    <?php endif ?>
+    <?php if ($ledger): ?>
+      <?php require __DIR__ . '/parks.php' ?>
+    <?php elseif ($page === 'parks'): ?>
+      <p>利用できる業務領域がありません。業務権限が必要な場合は管理者に連絡してください。</p>
+    <?php elseif ($page === 'complete'): ?>
+      <p>初期設定は閉鎖されました。次の初回認証情報はこの画面でのみ確認できます。</p>
+      <p>本人確認のうえ、各自のログイン名と初回認証情報だけを個別に渡してください。画面全体を共有しないでください。</p>
+      <dl>
+        <?php foreach ($v['codes'] as $login => $code): ?>
+          <dt><?= html($login) ?></dt><dd><code><?= html($code) ?></code></dd>
+        <?php endforeach ?>
+      </dl>
+      <p>発行から<?= intdiv(AUTH_TOKEN_SECONDS, 60) ?>分以内に、本人が一度だけ使用できます。</p>
+      <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
+    <?php elseif ($page === 'error'): ?>
+      <?php if ($error->status === 401): ?>
+        <a href="/">開始画面から認証し直す</a>
+      <?php else: ?>
+        <a href="/">開始画面へ戻る</a>
+      <?php endif ?>
+    <?php else: ?>
+      <?php require __DIR__ . '/form.php' ?>
+    <?php endif ?>
+  </main>
+</body>
+</html>
+  <?php
+}

@@ -1,0 +1,63 @@
+<?php
+declare(strict_types=1);
+
+$selected = $v['selected'];
+$listUrl = '/?page=parks' . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
+?>
+<?php if ($v['saved']): ?><p class="success" role="status">公園を登録しました。</p><?php endif ?>
+<form class="search" role="search" method="get" action="/">
+  <input type="hidden" name="page" value="parks">
+  <label for="q">公園名 <small>100文字以内</small></label>
+  <input type="search" name="q" id="q" value="<?= html($v['q']) ?>"
+    <?php if ($error?->field === 'q'): ?>aria-invalid="true" aria-describedby="error-q"<?php endif ?>>
+  <button class="secondary">検索</button>
+  <?php if ($v['q'] !== ''): ?><a href="/?page=parks">条件を解除</a><?php endif ?>
+  <?php if ($error?->field === 'q'): ?><strong class="invalid" id="error-q"><?= html($error->getMessage()) ?></strong><?php endif ?>
+</form>
+<div class="panes">
+  <nav aria-label="公園台帳の操作">
+    <details>
+      <summary>メニュー</summary>
+      <a href="/?page=parks">公園一覧</a>
+      <?php if ($v['canCreate']): ?><a href="/?page=new">公園の登録</a><?php endif ?>
+      <?php if ($selected): ?><a href="#detail">選択中の公園へ</a><?php endif ?>
+    </details>
+  </nav>
+  <details class="results" open>
+    <summary id="results">公園一覧（<?= count($v['parks']) ?>件）</summary>
+    <?php if (!$v['parks']): ?>
+      <p class="empty"><?= $v['q'] === '' ? '登録された公園はありません。' : '該当する公園がありません。検索条件を変更してください。' ?></p>
+    <?php else: ?>
+      <ul>
+        <?php foreach ($v['parks'] as $park):
+          $current = $selected && $park['id'] === $selected['id'];
+          ?>
+          <li>
+            <a id="park-<?= html($park['id']) ?>" href="<?= html($listUrl . '&id=' . $park['id']) ?>#detail"<?= $current ? ' aria-current="true"' : '' ?>>
+              <strong><?= html($park['name']) ?></strong>
+              <?php if ($current): ?><span class="selected">選択中</span><?php endif ?>
+              <small><code>台帳ID <?= html($park['id']) ?></code> ／ <?= html($park['department']) ?></small>
+            </a>
+          </li>
+        <?php endforeach ?>
+      </ul>
+    <?php endif ?>
+  </details>
+  <section id="detail" tabindex="-1" aria-labelledby="detail-title">
+    <h2 id="detail-title">公園詳細</h2>
+    <?php if ($selected): ?>
+      <h3><?= html($selected['name']) ?></h3>
+      <dl>
+        <dt>台帳ID</dt><dd><code><?= html($selected['id']) ?></code></dd>
+        <dt>所管部署</dt><dd><?= html($selected['department']) ?></dd>
+        <dt>登録日時</dt><dd><time datetime="<?= html($selected['created_at']) ?>"><?= html((new DateTimeImmutable($selected['created_at']))->format('Y年n月j日 H:i:s')) ?></time></dd>
+      </dl>
+      <div class="actions">
+        <a href="#park-<?= html($selected['id']) ?>">一覧の選択行へ</a>
+        <a href="<?= html($listUrl) ?>#results">選択を解除</a>
+      </div>
+    <?php else: ?>
+      <p class="empty">公園一覧で名称を選ぶと、詳細を表示します。</p>
+    <?php endif ?>
+  </section>
+</div>

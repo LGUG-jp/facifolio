@@ -2,7 +2,7 @@
 
 [開発ガイド](development.md)の付属文書として、[#21](https://github.com/LGUG-jp/facifolio/issues/21) で検査を追加する時期と判定方法を示す。
 現在の[共通検査](development.md#pr-の共通検査)は、文書の相対リンク、モックアップの構文、Git 履歴とディレクトリの秘密情報検査、検査スクリプトの回帰テストを対象とする。
-PHP と TypeScript の検査コマンドは導入候補。配布物の生成、実機検証は未実施。
+PHP は[本体の検査](development.md#本体の検査)を実施する。TypeScript の検査は初めて対象を追加するときに導入する。配布物の生成、実機検証は未実施。
 
 ## ローカルと CI の分担
 
@@ -13,9 +13,9 @@ PHP と TypeScript の検査コマンドは導入候補。配布物の生成、�
 | 追加時期 | ローカルでの検査 | PR または配布候補での共通検査 |
 |---|---|---|
 | 設計・試作段階 | 変更範囲の検査と公開前の秘密情報検査 | PR の追加履歴とマージ結果の秘密情報検査、文書とモックアップの検査、検査スクリプトの回帰テスト |
-| 最初の PHP コード追加時 | 各 PHP ファイルに `php -l` を実行。静的解析の候補は `vendor/bin/phpstan analyse -c phpstan.neon` | テンプレートとテストを含む PHP 全体の構文と静的解析。対象ファイル数も確認 |
+| PHP コードの変更時 | `node scripts/check-app.mjs` で `php -l` と直接呼び出す関数の定義を検査 | テンプレートとテストを含む PHP 全体の構文と定義の照合。対象ファイル数と関数の種類数も確認 |
 | 最初の TypeScript コード追加時 | 固定版のコンパイラで `tsc --noEmit -p tsconfig.json` | 対象全体の型検査と配布用 JS の生成。対象の欠落や生成失敗を検出 |
-| 最初の業務処理追加時 | 関連する自動テスト。PHP の候補は `vendor/bin/phpunit --fail-on-empty-test-suite --fail-on-skipped --fail-on-incomplete` | 必須の単体テストと結合テストを群ごとに実行し、下記の期待結果を照合 |
+| 業務処理の変更時 | `node scripts/check-app.mjs` で設定・移行と公園登録を検査 | [本体の検査](../scripts/check-app.mjs)でテスト群ごとの最低件数と終了状態を照合 |
 | 配布候補の生成時 | 変更した方式の生成結果を確認 | 同一コミットから両方式を生成し、下記の配布物検査を実行 |
 
 `php -l` で構文を確認できても、呼び出し先との型の不一致や業務処理の誤りは判定できない。
@@ -31,7 +31,8 @@ CI では検査対象のコミット、実行環境、検査ごとの対象数�
 ### PR で実行する範囲
 
 [Verification](../.github/workflows/verify.yml) は `pull_request` で起動する。
-`Repository checks` では履歴を省略せずに取得し、イベントの基点から PR の先端までの追加コミットを検査する。
+`PHP application` では `macos-15` の PHP と Node.js を使う。配備対象 OS の適合判定ではない。
+`Repository checks` では本体の検査が成功した場合だけ履歴を省略せずに取得し、イベントの基点から PR の先端までの追加コミットを検査する。
 作業ディレクトリは GitHub が作成したマージ結果を使う。
 前段が失敗したときは後続を実行しない。
 

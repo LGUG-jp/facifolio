@@ -1,0 +1,101 @@
+<?php
+declare(strict_types=1);
+
+$fields = match ($page) {
+  'setup' => ['token' => '初期設定用の一時認証情報'],
+  'organization' => [
+    'municipality' => '自治体名', 'department' => '所管部署',
+    'admin' => '管理者のログイン名', 'staff' => '職員のログイン名',
+    'grant' => 'この職員に上記の所管部署の公園台帳を閲覧・登録する権限を付与する',
+  ],
+  'standard' => ['domain' => '公園領域を利用し、次の標準設定を適用する'],
+  'confirm' => [],
+  'activate' => ['login' => 'ログイン名', 'token' => '初回認証情報', 'password' => '新しいパスワード'],
+  'login' => ['login' => 'ログイン名', 'password' => 'パスワード'],
+  'new' => ['name' => '公園名', 'department_id' => '所管部署'],
+};
+$submit = match ($page) {
+  'setup' => '認証して開始', 'organization' => '標準設定へ', 'standard' => '確認へ',
+  'confirm' => '初期設定を確定', 'activate' => 'パスワードを設定', 'login' => 'ログイン', 'new' => '登録する',
+};
+?>
+<form action="/?page=<?= html($page) ?>" method="post" class="fields">
+  <?php csrfInput() ?>
+  <?php if ($page === 'confirm' || $page === 'new'): ?>
+    <input type="hidden" name="key" value="<?= html($v['key']) ?>">
+  <?php endif ?>
+  <?php if ($page === 'setup'): ?>
+    <p>導入担当者が発行した一時認証情報を入力してください。確定するまでは自治体や職員を登録しません。</p>
+  <?php elseif ($page === 'organization'): ?>
+    <p>管理者と職員には別々のログイン名を指定します。管理者には公園台帳の権限を付与しません。</p>
+  <?php elseif ($page === 'activate'): ?>
+    <p>本人に渡された初回認証情報を使って、ログイン用のパスワードを設定します。</p>
+  <?php elseif ($page === 'confirm'): ?>
+    <dl>
+      <dt>自治体名</dt><dd><?= html($input['municipality']) ?></dd>
+      <dt>所管部署</dt><dd><?= html($input['department']) ?></dd>
+      <dt>管理者</dt><dd><?= html($input['admin']) ?>（台帳権限なし）</dd>
+      <dt>職員</dt><dd><?= html($input['staff']) ?>（上記部署の公園台帳を閲覧・登録）</dd>
+      <dt>利用領域</dt><dd>公園</dd>
+    </dl>
+  <?php endif ?>
+  <?php foreach ($fields as $name => $label):
+    $choice = $name === 'grant' || $name === 'domain';
+    $invalid = $error?->field === $name;
+    $hint = match ($name) {
+      'admin', 'staff' => '半角英数字と . _ - で3～50文字',
+      'municipality', 'department', 'name' => '100文字以内',
+      'password' => $page === 'activate' ? '12文字以上、72バイト以内（日本語の多くは1文字3バイト）' : '',
+      default => '',
+    };
+    $description = trim(($hint ? "hint-$name" : '') . ($invalid ? " error-$name" : ''));
+    $value = $input[$name] ?? '';
+    ?>
+    <div class="<?= $choice ? 'choice' : 'field' ?>">
+      <label for="<?= html($name) ?>"><?= html($label) ?><span class="required">必須</span></label>
+      <?php if ($name === 'department_id'): ?>
+        <select
+      <?php else: ?>
+        <input
+        <?php if ($choice): ?>
+          type="checkbox" value="<?= $name === 'grant' ? '1' : 'park' ?>"
+          <?= $value === ($name === 'grant' ? '1' : 'park') ? 'checked' : '' ?>
+        <?php elseif ($name === 'token'): ?>
+          type="password" autocomplete="one-time-code"
+        <?php elseif ($name === 'password'): ?>
+          type="password" autocomplete="<?= $page === 'activate' ? 'new-password' : 'current-password' ?>"
+        <?php else: ?>
+          type="text" value="<?= html($value) ?>" autocomplete="<?= $name === 'login' ? 'username' : 'off' ?>"
+        <?php endif ?>
+      <?php endif ?>
+        id="<?= html($name) ?>" name="<?= html($name) ?>" required
+        <?php if ($invalid): ?>aria-invalid="true"<?php endif ?>
+        <?php if ($description !== ''): ?>aria-describedby="<?= html($description) ?>"<?php endif ?>>
+      <?php if ($name === 'department_id'): ?>
+          <option value="">所管部署を選択</option>
+          <?php foreach ($v['departments'] as $id => $department): ?>
+            <option value="<?= html($id) ?>"<?= (string) $id === (string) $value ? ' selected' : '' ?>><?= html($department) ?></option>
+          <?php endforeach ?>
+        </select>
+      <?php endif ?>
+      <?php if ($hint !== ''): ?><small id="hint-<?= html($name) ?>"><?= html($hint) ?></small><?php endif ?>
+      <?php if ($invalid): ?><strong class="invalid" id="error-<?= html($name) ?>"><?= html($error->getMessage()) ?></strong><?php endif ?>
+    </div>
+  <?php endforeach ?>
+  <?php if ($page === 'standard' || $page === 'confirm'): ?>
+    <section class="defaults">
+      <h2>公園の標準設定</h2>
+      <?php foreach ($v['types'] as $group): ?><p><?= html($group) ?></p><?php endforeach ?>
+    </section>
+  <?php endif ?>
+  <?php if ($page === 'confirm'): ?><p>確定すると初期設定は閉じ、各自の初回認証情報を表示します。</p><?php endif ?>
+  <div class="actions">
+    <?php if ($page === 'standard'): ?><a href="/?page=organization">自治体と権限へ戻る</a>
+    <?php elseif ($page === 'confirm'): ?><a href="/?page=standard">標準設定へ戻る</a>
+    <?php elseif ($page === 'new'): ?><a href="/?page=parks">キャンセル</a>
+    <?php elseif ($page === 'activate'): ?><a href="/?page=login">ログインへ戻る</a>
+    <?php endif ?>
+    <button><?= html($submit) ?></button>
+  </div>
+</form>
+<?php if ($page === 'login'): ?><p><a href="/?page=activate">初めての方はパスワードを設定</a></p><?php endif ?>

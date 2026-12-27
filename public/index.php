@@ -1,0 +1,194 @@
+<?php
+declare(strict_types=1);
+
+ini_set('display_errors', '0');
+require_once __DIR__ . '/../src/bootstrap.php';
+require_once __DIR__ . '/../templates/page.php';
+
+header('Content-Type: text/html; charset=UTF-8');
+header('Cache-Control: no-store');
+header('Referrer-Policy: no-referrer');
+header('X-Content-Type-Options: nosniff');
+header("Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+
+function redirectTo(string $page): never
+{
+  header('Location: /?page=' . $page, true, 303);
+  exit;
+}
+
+function route(PDO $db, string $page, bool $post, array &$view): string
+{
+  $settings = $db->query('SELECT municipality_name FROM app_settings')->fetchColumn();
+  $page = $page ?: ($settings === false ? 'setup' : 'login');
+  $view['input'] = array_intersect_key($_POST, array_flip([
+    'municipality', 'department', 'admin', 'staff', 'grant', 'login', 'name', 'department_id',
+  ]));
+  $view['page'] = $page;
+  if (in_array($page, ['setup', 'organization', 'standard', 'confirm'], true)) {
+    if ($settings !== false) {
+      throw new HttpError(404, '対象が見つかりません。');
+    }
+    if ($post) {
+      checkCsrf($_POST['csrf'] ?? '');
+    }
+    if ($page === 'setup') {
+      if (!$post && isset($_SESSION['setup'])) {
+        try {
+          requireSetup($db);
+          redirectTo('organization');
+        } catch (HttpError $error) {
+          unset($_SESSION['wizard'], $_SESSION['setup']);
+          throw $error;
+        }
+      }
+      if ($post) {
+        startSetup($db, $_POST['token'] ?? '');
+        $_SESSION['wizard'] = [];
+        redirectTo('organization');
+      }
+      return 'setup';
+    }
+    requireSetup($db);
+    $wizard = $_SESSION['wizard'] ?? [];
+    if ($page === 'organization') {
+      if ($post) {
+        $_SESSION['wizard'] = ['input' => organization($_POST)];
+        redirectTo('standard');
+      }
+      $view['input'] = $wizard['input'] ?? [];
+      return 'organization';
+    }
+    if (!isset($wizard['input'])) {
+      redirectTo('organization');
+    }
+    $view['input'] = $wizard['input'];
+    if ($page === 'standard') {
+      $templates = parkDefaults();
+      $view['types'] = defaultLabels($templates);
+      if ($post) {
+        if (($_POST['domain'] ?? '') !== 'park') {
+          throw new HttpError(422, '公園管理を選択してください。', 'domain');
+        }
+        $_SESSION['wizard']['templates'] = $templates;
+        $_SESSION['wizard']['key'] = newKey();
+        redirectTo('confirm');
+      }
+      return 'standard';
+    }
+    if (!isset($wizard['key'])) {
+      redirectTo('standard');
+    }
+    $view['key'] = $wizard['key'];
+    $view['types'] = defaultLabels($wizard['templates']);
+    if ($post) {
+      $view['codes'] = completeSetup($db, $wizard, $_POST['key'] ?? '');
+      unset($_SESSION['wizard'], $_SESSION['setup']);
+      return 'complete';
+    }
+    return 'confirm';
+  }
+  if ($settings === false) {
+    throw new HttpError(401, '初期設定が完了していません。');
+  }
+  if (in_array($page, ['login', 'activate'], true)) {
+    if ($post) {
+      checkCsrf($_POST['csrf'] ?? '');
+      if ($page === 'activate') {
+        activate($db, $_POST['login'] ?? '', $_POST['token'] ?? '', $_POST['password'] ?? '');
+        redirectTo('login');
+      }
+      login($db, $_POST['login'] ?? '', $_POST['password'] ?? '');
+      redirectTo('parks');
+    }
+    return $page;
+  }
+  $user = currentUser($db, !$post);
+  if ($post) {
+    checkCsrf($_POST['csrf'] ?? '');
+  }
+  if ($page === 'logout' && $post) {
+    logout($db);
+    redirectTo('login');
+  }
+  $view['municipality'] = $settings;
+  $view['user'] = $user;
+  $access = parkAccess($db, $user['id']);
+  if ($page === 'new') {
+    $view['departments'] = array_column(array_filter($access, fn($r) => $r['role'] === 'staff'), 'name', 'id');
+    if (!$view['departments']) {
+      throw new HttpError(403, '公園を登録する権限がありません。');
+    }
+    $view['key'] = newKey();
+    if ($post) {
+      $id = registerPark($db, $_POST);
+      $_SESSION['registered'] = $id;
+      redirectTo('parks&id=' . $id);
+    }
+    return 'new';
+  }
+  if ($page !== 'parks' || $post) {
+    throw new HttpError(404, '対象が見つかりません。');
+  }
+  $department = array_key_first($access);
+  $view['department'] = $access[$department]['name'] ?? '';
+  $view['canCreate'] = ($access[$department]['role'] ?? '') === 'staff';
+  $view['selected'] = null;
+  if (isset($_GET['id'])) {
+    if (!$department) {
+      throw new HttpError(404, '対象が見つかりません。');
+    }
+    $view['selected'] = findPark($db, $department, positiveId($_GET['id']));
+  }
+  $view['saved'] = isset($_SESSION['registered']) && $_SESSION['registered'] === ($view['selected']['id'] ?? null);
+  unset($_SESSION['registered']);
+  try {
+    $view['q'] = $department ? textField($_GET, 'q', '検索語', 100, false) : '';
+  } catch (HttpError $error) {
+    http_response_code($error->status);
+    $view['error'] = $error;
+    $view['q'] = $_GET['q'];
+    $view['parks'] = [];
+    return 'parks';
+  }
+  $view['parks'] = $department ? listParks($db, $department, $view['q']) : [];
+  return 'parks';
+}
+
+$view = ['input' => [], 'municipality' => '', 'user' => null, 'error' => null];
+try {
+  $config = loadConfig();
+  $db = connectDb($config);
+  startSession($config);
+  if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'POST'], true)) {
+    header('Allow: GET, POST');
+    throw new HttpError(405, 'この操作には対応していません。');
+  }
+  foreach ([$_GET, $_POST] as $fields) {
+    foreach ($fields as $value) {
+      if (!is_string($value)) {
+        throw new HttpError(400, '入力形式を確認してください。');
+      }
+    }
+  }
+  $page = route($db, $_GET['page'] ?? '', $_SERVER['REQUEST_METHOD'] === 'POST', $view);
+} catch (Throwable $failure) {
+  $error = $failure instanceof HttpError ? $failure : new HttpError(500, '処理できませんでした。管理者にお問い合わせください。');
+  http_response_code($error->status);
+  $view['error'] = $error;
+  securityLog('request.' . $error->status . ':' . basename($failure->getFile()) . ':' . $failure->getLine(), $view['user']['id'] ?? null);
+  $page = $view['page'] ?? 'error';
+  $canRetry = match ($page) {
+    'setup', 'login', 'activate' => in_array($error->status, [401, 403, 422, 429, 503], true),
+    'organization' => $error->status === 422,
+    'standard' => isset($view['types']),
+    'confirm', 'new' => isset($view['key']) && !in_array($error->status, [401, 403, 404], true),
+    default => false,
+  };
+  if (!$canRetry) {
+    $page = 'error';
+  } elseif ($page === 'new' && in_array($error->status, [500, 503], true)) {
+    $view['key'] = $_POST['key'] ?? $view['key'];
+  }
+}
+renderPage($page, $view);
