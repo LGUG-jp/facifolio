@@ -3,21 +3,8 @@ param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Work, 
 $ErrorActionPreference = 'Stop'
 $iis = Join-Path $env:ProgramFiles 'IIS Express'
 $template = Join-Path $iis 'config\templates\PersonalWebServer\applicationhost.config'
-$php = Split-Path (& php -n -r 'echo PHP_BINARY;')
-$cgi = (Get-Item (Join-Path $php 'php-cgi.exe')).FullName
+$cgi = & "$PSScriptRoot\php-ini.ps1" -Work $Work
 $ini = Join-Path $Work 'php.ini'
-@"
-extension_dir = "$php\ext"
-extension = mbstring
-extension = pdo_sqlite
-extension = fileinfo
-cgi.force_redirect = 0
-fastcgi.impersonate = 0
-expose_php = Off
-display_errors = Off
-log_errors = Off
-user_ini.filename =
-"@ | Set-Content -Encoding ascii -Path $ini
 
 $doc = [xml](Get-Content -Raw -LiteralPath $template)
 # PHP 専用。ASP.NET の拡張子なし URL ハンドラーにルートの要求を渡さない。

@@ -14,16 +14,19 @@ import { client, hidden } from './fixture.mjs'
 const [mode, path, tag, ...extra] = process.argv.slice(2)
 const docker = mode === 'docker'
 const iis = mode === 'fastcgi'
-assert.ok(!extra.length && (iis ? process.platform === 'win32' && path === undefined
+// IIS 本体の作業領域とプロセスは iis-local.ps1 が所有する。
+const local = mode === 'iis-local'
+assert.ok(!extra.length && (local ? process.platform === 'win32' && /^FF[0-9a-f]{16}$/.test(path) && /^\d{1,5}$/.test(tag)
+  : iis ? process.platform === 'win32' && path === undefined
   : path && (docker ? /^facifolio:git-[a-f0-9]{40}$/.test(tag)
     : mode === 'zip' && isAbsolute(path) && tag === undefined)),
 'node tests/delivery.mjs zip <展開先絶対パス> | docker <出力先> <イメージタグ> | fastcgi')
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
   !/^(FACIFOLIO_|COMPOSE_|PHP_CLI_SERVER_WORKERS$|DOCKER_HOST$|DOCKER_CONTEXT$)/i.test(key)))
 const project = `facifolio-${randomUUID()}`
-const dir = mkdtempSync(join(tmpdir(), 'facifolio-delivery-'))
+const dir = local ? join(process.env.LOCALAPPDATA, path) : mkdtempSync(join(tmpdir(), 'facifolio-delivery-'))
 const data = join(dir, 'data')
-const cwd = iis ? join(dir, 'app') : resolve(path)
+const cwd = iis || local ? join(dir, 'app') : resolve(path)
 let express, port
 let server, container
 let composeStarted = false
@@ -61,6 +64,10 @@ function stopServer() {
 }
 
 function init() {
+  if (local) {
+    env.FACIFOLIO_CONFIG_PATH = join(data, 'config', 'config.json')
+    return readFileSync(0, 'utf8').trim()
+  }
   if (!docker) {
     const output = run('php', 'bin/console.php', 'init', data, '--local')
     env.FACIFOLIO_CONFIG_PATH = join(data, 'config', 'config.json')
@@ -78,7 +85,31 @@ function init() {
     'php', '/app/bin/console.php', 'init', '/state/data')
 }
 
+let worker
+async function startLocal() {
+  const appcmd = (...args) => run(join(process.env.SystemRoot, 'System32/inetsrv/appcmd.exe'), ...args)
+  assert.equal(appcmd('list', 'vdir', `${path}/`, '/text:physicalPath'), join(cwd, 'public'))
+  assert.equal(appcmd('list', 'app', `${path}/`, '/text:applicationPool'), path)
+  if (worker) {
+    appcmd('stop', 'apppool', `/apppool.name:${path}`)
+    for (let i = 0; i < 150; i++) {
+      if (appcmd('list', 'apppool', path, '/text:state') === 'Stopped') break
+      await delay(100)
+    }
+    assert.equal(appcmd('list', 'apppool', path, '/text:state'), 'Stopped')
+    assert.throws(() => process.kill(Number(worker), 0), { code: 'ESRCH' }, '旧ワーカーの終了')
+    appcmd('start', 'apppool', `/apppool.name:${path}`)
+  }
+  const host = await ready(`http://127.0.0.1:${tag}`)
+  const pid = appcmd('list', 'wp', `/apppool.name:${path}`, '/text:WP.NAME')
+  assert.match(pid, /^\d+$/)
+  assert.notEqual(pid, worker, 'IIS ワーカーの再起動')
+  worker = pid
+  return host
+}
+
 async function start() {
+  if (local) return startLocal()
   if (!docker) {
     if (server && server.exitCode === null && server.signalCode === null) {
       const exited = once(server, 'exit')
@@ -184,7 +215,7 @@ function cleanup() {
     stopServer()
     if (composeStarted) compose('down')
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+    if (!local) rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
   }
 }
 process.once('exit', cleanup)
@@ -217,5 +248,6 @@ try {
   process.off('exit', cleanup)
   cleanup()
 }
-const environment = docker ? 'Docker 再作成' : iis ? 'IIS Express / FastCGI 再起動' : 'ZIP（PHP 組み込みサーバー再起動、IIS 未確認）'
+const environment = local ? 'IIS 本体 / 専用プール再起動' : docker ? 'Docker 再作成'
+  : iis ? 'IIS Express / FastCGI 再起動' : 'ZIP（PHP 組み込みサーバー再起動、IIS 未確認）'
 console.log(`${environment}: 初期設定・登録・再検索 1 件、非公開領域 3 件を確認`)
