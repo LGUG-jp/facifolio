@@ -73,6 +73,15 @@ check(rows.filter(row => byId('result-' + row.dataset.target).value).length === 
 const list = context.operationRows()
 const body = context.payload(list)
 check(JSON.parse(body.get('rows')).length === 3)
+const summary = field('summary')
+byId('review').showModal = () => {}
+for (const row of list) byId('result-' + row.dataset.target).selectedOptions = [{ textContent: '異常なし' }]
+context.preview(list, body, {
+  park: '新公園名', department: '公園課', type: '新種別名', inspector: '新点検者名',
+  targets: Object.fromEntries(list.map(row => [row.dataset.target, { label: '新設備名', type: '新遊具種別名' }])),
+})
+const previewText = summary.children.map(node => node.textContent).join(' ')
+check(['新公園名', '新種別名', '新点検者名', '新設備名', '新遊具種別名'].every(name => previewText.includes(name)))
 context.failedRequest(list, { message: '入力を確認', key: 'retry' }, 422)
 context.showAll()
 check(context.confirmationRows().length === 3)

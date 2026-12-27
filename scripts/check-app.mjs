@@ -21,8 +21,8 @@ for (const [command, script, group, minimum] of [
   [process.execPath, 'tests/edit.mjs', 'edit', 38],
   [process.execPath, 'tests/equipment.mjs', 'equipment', 53],
   [process.execPath, 'tests/equipment-types.mjs', 'equipment-types', 32],
-  [process.execPath, 'tests/inspections.mjs', 'inspections', 48],
-  [process.execPath, 'tests/inspection-table.mjs', 'inspection-table', 18],
+  [process.execPath, 'tests/inspections.mjs', 'inspections', 52],
+  [process.execPath, 'tests/inspection-table.mjs', 'inspection-table', 19],
   [process.execPath, 'tests/recovery.mjs', 'recovery', 15],
 ]) {
   const result = execFileSync(command, [script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })

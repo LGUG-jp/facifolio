@@ -129,7 +129,7 @@ function paste(event) {
   dirty = true
 }
 
-function preview(list, body) {
+function preview(list, body, data) {
   const summary = byId('summary')
   summary.replaceChildren()
   const add = text => {
@@ -138,8 +138,9 @@ function preview(list, body) {
     summary.append(p)
   }
   const hidden = list.filter(row => row.hidden).length
-  const inspector = byId('person').value ? byId('person').selectedOptions[0].textContent : byId('inspector').value
-  add(byId('inspected_on').value + ' ／ ' + byId('type').selectedOptions[0].textContent + ' ／ ' + inspector)
+  add(data.park + '（台帳ID ' + body.get('id') + ' ／ ' + data.department + '）')
+  const id = body.get('person')
+  add(body.get('inspected_on') + ' ／ ' + data.type + ' ／ ' + data.inspector + (id ? '（ID ' + id + '）' : ''))
   add(byId('counts').textContent)
   add('登録 ' + list.length + '件（表示中 ' + (list.length - hidden) + '件、非表示 ' + hidden + '件）／ 未登録 ' +
     (rows.length - list.length) + '件（うち未入力 ' + rows.filter(row => !entered(row)).length + '件）／ 既存履歴の上書き 0件')
@@ -150,9 +151,9 @@ function preview(list, body) {
   }
   add([...results].map(([name, count]) => name + ' ' + count + '件').join(' ／ '))
   for (const row of list) {
-    const type = cell(row, 'playground')?.selectedOptions[0]?.textContent || row.dataset.type
+    const target = data.targets[row.dataset.target]
     const minutes = cell(row, 'minutes').value
-    add((row.hidden ? '【非表示】' : '') + label(row) + ' ／ ' + type + ' ／ ' +
+    add((row.hidden ? '【非表示】' : '') + target.label + ' ／ ' + target.type + ' ／ ' +
       (minutes ? minutes + '分' : '時間未入力') + ' ／ ' + cell(row, 'result').selectedOptions[0].textContent +
       ' ／ 指摘 ' + (cell(row, 'finding').value || 'なし') + ' ／ 対応 ' + (cell(row, 'action').value || 'なし'))
   }
@@ -313,7 +314,7 @@ async function request(list, body, save = false, again = false) {
   }
   if (!response.ok) failedRequest(list, data, response.status)
   else if (save) saved(list, data, again)
-  else preview(list, body)
+  else preview(list, body, data)
 }
 
 byId('preview').disabled = false

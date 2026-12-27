@@ -66,7 +66,7 @@ function inspectionCatalog(PDO $db, array $park): array
     WHERE facility_id=? AND record_status='active' GROUP BY equipment_id");
   $query->execute([$park['id']]);
   $last = $query->fetchAll(PDO::FETCH_KEY_PAIR);
-  $query = $db->prepare("SELECT e.id, e.name, e.management_no, e.version, e.status, e.installed_on, e.transferred_on,
+  $query = $db->prepare("SELECT e.id, e.name, e.management_no, e.version, e.status, e.installed_on, e.transferred_on, e.transferred_from_equipment_id,
       e.type_master_id, e.playground_type_id, m.name AS type_name, m.semantic_role, m.version AS type_version
     FROM equipments e JOIN master_items m ON m.id=e.type_master_id
     WHERE e.facility_id=? AND m.domain='park' AND m.category='equipment_type'
@@ -93,7 +93,7 @@ function inspectionCatalog(PDO $db, array $park): array
     'label' => '公園全体', 'status' => 'active', 'group' => 'park', 'playground_type_id' => null,
     'revision' => $park['version'] . '-' . ($last[0] ?? 0),
   ];
-  return compact('types', 'playgrounds', 'people', 'candidates', 'common', 'targets');
+  return compact('department', 'types', 'playgrounds', 'people', 'candidates', 'common', 'targets');
 }
 
 function inspectionHistory(PDO $db, array $park, array $catalog, array $input): array
@@ -220,7 +220,8 @@ function validateInspection(PDO $db, int $parkId, array $input, array $catalog, 
         ?? $target['type_name'] ?? '公園全体';
       $current['last'] = $last ?: null;
     }
-    if ($date < ($target['installed_on'] ?? '') || $date < ($target['transferred_on'] ?? '')) {
+    $moved = $id ? lastTransferDate($db, $target, $catalog['department']) : null;
+    if ($date < ($target['installed_on'] ?? '') || $date < ($moved ?? '')) {
       $issues["select-$id"] ??= '設置日またはこの公園への移設日より前です。';
     }
     $playground = $row['playground'] ?? '';
@@ -340,11 +341,24 @@ function processInspection(PDO $db, array $input, bool $save): array
       'person' => $saved[0]['local_person_id'] ?? 'm' . $saved[0]['inspector_person_id']];
   }
   $data = validateInspection($db, $park['id'], $input, $catalog, $rows);
-  $proof = hash('sha256', serialize([$hash, $data, $park, array_intersect_key($catalog['targets'], $rows)]));
+  // 入力画面を開いた後の改名も反映し、実際に確認した表示名を確定時に照合する。
+  $summary = [
+    'park' => $park['name'], 'department' => $park['department'], 'type' => $data['type']['name'],
+    'inspector' => $data['name'], 'targets' => [],
+  ];
+  foreach ($data['values'] as $id => $row) {
+    $target = $catalog['targets'][$id];
+    $playground = $target['playground_type_id'] ?? $row['playground'];
+    $summary['targets'][$id] = [
+      'label' => $target['label'],
+      'type' => $catalog['playgrounds'][$playground]['name'] ?? $target['type_name'] ?? '公園全体',
+    ];
+  }
+  $proof = hash('sha256', serialize([$hash, $data, $park, $summary]));
   if (!$save) {
     $_SESSION['inspection_previews'][$key] = $proof;
     $_SESSION['inspection_previews'] = array_slice($_SESSION['inspection_previews'], -10, null, true);
-    return ['checked' => count($rows)];
+    return ['checked' => count($rows)] + $summary;
   }
   if (($_SESSION['inspection_previews'][$key] ?? null) !== $proof) {
     throw new HttpError(409, '登録内容または設定が変わりました。全件を確認し直してください。', reason: 'VERSION_CONFLICT');

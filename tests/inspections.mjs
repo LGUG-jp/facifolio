@@ -72,6 +72,13 @@ try {
     && errors[1].issues['action-7'], '複数行と複数列の誤りを一度に抽出')
   const denied = await save(changeRow(batch, 7, { target: '12' }))
   check(denied.status === 404 && !denied.body.includes('設備名12') && !count(), '他部署設備の混入を拒否')
+  sql("UPDATE facilities SET name='改名公園',version=version+1 WHERE id=1")
+  sql("UPDATE master_items SET name='改名すべり台' WHERE id=5")
+  const current = JSON.parse((await post(request, batch)).body)
+  check(current.park === '改名公園' && current.targets[1].type === '改名すべり台'
+    && current.type === '日常点検' && current.inspector === '点検員甲', '確認時の公園・遊具・点検種別と点検者を表示')
+  sql("UPDATE master_items SET name='すべり台' WHERE id=5")
+  check((await save(batch)).error === 'VERSION_CONFLICT' && !count(), '確認後に遊具種別名が変わった場合は再確認')
   check((await post(request, batch)).status === 200, '選択8件を確認')
   check((await save(changeRow(batch, 0, { finding: '変更' }))).status === 409 && !count(), '確認後の改変を拒否')
   sql(`CREATE TRIGGER fail_batch BEFORE INSERT ON inspections WHEN NEW.equipment_id=5
@@ -134,6 +141,14 @@ try {
   const incoming = await payload(request, [13], { id: '2', rows: JSON.stringify([{ target: '13', revision: '1-1-0', result: 'normal' }]) })
   check((await post(request, incoming)).status === 422 && sql('SELECT playground_type_id FROM equipments WHERE id=13') === '5',
     '移設前の点検を新公園に登録できず種別を引き継ぐ')
+  const moveAgain = await request('equipment&department_id=1&id=2&mode=move&equipment_id=13')
+  const unknownDate = { ...transfer, id: '2', equipment_id: '13', destination_id: '1', transferred_on: '',
+    expected_version: hidden(moveAgain.body, 'expected_version'), key: hidden(moveAgain.body, 'key') }
+  check((await request('equipment', unknownDate)).status === 303, '日付不明の再移設')
+  const back = await payload(request, [14])
+  check((await post(request, back)).status === 422
+    && (await post(request, { ...back, inspected_on: '2026-04-01' })).status === 200,
+    '直近の移設日が不明でも、同じ所管でたどれる移設日より前に登録しない')
   sql("UPDATE master_items SET name='変更後',active=0 WHERE id=3")
   check((await request(history + '&type=3')).body.includes('日常点検') && (await post(request, old)).status === 422,
     '改名と無効化で過去の表示を維持')
