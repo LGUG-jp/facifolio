@@ -4,22 +4,27 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { isIPv4 } from 'node:net'
+import { createServer, isIPv4 } from 'node:net'
 import { isAbsolute, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { extractPackage } from '../scripts/iis-package.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { client, hidden } from './fixture.mjs'
 
 const [mode, path, tag, ...extra] = process.argv.slice(2)
 const docker = mode === 'docker'
-assert.ok(path && !extra.length && (docker ? /^facifolio:git-[a-f0-9]{40}$/.test(tag)
-  : mode === 'zip' && isAbsolute(path) && tag === undefined),
-'node tests/delivery.mjs zip <展開先絶対パス> | docker <出力先> <イメージタグ>')
-const cwd = resolve(path)
+const iis = mode === 'fastcgi'
+assert.ok(!extra.length && (iis ? process.platform === 'win32' && path === undefined
+  : path && (docker ? /^facifolio:git-[a-f0-9]{40}$/.test(tag)
+    : mode === 'zip' && isAbsolute(path) && tag === undefined)),
+'node tests/delivery.mjs zip <展開先絶対パス> | docker <出力先> <イメージタグ> | fastcgi')
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
   !/^(FACIFOLIO_|COMPOSE_|PHP_CLI_SERVER_WORKERS$|DOCKER_HOST$|DOCKER_CONTEXT$)/i.test(key)))
 const project = `facifolio-${randomUUID()}`
 const dir = mkdtempSync(join(tmpdir(), 'facifolio-delivery-'))
 const data = join(dir, 'data')
+const cwd = iis ? join(dir, 'app') : resolve(path)
+let express, port
 let server, container
 let composeStarted = false
 
@@ -30,6 +35,30 @@ function run(command, ...args) {
   return result.stdout.trim()
 }
 const compose = (...args) => run('docker', 'compose', '-p', project, '-f', 'compose.yml', ...args)
+
+async function prepareIis() {
+  extractPackage(join(dir, 'facifolio-iis.zip'), cwd)
+  const socket = createServer()
+  socket.listen(0, '127.0.0.1')
+  await once(socket, 'listening')
+  port = socket.address().port
+  socket.close()
+  await once(socket, 'close')
+  env.FACIFOLIO_CONFIG_PATH = join(data, 'config/config.json')
+  const script = fileURLToPath(new URL('./fastcgi.ps1', import.meta.url))
+  const prepared = spawnSync('pwsh', ['-NoProfile', '-File', script, '-Root', join(cwd, 'public'),
+    '-Work', dir, '-Port', String(port)], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  assert.equal(prepared.status, 0, 'IIS Express 専用設定の生成')
+  express = prepared.stdout.trim()
+  env.PHPRC = join(dir, 'php.ini')
+  console.log('FastCGI 用の拡張:', run('php', '-m').split(/\s+/).join(' '))
+}
+
+function stopServer() {
+  if (!server || server.exitCode !== null || server.signalCode !== null) return
+  if (iis) run('taskkill.exe', '/T', '/F', '/PID', String(server.pid))
+  else server.kill()
+}
 
 function init() {
   if (!docker) {
@@ -53,8 +82,13 @@ async function start() {
   if (!docker) {
     if (server && server.exitCode === null && server.signalCode === null) {
       const exited = once(server, 'exit')
-      server.kill()
+      stopServer()
       await exited
+    }
+    if (iis) {
+      server = spawn(express, [`/config:${join(dir, 'applicationhost.config')}`, '/site:FaciFolio', '/systray:false'],
+        { cwd, env, stdio: 'ignore' })
+      return ready(`http://127.0.0.1:${port}`)
     }
     server = spawn('php', ['-S', '127.0.0.1:0', '-t', 'public'], { cwd, env, stdio: ['ignore', 'ignore', 'pipe'] })
     const [message] = await Promise.race([once(server.stderr, 'data'), once(server, 'exit')])
@@ -69,20 +103,24 @@ async function start() {
   container = id
   const address = run('docker', 'inspect', '-f', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', id)
   assert.ok(isIPv4(address), '内部ネットワークのアドレスを確認できません')
-  const host = `http://${address}:8080`
-  for (let i = 0; i < 50; i++) {
+  return ready(`http://${address}:8080`)
+}
+
+async function ready(host) {
+  for (let i = 0; i < 100; i++) {
+    if (iis && server.exitCode !== null) throw Error(`IIS Express 起動失敗: ${server.exitCode}`)
     try {
       const response = await fetch(host, { redirect: 'manual', signal: AbortSignal.timeout(2000) })
       await response.body.cancel()
-      assert.equal(response.status, 200, 'Apache の初期応答')
-      assert.ok(/;\s*Secure(?:;|$)/i.test(response.headers.get('set-cookie')), 'Docker の Secure 属性')
+      assert.equal(response.status, 200, `${mode} の初期応答`)
+      if (docker) assert.ok(/;\s*Secure(?:;|$)/i.test(response.headers.get('set-cookie')), 'Docker の Secure 属性')
       return host
     } catch (error) {
       if (!['ECONNREFUSED', 'ECONNRESET', 'UND_ERR_SOCKET'].includes(error.cause?.code)) throw error
       await delay(100)
     }
   }
-  throw Error('Apache 起動待ちが時間切れになりました')
+  throw Error(`${mode} 起動待ちが時間切れになりました`)
 }
 
 function session(host) {
@@ -137,8 +175,8 @@ async function checkStorage(host) {
 }
 
 function cleanup() {
-  server?.kill()
   try {
+    stopServer()
     if (composeStarted) compose('down')
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
@@ -148,6 +186,7 @@ process.once('exit', cleanup)
 process.once('SIGINT', () => process.exit(130))
 process.once('SIGTERM', () => process.exit(143))
 try {
+  if (iis) await prepareIis()
   const token = init().split(/\r?\n/).at(-1)
   const versions = docker
     ? compose('run', '--rm', '--no-deps', '-T', 'web', 'php', '/app/bin/console.php', 'check')
@@ -169,4 +208,5 @@ try {
   process.off('exit', cleanup)
   cleanup()
 }
-console.log(`${docker ? 'Docker 再作成' : 'ZIP（PHP 組み込みサーバー再起動、IIS 未確認）'}: 初期設定・登録・再検索 1 件、非公開領域 3 件を確認`)
+const environment = docker ? 'Docker 再作成' : iis ? 'IIS Express / FastCGI 再起動' : 'ZIP（PHP 組み込みサーバー再起動、IIS 未確認）'
+console.log(`${environment}: 初期設定・登録・再検索 1 件、非公開領域 3 件を確認`)

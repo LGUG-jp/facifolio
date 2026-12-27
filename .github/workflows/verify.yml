@@ -21,9 +21,25 @@ jobs:
           node --version
           node scripts/check-app.mjs
 
+  fastcgi:
+    name: Windows FastCGI
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: 展開した ZIP で IIS Express と FastCGI を再起動して台帳を照合
+        shell: pwsh
+        run: |
+          [Environment]::OSVersion.VersionString
+          node --version
+          php --version
+          node tests/delivery.mjs fastcgi
+
   verify:
     name: Repository checks
-    needs: application
+    needs: [application, fastcgi]
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -31,7 +47,8 @@ jobs:
       - name: 本体の検査が成功したことを確認
         env:
           RESULT: ${{ needs.application.result }}
-        run: test "$RESULT" = success
+          WINDOWS_RESULT: ${{ needs.fastcgi.result }}
+        run: test "$RESULT" = success && test "$WINDOWS_RESULT" = success
       - name: 検査対象と履歴を取得
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:

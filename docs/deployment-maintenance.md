@@ -30,6 +30,10 @@
 展開先で `php bin/console.php init D:\FaciFolioData` を実行し、表示された `FACIFOLIO_CONFIG_PATH` を FastCGI と保守用 CLI に設定する。
 プールにはアプリと `config` の読取り、`db`・`storage`・`logs` と非公開セッション領域の変更だけを許可する。`php bin/console.php check` で版と接続を確認する。
 
+CI の `Windows FastCGI` では、Windows Server 2025 ランナーにある IIS Express と PHP を使う。
+`node tests/delivery.mjs fastcgi` は同じコミットから生成・照合した ZIP を一時領域に展開し、ループバックに限定して FastCGI 経由の初期設定と再起動後の台帳を確認する。
+閉域の IIS 本体、専用プールのアクセス権、内部 HTTPS、PHP の独立更新は別途実機で確認する。
+
 **Docker**：搬入先の専用ホストで、出力先に移動する。以下の `image` は `manifest.json` にあるタグを使う。
 `/srv/facifolio` は空のローカル領域とし、実行ユーザー（既定 UID・GID 33）だけが書き込めるようにする。
 閉域での起動にビルド用ファイルは不要。ホストへのポート公開は行わない。
