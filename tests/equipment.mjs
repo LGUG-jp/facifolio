@@ -1,0 +1,133 @@
+import { editFixture, hidden } from './fixture.mjs'
+
+const app = await editFixture(3, 4)
+const { sql, actors: [{ request }, { request: admin }, { request: viewer }] } = app
+let checks = 0
+function check(value, reason) {
+  if (!value) throw Error(reason)
+  checks++
+}
+const detail = id => `parks&department_id=1&id=${id}`
+const form = (id, mode, source = '') => `equipment&department_id=1&id=${id}&mode=${mode}${source ? `&equipment_id=${source}` : ''}`
+const save = fields => request('equipment', fields)
+const settings = 'equipment-settings'
+const csrf = r => hidden(r.body, 'csrf')
+const key = r => hidden(r.body, 'key')
+try {
+  sql("INSERT INTO template_applications VALUES ('park',1,'2026-01-01','setup',2,'fixture')")
+  sql(`INSERT INTO master_items(domain,template_key,category,name) VALUES
+    ('park','park.etype.bench','equipment_type','ベンチ・東屋'), ('park','park.ftype.block','facility_type','街区公園')`)
+  sql('UPDATE users SET is_admin=1 WHERE id=2')
+  sql('UPDATE memberships SET active=0 WHERE user_id=2')
+  sql("UPDATE user_department_roles SET role='viewer' WHERE user_id=3")
+  sql("INSERT INTO departments(name,effective_from) VALUES ('他部署','2020-01-01')")
+  sql("UPDATE facilities SET department_id=2,name='他部署公園' WHERE id=4")
+  const config = await admin(settings)
+  check(config.status === 200 && config.body.includes('未設定') && config.body.includes('staff1')
+    && !config.body.includes('staff3') && !config.body.includes('登録済み設備：'), '管理者に業務の件数や閲覧者の付与欄を見せない')
+  const rule = { csrf: csrf(config), action: 'rule', type_master_id: '1', expected_version: '1', transfer_rule: 'required', confirm: '1' }
+  const grant = { csrf: rule.csrf, action: 'grant', user_id: '1', department_id: '1', allow: '1', revision: hidden(config.body, 'revision'),
+    reason: '移設の担当', end_condition: '担当終了', confirm: '1' }
+  const initial = await request(form(1, 'new'))
+  const data = { csrf: csrf(initial), key: key(initial), department_id: '1', id: '1', mode: 'new', type_master_id: '1',
+    name: '木製ベンチ', management_no: '木-1', installed_on: '2024-02-29', quantity: '1', note: '南口<入口>' }
+  check((await admin(form(1, 'new'))).status === 404 && (await viewer(form(1, 'new'))).status === 403, '管理権限単独・閲覧者は登録不可')
+  check((await request(settings)).status === 403 && (await request(settings, { ...grant, csrf: data.csrf })).status === 403, '一般職員は管理不可')
+  check((await admin(settings, { ...grant, user_id: '2' })).status === 403 && (await admin(settings, { ...grant, user_id: '3' })).status === 404,
+    '自分・閲覧者への付与を拒否')
+  check((await save({ ...data, csrf: '' })).status === 403 && (await admin(settings, { ...rule, csrf: '' })).status === 403, '登録と設定のCSRF対策')
+  for (const patch of [{ name: '　' }, { name: '字'.repeat(101) }, { installed_on: '2025-02-29' }, { quantity: '0' },
+    { quantity: '-3' }, { quantity: '1.5' }, { type_master_id: '2' }, { transferred_on: '2026-02-28' }, { equipment_id: '1' }]) {
+    check((await save({ ...data, ...patch })).status === 422, `不正な新設内容を拒否 ${Object.keys(patch)[0]}`)
+  }
+  check((await save(data)).location === '/?page=' + detail(1) && (await save(data)).status === 303, '同じ設備の再送')
+  check((await save({ ...data, name: '別の設備' })).error === 'IDEMPOTENCY_CONFLICT', '異内容の再送を拒否')
+  const second = { ...data, key: key(await request(form(1, 'new'))) }
+  const duplicate = await save(second)
+  check(duplicate.error === 'BUSINESS_DUPLICATE' && key(duplicate) !== second.key
+    && duplicate.body.includes('南口&lt;入口&gt;') && duplicate.body.includes('href="#management_no"'), '公園内の重複と修正用の新しいキー・入力保持')
+  check((await save({ ...second, key: key(duplicate), management_no: '', installed_on: '', note: '北口' })).status === 303
+    && sql('SELECT count(*) FROM equipments') === '2', '同種同名の個体を区別し番号なしで登録')
+  const shown = await viewer(detail(1))
+  check(shown.body.includes('設備ID 1') && shown.body.includes('設備ID 2') && shown.body.includes('北口')
+    && !shown.body.includes('page=equipment&') && !shown.body.includes('南口<入口>'), '閲覧者の詳細とエスケープ')
+  const external = { ...second, key: key(await request(form(2, 'incoming'))), id: '2', mode: 'incoming', installed_on: '', transferred_on: '2026-03-01' }
+  check((await save(external)).status === 422, '種別の未設定を任意扱いにしない')
+  check((await admin(settings, { ...rule, confirm: '' })).status === 422 && (await admin(settings, rule)).status === 303, '適用対象確認後に種別ルール保存')
+  check((await admin(settings, rule)).error === 'VERSION_CONFLICT' && (await save(external)).status === 422, '設定競合と移設元必須')
+  check((await request(form(1, 'move', 1))).status === 403, '通常の編集資格だけでは移設できない')
+  const missing = await admin(settings, { ...grant, end_condition: '' })
+  check(missing.status === 422 && missing.body.includes('移設の担当') && missing.body.includes('href="#end_condition"'), '権限の終了条件と入力保持')
+  check((await admin(settings, grant)).status === 303 && (await admin(settings, grant)).status === 409, '許可の重複を拒否')
+  const move = await request(form(1, 'move', 1))
+  check(move.status === 200 && move.body.includes('公園2') && !move.body.includes('他部署公園'), '移設先候補を所管内に限定')
+  const transfer = { csrf: data.csrf, key: key(move), department_id: '1', id: '1', mode: 'move', equipment_id: '1',
+    expected_version: hidden(move.body, 'expected_version'), type_version: hidden(move.body, 'type_version'), destination_id: '2',
+    transferred_on: '2025-03-01', management_no: '木-2', record_source: '1', reason: '園路の改修', confirm: '1', q: '1', layout: '11-50' }
+  for (const patch of [{ record_source: '0' }, { confirm: '' }, { reason: '' }, { transferred_on: '2024-02-28' }, { destination_id: '1' }]) {
+    check((await save({ ...transfer, ...patch })).status === 422, `移設の業務検証 ${Object.keys(patch)[0]}`)
+  }
+  check((await save({ ...transfer, destination_id: '4' })).status === 404 && (await save({ ...transfer, id: '2' })).status === 404, '他部署と公園の取り違えを拒否')
+  const revoke = { ...grant, allow: '0', revision: hidden((await admin(settings)).body, 'revision') }
+  check((await admin(settings, revoke)).status === 303 && (await admin(settings, grant)).status === 409, '古い許可画面の再利用を拒否')
+  const denied = await save(transfer)
+  check(denied.status === 403 && denied.body.includes(transfer.reason) && denied.body.includes('記録する')
+    && !denied.body.includes(data.name) && !denied.body.includes('name="key"'),
+    '入力中の移設権限失効では送信値だけを転記できる')
+  check((await admin(settings, { ...grant, revision: hidden((await admin(settings)).body, 'revision') })).status === 303, '再確認後の付与')
+  sql(`CREATE TRIGGER audit_failure BEFORE INSERT ON audit_events WHEN NEW.action='equipment.create'
+    BEGIN SELECT RAISE(ABORT,'audit error'); END`)
+  const failure = await save(transfer)
+  check(failure.status === 500 && key(failure) === transfer.key && failure.body.includes(transfer.reason)
+    && sql("SELECT status FROM equipments WHERE id=1") === 'active' && sql("SELECT count(*) FROM audit_events WHERE action='equipment.retire'") === '0'
+    && sql('SELECT count(*) FROM equipments') === '2', '監査失敗時は撤去から一括取消')
+  sql('DROP TRIGGER audit_failure')
+  for (const lock of ['IMMEDIATE', 'EXCLUSIVE']) {
+    const busy = await app.withLock(lock, () => save(transfer))
+    check(busy.status === 503 && key(busy) === transfer.key && busy.body.includes(transfer.reason)
+      && (lock !== 'EXCLUSIVE' || !busy.body.includes(data.name)), `設備移設のロック超過時に入力を保持 ${lock}`)
+  }
+  const saved = await save(transfer)
+  check(saved.location === '/?page=' + detail(2) + '&q=1&layout=11-50' && (await save(transfer)).location === saved.location,
+    '移設先へ復帰し、完了後再送でも重複しない')
+  check(sql(`SELECT count(*) FROM equipments e JOIN equipments old ON old.id=e.transferred_from_equipment_id
+    WHERE old.facility_id=1 AND old.status='retired' AND old.version=2 AND e.facility_id=2 AND e.installed_on='2024-02-29'
+    AND e.transferred_on=old.retired_on AND e.status='active'`) === '1', '撤去した個体の所属と当初設置日を保持')
+  sql('UPDATE master_items SET active=0 WHERE id=1')
+  check((await save(transfer)).location === saved.location && (await request(form(1, 'move', 2))).status === 409, '種別無効化後は確定済み再送だけを許可')
+  sql('UPDATE master_items SET active=1 WHERE id=1')
+  const conflict = await save({ ...transfer, key: key(await request(form(1, 'new'))) })
+  check(conflict.error === 'DELETED_CONFLICT' && conflict.body.includes('園路の改修') && !conflict.body.includes('>移設する</button>'), '二度目の移設を拒否し入力を残す')
+  check((await request(detail(1))).body.includes('id=2#equipment-3') && (await request(detail(2))).body.includes('id=1#equipment-1'), '移設先・元を双方向にたどれる')
+  const again = { ...transfer, id: '2', equipment_id: '3', destination_id: '3', key: key(await request(form(2, 'move', 3))) }
+  check((await save({ ...again, transferred_on: '2025-02-28' })).status === 422, '前回の移設日より前の再移設を拒否')
+  check((await admin(settings, { ...rule, expected_version: '2', transfer_rule: 'optional' })).status === 303
+    && (await save(again)).error === 'VERSION_CONFLICT', '移設の入力中に種別設定が変わったら保存しない')
+  const lost = await save({ ...again, type_version: '3', record_source: '0', destination_id: '4' })
+  check(lost.status === 404 && lost.body.includes('記録しない') && !lost.body.includes('他部署公園') && !lost.body.includes('name="key"'),
+    '移設先を参照できなくなっても任意設定で選択した記録方法を転記できる')
+  check((await save({ ...again, type_version: '3', transferred_on: '' })).status === 303 && (await request(detail(2))).body.includes('id=3#equipment-4'),
+    '任意で記録する場合の鎖状追跡')
+  const earlier = { ...again, id: '3', equipment_id: '4', destination_id: '1', management_no: '', type_version: '3',
+    key: key(await request(form(3, 'move', 4))), transferred_on: '2025-02-28' }
+  check((await save(earlier)).status === 422, '移設日不明の中間設備を挟んでも過去の移設より前に戻さない')
+  check(sql("SELECT count(*) FROM audit_events WHERE action='equipment.conflict' AND target_id IN (1,3)") === '2'
+    && sql("SELECT count(DISTINCT action) FROM audit_events WHERE action LIKE 'equipment.transfer_%_conflict'") === '2', '移設と設定の競合拒否を対象別に監査')
+  check((await save(external)).status === 303 && sql('SELECT installed_on IS NULL AND transferred_from_equipment_id IS NULL FROM equipments WHERE id=5') === '1',
+    '元不明の設備の当初設置日を移設日で補わない')
+  const unlinked = { ...transfer, equipment_id: '2', management_no: '', key: key(await request(form(1, 'move', 2))), type_version: '4' }
+  check((await admin(settings, { ...rule, expected_version: '3', transfer_rule: 'none' })).status === 303
+    && (await save(unlinked)).status === 422 && (await save({ ...unlinked, record_source: '0' })).status === 303,
+    '不要の種別は元設備を撤去して参照を残さない')
+  check(sql('SELECT count(*) FROM equipments WHERE transferred_from_equipment_id IS NOT NULL') === '2'
+    && sql('SELECT version FROM facilities WHERE id=1') === '1', '種別変更前の移設元と親公園の版を維持')
+  sql('UPDATE facilities SET department_id=2 WHERE id=2')
+  check(!(await request(detail(1))).body.includes('#equipment-3') && !(await request(detail(3))).body.includes('公園2') && (await save(transfer)).status === 404,
+    '移設後の所管変更時は参照と再送結果を開示しない')
+  sql("UPDATE user_department_roles SET role='viewer' WHERE user_id=1")
+  sql("UPDATE user_department_roles SET role='staff' WHERE user_id=1")
+  check((await request(form(3, 'move', 4))).status === 403, '降格前の追加権限は復活しない')
+} finally {
+  await app.dispose()
+}
+console.log(`equipment: ${checks} 件検証`)

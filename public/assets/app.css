@@ -166,6 +166,11 @@ summary:hover, nav a:hover { background: var(--color-accent-subtle); }
 #detail { flex: 1; }
 #detail h3, #detail dl, #detail .actions, .empty { margin: var(--gutter); }
 #detail .actions { border: none; padding: 0; }
+.equipment { margin: var(--gutter); border: var(--line); }
+.equipment + .equipment { margin-top: var(--space-2); }
+.equipment:target { outline: var(--ring) solid var(--color-focus-ring); }
+.equipment > summary { display: list-item; }
+.equipment summary small { display: block; }
 .empty { color: var(--color-text-muted); }
 @media (max-width: 68rem) {
   .panes { flex-wrap: wrap; }

@@ -1,0 +1,243 @@
+<?php
+declare(strict_types=1);
+
+function canTransferEquipment(PDO $db, int $userId, int $department): bool
+{
+  $query = $db->prepare("SELECT 1 FROM equipment_transfer_grants
+    WHERE user_id = ? AND department_id = ? AND domain = 'park' AND allowed = 1");
+  $query->execute([$userId, $department]);
+  return (bool) $query->fetchColumn();
+}
+
+function equipmentContext(PDO $db, int $userId, array $input): array
+{
+  $department = positiveId($input['department_id'] ?? '');
+  $park = editablePark($db, parkAccess($db, $userId), $department, positiveId($input['id'] ?? ''));
+  $mode = $input['mode'] ?? '';
+  if (!in_array($mode, ['new', 'incoming', 'move'], true)) {
+    throw new HttpError(422, '登録方法を選び直してください。', 'mode');
+  }
+  if ($mode !== 'move') {
+    if (isset($input['equipment_id'])) {
+      throw new HttpError(422, 'この登録方法では移設元を指定できません。', 'equipment_id');
+    }
+    return [$park, null];
+  }
+  if (!canTransferEquipment($db, $userId, $department)) {
+    throw new HttpError(403, 'この部署の設備を移設する権限がありません。');
+  }
+  // 再送時にも元の所属を確認できるよう、ここでは撤去済みを除外しない。
+  $query = $db->prepare("SELECT e.*, t.name AS type_name, t.transfer_rule, t.version AS type_version, t.active AS type_active
+    FROM equipments e JOIN master_items t ON t.id = e.type_master_id
+    WHERE e.facility_id = ? AND e.id = ? AND t.domain = 'park' AND t.category = 'equipment_type'");
+  $query->execute([$park['id'], positiveId($input['equipment_id'] ?? '')]);
+  $source = $query->fetch() ?: throw new HttpError(404, '対象が見つかりません。');
+  return [$park, $source];
+}
+
+function requireMovableEquipment(array $source): void
+{
+  if ($source['status'] !== 'active') {
+    throw new HttpError(409, 'この設備は既に撤去されています。公園詳細を確認してください。', reason: 'DELETED_CONFLICT');
+  }
+  if (!$source['type_active']) {
+    throw new HttpError(409, 'この設備種別は無効になりました。', reason: 'VERSION_CONFLICT');
+  }
+  if ($source['transfer_rule'] === null) {
+    throw new HttpError(409, 'この設備種別では移設元の記録方法が設定されていません。');
+  }
+}
+
+function equipmentForm(PDO $db, array $user, array $input, bool $redisplay = false): array
+{
+  [$park, $source] = equipmentContext($db, $user['id'], $input);
+  $destinations = [];
+  if ($source !== null) {
+    if (!$redisplay) {
+      requireMovableEquipment($source);
+    }
+    $query = $db->prepare("SELECT id, name FROM facilities
+      WHERE domain = 'park' AND department_id = ? AND id <> ? ORDER BY search_name, id");
+    $query->execute([$park['department_id'], $park['id']]);
+    $destinations = $query->fetchAll();
+  }
+  $types = $source === null ? equipmentTypes($db) : [];
+  return compact('park', 'types', 'source', 'destinations');
+}
+
+function equipmentNumber(array $input, string $field, string $label): int
+{
+  $value = $input[$field] ?? '';
+  if ((int) $value < 1 || (string) (int) $value !== $value) {
+    throw new HttpError(422, "{$label}には正の整数を指定してください。", $field);
+  }
+  return (int) $value;
+}
+
+function equipmentDate(array $input, string $field, string $label): ?string
+{
+  $value = $input[$field] ?? '';
+  if ($value === '') {
+    return null;
+  }
+  if (!preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})\z/', $value, $parts)
+    || !checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+    throw new HttpError(422, "{$label}に実在する日付を入力してください。", $field);
+  }
+  return $value;
+}
+
+function equipmentPayloadHash(array $input): string
+{
+  unset($input['csrf'], $input['key'], $input['layout'], $input['q'], $input['page']);
+  $fields = ['id', 'department_id', 'mode', 'management_no', 'note'];
+  if ($input['mode'] !== 'new') {
+    $fields[] = 'transferred_on';
+  }
+  $fields = array_merge($fields, $input['mode'] === 'move'
+    ? ['equipment_id', 'expected_version', 'type_version', 'destination_id', 'reason', 'confirm', 'record_source']
+    : ['type_master_id', 'name', 'quantity', 'installed_on']);
+  foreach ($input as $key => $value) {
+    if (!in_array($key, $fields, true)) {
+      throw new HttpError(422, '登録方法と入力項目が一致しません。画面を開き直してください。', (string) $key);
+    }
+  }
+  ksort($input);
+  return hash('sha256', serialize($input));
+}
+
+function lastTransferDate(PDO $db, array $source, int $department): ?string
+{
+  if ($source['transferred_on'] !== null || $source['transferred_from_equipment_id'] === null) {
+    return $source['transferred_on'];
+  }
+  // 前回の日付が不明でも、参照が続く限り直前の既知の日付より前へは戻れない。
+  $dates = $db->prepare("WITH RECURSIVE history(previous, moved) AS (
+    SELECT ?, NULL
+    UNION ALL
+    SELECT e.transferred_from_equipment_id, e.transferred_on FROM equipments e
+      JOIN history h ON e.id = h.previous JOIN facilities f ON f.id = e.facility_id
+      WHERE h.moved IS NULL AND f.domain = 'park' AND f.department_id = ?
+  ) SELECT moved FROM history WHERE moved IS NOT NULL");
+  $dates->execute([$source['transferred_from_equipment_id'], $department]);
+  return $dates->fetchColumn() ?: null;
+}
+
+function saveEquipment(PDO $db, array $input): int
+{
+  $result = transaction($db, function () use ($db, $input) {
+    $userId = currentUser($db)['id'];
+    [$park, $source] = equipmentContext($db, $userId, $input);
+    $department = $park['department_id'];
+    $destination = $park['id'];
+    if ($source !== null) {
+      $destination = equipmentNumber($input, 'destination_id', '移設先');
+      if ($destination === $park['id']) {
+        throw new HttpError(422, '移設元とは別の公園を選択してください。', 'destination_id');
+      }
+      findPark($db, $department, $destination);
+    }
+    $scope = [$userId, 'equipment', $department, saveKey($input)];
+    $hash = equipmentPayloadHash($input);
+    $prior = priorSave($db, $scope, $hash);
+    if ($prior !== null) {
+      return $prior;
+    }
+
+    $mode = $input['mode'];
+    $from = null;
+    if ($source === null) {
+      $type = equipmentNumber($input, 'type_master_id', '設備種別');
+      $query = $db->prepare("SELECT transfer_rule FROM master_items
+        WHERE id = ? AND domain = 'park' AND category = 'equipment_type' AND active = 1");
+      $query->execute([$type]);
+      $master = $query->fetch() ?: throw new HttpError(422, '利用できる設備種別を選択してください。', 'type_master_id');
+      if ($mode === 'incoming' && !in_array($master['transfer_rule'], ['optional', 'none'], true)) {
+        throw new HttpError(422, 'この種別は移設元を記録せずに移設登録できません。', 'type_master_id');
+      }
+      $name = textField($input, 'name', '設備名');
+      $quantity = equipmentNumber($input, 'quantity', '数量');
+      $installed = equipmentDate($input, 'installed_on', '当初設置日');
+    } else {
+      $version = equipmentNumber($input, 'expected_version', '設備の版');
+      $typeVersion = equipmentNumber($input, 'type_version', '設備種別の版');
+      try {
+        requireMovableEquipment($source);
+        if ($source['version'] !== $version || $source['type_version'] !== $typeVersion) {
+          throw new HttpError(409, '設備または設備種別が変更されました。公園詳細から開き直してください。', reason: 'VERSION_CONFLICT');
+        }
+      } catch (HttpError $conflict) {
+        audit($db, $userId, 'equipment.conflict', $source['id'], [
+          'department_id' => $department, 'reason' => $conflict->reason,
+          'expected_version' => $version, 'version' => $source['version'],
+          'expected_type_version' => $typeVersion, 'type_version' => $source['type_version'],
+        ]);
+        return $conflict;
+      }
+      $record = $input['record_source'] ?? '';
+      if (!in_array($record, ['0', '1'], true)
+        || ($source['transfer_rule'] === 'required' && $record !== '1')
+        || ($source['transfer_rule'] === 'none' && $record !== '0')) {
+        throw new HttpError(422, '設備種別の設定に従って移設元の記録方法を選択してください。', 'record_source');
+      }
+      $from = $record === '1' ? $source['id'] : null;
+      $reason = textField($input, 'reason', '移設理由');
+      if (($input['confirm'] ?? '') !== '1') {
+        throw new HttpError(422, '移設元の設備を撤去することを確認してください。', 'confirm');
+      }
+      $type = $source['type_master_id'];
+      $name = $source['name'];
+      $quantity = $source['quantity'];
+      $installed = $source['installed_on'];
+    }
+    $transferred = equipmentDate($input, 'transferred_on', '移設日');
+    $previous = $transferred !== null && $source !== null ? lastTransferDate($db, $source, $department) : null;
+    if ($transferred !== null && (($installed !== null && $transferred < $installed)
+      || ($previous !== null && $transferred < $previous))) {
+      throw new HttpError(422, '移設日は当初設置日と前回の移設日以降にしてください。', 'transferred_on');
+    }
+    $note = textField($input, 'note', '備考', required: false);
+    $number = textField($input, 'management_no', '管理番号', required: false);
+    if ($number !== '') {
+      $query = $db->prepare('SELECT 1 FROM equipments WHERE facility_id = ? AND management_no = ?');
+      $query->execute([$destination, $number]);
+      if ($query->fetchColumn()) {
+        throw new HttpError(422, 'この公園で既に使われている管理番号です。', 'management_no', 'BUSINESS_DUPLICATE');
+      }
+    }
+
+    if ($source !== null) {
+      $change = $db->prepare("UPDATE equipments SET status = 'retired', retired_on = ?, version = version + 1
+        WHERE id = ? AND facility_id = ? AND status = 'active' AND version = ?");
+      $change->execute([$transferred, $source['id'], $park['id'], $version]);
+      if (!$change->rowCount()) {
+        throw new HttpError(409, '設備が変更されました。公園詳細から開き直してください。', reason: 'VERSION_CONFLICT');
+      }
+      audit($db, $userId, 'equipment.retire', $source['id'], [
+        'department_id' => $department, 'facility_id' => $park['id'], 'reason' => $reason,
+        'before' => ['status' => 'active', 'version' => $version],
+        'after' => ['status' => 'retired', 'version' => $version + 1, 'retired_on' => $transferred],
+      ]);
+    }
+    $kind = $mode === 'new' ? 'new' : 'transfer';
+    $db->prepare("INSERT INTO equipments(facility_id, management_no, name, type_master_id, installed_on,
+      quantity, status, registration_kind, transferred_from_equipment_id, transferred_on, note, created_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)")->execute([
+        $destination, $number === '' ? null : $number, $name, $type, $installed, $quantity,
+        $kind, $from, $transferred, $note, $userId, nowJst(),
+      ]);
+    $id = (int) $db->lastInsertId();
+    audit($db, $userId, 'equipment.create', $id, [
+      'department_id' => $department, 'facility_id' => $destination, 'type_master_id' => $type,
+      'registration_kind' => $kind, 'transferred_from_equipment_id' => $from,
+      'transferred_on' => $transferred, 'installed_on' => $installed, 'management_no' => $number === '' ? null : $number,
+      'name' => $name, 'quantity' => $quantity, 'version' => 1,
+    ]);
+    recordSave($db, $scope, $hash, $destination);
+    return $destination;
+  });
+  if ($result instanceof HttpError) {
+    throw $result;
+  }
+  return $result;
+}

@@ -10,7 +10,7 @@
     }
   },
   "park": {
-    "version": 1,
+    "version": 2,
     "category": "facility_type",
     "items": {
       "park.ftype.block": "街区公園",
@@ -18,6 +18,14 @@
       "park.ftype.district": "地区公園",
       "park.ftype.playground": "児童遊園",
       "park.ftype.green": "緑地"
+    },
+    "equipment": {
+      "park.etype.playground": "遊具",
+      "park.etype.toilet": "トイレ",
+      "park.etype.lighting": "外灯・照明",
+      "park.etype.bench": "ベンチ・東屋",
+      "park.etype.water": "水飲み・手洗い",
+      "park.etype.path": "園路・広場"
     }
   }
 }

@@ -39,7 +39,7 @@ try {
   check((await setup(host, 'organization', { ...wizard, csrf: csrf(org) })).status === 303, '職員を指定')
   check(sql('SELECT count(*) FROM users') === '0', '未確定のアカウント')
   const standard = await setup(second, 'standard')
-  check(standard.body.includes('街区公園') && standard.body.includes('指定管理'), '標準設定のプレビュー')
+  check(standard.body.includes('街区公園') && standard.body.includes('指定管理') && standard.body.includes('外灯・照明'), '標準設定のプレビュー')
   check((await setup(second, 'standard', { csrf: csrf(standard), domain: 'park' })).status === 303, '中断から再開')
   const confirm = await setup(host, 'confirm')
   const commit = { csrf: csrf(confirm), key: hidden(confirm.body, 'key') }
@@ -54,7 +54,10 @@ try {
   check(codes.length === 2 && codes[0] !== codes[1], '個別の認証情報')
   const closed = await setup(host, 'setup')
   check((await setup(host, 'confirm', commit)).status === 404 && closed.status === 404 && !closed.body.includes('name="token"'), '完了後の再送と経路閉鎖')
-  check(sql('SELECT count(*) FROM users') === '2' && sql('SELECT count(*) FROM master_items') === '9', '標準設定が一組だけ残る')
+  check(sql('SELECT count(*) FROM users') === '2'
+    && sql('SELECT count(*) = (SELECT sum(item_count) FROM template_applications) FROM master_items') === '1'
+    && sql("SELECT name FROM master_items WHERE domain='park' AND category='equipment_type' AND semantic_role='playground_target' AND transfer_rule IS NULL") === '遊具',
+  'プレビューした標準設定が一組だけ残り、移設元記録の既定値を推測しない')
   const staff = client()
   const admin = client()
   for (const [agent, login, pwd, code] of [[admin, 'manager', adminPassword, codes[0]], [staff, 'member', staffPassword, codes[1]]]) {

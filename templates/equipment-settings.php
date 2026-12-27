@@ -1,0 +1,109 @@
+<?php
+declare(strict_types=1);
+
+$settings = $v['settings'];
+$invalid = static function (string $id) use ($error): void {
+  if ($error?->field === $id) {
+    echo ' aria-invalid="true" aria-describedby="error-' . html($id) . '"';
+  }
+};
+$message = static function (string $id) use ($error): void {
+  if ($error?->field === $id) {
+    ?>
+    <span class="invalid" id="error-<?= html($id) ?>"><?= html($error->getMessage()) ?></span>
+    <?php
+  }
+};
+$confirmation = static function (string $id, string $label) use ($invalid, $message): void {
+  ?>
+  <div class="choice">
+    <label for="<?= html($id) ?>"><?= html($label) ?><span class="required">必須</span></label>
+    <input type="checkbox" name="confirm" value="1" id="<?= html($id) ?>" required<?php $invalid($id) ?>>
+    <?php $message($id) ?>
+  </div>
+  <?php
+};
+?>
+<a href="/?page=parks">公園台帳へ戻る</a>
+<?php if ($v['settingsSaved'] ?? false): ?>
+  <p class="success" role="status">設備設定を保存しました。</p>
+<?php endif ?>
+<p>種別または職員ごとに開いて保存します。他の欄の入力は保存されません。</p>
+<h2>設備種別ごとの移設元の記録</h2>
+<p>未設定の種別は新設のみ登録できます。「任意」で移設元を省略した場合や「不要」の場合、過去の個体とのつながりはたどれません。</p>
+<p>設定は全所管の今後の移設登録に適用します。既存の設備や移設元の参照、履歴は変更しません。</p>
+<?php if ($settings['usage'] === null): ?>
+  <p>台帳の閲覧権限がないため、登録件数は表示しません。</p>
+<?php else: ?>
+  <p>件数は閲覧できる所管のみで、撤去済みを含みます。</p>
+<?php endif ?>
+<?php if (!$settings['types']): ?><p>設定できる設備種別はありません。</p><?php endif ?>
+<?php foreach ($settings['types'] as $type):
+  $id = $type['id'];
+  $field = "rule-$id";
+  $submitted = ($input['action'] ?? '') === 'rule' && ($input['type_master_id'] ?? '') === (string) $id;
+  $usage = $settings['usage'][$id] ?? null;
+  ?>
+  <details class="defaults"<?= $submitted ? ' open' : '' ?>>
+    <summary><?= html($type['name']) ?> ／ 現在：<?= html(EQUIPMENT_RULE_LABELS[$type['transfer_rule']] ?? '未設定') ?></summary>
+    <form method="post" action="/?page=equipment-settings" class="fields">
+      <?php csrfInput() ?>
+      <input type="hidden" name="action" value="rule">
+      <input type="hidden" name="type_master_id" value="<?= html($id) ?>">
+      <input type="hidden" name="expected_version" value="<?= html($type['version']) ?>">
+      <?php if ($settings['usage'] !== null): ?>
+        <p>登録済み設備：<?= html($usage['total'] ?? 0) ?>件（うち移設元の記録がない移設：<?= html($usage['missing'] ?? 0) ?>件）</p>
+      <?php endif ?>
+      <div class="field">
+        <label for="<?= html($field) ?>"><?= html($type['name']) ?>の移設元の記録<span class="required">必須</span></label>
+        <select id="<?= html($field) ?>" name="transfer_rule" required<?php $invalid($field) ?>>
+          <option value="">変更後の設定を選択</option>
+          <?php foreach (EQUIPMENT_RULE_LABELS as $value => $label): ?>
+            <option value="<?= html($value) ?>"<?= $submitted && ($input['transfer_rule'] ?? '') === $value ? ' selected' : '' ?>><?= html($label) ?></option>
+          <?php endforeach ?>
+        </select>
+        <?php $message($field) ?>
+      </div>
+      <?php $confirmation("confirm-$field", '全所管の今後の移設登録に適用することを確認しました') ?>
+      <div class="actions"><button><?= html($type['name']) ?>の設定を保存</button></div>
+    </form>
+  </details>
+<?php endforeach ?>
+<h2>職員ごとの移設権限</h2>
+<p>表示した部署が所管する公園間での設備移設（移設元の撤去を含む）を許可または解除します。保存後すぐに反映します。</p>
+<p>終了条件を記入しても自動では解除されません。担当終了や期限到来時に付与責任者が解除してください。理由と終了条件は監査記録に残るため、個人名や秘密情報は記入しないでください。</p>
+<?php if (!$settings['targets']): ?><p>権限を変更できる公園担当職員はいません。</p><?php endif ?>
+<?php foreach ($settings['targets'] as $target):
+  $userId = $target['user_id'];
+  $department = $target['department_id'];
+  $suffix = "grant-$userId-$department";
+  $operation = $target['allowed'] ? '解除' : '許可';
+  $submitted = ($input['action'] ?? '') === 'grant' && ($input['user_id'] ?? '') === (string) $userId
+    && ($input['department_id'] ?? '') === (string) $department;
+  ?>
+  <details class="defaults"<?= $submitted ? ' open' : '' ?>>
+    <summary><?= html($target['department']) ?>（部署ID <?= html($department) ?>）／ ログイン名：<?= html($target['login']) ?> ／ <?= $target['allowed'] ? '許可済み' : '未許可' ?></summary>
+    <form method="post" action="/?page=equipment-settings" class="fields">
+      <?php csrfInput() ?>
+      <input type="hidden" name="action" value="grant">
+      <input type="hidden" name="user_id" value="<?= html($userId) ?>">
+      <input type="hidden" name="department_id" value="<?= html($department) ?>">
+      <input type="hidden" name="allow" value="<?= $target['allowed'] ? '0' : '1' ?>">
+      <input type="hidden" name="revision" value="<?= html($target['revision']) ?>">
+      <?php if ($submitted && ($input['revision'] ?? '') !== $target['revision']): ?>
+        <p class="alert">送信時の操作：<?= ($input['allow'] ?? '') === '1' ? '許可' : '解除' ?>。現在の操作は「<?= html($operation) ?>」です。対象と理由を再確認してください。</p>
+      <?php endif ?>
+      <?php foreach (['reason' => '職務上の理由', 'end_condition' => '終了条件'] as $name => $label):
+        $field = $submitted ? $name : "$name-$suffix";
+        ?>
+        <div class="field">
+          <label for="<?= html($field) ?>"><?= html($label) ?>（100文字以内）<span class="required">必須</span></label>
+          <input id="<?= html($field) ?>" name="<?= html($name) ?>" value="<?= html($submitted ? ($input[$name] ?? '') : '') ?>" required<?php $invalid($field) ?>>
+          <?php $message($field) ?>
+        </div>
+      <?php endforeach ?>
+      <?php $confirmation("confirm-$suffix", "申請者と対象職員の本人確認を行い、{$operation}の範囲と終了条件を確認しました") ?>
+      <div class="actions"><button><?= html($target['login']) ?>の移設権限を<?= html($operation) ?>する</button></div>
+    </form>
+  </details>
+<?php endforeach ?>
