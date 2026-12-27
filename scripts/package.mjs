@@ -53,11 +53,11 @@ try {
   }).sort()
   assert.deepEqual(files, [...sources, 'REVISION'].sort())
   assert.equal(readFileSync(join(app, 'REVISION'), 'utf8'), revision)
-  const manifest = { revision, iis: { external: ['Windows Server x64', 'IIS/FastCGI', 'PHP 8.5 x64 NTS', 'VC runtime'] }, files: {} }
+  const manifest = { revision, iis: { external: ['Windows Server x64', 'IIS/FastCGI', 'PHP 8.5 x64 NTS', 'VC runtime'] }, files: [] }
   for (const name of files) {
     const file = join(app, name)
     if (blobs.has(name)) assert.equal(git('hash-object', '--no-filters', file), blobs.get(name), name)
-    manifest.files[name] = await digest(file)
+    manifest.files.push({ path: name, sha256: await digest(file) })
   }
   console.log(`版 ${revision} / IIS ZIP ${files.length} ファイルの内容一致`)
   scan(app)
