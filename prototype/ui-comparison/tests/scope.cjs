@@ -7,7 +7,7 @@ const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'facifol
   try {
     const errors = []
     const requests = []
-    for (const mode of 'ABC') {
+    for (const mode of 'ABCD') {
       const p = await b.newPage({ viewport: { width: 1024, height: 768 }, locale: 'ja-JP', offline: true })
       p.on('pageerror', (e) => errors.push(String(e)))
       p.on('request', (r) => requests.push(r.url()))
@@ -27,6 +27,38 @@ const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'facifol
         assert.equal(await l('dialog nav').isVisible(), true)
         await p.keyboard.press('Escape')
         assert(await l('#toggle').evaluate((x) => document.activeElement === x))
+      }
+      if (mode === 'D') {
+        await click('#menu')
+        assert(await l('#parkNav').isVisible())
+        await l('#query').fill('丁目公園')
+        await select('#area', '東部')
+        assert(await l('#toBatch').isDisabled())
+        await click('[data-park=P-0201]')
+        const scroll = () => l('#results').evaluate((el) => el.scrollTop)
+        const position = await scroll()
+        assert(position > 0)
+        await click('#start')
+        assert.equal(await l('aside,nav').count(), 0)
+        await l('[data-i="0"] input:not(.pick)').fill('未保存')
+        await click('#back')
+        await click('#cancel')
+        assert.equal(await l('[data-i="0"] input:not(.pick)').inputValue(), '未保存')
+        await click('#back')
+        await click('#accept')
+        assert.equal(await scroll(), position)
+        assert.equal(await l('#area').inputValue(), '東部')
+        assert.equal(await l('#query').inputValue(), '丁目公園')
+        assert.match(await text('main dl'), /P-0201/)
+        await click('#hideList')
+        await click('#menu')
+        await click('#start')
+        assert.equal(await l('[data-i="0"] input:not(.pick)').inputValue(), '')
+        await click('#back')
+        assert.equal(await l('#parkNav').isVisible(), false)
+        assert.equal(await l('#parkList').isVisible(), false)
+        await click('#showList')
+        assert.equal(await scroll(), position)
       }
       for (const v of ['0', '1', '2']) {
         await click('#tools')

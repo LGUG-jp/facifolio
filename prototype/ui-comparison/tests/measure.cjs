@@ -29,7 +29,7 @@ function contrast(el) {
     requests = []
   try {
     for (const width of [1366, 1024, 1920]) {
-      for (const plan of 'ABC') {
+      for (const plan of 'ABCD') {
         const height = width === 1920 ? 1080 : 768
         const p = await browser.newPage({ viewport: { width, height }, locale: 'ja-JP', offline: true })
         p.setDefaultTimeout(5000)
@@ -71,7 +71,8 @@ function contrast(el) {
         await click('[data-plan=' + plan + ']')
         await checkWidth()
         assert.equal(await l('.park').count(), 300)
-        result.list = await count(plan === 'C' ? '.park' : 'tbody tr')
+        const split = plan === 'C' || plan === 'D'
+        result.list = await count(split ? '.park' : 'tbody tr')
         result.longName = await l('[data-park=P-0003]').evaluate(
           (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
         )
@@ -88,7 +89,7 @@ function contrast(el) {
         if (plan === 'B') await key('Escape')
         if (plan === 'A') await click('#breadcrumb')
         assert.equal(await l('#query').inputValue(), 'みどり')
-        if (plan === 'C') assert.match(await text('main dl'), /P-0001/)
+        if (split) assert.match(await text('main dl'), /P-0001/)
         assert.equal(await l('.park').count(), 2)
         await l('#query').focus()
         actions = 0
@@ -109,6 +110,7 @@ function contrast(el) {
         assert(await active(start))
         await key('Enter')
         assert.match(await text('main .head:first-child'), /P-0002/)
+        if (plan === 'D') assert.equal(actions, 5)
         result.keysToBatch = actions
         actions = 0
         await checkWidth()
@@ -181,6 +183,13 @@ function contrast(el) {
         assert.match(await text('#status'), /8 件を保存/)
         assert.equal(await l('.pick:disabled').count(), 8)
         assert.equal(await l('.pick:enabled').count(), 2)
+        if (plan === 'D') {
+          assert.equal(result.scroll, 0)
+          await click('#back')
+          assert.match(await text('main tbody'), /要修繕/)
+          assert.equal(await l('#query').inputValue(), 'みどり')
+          assert.equal(await l('.park[aria-current=true]').getAttribute('data-park'), 'P-0002')
+        }
         await checkWidth()
         console.log(result)
         await p.close()

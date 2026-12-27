@@ -296,7 +296,7 @@
       max-height: calc(100vh - 3.75rem);
       overflow: auto;
     }
-    .C aside .park {
+    aside .park {
       width: 100%;
       border: 0;
       border-bottom: 1px solid var(--edge);
@@ -309,6 +309,122 @@
     }
     .C aside h1 {
       margin-bottom: 1rem;
+    }
+    body.D {
+      --nav: 11rem;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      height: 100dvh;
+    }
+    .D .layout {
+      min-height: 0;
+    }
+    .D nav,
+    .D main {
+      overflow: auto;
+    }
+    .D main {
+      padding-bottom: 0.75rem;
+    }
+    .D aside {
+      display: flex;
+      flex-direction: column;
+      flex: 0 0 clamp(21.5rem, 28vw, 27rem);
+      background: var(--paper);
+      border-right: 1px solid var(--edge);
+    }
+    .D aside .head {
+      padding: 1rem 1rem 0;
+      margin-bottom: 0.5rem;
+    }
+    .D aside .form {
+      padding: 0 1rem;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    .D .search {
+      min-width: 11rem;
+    }
+    .D #results {
+      overflow: auto;
+      overscroll-behavior: contain;
+      border-top: 1px solid var(--edge);
+      scrollbar-gutter: stable;
+    }
+    .D .park {
+      padding: 0.45rem 1rem;
+      gap: 0.125rem;
+      overflow-wrap: anywhere;
+    }
+    .D .park span {
+      width: 100%;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .D .park small {
+      font-weight: 400;
+    }
+    .D .park[aria-current='true'] {
+      box-shadow: inset 4px 0 var(--accent);
+      background: var(--tint);
+      color: var(--dark);
+    }
+    .D .park:focus-visible {
+      outline-offset: -3px;
+    }
+    .D #showList {
+      margin-bottom: 1rem;
+    }
+    .D .head:has(#start) h1 {
+      flex: 1 1 12rem;
+    }
+    .D main #start {
+      flex: none;
+    }
+    .D .head strong {
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 70rem) {
+      .D nav {
+        --nav: 9.5rem;
+        padding-inline: 0.375rem;
+      }
+      .D nav button {
+        padding-inline: 0.5rem;
+      }
+      .D dl {
+        gap: 0.5rem;
+      }
+    }
+    @media (max-width: 58rem), (max-height: 30rem) {
+      body.D {
+        display: block;
+        height: auto;
+      }
+      .D .layout {
+        display: block;
+      }
+      .D nav {
+        display: flex;
+        flex-wrap: wrap;
+        padding: 0.25rem;
+      }
+      .D nav small {
+        display: none;
+      }
+      .D nav button {
+        width: auto;
+        margin: 0;
+      }
+      .D aside {
+        max-height: 21rem;
+        border-bottom: 1px solid var(--edge);
+      }
+      .D main #start {
+        flex: auto;
+      }
     }
     .head {
       margin-bottom: 1rem;
@@ -572,6 +688,7 @@
   </style>
   <body>
     <header class="bar">
+      <button id="menu" hidden aria-controls="parkNav" aria-label="公園管理メニュー" title="公園管理メニュー"></button>
       <span class="brand"
         ><svg viewBox="0 0 32 32" aria-hidden="true">
           <path fill="#38bdf8" d="M2 4h28v6H9v18H2z" />
@@ -583,7 +700,8 @@
       <div class="switch push" aria-label="比較案" role="group">
         <span>表示案</span> <button title="左ナビと専用ページ" data-plan="A">A</button
         ><button title="上部タブとドロワー" data-plan="B">B</button
-        ><button title="一覧と詳細の2ペイン" data-plan="C">C</button>
+        ><button title="一覧と詳細の2ペイン" data-plan="C">C</button
+        ><button title="一覧と詳細の2ペイン・点検は専用ページ" data-plan="D">D</button>
       </div>
       <button id="tools">検証設定</button>
     </header>
@@ -600,6 +718,8 @@
           .replaceAll('>', '&gt;')
       const icons = {
         list: 'M4 4h16v16H4zM4 10h16M4 15h16M10 4v16',
+        menu: 'M3 5h18M3 12h18M3 19h18',
+        split: 'M3 4h18v16H3zM10 4v16',
         tree: 'M12 2 5 11h3l-5 6h18l-5-6h3zM12 17v5',
         pen: 'M8 4H4v16h16v-5M8 16l1-4L19 2l3 3-10 10z',
         search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
@@ -660,8 +780,8 @@
       ]
       const store = new Map()
       let opened = false
-      let mode = 'A',
-        page = 'list',
+      let mode = 'D',
+        page = 'detail',
         area = '',
         q = '',
         compact = false,
@@ -671,8 +791,11 @@
         access = 2,
         conflict = false,
         notice = '',
-        collapsed = false
+        collapsed = matchMedia('(max-width:74rem)').matches,
+        listHidden = false,
+        listScroll = 0
       const dialog = $('#modal')
+      $('#menu').innerHTML = icon('menu')
       function records() {
         if (!store.has(cur.id))
           store.set(cur.id, {
@@ -745,6 +868,12 @@
       function go(to, p = cur) {
         window.scrollTo(0, 0)
         opened = false
+        if (mode === 'D' && to === 'list') {
+          listHidden = false
+          listScroll = 0
+          to = 'detail'
+        }
+        if (mode === 'D' && to === 'batch' && !listHidden) listScroll = $('#results').scrollTop
         page = to
         cur = p
         filter = 'all'
@@ -759,14 +888,40 @@
             if (page === 'batch') go('list', p)
             cur = p
             modal(p.name, detail(false), '点検を一括入力', () => go('batch', p), 'drawer')
+          } else if (mode === 'D' && page === 'detail') {
+            cur = p
+            $('.park[tabindex="0"]').tabIndex = -1
+            $('.park[aria-current="true"]')?.removeAttribute('aria-current')
+            $(`[data-park="${p.id}"]`).setAttribute('aria-current', 'true')
+            $('main section').outerHTML = detail()
+            $('#start').onclick = () => go('batch')
+            syncDetail()
+            $('main').scrollTop = 0
+            $('main h1').focus()
           } else go('detail', p)
         })
       }
       function nav() {
-        return `<nav aria-label="公園管理"><small>公園管理</small><button id="home" aria-current="${page === 'list' ? 'page' : 'false'}">${icon('list')}公園台帳</button><button id="toDetail" ${page === 'list' ? 'disabled title="一覧で公園を選択してください"' : ''} aria-current="${page === 'detail' ? 'page' : 'false'}">${icon('tree')}公園詳細</button><button id="toBatch" ${page === 'list' ? 'disabled title="一覧で公園を選択してください"' : ''} aria-current="${page === 'batch' ? 'page' : 'false'}">${icon('pen')}点検一括入力</button></nav>`
+        return `<nav id="parkNav" aria-label="公園管理"><small>公園管理</small><button id="home" aria-current="${page === 'list' ? 'page' : 'false'}">${icon('list')}公園台帳</button><button id="toDetail" ${page === 'list' ? 'disabled title="一覧で公園を選択してください"' : ''} aria-current="${page === 'detail' ? 'page' : 'false'}">${icon('tree')}公園詳細</button><button id="toBatch" ${page === 'list' ? 'disabled title="一覧で公園を選択してください"' : ''} aria-current="${page === 'batch' ? 'page' : 'false'}">${icon('pen')}点検一括入力</button></nav>`
+      }
+      function syncDetail() {
+        const selected = !!$('.park[aria-current="true"]')
+        $('main section').hidden = !selected
+        $('#choosePark').hidden = selected
+        $('#toDetail').disabled = $('#toBatch').disabled = !selected
+        const entry = $('.park[aria-current="true"]') || $('.park')
+        if (entry) entry.tabIndex = 0
+      }
+      function setListHidden(hidden) {
+        if (hidden && !listHidden) listScroll = $('#results').scrollTop
+        listHidden = hidden
+        $('#parkList').hidden = hidden
+        $('#showList').hidden = !hidden
+        if (!hidden) $('#results').scrollTop = listScroll
       }
       function search() {
-        return `<div class="line form"><label class="search">公園を検索${icon('search')}<input id="query" value="${esc(q)}" type="search" placeholder="管理番号・名称・よみ・所在地"></label><label>地域<select id="area">${options(['全地域', ...areas], area || '全地域')}</select></label></div>`
+        const hint = mode === 'D' ? '番号・名称・よみ・住所' : '管理番号・名称・よみ・所在地'
+        return `<div class="line form"><label class="search">公園を検索${icon('search')}<input id="query" value="${esc(q)}" type="search" placeholder="${hint}"></label><label>地域<select id="area">${options(['全地域', ...areas], area || '全地域')}</select></label></div>`
       }
       function list() {
         return `<section><div class="line head"><h1>公園台帳</h1><span id="count" class="badge info" role="status"></span><button class="push" id="density" aria-pressed="${compact}">行間を詰める</button></div>${search()}<div id="results"></div></section>`
@@ -776,6 +931,11 @@
           .normalize('NFKC')
           .toLowerCase()
           .replace(/[ァ-ヶ]/g, (a) => String.fromCharCode(a.charCodeAt(0) - 96))
+      }
+      function parkButton(p) {
+        if (mode === 'D')
+          return `<button data-park="${p.id}" class="park" tabindex="-1" ${p === cur ? 'aria-current="true"' : ''}><span>${p.name}<code>${p.id}</code></span><small>${p.unit}　${p.address}</small></button>`
+        return `<button data-park="${p.id}" class="park ${p === cur ? 'selected' : ''}"><span>${p.name}</span><small>${p.id}　${p.address}　${p.unit}</small></button>`
       }
       function hits() {
         const items = parks.filter(
@@ -787,14 +947,13 @@
         $('#results').innerHTML =
           items.length === 0
             ? '<p class="panel">該当する公園はありません。</p>'
-            : mode === 'C'
-              ? items
-                  .map(
-                    (p) =>
-                      `<button data-park="${p.id}" class="park ${p === cur ? 'selected' : ''}"><span>${p.name}</span><small>${p.id}　${p.address}　${p.unit}</small></button>`,
-                  )
-                  .join('')
+            : mode === 'C' || mode === 'D'
+              ? items.map(parkButton).join('')
               : `<div class="grid"><table aria-label="公園台帳"><thead><tr><th>管理番号</th><th>公園名</th><th>所在地</th><th>種別</th><th>所管</th><th>前回点検日</th><th>状態</th></tr></thead><tbody>${items.map((p) => `<tr><td><code>${p.id}</code></td><td style="width:25%"><button class="park" data-park="${p.id}" aria-label="${p.name} ${p.id} ${p.address} ${p.unit}">${p.name}</button></td><td>${p.address}</td><td>${p.type}</td><td>${p.unit}</td><td>${p.date}</td><td><span class="badge ${p.type === '地区公園' ? 'warn' : ''}">${p.type === '地区公園' ? '一部閉鎖' : '供用中'}</span></td></tr>`).join('')}</tbody></table></div>`
+        if (mode === 'D') {
+          $('#results').scrollTop = 0
+          syncDetail()
+        }
       }
       function detail(title = true) {
         return `<section>${title ? `<div class="head line"><h1 tabindex="-1">${cur.name}</h1><button class="primary push" id="start">${icon('pen')}点検を一括入力</button></div>` : ''}
@@ -817,7 +976,7 @@
       const results = ['', '異常なし', '要観察', '要修繕', '使用禁止']
       function batch() {
         const d = records()
-        return `<section><div class="line head"><h1 tabindex="-1">点検一括入力</h1><code>${cur.id}</code><strong>${cur.name}</strong></div>
+        return `<section><div class="line head">${mode === 'D' ? `<button class="back" id="back">${icon('back')}公園詳細に戻る</button>` : ''}<h1 tabindex="-1">点検一括入力</h1><code>${cur.id}</code><strong>${cur.name}</strong></div>
  <div class="line form"><label>点検日<input id="date" type="date" value="${esc(d.date)}"></label><label>点検者<select id="who">${options(['担当 A', '担当 B', '担当 C'], d.who)}</select></label>
  <label>点検種別<select id="kind">${options(['日常点検', '定期点検'], d.kind)}</select></label>
  <label class="push">表示範囲<select id="filter"><option value="all">すべて</option><option value="first">北側の 3 件</option><option value="rest">南側の 7 件</option><option value="open">未保存のみ</option></select></label></div>
@@ -834,7 +993,7 @@
   <td><input aria-label="${r.name}の指摘事項" value="${esc(r.note)}" maxlength="100" ${dis}></td><td class="state"></td></tr>`
    })
    .join('')}</tbody></table></div>
- <div class="actions"><button id="back">公園詳細に戻る</button><small class="push">試作用の入力はこの画面内だけで保持します。</small></div></section>`
+ <div class="actions">${mode === 'D' ? '' : '<button id="back">公園詳細に戻る</button>'}<small class="push">試作用の入力はこの画面内だけで保持します。</small></div></section>`
       }
       function stats() {
         const rows = records().rows
@@ -1041,8 +1200,11 @@
         }
         $('#back').onclick = () =>
           leave(() => {
-            go('list')
-            showPark(cur)
+            if (mode === 'D') go('detail')
+            else {
+              go('list')
+              showPark(cur)
+            }
           })
         stats()
       }
@@ -1070,24 +1232,28 @@
             })
           }
         }
+        const hybrid = mode === 'D' && page === 'detail'
+        $('#menu').hidden = !hybrid || !access || domain !== 'park'
         if (!access || domain === 'facility') {
           $('#app').innerHTML =
             `<main><h1 tabindex="-1">${!access ? '利用できる業務領域がありません' : '施設台帳（閲覧のみ）'}</h1><p class="msg">${!access ? '所属部署の管理者にお問い合わせください。' : 'F-0001　青庭市市民交流センター　施設運営班'}</p></main>`
           return
         }
-        const side =
-          mode === 'C'
-            ? `<aside><div class="line head"><h1>公園台帳</h1><span class="badge info" id="count" role="status"></span></div>${search()}<div id="results"></div></aside>`
-            : mode === 'A' && (collapsed || page === 'batch') && !opened
-              ? ''
-              : nav()
+        let side = ''
+        if (mode === 'A' ? opened || (!collapsed && page !== 'batch') : mode === 'B' || hybrid)
+          side = nav()
+        if (mode === 'C' || hybrid)
+          side += `<aside id="parkList" aria-label="公園台帳"><div class="line head"><h1>公園台帳</h1><span class="badge info" id="count" role="status"></span>${hybrid ? `<button class="push back" id="hideList" aria-controls="parkList">${icon('back')}一覧を隠す</button>` : ''}</div>${search()}<div id="results"></div></aside>`
         const top =
-          mode === 'C'
+          mode === 'C' || mode === 'D'
             ? ''
             : `<div class="line" style="margin-bottom:.75rem">${mode === 'A' ? `<button id="toggle" aria-label="ナビゲーションの表示切替">${icon('list')}</button>` : ''}<button id="breadcrumb" class="back">公園管理</button><small> /　${page === 'batch' ? '点検一括入力' : page === 'detail' ? '公園詳細' : '公園台帳'}</small></div>`
+        const listControls = hybrid
+          ? `<button id="showList" aria-controls="parkList">${icon('split')}一覧を表示</button><p id="choosePark" class="panel">一覧から公園を選択してください。</p>`
+          : ''
         $('#app').innerHTML =
           side +
-          `<main>${top}${page === 'batch' ? batch() : page === 'detail' || mode === 'C' ? detail() : list()}</main>`
+          `<main>${top}${listControls}${page === 'batch' ? batch() : page === 'detail' || mode === 'C' ? detail() : list()}</main>`
         if ($('#toggle'))
           $('#toggle').onclick = () => {
             if (matchMedia('(max-width:74rem)').matches) {
@@ -1154,6 +1320,25 @@
             else buttons[idx]?.focus()
           }
         }
+        if (hybrid) {
+          const setMenu = (hide) => {
+            collapsed = hide
+            $('#parkNav').hidden = hide
+            $('#menu').setAttribute('aria-expanded', !hide)
+          }
+          setMenu(collapsed)
+          $('#menu').onclick = () => setMenu(!collapsed)
+          setListHidden(listHidden)
+          $('#hideList').onclick = () => {
+            setListHidden(true)
+            $('#showList').focus()
+          }
+          $('#showList').onclick = $('#home').onclick = () => {
+            if (listHidden) setListHidden(false)
+            $('#query').focus()
+          }
+          $('#toDetail').onclick = () => $('main h1').focus()
+        }
         if (page === 'batch') wireBatch()
         if (matchMedia('(max-width:74rem)').matches && mode === 'A') $('.layout nav')?.remove()
       }
@@ -1162,7 +1347,8 @@
           (b.onclick = () =>
             leave(() => {
               mode = b.dataset.plan
-              compact = collapsed = false
+              compact = false
+              collapsed = mode === 'D' && matchMedia('(max-width:74rem)').matches
               q = area = ''
               go('list', parks[0])
             })),
@@ -1171,7 +1357,7 @@
         modal(
           '検証設定',
           `<p>架空のデータを使った比較用画面です。再読み込みで記録が消えます。</p>
- <h2>表示案</h2><p>A　左ナビと専用ページ<br>B　上部タブと詳細ドロワー<br>C　一覧と詳細の 2 ペイン</p>
+ <h2>表示案</h2><p>A　左ナビと専用ページ<br>B　上部タブと詳細ドロワー<br>C　一覧と詳細の 2 ペイン<br>D　一覧と詳細の 2 ペイン・点検は専用ページ</p>
  <h2>操作条件</h2><label>利用可能な領域<select id="access"><option value="2">2 件・公園と施設</option><option value="1">1 件・公園のみ</option><option value="0">0 件・権限なし</option></select></label>
  <p class="actions"><label><input type="checkbox" id="conflict" ${conflict ? 'checked' : ''}> 次の登録時に保存競合を再現する</label></p>`,
           '設定を反映',
