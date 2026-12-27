@@ -24,11 +24,16 @@
 3. 外部通信を遮断し、内部 HTTPS と接続元制限を用意する。検証用の匿名データだけを扱う。
    `init` が表示する一時認証情報をログや報告に残さない。`--local` はループバックの予備試験以外で使わない。
 
-**IIS**：`facifolio-iis.zip` を新しい場所に展開する。専用アプリケーションプールを作り、サイトの物理パスを `public` に限定する。
+**IIS**：`facifolio-iis.zip` を新しい場所に展開する。専用アプリケーションプールの .NET CLR バージョンを「マネージド コードなし」に設定し、サイトの物理パスを `public` に限定する。
 事前に別途照合した PHP 8.5 x64 NTS と VC ランタイムを用意し、`*.php` を FastCGI の `php-cgi.exe` に割り当てる。
 ハンドラーが使えない場合は配信を止める。CLI と FastCGI の双方で[必須拡張](implementation-conventions.md#22-php-拡張と-https-要件の分離)を確認する。
 展開先で `php bin/console.php init D:\FaciFolioData` を実行し、表示された `FACIFOLIO_CONFIG_PATH` を FastCGI と保守用 CLI に設定する。
 プールにはアプリと `config` の読取り、`db`・`storage`・`logs` と非公開セッション領域の変更だけを許可する。`php bin/console.php check` で版と接続を確認する。
+`/index.php` だけでなく、既定ドキュメントを使う `/` でも初期設定画面が開くことを確認する。
+
+CI の `Windows FastCGI` では、Windows Server 2025 ランナーにある IIS Express と PHP を使う。
+`node tests/delivery.mjs fastcgi` は同じコミットから生成・照合した ZIP を一時領域に展開し、ループバックに限定して FastCGI 経由の初期設定と再起動後の台帳を確認する。
+閉域の IIS 本体、専用プールのアクセス権、内部 HTTPS、PHP の独立更新は別途実機で確認する。
 
 **Docker**：搬入先の専用ホストで、出力先に移動する。以下の `image` は `manifest.json` にあるタグを使う。
 `/srv/facifolio` は空のローカル領域とし、実行ユーザー（既定 UID・GID 33）だけが書き込めるようにする。

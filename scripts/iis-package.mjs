@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
+
+// 配布対象の追加は明示的に行う。開発ファイルや実設定をディレクトリごと取り込まない。
+const sources = [
+  'LICENSE', 'THIRD_PARTY_NOTICES.md', 'bin/console.php', 'bin/recovery.php', 'data-templates/park.json',
+  'migrations/0001_auth.sql', 'migrations/0002_parks.sql', 'public/index.php', 'public/web.config',
+  'public/assets/app.css', 'public/assets/edit.js', 'public/assets/ledger.js',
+  'src/auth.php', 'src/bootstrap.php', 'src/database.php', 'src/parks.php', 'src/setup.php',
+  'templates/edit.php', 'templates/form.php', 'templates/page.php', 'templates/parks.php',
+].sort()
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
+
+export function extractPackage(zip, app) {
+  assert.equal(git('status', '--porcelain'), '', '変更のない対象コミットで生成してください')
+  const revision = git('rev-parse', 'HEAD')
+  const entries = git('ls-tree', '-r', revision, '--', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
+    'bin', 'data-templates', 'migrations', 'public', 'src', 'templates').split('\n')
+  const blobs = new Map(entries.map(entry => {
+    const match = entry.match(/^100(?:644|755) blob ([a-f0-9]+)\t(.+)$/)
+    assert.ok(match, '配布対象に通常ファイル以外が含まれています')
+    return [match[2], match[1]]
+  }))
+  assert.deepEqual([...blobs.keys()].sort(), sources, '配布対象とコミットの内容が異なります')
+  mkdirSync(dirname(zip))
+  git('archive', '--format=zip', `--output=${zip}`, `--add-virtual-file=REVISION:${revision}`, revision, '--', ...sources)
+  mkdirSync(app)
+  if (process.platform === 'win32') execFileSync('tar.exe', ['-xf', zip, '-C', app])
+  else execFileSync('unzip', ['-q', zip, '-d', app])
+  const files = readdirSync(app, { recursive: true, withFileTypes: true }).filter(entry => !entry.isDirectory()).map(entry => {
+    assert.ok(entry.isFile(), '展開結果に通常ファイル以外があります')
+    return relative(app, join(entry.parentPath, entry.name)).replaceAll('\\', '/')
+  }).sort()
+  assert.deepEqual(files, [...sources, 'REVISION'].sort())
+  assert.equal(readFileSync(join(app, 'REVISION'), 'utf8'), revision)
+  for (const [name, oid] of blobs) {
+    assert.equal(git('hash-object', '--no-filters', join(app, name)), oid, name)
+  }
+  console.log(`版 ${revision} / IIS ZIP ${files.length} ファイルの内容一致`)
+  return { revision, files }
+}
