@@ -56,6 +56,17 @@ try {
       { department_id: 1 }, { options: ['a', 'a'] }, { unit: 'm' }, { target: 3 }, { data_type: 'blob' },
     ].map(patch => ({ ...data, items: [data.items[0], { ...data.items[2], ...patch }] })),
   ]) check((await preview(bad)).status === 422, '不正パッケージを全件拒否')
+  b.sql('UPDATE auth_sessions SET last_seen_at=unixepoch()-10 WHERE user_id=1')
+  b.sql('CREATE TRIGGER revoke_share AFTER UPDATE OF last_seen_at ON auth_sessions BEGIN UPDATE users SET is_admin=0 WHERE id=1; END')
+  const denied = await preview(data)
+  check(denied.status === 403 && !denied.body.includes('小公園') && !denied.body.includes('夜間'), 'プレビュー直前の権限失効で差分を開示しない')
+  b.sql('DROP TRIGGER revoke_share')
+  b.sql('UPDATE users SET is_admin=1 WHERE id=1')
+  const required = await preview({ ...data, items: [{ ...data.items[3], target: null, is_required: 1 }] })
+  check(required.body.includes('閲覧範囲の未入力 1 件'), '必須項目の新設前に対象件数を確認')
+  b.sql("INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at) VALUES ('park',1,'増設','増設',1,'2026-01-01')")
+  check((await to(page, { action: 'apply', csrf, nonce: hidden(required.body, 'nonce'), take_0: 'on' })).status === 409,
+    '必須項目の事前件数が変わった場合は再確認')
   const confirm = await preview(data)
   check(confirm.body.includes('小公園') && confirm.body.includes('名称だけ更新') && confirm.body.includes('夜間'), '同一キーの改名差分と選択肢')
   const commit = { action: 'apply', csrf, nonce: hidden(confirm.body, 'nonce'), take_1: 'on', take_2: 'on', take_3: 'on' }
@@ -65,7 +76,9 @@ try {
   commit.nonce = hidden((await preview(data)).body, 'nonce')
   check((await to(page, { ...commit, nonce: 'x' })).status === 409, '別タブの確認を拒否')
   const noParent = { action: 'apply', csrf, nonce: commit.nonce, take_0: 'on', take_2: 'on' }
-  check((await to(page, noParent)).status === 422 && b.sql('SELECT name FROM master_items WHERE id=1') === '小公園', '参照先がなければ名称更新も取消')
+  const failed = await to(page, noParent)
+  check(failed.body.includes('name="take_2" checked') && hidden(failed.body, 'nonce') === commit.nonce, '入力エラーでも選択を維持')
+  check(failed.status === 422 && b.sql('SELECT name FROM master_items WHERE id=1') === '小公園', '参照先がなければ名称更新も取消')
   b.sql("CREATE TRIGGER fail_import BEFORE INSERT ON audit_events WHEN NEW.action='settings.import' BEGIN SELECT RAISE(ABORT,'fail'); END")
   check((await to(page, commit)).status === 500 && b.sql('SELECT count(*) FROM master_items') === '3', '監査失敗で全件取消')
   b.sql('DROP TRIGGER fail_import')

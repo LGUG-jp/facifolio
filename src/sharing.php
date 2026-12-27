@@ -110,7 +110,7 @@ function sharePackage(string $json): array
 }
 
 // 同名の別キーは参照先にしない。無効な既存設定も照合対象に含める。
-function sharePlan(PDO $db, array $items): array
+function sharePlan(PDO $db, array $items, int $actor): array
 {
   $masters = array_column($db->query('SELECT m.*, p.template_key AS parent FROM master_items m
     LEFT JOIN master_items p ON p.id = m.parent_id')->fetchAll(), null, 'template_key');
@@ -155,7 +155,18 @@ function sharePlan(PDO $db, array $items): array
         }
       }
     }
-    $plan[] = compact('row', 'action', 'reason', 'previous') + ['version' => $current['version'] ?? null];
+    $reference = $masters[$row['target'] ?? $row['parent'] ?? ''] ?? null;
+    $impact = $departments = [];
+    if ($field && $action === 'add' && $row['is_required']) {
+      // 同じファイルで新設する種別には既存の台帳がない。
+      $target = $row['target'] === null ? null : ($reference['id'] ?? -1);
+      [$impact, $departments] = settingImpact($db, $actor, ['kind' => 'field', 'id' => null],
+        ['values' => ['target_entity' => $row['target_entity'], 'target_type_id' => $target]]);
+    }
+    $plan[] = compact('row', 'action', 'reason', 'previous', 'impact', 'departments') + [
+      'version' => $current['version'] ?? null, 'id' => $current['id'] ?? null,
+      'reference_version' => $reference['version'] ?? null, 'reference_name' => $reference['name'] ?? null,
+    ];
   }
   return $plan;
 }
@@ -179,6 +190,8 @@ function applySharedItem(PDO $db, array $user, array $entry): void
   if ($entry['action'] === 'rename') {
     $table = $field ? 'custom_field_definitions' : 'master_items';
     $column = $field ? 'label' : 'name';
+    $state = masterSettingState($db, $user, ['kind' => $kind, 'id' => (string) $entry['id']]);
+    validateSettingPeers($state, [$column => $row['name']] + $state['record']);
     $query = $db->prepare("UPDATE $table SET $column = ?, version = version + 1 WHERE template_key = ? AND version = ?");
     $query->execute([$row['name'], $row['key'], $entry['version']]);
     if (!$query->rowCount()) {
@@ -206,14 +219,39 @@ function applySharedItem(PDO $db, array $user, array $entry): void
 
 function sharingPage(PDO $db, bool $post, array $user, array &$view): void
 {
-  requireEquipmentAdmin($db, $user);
-  $view['shareItems'] = shareItems($db);
-  $view['shareSaved'] = $_SESSION['shareSaved'] ?? null;
-  unset($_SESSION['shareSaved']);
-  if (!$post) {
-    return;
+  $action = $post ? ($_POST['action'] ?? '') : '';
+  if ($post) {
+    $db->beginTransaction();
   }
-  $action = $_POST['action'] ?? '';
+  try {
+    if ($post) {
+      $user = currentUser($db);
+    }
+    requireEquipmentAdmin($db, $user);
+    $view['shareItems'] = shareItems($db);
+    $view['shareSaved'] = $_SESSION['shareSaved'] ?? null;
+    unset($_SESSION['shareSaved']);
+    if (!$post) {
+      return;
+    }
+    if ($action === 'preview') {
+      $file = $_FILES['package'] ?? [];
+      shareCheck(($file['error'] ?? null) === UPLOAD_ERR_OK && $file['size'] <= SHARE_LIMIT && is_uploaded_file($file['tmp_name']));
+      try {
+        $items = sharePackage((string) file_get_contents($file['tmp_name']));
+      } catch (HttpError $invalid) {
+        throw new HttpError(422, $invalid->getMessage(), 'share_file');
+      }
+      $view['preview'] = $_SESSION['sharePreview'] = [
+        'actor' => $user['id'], 'nonce' => newKey(), 'plan' => sharePlan($db, $items, $user['id']),
+      ];
+      return;
+    }
+  } finally {
+    if ($post) {
+      $db->rollBack();
+    }
+  }
   if ($action === 'export') {
     $json = transaction($db, function () use ($db) {
       $actor = currentUser($db);
@@ -241,19 +279,6 @@ function sharingPage(PDO $db, bool $post, array $user, array &$view): void
     echo $json;
     exit;
   }
-  if ($action === 'preview') {
-    $file = $_FILES['package'] ?? [];
-    shareCheck(($file['error'] ?? null) === UPLOAD_ERR_OK && $file['size'] <= SHARE_LIMIT && is_uploaded_file($file['tmp_name']));
-    try {
-      $items = sharePackage((string) file_get_contents($file['tmp_name']));
-    } catch (HttpError $invalid) {
-      throw new HttpError(422, $invalid->getMessage(), 'share_file');
-    }
-    $view['preview'] = $_SESSION['sharePreview'] = [
-      'actor' => $user['id'], 'nonce' => newKey(), 'plan' => sharePlan($db, $items),
-    ];
-    return;
-  }
   $preview = $_SESSION['sharePreview'] ?? null;
   if (!$preview || $preview['actor'] !== $user['id'] || !hash_equals($preview['nonce'], $_POST['nonce'] ?? '')) {
     throw new HttpError(409, 'この確認は無効です。設定を確認してからファイルを選び直してください。');
@@ -263,14 +288,17 @@ function sharingPage(PDO $db, bool $post, array $user, array &$view): void
     return;
   }
   shareCheck($action === 'apply');
-  $count = transaction($db, function () use ($db, $preview) {
+  $count = transaction($db, function () use ($db, $preview, &$view) {
     $actor = currentUser($db);
     requireEquipmentAdmin($db, $actor);
     $plan = $preview['plan'];
-    if (sharePlan($db, array_column($plan, 'row')) !== $plan) {
+    if (sharePlan($db, array_column($plan, 'row'), $actor['id']) !== $plan) {
       audit($db, $actor['id'], 'settings.import_conflict', null, ['count' => count($plan)]);
       return 0;
     }
+    // ここまで再認可・再照合できた場合だけ、入力エラー時に確認内容を戻す。
+    $view['preview'] = $preview;
+    $view['selection'] = $_POST;
     $changes = [];
     foreach ($plan as $index => $entry) {
       if (!isset($_POST["take_$index"])) {
@@ -278,10 +306,12 @@ function sharingPage(PDO $db, bool $post, array $user, array &$view): void
       }
       shareCheck($entry['action'] !== 'skip');
       $row = $entry['row'];
-      if (sharePlan($db, [$row])[0] !== $entry) {
-        throw new HttpError(422, '選択した設定の名前やキーが重複しています。');
+      try {
+        applySharedItem($db, $actor, $entry);
+      } catch (HttpError $error) {
+        throw new HttpError($error->status, $row['name'] . 'の取り込みを取り消しました。' . $error->getMessage(),
+          "take-$index", $error->reason);
       }
-      applySharedItem($db, $actor, $entry);
       $changes[] = ['key' => $row['key'], 'operation' => $entry['action'], 'before' => $entry['previous'], 'after' => $row['name']];
     }
     if (!$changes) {

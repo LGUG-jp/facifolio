@@ -37,6 +37,15 @@ if (confirmation) {
       }
       if (response.ok || response.headers.has('X-FaciFolio-Error')) {
         const reply = new DOMParser().parseFromString(await response.text(), 'text/html')
+        const selectionError = reply.querySelector('dialog [role="alert"][autofocus]')
+        if (selectionError && form.dataset.page === 'sharing') {
+          form.removeAttribute('aria-busy')
+          for (const button of enabled) button.disabled = false
+          form.querySelector('[role="alert"][autofocus]')?.remove()
+          form.prepend(selectionError)
+          selectionError.focus()
+          return
+        }
         const target = reply.querySelector('main .alert, main #name, main #scope_department, main #share_file')
         if (target) {
           document.title = reply.title

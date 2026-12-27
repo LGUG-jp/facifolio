@@ -127,6 +127,10 @@ try {
     '点検種別の登録・改名・無効化')
   sql("INSERT INTO master_items(domain,template_key,category,name) VALUES ('park','park.etype.fixture','equipment_type','外灯')")
   const equipment = sql("SELECT id FROM master_items WHERE name='外灯'")
+  sql(`INSERT INTO equipments(facility_id,name,type_master_id,quantity,status,registration_kind,created_by,created_at)
+    VALUES (1,'移設元',${equipment},1,'retired','new',1,'2026-01-01'),(2,'移設先',${equipment},1,'active','new',1,'2026-01-02')`)
+  const impact = await prepare({ ...field, target_entity: 'equipment', name: '灯数', target_type_id: equipment, is_required: '1' })
+  check(impact.body.includes('うち未入力</dt><dd>1 件'), '是正できない撤去済みを未入力に数えない')
   await save({ kind: 'equipment_type', id: equipment, expected_version: '1', scope_department: '1', hidden: '1' })
   check(sql("SELECT count(*) FROM master_hidden h JOIN master_items m ON m.id=h.master_id WHERE h.department_id=1 AND m.name='外灯' AND m.version=2") === '1'
     && !(await staff('equipment&mode=new&id=1&department_id=1')).body.includes('外灯'), '設備種別の編集は分け、部署別の候補表示だけを反映')

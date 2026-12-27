@@ -135,6 +135,9 @@ try {
   sql('UPDATE memberships SET active=0 WHERE user_id=2')
   const denied = await second('fields', stale)
   check(denied.status === 404 && !denied.body.includes('是正待ち') && !denied.body.includes('中央'), '編集開始後の失効で最新値を返さない')
+  check(sql("SELECT count(*) FROM audit_events WHERE action='fields.denied' AND user_id=2 AND target_id=3") === '1'
+    && sql("SELECT count(*) FROM audit_events WHERE action='fields.conflict' AND target_id=1 AND details LIKE '%DELETED_CONFLICT%'") === '1',
+  '権限失効と撤去済みの拒否も値を残さず監査')
   const b = await editFixture(1)
   try {
     setup(b)

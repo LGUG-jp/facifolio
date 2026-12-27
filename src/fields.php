@@ -219,7 +219,18 @@ function saveLedgerFields(PDO $db, array $input): void
 {
   $error = transaction($db, function () use ($db, $input) {
     $user = currentUser($db);
-    $form = ledgerFields($db, $user, $input);
+    try {
+      $form = ledgerFields($db, $user, $input);
+    } catch (HttpError $denied) {
+      if (!in_array($denied->status, [403, 404], true)) {
+        throw $denied;
+      }
+      audit($db, $user['id'], 'fields.denied', (int) ($input['equipment_id'] ?? $input['id'] ?? 0), [
+        'entity' => isset($input['equipment_id']) ? 'equipment' : 'facility',
+        'department_id' => (int) ($input['department_id'] ?? 0),
+      ]);
+      return $denied;
+    }
     $row = $form['row'];
     $entity = $form['entity'];
     $park = $form['park'];
@@ -229,6 +240,10 @@ function saveLedgerFields(PDO $db, array $input): void
     $hash = hash('sha256', serialize($payload));
     if (priorSave($db, $scope, $hash) !== null) return null;
     if (($row['status'] ?? '') === 'retired') {
+      audit($db, $user['id'], 'fields.conflict', $row['id'], [
+        'entity' => $entity, 'reason' => 'DELETED_CONFLICT',
+        'expected_version' => (int) ($input['expected_version'] ?? 0), 'version' => $row['version'],
+      ]);
       return new HttpError(409, '撤去済みの設備は変更できません。', reason: 'DELETED_CONFLICT');
     }
     $version = positiveId($input['expected_version'] ?? '');

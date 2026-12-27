@@ -163,7 +163,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   $view['user'] = $user;
   if ($page === 'master-settings' || $page === 'sharing') {
     if ($post) {
-      $view['user'] = currentUser($db, true);
+      $user = $view['user'] = currentUser($db, true);
     }
     if ($page === 'master-settings') {
       masterSettingsPage($db, $post, $user, $view);

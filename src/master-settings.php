@@ -328,8 +328,10 @@ function settingImpact(PDO $db, int $actor, array $state, array $change, bool $c
     $type = $target ? " AND $alias.type_master_id = ?" : '';
     $params = $target ? [...$departments, $target] : $departments;
     if ($kind === 'field') {
-      $impact['対象台帳'] = $count("$from WHERE $scope$type", $params);
-      $impact['うち未入力'] = $count("$from WHERE $scope$type
+      // 必須化して是正できるのは現役の台帳だけ。保存済みの値と履歴は撤去済みも含める。
+      $editable = $equipment ? " AND e.status='active'" : '';
+      $impact['対象台帳'] = $count("$from WHERE $scope$type$editable", $params);
+      $impact['うち未入力'] = $count("$from WHERE $scope$type$editable
         AND NOT EXISTS (SELECT 1 FROM custom_field_values WHERE $link AND field_id=?)", [...$params, $id]);
     }
     if ($id) {
