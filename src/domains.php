@@ -4,7 +4,7 @@ declare(strict_types=1);
 const DOMAIN_NAMES = ['park' => '公園', 'facility' => '施設'];
 const LEDGERS = ['park' => 'parks', 'facility' => 'facilities'];
 const DOMAIN_FEATURES = [
-  'park' => ['ledger' => '公園台帳', 'equipment' => '設備管理', 'inspection' => '点検'],
+  'park' => ['ledger' => '公園台帳', 'equipment' => '設備管理', 'inspection' => '点検（機能設定のみ）'],
   'facility' => ['ledger' => '施設台帳'],
 ];
 
@@ -77,6 +77,16 @@ function featureImpact(PDO $db, int $userId): array
     }
   }
   return $impact;
+}
+
+function lastEnabledDomain(PDO $db, string $domain): bool
+{
+  foreach (DOMAIN_NAMES as $other => $label) {
+    if ($other !== $domain && featureEnabled($db, null, $other, 'ledger')) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function settingsState(PDO $db, array $user): array
@@ -191,6 +201,9 @@ function changeSettings(PDO $db, array $input): void
         $before = !isset($state['limits'][$domain][$department][$feature]);
         if (!isset(DOMAIN_FEATURES[$domain][$feature]) || ($input['enabled'] ?? '') !== ($before ? '0' : '1')) {
           throw new HttpError(422, '変更する機能を確認してください。');
+        }
+        if (!$department && $before && $feature === 'ledger' && lastEnabledDomain($db, $domain)) {
+          throw new HttpError(422, '自治体で利用する領域を一つ以上残してください。');
         }
         if (!$before && $department && !featureEnabled($db, null, $domain, $feature)) {
           throw new HttpError(403, '自治体で無効な機能は部署で有効にできません。');

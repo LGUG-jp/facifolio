@@ -60,7 +60,9 @@ function settingsFields(array $state, string $action, string $domain = '', int $
       <?php foreach (DOMAIN_FEATURES[$code] as $feature => $title):
         $limited = isset($state['limits'][$code][$unit][$feature]);
         ?>
-        <?php if ($unit && !$v['enabled'][$code][0][$feature]): ?>
+        <?php if (!$unit && !$limited && $feature === 'ledger' && $v['lastDomain'][$code]): ?>
+          <p><?= html($title) ?>は有効です。自治体で最後の利用領域は無効にできません。</p>
+        <?php elseif ($unit && !$v['enabled'][$code][0][$feature]): ?>
           <p><?= html($title) ?>は自治体で無効です。部署の設定は維持します。</p>
         <?php else: ?>
           <details class="feature">

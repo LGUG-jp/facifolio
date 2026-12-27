@@ -93,6 +93,8 @@ try {
   '同じ登録キーでも領域別に保持し、復元後の施設閲覧への降格を再送にも適用')
   check(restrict('manager', [{ ...changes[2], action: 'facility.remove' }]) && (await fresh(host, 'facilities&id=2')).status === 404
     && (await fresh(host, 'parks&id=1')).status === 200, '復元時の領域単位の解除と公園閲覧の維持')
+  check(sql("SELECT count(*) FROM audit_events WHERE action='restore.facility.remove' AND target_id=2 AND json_extract(details,'$.before')='viewer' AND json_extract(details,'$.after')='none'") === '1',
+    '復元後に解除した領域と変更前後の権限を追跡できる')
   const log = readFileSync(join(target, 'logs/security.log'), 'utf8')
   check(log.includes('restore_revoked') && log.includes('restore_restricted')
     && Object.values(secrets).every(secret => !log.includes(secret)), '復元先の記録に一時情報とパスワードを残さない')

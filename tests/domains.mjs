@@ -28,6 +28,9 @@ async function scenario(choice) {
     const confirm = await start('confirm')
     check(confirm.body.includes('公民館') === (choice !== 'park') && confirm.body.includes('街区公園') === (choice !== 'facility'),
       '適用対象の分類だけを確認')
+    check(confirm.body.includes('初回の登録項目：名称・所管部署')
+      && confirm.body.includes('公園管理で初期有効：公園台帳、設備管理、点検（機能設定のみ）') === (choice !== 'facility')
+      && confirm.body.includes('施設管理で初期有効：施設台帳') === (choice !== 'park'), '確定前に登録項目と選択領域の利用機能を表示')
     const submit = { key: hidden(confirm.body, 'key'), csrf: csrf(confirm) }
     const complete = await start('confirm', submit)
     check(complete.status === 200 && (await start('confirm', submit)).status === 404, '初期設定再送を拒否')
@@ -65,6 +68,8 @@ async function scenario(choice) {
     }
     if (choice !== 'both') {
       const isPark = choice === 'park'
+      check((await admin('domain-settings', await payload(feature(choice, 'ledger', 0, 0)))).status === 422,
+        '自治体の最後の有効領域を停止しない')
       const only = await staff(isPark ? 'parks' : 'facilities')
       check(!only.body.includes('管理に切り替え') && (await staff(isPark ? 'facilities' : 'parks')).status === 404, '単独利用')
       await create(isPark ? 'new' : 'facility-new', 'さくら')
@@ -142,6 +147,11 @@ async function scenario(choice) {
     const moved = await staff(year + '2')
     check(moved.body.includes('過年度の登録') && moved.body.includes('管理課（部署ID 1） 1件')
       && !moved.body.includes('改名後の部署') && !moved.body.includes('現在の名称') && !(await staff(year + '1')).body.includes('過年度の登録'), '現所管で年度を絞り登録時所管で集計')
+    sql("INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at) VALUES ('facility',1,'同年度の登録','同年度',2,'2023-03-31T23:59:59+09:00')")
+    sql("UPDATE facilities SET department_id=2 WHERE id=4")
+    const renamed = await staff(year + '2')
+    check(renamed.body.includes('部署名は明細に表示（部署ID 1） 2件') && renamed.body.includes('管理課')
+      && renamed.body.includes('改名後の部署'), '同一部署の改名前後を合算して登録時の名称を個別に表示')
     await change(role('facility', 'none', 2))
     check((await staff(year + '2')).status === 404 && !(await staff('facilities')).body.includes('移管先'), '失効した兼務先の候補・集計を拒否')
     await change(role('facility', 'none'))

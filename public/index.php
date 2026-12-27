@@ -192,6 +192,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     }
     $view['settings'] = settingsState($db, $user);
     foreach ($view['settings']['applications'] as $code => $version) {
+      $view['lastDomain'][$code] = lastEnabledDomain($db, $code);
       foreach ([0 => '自治体全体'] + $view['settings']['departments'] as $unit => $unitName) {
         foreach (DOMAIN_FEATURES[$code] ?? [] as $feature => $title) {
           $view['enabled'][$code][$unit][$feature] = featureEnabled($db, $unit ?: null, $code, $feature);

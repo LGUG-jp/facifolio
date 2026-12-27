@@ -46,7 +46,7 @@ function restrictRestoredUsers(PDO $db, array $config): void
       $disable = $db->prepare('UPDATE users SET active = 0 WHERE id = ?');
       $viewer = $db->prepare("UPDATE user_department_roles SET role = 'viewer'
         WHERE user_id = ? AND department_id = ? AND domain = ? AND role = 'staff'");
-      $remove = $db->prepare('DELETE FROM user_department_roles WHERE user_id=? AND department_id=? AND domain=?');
+      $remove = $db->prepare('DELETE FROM user_department_roles WHERE user_id=? AND department_id=? AND domain=? RETURNING role');
       foreach ($input->changes as $change) {
         if (!is_string($change->login ?? null) || !is_string($change->action ?? null)) {
           throw new InvalidArgumentException();
@@ -64,10 +64,15 @@ function restrictRestoredUsers(PDO $db, array $config): void
           [$domain, $operation] = explode('.', $change->action);
           $restrict = $operation === 'viewer' ? $viewer : $remove;
           $restrict->execute([$id, $change->department_id, $domain]);
-          if ($restrict->rowCount() !== 1) {
+          $before = $operation === 'viewer' ? ($viewer->rowCount() === 1 ? 'staff' : false) : $remove->fetchColumn();
+          $restrict->closeCursor();
+          if ($before === false) {
             throw new InvalidArgumentException();
           }
-          audit($db, $actor['id'], 'restore.' . $change->action, $id, ['domain' => $domain, 'department_id' => $change->department_id]);
+          audit($db, $actor['id'], 'restore.' . $change->action, $id, [
+            'domain' => $domain, 'department_id' => $change->department_id,
+            'before' => $before, 'after' => $operation === 'viewer' ? 'viewer' : 'none',
+          ]);
         } else {
           throw new InvalidArgumentException();
         }

@@ -17,7 +17,8 @@ $history = $v['history'];
 <p>現在の所管にある台帳のうち、登録時の記録があるものを当時の部署別に集計します。年度は4月から翌年3月までです。</p>
 <?php if (!$history['groups']): ?><p>該当する登録記録はありません。</p><?php endif ?>
 <?php foreach ($history['groups'] as $unit => $rows): ?>
-  <h2><?= html($rows[0]['department'] ?? '当時の部署名不明') ?>（部署ID <?= html($unit) ?>） <?= count($rows) ?>件</h2>
+  <?php $names = array_unique(array_column($rows, 'department')) ?>
+  <h2><?= count($names) === 1 ? html($names[0] ?? '当時の部署名不明') : '登録時の部署名は明細に表示' ?>（部署ID <?= html($unit) ?>） <?= count($rows) ?>件</h2>
   <ul>
     <?php foreach ($rows as $row): ?>
       <li><?= html($row['registered_on']) ?>　<?= html($row['department'] ?? '当時の部署名不明') ?>　台帳ID <?= html($row['facility_id']) ?>　<?= html($row['name']) ?></li>
