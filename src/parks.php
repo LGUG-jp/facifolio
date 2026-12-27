@@ -48,7 +48,7 @@ function listParks(PDO $db, int $department, string $q): array
 function registerPark(PDO $db, array $input): int
 {
   return transaction($db, function () use ($db, $input) {
-    $userId = currentUser($db, true)['id'];
+    $userId = currentUser($db)['id'];
     $department = positiveId($input['department_id'] ?? '');
     $access = parkAccess($db, $userId);
     if (($access[$department]['role'] ?? '') !== 'staff') {

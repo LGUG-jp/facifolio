@@ -149,6 +149,12 @@ function checkEnvironment(array $config, PDO $db): void
   }
 }
 
+function isBusy(Throwable $error): bool
+{
+  // SQLite の拡張結果コードの下位 8 ビットが BUSY または LOCKED。
+  return $error instanceof PDOException && in_array(($error->errorInfo[1] ?? 0) & 255, [5, 6], true);
+}
+
 function transaction(PDO $db, callable $action): mixed
 {
   try {
@@ -162,8 +168,7 @@ function transaction(PDO $db, callable $action): mixed
       throw $error;
     }
   } catch (PDOException $error) {
-    // SQLite の拡張結果コードの下位 8 ビットが BUSY または LOCKED。
-    if (in_array(($error->errorInfo[1] ?? 0) & 255, [5, 6], true)) {
+    if (isBusy($error)) {
       securityLog('database_busy');
       throw new HttpError(503, 'ほかの処理が続いています。少し待ってからやり直してください。');
     }

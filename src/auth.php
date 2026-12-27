@@ -183,7 +183,8 @@ function login(PDO $db, string $login, #[SensitiveParameter] string $password): 
   }
 
   // 失敗回数も確定してから例外を返す。同時試行や照合中の失効をここで再判定する。
-  $error = transaction($db, function () use ($db, $identifier, $limited, $user, $login, $hash, $valid, $replacement) {
+  $limitEvents = [];
+  $error = transaction($db, function () use ($db, $identifier, $limited, $user, $login, $hash, $valid, $replacement, &$limitEvents) {
     $now = time();
     if (loginBlocked($db, $identifier, $now)) {
       securityLog('login_blocked');
@@ -192,7 +193,7 @@ function login(PDO $db, string $login, #[SensitiveParameter] string $password): 
     $release = $db->prepare('DELETE FROM login_limits WHERE blocked_until <= ?');
     $release->execute([$now]);
     for ($i = 0; $i < $release->rowCount(); $i++) {
-      securityLog('login_limit_released');
+      $limitEvents[] = 'login_limit_released';
     }
     $clear = $db->prepare('DELETE FROM login_failures WHERE identifier = ?');
     if ($valid) {
@@ -210,7 +211,7 @@ function login(PDO $db, string $login, #[SensitiveParameter] string $password): 
         $clear->execute([$identifier]);
         $db->prepare('INSERT INTO login_limits (identifier, blocked_until) VALUES (?, ?)')
           ->execute([$identifier, $now + LOGIN_BLOCK_SECONDS]);
-        securityLog('login_limit_applied');
+        $limitEvents[] = 'login_limit_applied';
         return $limited;
       }
       return new HttpError(401, 'ログイン名またはパスワードが正しくありません。');
@@ -227,6 +228,9 @@ function login(PDO $db, string $login, #[SensitiveParameter] string $password): 
       ->execute([hash('sha256', $_SESSION['auth']), $user['id'], $now, $now]);
     return null;
   });
+  foreach ($limitEvents as $event) {
+    securityLog($event);
+  }
   if ($error !== null) {
     throw $error;
   }

@@ -13,8 +13,8 @@ for (const file of files) execFileSync('php', ['-l', file])
 console.log(`PHP 構文 ${files.length} 件成功`)
 execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
 for (const [command, script, group, minimum] of [
-  ['php', 'tests/database.php', 'database', 30],
-  [process.execPath, 'tests/registration.mjs', 'registration', 35],
+  ['php', 'tests/database.php', 'database', 32],
+  [process.execPath, 'tests/registration.mjs', 'registration', 62],
 ]) {
   const result = execFileSync(command, [script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
   const count = result.trim().match(new RegExp(`^${group}: (\\d+) 件検証$`))?.[1]

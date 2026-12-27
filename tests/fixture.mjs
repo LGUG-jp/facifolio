@@ -63,5 +63,19 @@ export function fixture() {
     await Promise.all([...servers.keys()].map(stop))
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
   }
-  return { token, php, sql, serve, stop, dispose }
+  async function withLock(mode, action) {
+    const lock = spawn('php', ['-r', `require 'src/bootstrap.php'; $db=connectDb(loadConfig());
+      $db->exec('BEGIN ${mode}'); $db->query('SELECT COUNT(*) FROM users')->fetchColumn();
+      echo "ready"; fgets(STDIN); $db->exec('ROLLBACK');`], { env })
+    const exited = once(lock, 'exit')
+    const ready = await Promise.race([once(lock.stdout, 'data'), exited])
+    if (String(ready[0]) !== 'ready') throw Error('テスト用ロックを取得できません')
+    try {
+      return await action()
+    } finally {
+      lock.stdin.end('\\n')
+      await exited
+    }
+  }
+  return { token, php, sql, serve, stop, dispose, env, withLock, root }
 }

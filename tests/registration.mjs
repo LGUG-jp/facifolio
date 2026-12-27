@@ -1,3 +1,6 @@
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { client, fixture, hidden } from './fixture.mjs'
 
@@ -15,6 +18,9 @@ const csrf = r => hidden(r.body, 'csrf')
 const wizard = { municipality: '架空市', department: '公園課', admin: 'manager', staff: 'member', grant: '1' }
 
 try {
+  const missing = join(app.root, 'db', 'missing.sqlite')
+  const migrate = spawnSync('php', ['bin/console.php', 'migrate'], { env: { ...app.env, FACIFOLIO_DB_PATH: missing } })
+  check(migrate.status === 1 && !existsSync(missing), '移行時に欠落した DB を作成しない')
   let host = await app.serve()
   const second = await app.serve()
   const setup = client()
@@ -64,9 +70,16 @@ try {
   check((await anonymous(host, 'new', registration)).status === 401, '未認証の登録')
   check((await staff(host, 'new', { ...registration, csrf: '' })).status === 403, '登録時の CSRF')
   check((await staff(host, 'new', { ...registration, department_id: '2' })).status === 403, '別所管への登録')
+  sql('UPDATE auth_sessions SET last_seen_at=unixepoch()-1740 WHERE user_id=2')
   for (const name of ['　 ', '園'.repeat(101), '公\n園']) {
     check((await staff(host, 'new', { ...registration, name })).status === 422, '公園名の検証')
   }
+  check(sql('SELECT unixepoch()-last_seen_at < 60 FROM auth_sessions WHERE user_id=2') === '1', '入力失敗も利用者操作として記録')
+  sql('UPDATE auth_sessions SET last_seen_at=unixepoch()-60 WHERE user_id=2')
+  const locked = await app.withLock('IMMEDIATE', () => staff(host, 'parks'))
+  check(locked.status === 503, '利用時刻更新のロック超過')
+  const invalid = await staff(host, 'parks&q=' + 'q'.repeat(101))
+  check(invalid.status === 422 && !invalid.body.includes('（0件）') && !invalid.body.includes('該当する公園がありません'), '検索失敗を空結果と区別')
   sql(`CREATE TRIGGER audit_error BEFORE INSERT ON audit_events WHEN NEW.action='park.create'
     BEGIN SELECT RAISE(ABORT, 'audit failure'); END`)
   const failed = await staff(host, 'new', registration)
@@ -101,6 +114,9 @@ try {
   const denied = await again(host, 'parks&id=1')
   check(denied.status === 404 && denied.body === (await again(host, 'parks&id=999')).body, '他部署と不存在を同じ応答にする')
   check(!(await again(host, 'parks')).body.includes(registration.name), '他部署の一覧には表示しない')
+  const revoked = await again(host, 'new', { ...registration, csrf: csrf(list), name: '<別の公園>' })
+  check(revoked.status === 403 && revoked.body.includes('&lt;別の公園&gt;') && !revoked.body.includes('公園課')
+    && !revoked.body.includes('name="key"'), '権限失効後の送信値だけを保持')
   check((await again(host, 'new', { ...registration, csrf: csrf(list) })).status === 403, '権限失効後の再送')
   sql('UPDATE auth_sessions SET last_seen_at=unixepoch()-1800 WHERE user_id=2')
   check((await again(host, 'parks')).status === 401, '無操作期限')
@@ -109,6 +125,12 @@ try {
   for (let i = 1; i <= 5; i++) {
     const attempt = client()
     const csrfCode = csrf(await attempt(host, 'login'))
+    if (i === 5) {
+      const aborted = await app.withLock('DEFERRED', () => attempt(host, 'login', { login: 'member', password: password(), csrf: csrfCode }))
+      const log = readFileSync(join(app.root, 'logs', 'security.log'), 'utf8')
+      check(aborted.status === 503 && !log.includes('login_limit_applied') && sql('SELECT COUNT(*) FROM login_limits') === '0',
+        '確定失敗した制限を適用済みと記録しない')
+    }
     const r = await attempt(host, 'login', { login: 'member', password: password(), csrf: csrfCode })
     check(r.status === (i === 5 ? 429 : 401), 'セッションをまたぐ連続失敗の制限')
   }

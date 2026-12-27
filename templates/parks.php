@@ -24,8 +24,10 @@ $listUrl = '/?page=parks' . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q'])
     </details>
   </nav>
   <details class="results" open>
-    <summary id="results">公園一覧（<?= count($v['parks']) ?>件）</summary>
-    <?php if (!$v['parks']): ?>
+    <summary id="results">公園一覧<?php if (!$error): ?>（<?= count($v['parks']) ?>件）<?php endif ?></summary>
+    <?php if ($error): ?>
+      <p class="empty">検索語を修正してから検索してください。</p>
+    <?php elseif (!$v['parks']): ?>
       <p class="empty"><?= $v['q'] === '' ? '登録された公園はありません。' : '該当する公園がありません。検索条件を変更してください。' ?></p>
     <?php else: ?>
       <ul>

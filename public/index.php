@@ -103,10 +103,14 @@ function route(PDO $db, string $page, bool $post, array &$view): string
     }
     return $page;
   }
-  $user = currentUser($db, !$post);
   if ($post) {
+    currentUser($db);
     checkCsrf($_POST['csrf'] ?? '');
+    if ($page === 'new') {
+      $view['submittedName'] = $_POST['name'] ?? '';
+    }
   }
+  $user = currentUser($db, true);
   if ($page === 'logout' && $post) {
     logout($db);
     redirectTo('login');
@@ -173,7 +177,11 @@ try {
   }
   $page = route($db, $_GET['page'] ?? '', $_SERVER['REQUEST_METHOD'] === 'POST', $view);
 } catch (Throwable $failure) {
-  $error = $failure instanceof HttpError ? $failure : new HttpError(500, '処理できませんでした。管理者にお問い合わせください。');
+  $error = match (true) {
+    $failure instanceof HttpError => $failure,
+    isBusy($failure) => new HttpError(503, '他の処理が続いています。少し待ってからやり直してください。'),
+    default => new HttpError(500, '処理できませんでした。管理者にお問い合わせください。'),
+  };
   http_response_code($error->status);
   $view['error'] = $error;
   securityLog('request.' . $error->status . ':' . basename($failure->getFile()) . ':' . $failure->getLine(), $view['user']['id'] ?? null);

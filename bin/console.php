@@ -17,7 +17,7 @@ try {
     exit(2);
   }
   $config = loadConfig();
-  $db = connectDb($config, in_array($command, ['init', 'migrate'], true));
+  $db = connectDb($config, $command === 'init');
   checkEnvironment($config, $db);
   if (in_array($command, ['init', 'migrate'], true)) {
     migrate($db);

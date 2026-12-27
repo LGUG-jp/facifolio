@@ -93,6 +93,10 @@ function renderPage(string $page, array $v): void
       <p>発行から<?= intdiv(AUTH_TOKEN_SECONDS, 60) ?>分以内に、本人が一度だけ使用できます。</p>
       <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
     <?php elseif ($page === 'error'): ?>
+      <?php if (isset($v['submittedName'])): ?>
+        <p>送信した公園名を控え、登録状況を確認してください。</p>
+        <dl><dt>入力した公園名</dt><dd><?= html($v['submittedName']) ?></dd></dl>
+      <?php endif ?>
       <?php if ($error->status === 401): ?>
         <a href="/">開始画面から認証し直す</a>
       <?php else: ?>
