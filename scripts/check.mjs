@@ -45,17 +45,20 @@ function checkDocs() {
 function checkPrototype() {
   const path = 'prototype/facifolio-mockup-v0.7.html'
   const html = readFileSync(path, 'utf8')
-  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)]
-  if (!scripts.length || scripts.length !== [...html.matchAll(/<script\b/gi)].length) {
-    throw new Error('属性のない <script> と </script> の組を確認してください')
-  }
-  for (const match of scripts) {
+  // コメントと script を出現順に読み、JavaScript 内のコメント記号や元の行番号を保つ。
+  const elements = /<!--[\s\S]*?(?:--!?>|$)|<script>([\s\S]*?)<\/script>|<script\b/gi
+  let count = 0
+  for (const match of html.matchAll(elements)) {
+    if (match[0].startsWith('<!--')) continue
     const source = match[1]
+    if (source === undefined) throw new Error('属性のない <script> と </script> の組を確認してください')
     if (!source.trim()) throw new Error('空のスクリプトがあります')
     const lineOffset = html.slice(0, match.index).split('\n').length - 1
     new Script(source, { filename: path, lineOffset })
+    count++
   }
-  writeSync(1, `JavaScript ${scripts.length} 件の構文を確認しました\n`)
+  if (!count) throw new Error('属性のない <script> 要素がありません')
+  writeSync(1, `JavaScript ${count} 件の構文を確認しました\n`)
 }
 
 const args = process.argv.slice(2)

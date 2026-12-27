@@ -29,10 +29,10 @@ function fixture(t) {
   return {
     value, write, git,
     mkdir: name => mkdirSync(join(cwd, name)),
-    commit(text) {
+    commit(text, message = 'fixture') {
       write('sample.txt', text)
       git('add', 'sample.txt')
-      git('commit', '-qm', 'fixture')
+      git('commit', '-qm', message)
       return git('rev-parse', 'HEAD')
     },
     check(status, ...args) {
@@ -56,6 +56,31 @@ test('途中で追加して削除した値を検出し、最終状態と区別�
   check(1, 'git', base, tip)
   check(1, 'git', tip)
   check(0, 'dir', '.')
+})
+
+test('件名だけにある値を検出し、検査範囲の基点より前には遡らない', t => {
+  const { commit, value, check } = fixture(t)
+  const base = commit('first\n', 'token = ' + value)
+  const tip = commit('second\n', '通常の変更')
+  check(1, 'git', tip)
+  check(0, 'git', base, tip)
+})
+
+test('途中のコミット本文だけにある値を検出し、作業ディレクトリと区別する', t => {
+  const { commit, value, check } = fixture(t)
+  const base = commit('first\n')
+  commit('second\n', '更新\n\ntoken = ' + value)
+  const tip = commit('third\n')
+  check(1, 'git', base, tip)
+  check(0, 'dir', '.')
+})
+
+test('ファイルとメッセージに含まれない作成者名の値も検出する', t => {
+  const { git, value, write, check } = fixture(t)
+  write('sample.txt', 'clean\n')
+  git('add', 'sample.txt')
+  git('commit', '-qm', 'fixture', '--author', `Fixture ${value} <fixture@example.invalid>`)
+  check(1, 'git', 'HEAD')
 })
 
 test('生成物だけに含まれる値を、対象内の除外指定にかかわらず検出する', t => {

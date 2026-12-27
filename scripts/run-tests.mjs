@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url'
 // 空ファイルでも Node.js はファイル自体を 1 件の成功として報告することがある。
 // 必須のテスト群と最低件数を、検出結果とは独立に管理する。
 const required = new Map([
-  ['check.test.mjs', 7],
-  ['check-secrets.test.mjs', 5],
+  ['check.test.mjs', 10],
+  ['check-secrets.test.mjs', 8],
   ['run-tests.test.mjs', 12],
 ].map(([name, minimum]) => [fileURLToPath(new URL(name, import.meta.url)), minimum]))
 const files = [...required.keys()]

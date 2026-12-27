@@ -56,8 +56,18 @@ test('コード例だけの文書では相対リンクが 0 件のため失敗�
   assert.match(result.stderr, /検査する相対リンクがありません/)
 })
 
+test('HTML コメントだけを除外し、スクリプト内のコメント記号を残す', t => {
+  const { write, check } = fixture(t)
+  write(html, '<!-- <script src="a.js"></script> -->\n<script>const marker = "<!--"</script>\n<!-- <script>const = 1</script> -->')
+  const result = check('prototype')
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /JavaScript 1 件/)
+})
+
 for (const [name, source, error] of [
   ['スクリプトが 0 件', '<p>sample</p>', /属性のない/],
+  ['コメント内にしかない', '<!-- <script>const x = 1</script> -->', /属性のない/],
+  ['コメントの後の構文エラー', '<!--\n<script>1</script>\n-->\n<script>const = 1</script>', /v0\.7\.html:4/],
   ['スクリプトが空', '<script> </script>', /空のスクリプト/],
   ['2 件目が対象外', '<script>1</script><script src="a.js"></script>', /属性のない/],
   ['2 件目が構文エラー', '<script>1</script>\n<script>const = 1</script>', /v0\.7\.html:2/],
