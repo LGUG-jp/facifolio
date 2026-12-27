@@ -112,9 +112,13 @@ foreach (['db_path'=>'/db/facifolio.sqlite', 'storage_path'=>'/storage', 'log_pa
 if (($c['sqlite_journal_mode'] ?? 'DELETE') !== 'DELETE') exit(1);
 $header = file_get_contents($root.'/db/facifolio.sqlite', false, null, 18, 2);
 if ($header !== chr(1).chr(1)) exit(1);
+$db = new Pdo\Sqlite('sqlite:'.$root.'/db/facifolio.sqlite', null, null, [
+    Pdo\Sqlite::ATTR_OPEN_FLAGS => Pdo\Sqlite::OPEN_READONLY,
+]);
+if (!$db->query('SELECT 1 FROM schema_migrations LIMIT 1')->fetchColumn()) exit(1);
 '@
-        & $php -r $validate
-        if ($LASTEXITCODE -ne 0) { throw 'Unexpected data paths or SQLite journal mode.' }
+        & $php -r $validate 2>$null
+        if ($LASTEXITCODE -ne 0) { throw 'Unexpected data paths, journal mode or migration history.' }
     }
     Expand-Release $stage
     if ($Action -eq 'install') {

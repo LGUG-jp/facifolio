@@ -97,6 +97,7 @@ bash manage.sh update /srv/facifolio
 ```
 
 更新できるのは初期設定どおりのデータパスと SQLite の `DELETE` モードを使う環境に限る。
+空の DB、移行履歴がない DB、未処理のジャーナルがある場合は、退避と移行を始めず停止する。
 更新前に `backup-*` へ DB 本体、`config`、`storage` をまとめて退避する。
 旧版は IIS では退避先の `app`、Docker では `image.txt` に記録したタグと ID で識別する。
 `db/sessions` とログは退避せず、稼働領域のまま残す。
@@ -172,6 +173,7 @@ Docker では対象のコンテナとネットワークを撤去し、イメー�
    新しい `data` に退避した `db`、`storage`、`config` を戻し、空の `logs` を作る。
    復元した `config.json` の `db_path`、`storage_path`、`log_path` だけを新しい初期設定の値に合わせ、退避時の秘密設定は維持する。
    `FACIFOLIO_CONFIG_PATH` は復元先の設定に向け、元の `app` やパス上書き用の環境変数は流用しない。
+   Docker の管理コマンドを使っていた場合は、[Docker の復元先を用意する](#docker-の復元先を用意する)に従い、以下の PHP コマンドを復元先のコンテナで実行する。
    その他の構成では復元先の `FACIFOLIO_CONFIG_PATH`、`FACIFOLIO_DB_PATH`、`FACIFOLIO_STORAGE_PATH`、`FACIFOLIO_LOG_PATH` を指定する。
    元の稼働領域を参照していないことを確認し、Web 起動前に `php bin/console.php restore-revoke` を実行する。
    DB の整合性と初期設定の完了を確認し、旧セッションと一時認証情報を無効にする。セッション領域が存在するときは処理を拒否するため、復元元と復元先を再確認する。
@@ -182,6 +184,39 @@ Docker では対象のコンテナとネットワークを撤去し、イメー�
    変更と監査は全件をまとめて確定する。管理者自身への変更や権限付与はできない。
 4. 資料不足、適用できない変更、照合差異があれば通常接続を再開しない。旧セッションの拒否、初期設定の閉鎖、無効者の拒否、現任職員の再ログイン、台帳と権限を保守用端末から確認する。
    確認者、日時、対象版、再適用した変更と結果を別管理の記録に残してから、組織の手順で再開する。
+
+### Docker の復元先を用意する
+
+元の `web` は停止し、HTTPS 終端の通常接続も遮断したままにする。
+同じ保守担当者が、退避時の `image.txt` と照合した旧版のタグ・ID と配布物を使う。
+ローカルのイメージがなければハッシュを照合して `docker image load -i facifolio-linux.tar` で搬入し、`docker image inspect` で ID を再確認する。
+
+導入時と同じ条件で新しい空の専用領域を作る。例では `/srv/facifolio-restored` の `data` に退避した `db`、`storage`、`config` を置き、空の `logs` を作る。
+コンテナ内のデータパスは変えない。`install` は実行しない。
+旧版の配布物のディレクトリから Bash で次を実行する。
+
+```sh
+set -euo pipefail
+unset DOCKER_CONTEXT COMPOSE_FILE COMPOSE_ENV_FILES COMPOSE_REMOVE_ORPHANS
+export DOCKER_HOST=unix:///var/run/docker.sock COMPOSE_DISABLE_ENV_FILE=1
+root=/srv/facifolio-restored
+test "$(realpath -e "$root")" = "$root"
+export FACIFOLIO_UID=$EUID FACIFOLIO_GID=$(id -g) FACIFOLIO_DATA=$root/data
+key=$(printf %s "$root" | sha256sum)
+project=facifolio-${key:0:24}
+label="label=com.docker.compose.project=$project"
+containers=$(docker ps -aq --filter "$label")
+networks=$(docker network ls -q --filter "$label")
+test -z "$containers$networks"
+compose() { docker compose -p "$project" -f compose.yml "$@"; }
+compose create --no-build --pull never web
+compose run --rm --no-deps -T web php /app/bin/console.php restore-revoke
+```
+
+これが手順 2 の失効処理に当たる。失敗したら起動しない。
+手順 3 の制限の再適用には、同じシェルで保護された標準入力から `compose run --rm --no-deps -T web php /app/bin/console.php restore-restrict` に渡す。
+照合後に `compose start web` で起動して内部アドレスを確認し、保守端末から手順 4 を実施する。
+以降の更新と撤去は復元先の絶対パスを `manage.sh` に指定する。元の領域のデータや退避は変更しない。
 
 ## 4. データ可搬性
 

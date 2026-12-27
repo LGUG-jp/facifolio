@@ -80,6 +80,14 @@ else
   jq -e '(.sqlite_journal_mode // "DELETE") == "DELETE" and .db_path == "/state/data/db/facifolio.sqlite" and
     .storage_path == "/state/data/storage" and .log_path == "/state/data/logs"' \
     "$data/config/config.json" >/dev/null 2>&1 || fail 'データパスまたは SQLite の設定が既定と異なります。'
+  # 空ファイルや別の SQLite DB を新規台帳として移行しない。検査中は DB を書込み不可にする。
+  docker run --rm --pull=never --network none --read-only --user "$FACIFOLIO_UID:$FACIFOLIO_GID" \
+    --mount "type=bind,src=$data/db,dst=/db,readonly" "$image" php -r '
+      $path = "/db/facifolio.sqlite";
+      if (file_get_contents($path, false, null, 18, 2) !== chr(1).chr(1)) exit(1);
+      $db = new PDO("sqlite:".$path);
+      if (!$db->query("SELECT 1 FROM schema_migrations LIMIT 1")->fetchColumn()) exit(1);
+    ' >/dev/null 2>&1 || fail '既存 DB のジャーナル形式または移行履歴を確認できません。'
   stage=$(mktemp -d "$root/.partial-XXXXXXXX")
   mkdir "$stage/db"
   cp "$db" "$stage/db/"

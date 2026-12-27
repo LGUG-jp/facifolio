@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { writeChecksums } from '../scripts/offline.mjs'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -69,6 +69,41 @@ async function prepareUpgrade() {
   await writeChecksums(next)
 }
 
+// 退避と同じ版で新しい専用プロジェクトを作り、失効処理の完了前に Web を起動しない。
+function restore(backup) {
+  const site = join(dir, 'restored')
+  const target = join(site, 'data')
+  mkdirSync(site, { mode: 0o700 })
+  for (const name of ['db', 'config', 'storage']) cpSync(join(backup, name), join(target, name), { recursive: true })
+  mkdirSync(join(target, 'logs'))
+  const name = 'facifolio-' + createHash('sha256').update(site).digest('hex').slice(0, 24)
+  const label = `label=com.docker.compose.project=${name}`
+  assert.equal(docker('ps', '-aq', '--filter', label), '')
+  assert.equal(docker('network', 'ls', '-q', '--filter', label), '')
+  const compose = (...args) => execFileSync('docker', ['compose', '-p', name, '-f', join(out, 'compose.yml'), ...args],
+    { env: { ...env, FACIFOLIO_DATA: target }, stdio: 'ignore' })
+  try {
+    compose('create', '--no-build', '--pull', 'never', 'web')
+    const web = docker('ps', '-aq', '--filter', label)
+    compose('run', '--rm', '--no-deps', '-T', 'web', 'php', '/app/bin/console.php', 'restore-revoke')
+    assert.equal(docker('inspect', '-f', '{{.State.Status}}', web), 'created')
+    compose('start', 'web')
+    manage('update', true, site, next)
+    const updated = docker('ps', '-q', '--filter', label)
+    assert.equal(docker('inspect', '-f', '{{.Image}}', updated), nextId)
+    assert.equal(docker('exec', updated, 'php', '-r', `
+      $db = new PDO("sqlite:/state/data/db/facifolio.sqlite");
+      echo $db->query("SELECT value FROM sample WHERE upgraded = 1")->fetchColumn(), ":",
+        $db->query("SELECT count(*) FROM setup_access")->fetchColumn();`), '42:0')
+    assert.equal(hash(join(target, 'storage/example-journal')), hash(join(backup, 'storage/example-journal')))
+    manage('uninstall', true, site, next)
+    assert.equal(docker('ps', '-aq', '--filter', label), '')
+    assert.equal(docker('network', 'ls', '-q', '--filter', label), '')
+  } finally {
+    if (docker('ps', '-aq', '--filter', label) || docker('network', 'ls', '-q', '--filter', label)) compose('down')
+  }
+}
+
 let dedicated = false
 try {
   assert.equal(containers(), '')
@@ -103,7 +138,8 @@ try {
   const files = [db, 'config/config.json', 'storage/example-journal']
   writeFileSync(join(data, 'storage/example-journal'), 'attachment')
   const sqlite = 'new PDO("sqlite:/state/data/db/facifolio.sqlite")'
-  docker('exec', first, 'php', '-r', `(${sqlite})->exec("CREATE TABLE sample AS SELECT 42 AS value");`)
+  docker('exec', first, 'php', '-r', `(${sqlite})->exec("CREATE TABLE sample AS SELECT 42 AS value;
+    INSERT INTO app_settings VALUES (1,'Test',1,1,'test')");`)
   mkdirSync(join(data, 'db/sessions'), { recursive: true })
   writeFileSync(join(data, 'db/sessions/example'), 'excluded')
   const before = files.map(file => hash(join(data, file)))
@@ -124,6 +160,8 @@ try {
   assert.deepEqual(files.map(file => hash(join(backup, file))), before)
   assert.deepEqual(files.slice(1).map(file => hash(join(data, file))), before.slice(1))
   assert.ok(existsSync(join(data, 'db/sessions/example')))
+  restore(backup)
+  assert.equal(running([nextId]), second)
 
   for (const suffix of ['-wal', '-journal']) {
     const pending = join(data, db + suffix)
@@ -133,6 +171,20 @@ try {
     assert.equal(backups().length, 1)
     rmSync(pending)
   }
+  const current = join(data, db)
+  const saved = join(dir, 'original.sqlite')
+  renameSync(current, saved)
+  writeFileSync(current, '')
+  manage('update', false)
+  assert.equal(statSync(current).size, 0)
+  docker('run', '--rm', '--pull=never', '--network', 'none', '--user', `${process.getuid()}:${process.getgid()}`,
+    '-v', `${data}:/state/data`, image, 'php', '-r', `(${sqlite})->exec("CREATE TABLE other (id INTEGER)");`)
+  const unrelated = hash(current)
+  manage('update', false)
+  assert.equal(hash(current), unrelated)
+  assert.equal(backups().length, 1)
+  assert.equal(docker('inspect', '-f', '{{.State.Status}}', second), 'exited')
+  renameSync(saved, current)
   const config = join(data, 'config/config.json')
   const original = readFileSync(config)
   writeFileSync(config, JSON.stringify({ ...JSON.parse(original), storage_path: '/state/data/logs' }))
