@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 // 必須のテスト群と最低件数を、検出結果とは独立に管理する。
 const required = new Map([
   ['check.test.mjs', 10],
+  ['ci-scope.test.mjs', 6],
   ['check-secrets.test.mjs', 8],
   ['run-tests.test.mjs', 12],
 ].map(([name, minimum]) => [fileURLToPath(new URL(name, import.meta.url)), minimum]))

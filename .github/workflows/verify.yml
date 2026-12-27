@@ -7,7 +7,25 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    name: 検査範囲の判定
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      scope: ${{ steps.changes.outputs.scope }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/ci-scope.mjs detect "$BASE" >> "$GITHUB_OUTPUT"
+
   application:
+    needs: scope
+    if: needs.scope.outputs.scope == 'full'
     name: PHP application
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -22,6 +40,8 @@ jobs:
           node scripts/check-app.mjs
 
   fastcgi:
+    needs: scope
+    if: needs.scope.outputs.scope == 'full'
     name: Windows FastCGI
     runs-on: windows-2025
     timeout-minutes: 5
@@ -39,16 +59,11 @@ jobs:
 
   verify:
     name: Repository checks
-    needs: [application, fastcgi]
+    needs: [scope, application, fastcgi]
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - name: 本体の検査が成功したことを確認
-        env:
-          RESULT: ${{ needs.application.result }}
-          WINDOWS_RESULT: ${{ needs.fastcgi.result }}
-        run: test "$RESULT" = success && test "$WINDOWS_RESULT" = success
       - name: 検査対象と履歴を取得
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -60,6 +75,14 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+
+      - name: 必須ジョブの結果と対象外の範囲を照合
+        env:
+          DETECTION: ${{ needs.scope.result }}
+          SCOPE: ${{ needs.scope.outputs.scope }}
+          PHP_RESULT: ${{ needs.application.result }}
+          WINDOWS_RESULT: ${{ needs.fastcgi.result }}
+        run: node scripts/ci-scope.mjs verify "$DETECTION" "$SCOPE" "$PHP_RESULT" "$WINDOWS_RESULT"
 
       - name: Gitleaks の配布物を照合して展開
         shell: bash
@@ -94,6 +117,7 @@ jobs:
         run: node scripts/run-tests.mjs
 
       - name: 同一コミットの ZIP・イメージを生成し、再起動後の台帳を照合
+        if: needs.scope.outputs.scope == 'full'
         shell: bash
         run: |
           uname -srmo
