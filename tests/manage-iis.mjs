@@ -8,8 +8,9 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const distribution = realpathSync(process.argv[2])
-const temp = mkdtempSync(join(realpathSync(tmpdir()), 'facifolio iis '))
+// Windows の TEMP は 8.3 形式の場合がある。導入先と設定内の絶対パスを長い名前にそろえる。
+const distribution = realpathSync.native(process.argv[2])
+const temp = mkdtempSync(join(realpathSync.native(tmpdir()), 'facifolio iis '))
 const root = join(temp, 'site')
 const app = join(root, 'app')
 const data = join(root, 'data')
