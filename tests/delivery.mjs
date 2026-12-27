@@ -111,17 +111,7 @@ async function ready(host) {
     if (iis && server.exitCode !== null) throw Error(`IIS Express 起動失敗: ${server.exitCode}`)
     try {
       const response = await fetch(host, { redirect: 'manual', signal: AbortSignal.timeout(2000) })
-      if (iis && response.status !== 200) {
-        // IIS のエラー本文には実パス等が含まれるため、診断は応答種別とサブステータスだけに限る。
-        const body = await response.text()
-        const substatus = body.match(/HTTP Error (\\d{3}\\.\\d+)/)?.[1]
-        console.error('IIS 初期応答:', substatus ?? response.status, '本文文字数:', body.length)
-        for (const path of ['/index.php', '/assets/app.css']) {
-          const probe = await fetch(host + path, { redirect: 'manual', signal: AbortSignal.timeout(2000) })
-          console.error(path, probe.status, 'アプリ応答:', probe.headers.has('content-security-policy'))
-          await probe.body.cancel()
-        }
-      } else await response.body.cancel()
+      await response.body.cancel()
       assert.equal(response.status, 200, `${mode} の初期応答`)
       if (docker) assert.ok(/;\s*Secure(?:;|$)/i.test(response.headers.get('set-cookie')), 'Docker の Secure 属性')
       return host
@@ -204,6 +194,10 @@ try {
   assert.match(versions, /^PHP \d+\.\d+\.\d+.* \/ SQLite \d+\.\d+\.\d+$/)
   console.log(`${mode}: ${versions}`)
   const host = await start()
+  const asset = await fetch(`${host}/assets/app.css`, { redirect: 'manual', signal: AbortSignal.timeout(8000) })
+  assert.equal(asset.status, 200, '静的ファイルの配信')
+  assert.ok(asset.headers.get('content-type')?.startsWith('text/css'), 'CSS の応答形式')
+  await asset.body.cancel()
   const id = await register(host, token)
   await checkStorage(host)
   const restarted = await start()

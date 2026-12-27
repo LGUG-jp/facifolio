@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 ini_set('display_errors', '0');
 // 組み込みサーバーなどが存在しないファイルを index.php に転送しても画面を返さない。
-if (!in_array(explode('?', $_SERVER['REQUEST_URI'], 2)[0], ['/', '/index.php'], true)) {
+// IIS では既定のドキュメントへの内部転送前のリクエストを判定する。
+$uri = $_SERVER['UNENCODED_URL'] ?? $_SERVER['REQUEST_URI'];
+if (!in_array(explode('?', $uri, 2)[0], ['/', '/index.php'], true)) {
   http_response_code(404);
   exit;
 }
