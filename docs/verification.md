@@ -31,7 +31,7 @@ CI では検査対象のコミット、実行環境、検査ごとの対象数�
 ### PR で実行する範囲
 
 [Verification](../.github/workflows/verify.yml) は `pull_request` で起動する。
-`PHP application` では `macos-15` の PHP と Node.js を使う。配備対象 OS の適合判定ではない。
+`PHP application` では `ubuntu-26.04` に同梱された PHP 8.5 と Node.js を使う。配備対象 OS の適合判定ではない。
 `Repository checks` では本体の検査が成功した場合だけ履歴を省略せずに取得し、イベントの基点から PR の先端までの追加コミットを検査する。
 作業ディレクトリは GitHub が作成したマージ結果を使う。
 前段が失敗したときは後続を実行しない。
