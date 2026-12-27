@@ -1,0 +1,146 @@
+<?php
+declare(strict_types=1);
+
+const EQUIPMENT_RULE_LABELS = ['required' => '必須', 'optional' => '任意', 'none' => '不要'];
+
+function equipmentTypes(PDO $db, bool $includeInactive = false): array
+{
+  $filter = $includeInactive ? '' : ' AND active = 1';
+  return $db->query("SELECT id, name, active, sort_order, transfer_rule, version FROM master_items
+    WHERE domain = 'park' AND category = 'equipment_type' $filter ORDER BY sort_order, id")->fetchAll();
+}
+
+function requireEquipmentAdmin(PDO $db, array $user): void
+{
+  if (!$user['is_admin'] || !$db->query('SELECT parks_enabled FROM app_settings WHERE id = 1')->fetchColumn()) {
+    securityLog('equipment_settings_denied', $user['id']);
+    throw new HttpError(403, '設備設定を利用できません。');
+  }
+}
+
+function equipmentGrantTargets(PDO $db, int $actor, ?int $userId = null, ?int $departmentId = null): PDOStatement
+{
+  $sql = "SELECT u.id AS user_id, u.login, d.id AS department_id, d.name AS department,
+      g.allowed, g.revision
+    FROM user_department_roles r
+    JOIN users u ON u.id = r.user_id
+    JOIN memberships m ON m.user_id = r.user_id AND m.department_id = r.department_id
+    JOIN departments d ON d.id = r.department_id
+    JOIN equipment_transfer_grants g ON g.user_id = r.user_id AND g.department_id = r.department_id AND g.domain = r.domain
+    WHERE u.active = 1 AND u.id <> ? AND m.active = 1 AND r.domain = 'park' AND r.role = 'staff'
+      AND d.parks_enabled = 1 AND d.effective_from <= ? AND (d.effective_to IS NULL OR d.effective_to > ?)";
+  $today = substr(nowJst(), 0, 10);
+  $params = [$actor, $today, $today];
+  if ($userId !== null) {
+    $sql .= ' AND r.user_id = ? AND r.department_id = ?';
+    $params[] = $userId;
+    $params[] = $departmentId;
+  } else {
+    $sql .= ' ORDER BY d.id, u.login';
+  }
+  $query = $db->prepare($sql);
+  $query->execute($params);
+  return $query;
+}
+
+function equipmentUsage(PDO $db, int $userId, ?int $typeId = null): ?array
+{
+  // 管理資格だけでは業務件数も開示しない。閲覧できる所管がない場合は 0 件と区別する。
+  $departments = array_keys(parkAccess($db, $userId));
+  if (!$departments) {
+    return null;
+  }
+  $slots = implode(',', array_fill(0, count($departments), '?'));
+  $filter = $typeId === null ? '' : ' AND e.type_master_id = ?';
+  $query = $db->prepare("SELECT e.type_master_id, count(*) AS total,
+      count(*) FILTER (WHERE e.status = 'retired') AS retired,
+      count(*) FILTER (WHERE e.registration_kind = 'transfer' AND e.transferred_from_equipment_id IS NULL) AS missing
+    FROM facilities f JOIN equipments e ON e.facility_id = f.id
+    WHERE f.domain = 'park' AND f.department_id IN ($slots) $filter GROUP BY e.type_master_id");
+  $query->execute($typeId === null ? $departments : [...$departments, $typeId]);
+  return array_column($query->fetchAll(), null, 'type_master_id');
+}
+
+function equipmentSettings(PDO $db, array $user): array
+{
+  requireEquipmentAdmin($db, $user);
+  $types = equipmentTypes($db, true);
+  $usage = equipmentUsage($db, $user['id']);
+  $targets = equipmentGrantTargets($db, $user['id'])->fetchAll();
+  return compact('types', 'usage', 'targets');
+}
+
+function saveEquipmentSettings(PDO $db, array $input): void
+{
+  $error = transaction($db, function () use ($db, $input) {
+    $user = currentUser($db);
+    requireEquipmentAdmin($db, $user);
+    $actor = $user['id'];
+    $confirmed = ($input['confirm'] ?? '') === '1';
+    $action = $input['action'] ?? '';
+    if ($action === 'rule') {
+      $id = positiveId($input['type_master_id'] ?? '');
+      $query = $db->prepare("SELECT transfer_rule, version FROM master_items
+        WHERE id = ? AND domain = 'park' AND category = 'equipment_type' AND active = 1");
+      $query->execute([$id]);
+      $type = $query->fetch();
+      if (!$type) {
+        throw new HttpError(404, '対象が見つかりません。');
+      }
+      if (($input['expected_version'] ?? '') !== (string) $type['version']) {
+        audit($db, $actor, 'equipment.transfer_rule_conflict', $id, [
+          'expected_version' => (int) ($input['expected_version'] ?? 0), 'version' => $type['version'],
+        ]);
+        return new HttpError(409, '設備種別の設定が変わりました。現在の設定を確認して再度選択してください。', reason: 'VERSION_CONFLICT');
+      }
+      $rule = $input['transfer_rule'] ?? '';
+      if (!isset(EQUIPMENT_RULE_LABELS[$rule]) || $rule === $type['transfer_rule']) {
+        throw new HttpError(422, '変更後の移設元の記録要否を選択してください。', "rule-$id");
+      }
+      if (!$confirmed) {
+        throw new HttpError(422, '変更の適用範囲を確認してください。', "confirm-rule-$id");
+      }
+      $db->prepare('UPDATE master_items SET transfer_rule = ?, version = version + 1 WHERE id = ?')->execute([$rule, $id]);
+      audit($db, $actor, 'equipment.transfer_rule', $id, [
+        'domain' => 'park', 'before' => $type['transfer_rule'], 'after' => $rule, 'version' => $type['version'] + 1,
+      ]);
+      return;
+    }
+    if ($action !== 'grant' || !in_array($input['allow'] ?? '', ['0', '1'], true)) {
+      throw new HttpError(400, '設備設定の操作を確認してください。');
+    }
+    $target = positiveId($input['user_id'] ?? '');
+    $department = positiveId($input['department_id'] ?? '');
+    if ($actor === $target) {
+      throw new HttpError(403, '自分の移設権限は変更できません。');
+    }
+    $row = equipmentGrantTargets($db, $actor, $target, $department)->fetch();
+    if (!$row) {
+      throw new HttpError(404, '対象が見つかりません。');
+    }
+    // 許可は未許可から、解除は許可済みからの遷移だけを受け付ける。
+    $allow = $input['allow'] === '1';
+    if ((bool) $row['allowed'] === $allow || $row['revision'] !== ($input['revision'] ?? '')) {
+      audit($db, $actor, 'equipment.transfer_grant_conflict', $target, [
+        'department_id' => $department, 'requested' => $allow, 'allowed' => (bool) $row['allowed'],
+      ]);
+      return new HttpError(409, '移設権限が変わりました。現在の権限を確認して再度指定してください。', reason: 'VERSION_CONFLICT');
+    }
+    $suffix = "grant-$target-$department";
+    $reason = textField($input, 'reason', '職務上の理由');
+    $end = textField($input, 'end_condition', '終了条件');
+    if (!$confirmed) {
+      throw new HttpError(422, '申請者と対象職員、操作範囲を確認してください。', "confirm-$suffix");
+    }
+    $db->prepare("UPDATE equipment_transfer_grants SET allowed = ?, revision = ?
+      WHERE user_id = ? AND department_id = ? AND domain = 'park'")
+      ->execute([(int) $allow, newKey(), $target, $department]);
+    audit($db, $actor, 'equipment.transfer_grant', $target, [
+      'department_id' => $department, 'domain' => 'park', 'before' => !$allow, 'after' => $allow,
+      'reason' => $reason, 'end_condition' => $end,
+    ]);
+  });
+  if ($error !== null) {
+    throw $error;
+  }
+}

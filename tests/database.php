@@ -29,6 +29,29 @@ function expectDbFailure(callable $action, string $message, string $type = Runti
 
 function testDatabase(string $root): void
 {
+  // 旧版で初期設定を確定済みの配備と、新規の標準設定に同じ設備種別が揃うこと。
+  $legacy = new PDO('sqlite::memory:');
+  $legacy->exec('PRAGMA foreign_keys = ON');
+  $legacy->exec('CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
+  foreach (['0001_auth.sql', '0002_parks.sql'] as $migration) {
+    $legacy->exec(file_get_contents(dirname(__DIR__) . '/migrations/' . $migration));
+    $legacy->prepare('INSERT INTO schema_migrations VALUES (?, ?)')->execute([$migration, nowJst()]);
+  }
+  $legacy->exec("INSERT INTO app_settings VALUES (1, '架空市', 1, 1, 'legacy');
+    INSERT INTO template_applications VALUES ('park', 1, '2026-01-01', 'setup', 1, 'legacy');
+    INSERT INTO master_items(domain, template_key, category, name) VALUES ('park', 'park.ftype.block', 'facility_type', '旧公園種別');
+    INSERT INTO users(login, is_admin) VALUES ('staff', 0);
+    INSERT INTO departments(name, effective_from) VALUES ('公園課', '2020-01-01');
+    INSERT INTO memberships VALUES (1, 1, 1);
+    INSERT INTO user_department_roles VALUES (1, 1, 'park', 'staff')");
+  migrate($legacy);
+  migrate($legacy);
+  dbCheck($legacy->query("SELECT template_key, name FROM master_items WHERE category='equipment_type' AND transfer_rule IS NULL ORDER BY id")
+    ->fetchAll(PDO::FETCH_KEY_PAIR) === parkDefaults()['park']['equipment'], '旧版へ未設定の設備種別を補う');
+  dbCheck($legacy->query("SELECT name FROM master_items WHERE id=1")->fetchColumn() === '旧公園種別'
+    && $legacy->query('SELECT allowed FROM equipment_transfer_grants WHERE user_id=1')->fetchColumn() === 0,
+    '既存分類を残し職員に移設権限を付与しない');
+
   $path = createConfig($root . '/data', true);
   putenv('FACIFOLIO_CONFIG_PATH=' . $path);
   $json = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);

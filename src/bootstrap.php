@@ -5,6 +5,9 @@ require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/setup.php';
 require_once __DIR__ . '/parks.php';
+require_once __DIR__ . '/equipment.php';
+require_once __DIR__ . '/equipment-settings.php';
+require_once __DIR__ . '/equipment-types.php';
 
 final class HttpError extends RuntimeException
 {

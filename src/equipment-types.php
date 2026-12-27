@@ -1,0 +1,123 @@
+<?php
+declare(strict_types=1);
+
+function equipmentTypeState(PDO $db, array $user, ?int $id): array
+{
+  requireEquipmentAdmin($db, $user);
+  if ($id === null) {
+    return ['type' => null, 'usage' => null];
+  }
+  $query = $db->prepare("SELECT id, name, active, sort_order, semantic_role, version FROM master_items
+    WHERE domain = 'park' AND category = 'equipment_type' AND id = ?");
+  $query->execute([$id]);
+  $type = $query->fetch() ?: throw new HttpError(404, '対象が見つかりません。');
+  $usage = equipmentUsage($db, $user['id'], $id);
+  return ['type' => $type, 'usage' => $usage === null ? null : ($usage[$id] ?? ['total' => 0, 'missing' => 0, 'retired' => 0])];
+}
+
+function equipmentTypeChange(PDO $db, array $state, array $input): array
+{
+  $type = $state['type'];
+  $name = textField($input, 'name', '設備種別名');
+  $query = $db->prepare("SELECT 1 FROM master_items WHERE domain = 'park' AND category = 'equipment_type' AND name = ? AND id != ?");
+  $query->execute([$name, $type['id'] ?? 0]);
+  if ($query->fetchColumn()) {
+    throw new HttpError(422, '同じ名前の公園設備種別があります。無効な種別も確認してください。', 'name', 'BUSINESS_DUPLICATE');
+  }
+  $order = $input['sort_order'] ?? '';
+  if ((int) $order < 0 || (string) (int) $order !== $order) {
+    throw new HttpError(422, '表示順は 0 以上の整数にしてください。', 'sort_order');
+  }
+  $active = $input['active'] ?? '';
+  if (!in_array($active, ['0', '1'], true) || ($type === null && $active !== '1')) {
+    throw new HttpError(422, '利用状態を確認してください。', 'active');
+  }
+  if ($type !== null) {
+    if ($type['active'] === 1 && $active === '0' && !$db->query("SELECT 1 FROM master_items
+        WHERE domain = 'park' AND category = 'equipment_type' AND active = 1 LIMIT 1 OFFSET 1")->fetchColumn()) {
+      throw new HttpError(422, '公園の設備種別は少なくとも 1 件を有効にしてください。', 'active');
+    }
+    if ($type['name'] === $name && $type['active'] === (int) $active && $type['sort_order'] === (int) $order) {
+      throw new HttpError(422, '変更する項目を指定してください。', 'name');
+    }
+  }
+  return ['name' => $name, 'sort_order' => (int) $order, 'active' => (int) $active];
+}
+
+function equipmentTypeConflict(PDO $db, int $actor, int $expected, array $current): HttpError
+{
+  audit($db, $actor, 'equipment.type_conflict', $current['id'], [
+    'expected_version' => $expected, 'version' => $current['version'],
+  ]);
+  return new HttpError(409, '設備種別または影響件数が変わりました。現在の値と入力を見比べ、変更内容を確認し直してください。',
+    reason: 'VERSION_CONFLICT');
+}
+
+function prepareEquipmentType(PDO $db, array $input, array &$view): void
+{
+  $id = isset($input['type_master_id']) ? positiveId($input['type_master_id']) : null;
+  $values = transaction($db, function () use ($db, $input, $id, &$view) {
+    $user = currentUser($db);
+    $view['typeState'] = equipmentTypeState($db, $user, $id);
+    $type = $view['typeState']['type'];
+    if ($type !== null && ($input['expected_version'] ?? '') !== (string) $type['version']) {
+      return equipmentTypeConflict($db, $user['id'], (int) ($input['expected_version'] ?? 0), $type);
+    }
+    return equipmentTypeChange($db, $view['typeState'], $input);
+  });
+  if ($values instanceof HttpError) {
+    throw $values;
+  }
+  // 反映する内容と確認した影響範囲をサーバー側に保持する。他のタブでの確認は古い確認を失効させる。
+  $view['preview'] = $_SESSION['equipment_type_preview'] = [
+    'actor' => $view['user']['id'], 'nonce' => newKey(), 'state' => $view['typeState'], 'values' => $values,
+  ];
+}
+
+function applyEquipmentType(PDO $db, array $input, array &$view): void
+{
+  $preview = $_SESSION['equipment_type_preview'] ?? null;
+  if ($preview === null || $preview['actor'] !== $view['user']['id'] || !hash_equals($preview['nonce'], $input['nonce'] ?? '')) {
+    // 別タブで確認し直した場合、送信された入力を転記用に戻すだけで、更新には使わない。
+    $id = isset($input['type_master_id']) ? positiveId($input['type_master_id']) : null;
+    $view['typeState'] = equipmentTypeState($db, $view['user'], $id);
+    $view['input'] = array_intersect_key($input, array_flip(['name', 'sort_order', 'active']));
+    throw new HttpError(409, 'この確認は無効です。設備設定で保存結果を確認してから、変更内容を確認し直してください。');
+  }
+  $before = $preview['state']['type'];
+  $id = $before['id'] ?? null;
+  $view['input'] = array_map('strval', $preview['values']);
+  if ($before !== null) {
+    $view['input']['type_master_id'] = (string) $id;
+    $view['input']['expected_version'] = (string) $before['version'];
+  }
+  $revise = $input['action'] === 'revise';
+  $error = transaction($db, function () use ($db, $preview, $before, $id, $revise, &$view) {
+    $user = currentUser($db);
+    $state = equipmentTypeState($db, $user, $id);
+    $view['typeState'] = $state;
+    if ($state !== $preview['state']) {
+      return equipmentTypeConflict($db, $user['id'], $before['version'], $state['type']);
+    }
+    if ($revise) {
+      return null;
+    }
+    $values = equipmentTypeChange($db, $state, $view['input']);
+    if ($id === null) {
+      $db->prepare("INSERT INTO master_items(domain, template_key, category, name, sort_order)
+        VALUES ('park', ?, 'equipment_type', ?, ?)")->execute(['park.local.' . newKey(), $values['name'], $values['sort_order']]);
+      $id = (int) $db->lastInsertId();
+    } else {
+      $db->prepare('UPDATE master_items SET name = ?, sort_order = ?, active = ?, version = version + 1 WHERE id = ?')
+        ->execute([$values['name'], $values['sort_order'], $values['active'], $id]);
+    }
+    audit($db, $user['id'], 'equipment.type_save', $id, [
+      'domain' => 'park', 'before' => $before, 'after' => $values + ['version' => ($before['version'] ?? 0) + 1],
+    ]);
+    return null;
+  });
+  unset($_SESSION['equipment_type_preview']);
+  if ($error !== null) {
+    throw $error;
+  }
+}

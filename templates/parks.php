@@ -71,6 +71,7 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
         <?php endif ?>
         <a href="<?= html($listUrl) ?>#results">選択を解除</a>
       </div>
+      <?php require __DIR__ . '/equipment-list.php' ?>
     <?php else: ?>
       <p class="empty">公園一覧で名称を選ぶと、詳細を表示します。</p>
     <?php endif ?>

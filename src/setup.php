@@ -30,6 +30,9 @@ function parkDefaults(): array
       throw new RuntimeException('標準設定が不完全です。');
     }
   }
+  if (empty($data['park']['equipment']['park.etype.playground'])) {
+    throw new RuntimeException('公園の設備種別が不完全です。');
+  }
   return $data;
 }
 
@@ -37,6 +40,7 @@ function defaultLabels(array $templates): array
 {
   return [
     '公園種別：' . implode('、', $templates['park']['items']),
+    '設備種別：' . implode('、', $templates['park']['equipment']),
     '管理区分：' . implode('、', $templates['common']['items']),
   ];
 }
@@ -62,10 +66,15 @@ function completeSetup(PDO $db, array $wizard, string $key): array
     $application = $db->prepare("INSERT INTO template_applications VALUES (?, ?, ?, 'setup', ?, ?)");
     $master = $db->prepare('INSERT INTO master_items(domain, template_key, category, name, semantic_role) VALUES (?, ?, ?, ?, ?)');
     foreach ($templates as $domain => $template) {
-      $application->execute([$domain, $template['version'], nowJst(), count($template['items']), $key]);
+      $equipment = $template['equipment'] ?? [];
+      $application->execute([$domain, $template['version'], nowJst(), count($template['items']) + count($equipment), $key]);
       foreach ($template['items'] as $item => $name) {
         $role = $domain === 'common' ? substr($item, strlen('common.mgmt.')) : null;
         $master->execute([$domain, $item, $template['category'], $name, $role]);
+      }
+      foreach ($equipment as $item => $name) {
+        $role = $item === 'park.etype.playground' ? 'playground_target' : null;
+        $master->execute([$domain, $item, 'equipment_type', $name, $role]);
       }
     }
     $codes = [
@@ -74,7 +83,7 @@ function completeSetup(PDO $db, array $wizard, string $key): array
     ];
     audit($db, null, 'setup.complete', $department, [
       'actor' => 'setup', 'admin' => $admin, 'staff' => $staff, 'role' => 'staff', 'domain' => 'park',
-      'items' => array_keys($templates['common']['items'] + $templates['park']['items']),
+      'items' => array_keys($templates['common']['items'] + $templates['park']['items'] + $templates['park']['equipment']),
     ]);
     finishSetup($db);
     return $codes;

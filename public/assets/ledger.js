@@ -2,8 +2,12 @@
 const nav = document.querySelector('nav details')
 const results = document.querySelector('.results')
 const list = results.querySelector('ul')
-const edit = document.querySelector('#detail .button')
+const links = document.querySelectorAll('#detail .button, .equipment a[href*="#equipment-"]')
 const layout = new URLSearchParams(location.search).get('layout')?.match(/^([01])([01])-(\d{1,9})$/)
+if (/^#equipment-\d+$/.test(location.hash)) {
+  const equipment = document.querySelector(location.hash)
+  if (equipment) equipment.open = true
+}
 let position = 0
 if (layout) {
   nav.open = layout[1] === '1'
@@ -20,8 +24,10 @@ if (list) {
     if (results.open) position = Math.max(0, Math.round(list.scrollTop))
   })
 }
-edit?.addEventListener('click', () => {
-  const link = new URL(edit.href)
-  link.searchParams.set('layout', `${Number(nav.open)}${Number(results.open)}-${position}`)
-  edit.href = link.href
-})
+for (const anchor of links) {
+  anchor.addEventListener('click', () => {
+    const link = new URL(anchor.href)
+    link.searchParams.set('layout', `${Number(nav.open)}${Number(results.open)}-${position}`)
+    anchor.href = link.href
+  })
+}
