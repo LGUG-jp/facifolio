@@ -165,7 +165,13 @@ Docker では対象のコンテナとネットワークを撤去し、イメー�
 
 1. 保守担当者が書込みを止め、全接続の終了と未反映の WAL がないことを確認する。
    同じ時点の DB 本体、`storage`、外部設定と対応するアプリを確保する。`db/sessions` は退避・復元しない。
-2. 新しい非公開の領域に整合セットを復元する。外部設定内の絶対パスに注意し、復元先の `FACIFOLIO_CONFIG_PATH`、`FACIFOLIO_DB_PATH`、`FACIFOLIO_STORAGE_PATH`、`FACIFOLIO_LOG_PATH` を指定する。
+2. 新しい非公開の領域に整合セットを復元する。
+   IIS の管理コマンドを使っていた場合は、プールを停止したまま退避時と同じ版を新しい `-Root` へ `install` し、復元先専用の `app` を用意する。
+   初期化直後の `data` は非公開の別名で保管し、一時認証情報を使わない。
+   新しい `data` に退避した `db`、`storage`、`config` を戻し、空の `logs` を作る。
+   復元した `config.json` の `db_path`、`storage_path`、`log_path` だけを新しい初期設定の値に合わせ、退避時の秘密設定は維持する。
+   `FACIFOLIO_CONFIG_PATH` は復元先の設定に向け、元の `app` やパス上書き用の環境変数は流用しない。
+   その他の構成では復元先の `FACIFOLIO_CONFIG_PATH`、`FACIFOLIO_DB_PATH`、`FACIFOLIO_STORAGE_PATH`、`FACIFOLIO_LOG_PATH` を指定する。
    元の稼働領域を参照していないことを確認し、Web 起動前に `php bin/console.php restore-revoke` を実行する。
    DB の整合性と初期設定の完了を確認し、旧セッションと一時認証情報を無効にする。セッション領域が存在するときは処理を拒否するため、復元元と復元先を再確認する。
 3. 現任者名簿で確認した自治体管理者が、保守担当者の立会いで退避後の失効を別管理の記録から再適用する。

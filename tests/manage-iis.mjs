@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
-  copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync,
+  copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync,
   rmSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -67,6 +67,11 @@ try {
   manage('install')
   const original = readFileSync(join(app, 'REVISION'), 'utf8')
   assert.ok(existsSync(join(app, 'public', 'web.config')))
+  execFileSync('php.exe', ['-r', `
+    $db = new PDO('sqlite:' . $argv[1]);
+    $db->exec("DELETE FROM setup_access");
+    $db->exec("INSERT INTO app_settings VALUES (1,'Test',1,1,'test')");
+  `, db], { env, stdio: 'ignore' })
   const configHash = digest(config)
   const dbHash = digest(db)
   const attachment = join('storage', 'nested', 'sample.bin')
@@ -114,12 +119,27 @@ try {
   const other = join(temp, 'other')
   mkdirSync(other)
   manage('install', { target: other })
-  const otherDb = join(other, 'data', 'db', 'facifolio.sqlite')
+  // 同じ旧版を新しい場所に登録し、初期データではなく退避セットを使って保守に戻す。
+  const restored = join(other, 'data')
+  const otherConfig = join(restored, 'config', 'config.json')
+  const paths = JSON.parse(readFileSync(otherConfig))
+  renameSync(restored, join(other, 'unused'))
+  for (const dir of ['config', 'db', 'storage']) cpSync(join(backup, dir), join(restored, dir), { recursive: true })
+  mkdirSync(join(restored, 'logs'))
+  const settings = JSON.parse(readFileSync(otherConfig))
+  for (const key of ['db_path', 'storage_path', 'log_path']) settings[key] = paths[key]
+  writeFileSync(otherConfig, JSON.stringify(settings))
+  execFileSync('php.exe', [join(other, 'app/bin/console.php'), 'restore-revoke'], {
+    env: { ...env, FACIFOLIO_CONFIG_PATH: otherConfig }, stdio: 'ignore',
+  })
+  manage('update', { target: other, source: next })
+  assert.equal(readFileSync(join(restored, attachment), 'utf8'), 'sample')
+  const otherDb = join(restored, 'db', 'facifolio.sqlite')
   const before = digest(otherDb)
-  manage('uninstall', { target: other })
+  manage('uninstall', { target: other, source: next })
   assert.equal(existsSync(join(other, 'app')), false)
   const removed = readdirSync(other).find(name => name.startsWith('removed-'))
-  assert.equal(readFileSync(join(other, removed, 'REVISION'), 'utf8'), original)
+  assert.equal(readFileSync(join(other, removed, 'REVISION'), 'utf8'), revision)
   assert.equal(digest(otherDb), before)
   assert.equal(digest(db), migrated)
   console.log('manage-iis: 1 件検証')

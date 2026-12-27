@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { digest } from '../scripts/offline.mjs'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 
@@ -30,12 +31,12 @@ function manage(action, success, site = root, bundle = out) {
   })
   assert.equal(result.status, success ? 0 : 1, `${action}: ${success ? '成功' : '拒否'}を期待`)
 }
-function running() {
+function running(ids = expected) {
   const id = containers()
   assert.match(id, /^[0-9a-f]{64}$/)
   const [web] = JSON.parse(docker('inspect', id))
   assert.equal(web.State.Running, true)
-  assert.ok(expected.includes(web.Image))
+  assert.ok(ids.includes(web.Image))
   assert.equal(web.Config.User, `${process.getuid()}:${process.getgid()}`)
   assert.equal(web.Mounts.find(m => m.Source === join(data, 'config'))?.RW, false)
   assert.ok(web.Mounts.every(m => !m.Source || m.Source.startsWith(`${data}/`)))
@@ -43,6 +44,33 @@ function running() {
 }
 const backups = () => readdirSync(root).filter(name => name.startsWith('backup-'))
 const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex')
+// 配布対象とは別に、停止中の空コンテナに移行 SQL だけを加えた試験版を作る。
+const next = join(dir, 'next')
+const tag = `facifolio:git-${createHash('sha256').update(dir).digest('hex').slice(0, 40)}`
+let nextId
+async function prepareUpgrade() {
+  assert.equal(docker('image', 'ls', '-q', tag), '')
+  const migration = join(dir, '9999_delivery.sql')
+  writeFileSync(migration, 'ALTER TABLE sample ADD COLUMN upgraded INTEGER NOT NULL DEFAULT 1;')
+  const container = docker('create', '--pull=never', '--network', 'none', image)
+  try {
+    docker('cp', migration, `${container}:/app/migrations/9999_delivery.sql`)
+    docker('commit', container, tag)
+  } finally {
+    docker('rm', container)
+  }
+  nextId = docker('image', 'inspect', '-f', '{{.Id}}', tag)
+  assert.ok(!expected.includes(nextId))
+  mkdirSync(next)
+  docker('image', 'save', '-o', join(next, 'facifolio-linux.tar'), tag)
+  copyFileSync(join(out, 'manage.sh'), join(next, 'manage.sh'))
+  writeFileSync(join(next, 'compose.yml'), readFileSync(join(out, 'compose.yml'), 'utf8').replace(image, tag))
+  writeFileSync(join(next, 'image-id.txt'), `${nextId}\n`)
+  const sums = []
+  for (const name of readdirSync(next)) sums.push(`${await digest(join(next, name))}  ${name}\n`)
+  writeFileSync(join(next, 'SHA256SUMS'), sums.join(''))
+}
+
 let dedicated = false
 try {
   assert.equal(containers(), '')
@@ -81,19 +109,20 @@ try {
   mkdirSync(join(data, 'db/sessions'), { recursive: true })
   writeFileSync(join(data, 'db/sessions/example'), 'excluded')
   const before = files.map(file => hash(join(data, file)))
-  manage('update', true)
-  const second = running()
+  await prepareUpgrade()
+  manage('update', true, root, next)
+  const second = running([nextId])
   assert.equal(docker('image', 'inspect', '-f', '{{.Id}}', image), id)
   assert.notEqual(second, first)
-  assert.equal(docker('exec', second, 'php', '-r', `echo (${sqlite})->query("SELECT value FROM sample")->fetchColumn();`), '42')
+  assert.equal(docker('exec', second, 'php', '-r',
+    `echo (${sqlite})->query("SELECT value FROM sample WHERE upgraded = 1")->fetchColumn();`), '42')
   assert.equal(backups().length, 1)
   const backup = join(root, backups()[0])
   assert.equal(statSync(backup).mode & 0o077, 0)
   assert.deepEqual(readdirSync(join(backup, 'db')), ['facifolio.sqlite'])
   assert.ok(!existsSync(join(backup, 'logs')))
   const old = readFileSync(join(backup, 'image.txt'), 'utf8').trim().split(' ')
-  assert.match(old[0], /^facifolio:git-[0-9a-f]{40}$/)
-  assert.ok(expected.includes(old[1]))
+  assert.deepEqual(old, [image, id])
   assert.deepEqual(files.map(file => hash(join(backup, file))), before)
   assert.deepEqual(files.slice(1).map(file => hash(join(data, file))), before.slice(1))
   assert.ok(existsSync(join(data, 'db/sessions/example')))
@@ -112,14 +141,15 @@ try {
   manage('update', false)
   assert.equal(backups().length, 1)
   writeFileSync(config, original)
-  // 移行できない DB でも退避を保持し、旧コンテナを自動再開しない。
-  writeFileSync(join(data, db), 'invalid SQLite')
+  // 新しい移行が存在する DB に旧版を適用できない。自動再開せず、移行済みの DB を残す。
+  const migrated = hash(join(data, db))
   manage('update', false)
+  assert.equal(hash(join(data, db)), migrated)
   assert.equal(backups().length, 2)
   assert.equal(docker('inspect', '-f', '{{.State.Status}}', second), 'exited')
   const retained = [...files, 'logs/security.log', 'db/sessions/example']
   const hashes = retained.map(file => hash(join(data, file)))
-  manage('uninstall', true)
+  manage('uninstall', true, root, next)
   assert.equal(containers(), '')
   assert.equal(networks(), '')
   assert.deepEqual(retained.map(file => hash(join(data, file))), hashes)
@@ -130,6 +160,7 @@ try {
   if (dedicated && (containers() || networks())) {
     docker('compose', '-p', project, '-f', join(out, 'compose.yml'), 'down')
   }
+  if (nextId && docker('image', 'inspect', '-f', '{{.Id}}', tag) === nextId) docker('image', 'rm', tag)
   if (dedicated && loaded() && expected.includes(docker('image', 'inspect', '-f', '{{.Id}}', image))) {
     docker('image', 'rm', image)
   }
