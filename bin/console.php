@@ -12,13 +12,26 @@ try {
     $path = createConfig($argv[2], isset($argv[3]));
     putenv('FACIFOLIO_CONFIG_PATH=' . $path);
     echo "FACIFOLIO_CONFIG_PATH=$path\n";
-  } elseif (!in_array($command, ['check', 'migrate', 'setup-token', 'activate'], true)) {
-    fwrite(STDERR, "php bin/console.php init <新規ディレクトリ> [--local] | check | migrate | setup-token | activate <ログイン名>\n");
+  } elseif (!in_array($command, ['check', 'migrate', 'setup-token', 'activate', 'restore-revoke', 'restore-restrict'], true)) {
+    fwrite(STDERR, "php bin/console.php init <新規ディレクトリ> [--local] | check | migrate | setup-token | activate <ログイン名> | restore-revoke | restore-restrict\n");
     exit(2);
   }
   $config = loadConfig();
   $db = connectDb($config, $command === 'init');
   checkEnvironment($config, $db);
+  if (in_array($command, ['restore-revoke', 'restore-restrict'], true)) {
+    if ($argc !== 2) {
+      throw new InvalidArgumentException();
+    }
+    require_once __DIR__ . '/recovery.php';
+    if ($command === 'restore-revoke') {
+      revokeRestoredCredentials($db, $config);
+    } else {
+      restrictRestoredUsers($db, $config);
+    }
+    echo "処理が完了しました。照合が終わるまで通常接続を再開しないでください。\n";
+    exit;
+  }
   if (in_array($command, ['init', 'migrate'], true)) {
     migrate($db);
     securityLog('migration.completed');

@@ -1,6 +1,6 @@
 # ADR 0004: 公園管理・施設管理の業務領域境界と共通データモデル
 
-- 状態：提案（基本設計案。[#9](https://github.com/LGUG-jp/facifolio/issues/9) の初回リリース範囲合意を反映済み。本 ADR の正式承認、最小技術検証 [#4](https://github.com/LGUG-jp/facifolio/issues/4)、機能完成ごとの担当課評価は未実施であり、実装完了を示すものではない）
+- 状態：提案（基本設計案。[#9](https://github.com/LGUG-jp/facifolio/issues/9) の初回リリース範囲合意を反映済み。[#4](https://github.com/LGUG-jp/facifolio/issues/4) は予備検証中。正式承認と機能別の担当課評価は未実施）
 - 日付：2026-12-25（2026-12-28 に初回範囲を反映）
 - 関連：[Issue #18](https://github.com/LGUG-jp/facifolio/issues/18)、[Issue #2](https://github.com/LGUG-jp/facifolio/issues/2)、[Issue #4](https://github.com/LGUG-jp/facifolio/issues/4)、[Issue #9](https://github.com/LGUG-jp/facifolio/issues/9)、[Issue #10](https://github.com/LGUG-jp/facifolio/issues/10)、[Issue #11](https://github.com/LGUG-jp/facifolio/issues/11)、[Issue #12](https://github.com/LGUG-jp/facifolio/issues/12)、[Issue #19](https://github.com/LGUG-jp/facifolio/issues/19)、[Issue #20](https://github.com/LGUG-jp/facifolio/issues/20)、[ADR 0002](0002-parameter-and-history-preservation.md)、[ADR 0003](0003-database-isolation-and-authorization.md)
 
@@ -76,7 +76,7 @@ FaciFolio は公園管理（`park`）と公共施設管理（`facility`）の 2 
 ## 検証・残事項
 
 - #9 の初回範囲方針を反映した論理モデルを [データモデル](../data-model.md) へ反映した。
-- 本 ADR の正式承認、最小技術検証（#4）、および機能完成ごとの担当課評価はいずれも未実施である。
+- [公園登録](https://github.com/LGUG-jp/facifolio/pull/43)と[競合時の版照合](https://github.com/LGUG-jp/facifolio/pull/44)は公園領域だけで確認した。施設を併用する場合の領域境界、設備移設前後の履歴と権限、担当課の機能別評価を確認するまで採用を保留する。
 - 施設固有業務（F-18）の具体的な固有項目・画面導線は、施設担当者の要件提示後に #9・#12 と合わせて詳細化する。
 - 光熱費の契約単位・検針月、月次業務（`billing_ym`）における適用期間 `[effective_from, effective_to)` の基準日（月初日／月末日等、#11 §2.3 引継ぎ）、施設間配賦（後続）のルールを確定する。
 - 予算の流用・一括↔種別別の年度途中切替、減額で負になる予算の可否、標準費目無効化制限、独自費目への明細割当、種別変更時の過去予算実績帰属、および標準テンプレートの初期値整合を確認する。

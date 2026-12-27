@@ -16,13 +16,16 @@ function rate(count, total) {
   return { count, total, percent: total ? 100 * count / total : null }
 }
 
-async function trial(maximum) {
+async function trial(users) {
+  const maximum = users === 10
+  const headroom = users === 20
   const seconds = quick ? 1 : maximum ? 300 : 180
-  const users = maximum ? 10 : 3
   const app = await editFixture(users, 300)
   try {
-    const readers = app.actors.slice(0, maximum ? 5 : 2)
+    const readers = app.actors.slice(0, Math.ceil(users / 2))
     const writers = app.actors.slice(readers.length)
+    const burst = writers.length > 1
+    const distinct = writers.map((_, i) => i + 3)
     // 認証・CSRF 取得は事前準備。以後は成功応答から次の期待版を追跡する。
     const csrf = await Promise.all(writers.map(async actor =>
       hidden((await actor.request('edit&department_id=1&id=1')).body, 'csrf')))
@@ -78,22 +81,20 @@ async function trial(maximum) {
       batch.failed += ids.length - ok - conflict
     }
 
-    // 毎秒の検索に合わせ、最大時は冒頭の2秒に各1回のバーストを追加。
+    // 毎秒の検索に合わせ、最大・余裕確認では冒頭の2秒に各1回のバーストを追加。
     // 書込群は重ねず、短縮時だけ両バーストを最初の1秒に収める。
     const start = performance.now()
     const until = ms => delay(Math.max(0, start + ms - performance.now()))
     for (let t = 0; t < seconds; t++) {
       maxDelayMs = Math.max(maxDelayMs, performance.now() - start - t * 1000)
       const requests = readers.map(actor => measure(actor))
-      if (maximum && t < 2) {
-        await save(t === 0 ? 'sameVersion' : 'distinct', t === 0 ? [2, 2, 2, 2, 2] : [3, 4, 5, 6, 7])
-        if (quick) {
-          await until(300)
-          await save('distinct', [3, 4, 5, 6, 7])
-        }
-        await until(t * 1000 + 600)
+      if (burst && t < 2) {
+        if (t === 0) await save('sameVersion', writers.map(() => 2))
+        if (quick) await until(300)
+        if (quick || t === 1) await save('distinct', distinct)
+        if (maximum) await until(t * 1000 + 600)
       }
-      if (maximum || t % 5 === 0) requests.push(save('single', [1]))
+      if (!headroom && (maximum || t % 5 === 0)) requests.push(save('single', [1]))
       await Promise.all(requests)
       await until((t + 1) * 1000)
     }
@@ -108,13 +109,13 @@ async function trial(maximum) {
       && isDeepStrictEqual(audit.sort(), updates.sort())
     const searchMs = timings(reads), saveMs = timings(writes)
     const total = reads.length + writes.length
-    const expected = maximum ? 4 : 0
+    const expected = writers.length - 1
     // 前秒の処理で次の発行枠を逃した場合、頻度不足の測定を合格にしない。
     const onSchedule = maxDelayMs < 1000 && elapsedMs < (seconds + 1) * 1000
-    const passed = onSchedule && integrity && !busy && !readBusy && !system && !unexpected && detected === expected
-      && batches.single.ok === (maximum ? seconds : Math.ceil(seconds / 5))
-      && (!maximum || batches.sameVersion.ok === 1 && batches.distinct.ok === 5)
-      && searchMs.p95 <= (maximum ? 1000 : 500) && saveMs.p95 <= (maximum ? 3000 : 1000)
+    const passed = onSchedule && integrity && !system && !unexpected && detected === expected
+      && (!burst || batches.sameVersion.ok === 1 && batches.distinct.ok + busy === writers.length)
+      && (headroom || !busy && !readBusy && batches.single.ok === (maximum ? seconds : Math.ceil(seconds / 5))
+        && searchMs.p95 <= (maximum ? 1000 : 500) && saveMs.p95 <= (maximum ? 3000 : 1000))
     console.log(JSON.stringify({ mode: quick ? 'quick' : 'preliminary', users, parks: parks.length,
       journal: app.sql('PRAGMA journal_mode'), busyTimeoutMs: Number(app.sql('PRAGMA busy_timeout')),
       seconds, elapsedMs, total, searchMs, saveMs, batches, conflictDetection: rate(detected, expected),
@@ -126,5 +127,9 @@ async function trial(maximum) {
   }
 }
 
-await trial(false)
-await trial(true)
+if (process.argv.includes('--headroom')) {
+  await trial(20)
+} else {
+  await trial(3)
+  await trial(10)
+}

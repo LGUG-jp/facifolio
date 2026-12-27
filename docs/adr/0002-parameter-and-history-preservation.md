@@ -59,4 +59,5 @@ FaciFolio は複数自治体での導入を想定しており、公園管理と�
 ## 検証・残事項
 
 - [パラメータ基本設計](../parameter-design.md) の Phase 2A 最小設定モデルを [Issue #2](https://github.com/LGUG-jp/facifolio/issues/2) での前提合意を経て [Issue #4](https://github.com/LGUG-jp/facifolio/issues/4) へ引き渡し、IIS / Docker の両環境で検証する。
+- [公園台帳の初期設定](https://github.com/LGUG-jp/facifolio/pull/43)で確認したのは、標準設定の適用と初回登録までである。異なる 2 自治体の設定差、変更前の履歴、追加項目と CSV の列対応を両環境で照合するまで採用を保留する。
 - 遡及入力時の適用期間付き履歴の対象エンティティ範囲、適用期間の区間境界（半開区間 `[from, to)` 等・重複禁止）、システム導入前の履歴不在日付の扱い、および UI 操作は、Phase 2B および #12・#18 の設計で具体化する。

@@ -38,6 +38,8 @@ PHP自体や同梱SQLite等にも脆弱性があり、閉域でも手動のセ�
 
 Issue #2で業務ルール、認証・権限、実装計画、対応環境を整理する。Issue #4で閉域IISへの導入、ランタイム独立更新、アプリ更新、DB/添付の復元、データ持出しを検証する。実環境での適合性は未確認。正式な対応バージョンや本番利用可否は検証結果に基づき別途判断する。
 
+[配布物の予備検証](https://github.com/LGUG-jp/facifolio/pull/45)では同一版の ZIP と Apache・PHP イメージで台帳の永続化を確認した。現行の画面はビルド不要の JavaScript を使う。検証イメージには修正が必要な依存があり、配布には使えない。閉域の IIS と独立 Linux での導入・更新・復元を確認するまでは両方式とも採用を保留する。
+
 ## 公式資料
 
 - [PHP Supported Versions](https://www.php.net/supported-versions.php)
