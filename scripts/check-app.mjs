@@ -12,13 +12,13 @@ const files = ['bin', 'public', 'src', 'templates', 'tests', 'scripts'].flatMap(
 for (const file of files) execFileSync('php', ['-l', file])
 console.log(`PHP 構文 ${files.length} 件成功`)
 execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
-for (const script of ['ledger', 'edit', 'equipment', 'equipment-type']) {
+for (const script of ['domain-settings', 'ledger', 'edit', 'equipment', 'equipment-type']) {
   execFileSync(process.execPath, ['--check', `public/assets/${script}.js`], { stdio: 'inherit' })
 }
 for (const [command, script, group, minimum] of [
   ['php', 'tests/database.php', 'database', 36],
   [process.execPath, 'tests/registration.mjs', 'registration', 67],
-  [process.execPath, 'tests/domains.mjs', 'domains', 66],
+  [process.execPath, 'tests/domains.mjs', 'domains', 75],
   [process.execPath, 'tests/edit.mjs', 'edit', 38],
   [process.execPath, 'tests/equipment.mjs', 'equipment', 53],
   [process.execPath, 'tests/equipment-types.mjs', 'equipment-types', 32],

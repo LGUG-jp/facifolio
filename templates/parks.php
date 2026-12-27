@@ -22,7 +22,9 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
   <nav aria-label="<?= html($labelDomain) ?>台帳の操作">
     <details>
       <summary>メニュー</summary>
-      <a href="/?page=history&amp;domain=<?= html($domain) ?>&amp;department_id=<?= html($v['departmentId']) ?>">年度別登録履歴</a>
+      <a href="/?page=history&amp;<?= html(http_build_query([
+        'domain' => $domain, 'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
+      ], '', '&', PHP_QUERY_RFC3986)) ?>">年度別登録履歴</a>
       <a href="<?= html($baseUrl) ?>"><?= html($labelDomain) ?>一覧</a>
       <?php if ($v['canCreate']): ?><a href="/?page=<?= html($newPage) ?>&amp;department_id=<?= html($v['departmentId']) ?>"><?= html($labelDomain) ?>の登録</a><?php endif ?>
       <?php if ($selected): ?><a href="#detail">選択中の<?= html($labelDomain) ?>へ</a><?php endif ?>

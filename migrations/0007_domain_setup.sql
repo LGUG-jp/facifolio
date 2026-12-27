@@ -27,15 +27,17 @@ CREATE TABLE ledger_registrations (
   facility_id INTEGER PRIMARY KEY REFERENCES facilities,
   registered_on TEXT NOT NULL,
   department_id INTEGER NOT NULL REFERENCES departments,
-  name TEXT NOT NULL
+  name TEXT NOT NULL,
+  department_name TEXT
 );
 INSERT INTO ledger_registrations
-SELECT f.id, substr(f.created_at,1,10), json_extract(a.details,'$.department_id'), json_extract(a.details,'$.name')
+SELECT f.id, substr(f.created_at,1,10), json_extract(a.details,'$.department_id'), json_extract(a.details,'$.name'), NULL
 FROM facilities f JOIN audit_events a ON a.target_id=f.id AND a.action='park.create'
 WHERE f.domain='park' AND json_valid(a.details) AND json_type(a.details,'$.department_id')='integer'
   AND json_type(a.details,'$.name')='text';
 CREATE TRIGGER record_registration AFTER INSERT ON facilities BEGIN
-  INSERT INTO ledger_registrations VALUES(NEW.id, substr(NEW.created_at,1,10), NEW.department_id, NEW.name);
+  INSERT INTO ledger_registrations VALUES(NEW.id, substr(NEW.created_at,1,10), NEW.department_id, NEW.name,
+    (SELECT name FROM departments WHERE id=NEW.department_id));
 END;
 CREATE INDEX registrations_by_date ON ledger_registrations(registered_on, facility_id);
 CREATE TRIGGER immutable_domain BEFORE UPDATE OF domain ON facilities WHEN NEW.domain <> OLD.domain BEGIN

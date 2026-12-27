@@ -84,7 +84,7 @@ function templatePreview(PDO $db, array $templates): array
 }
 
 // 呼出元の書込トランザクション内で、版と不足分を確認してから記録する。
-function applyTemplates(PDO $db, array $templates, string $key, ?int $actor): void
+function applyTemplates(PDO $db, array $templates, string $key, ?int $actor, ?array $selected = null): void
 {
   $preview = templatePreview($db, $templates);
   $applications = $db->query('SELECT domain, version FROM template_applications')->fetchAll(PDO::FETCH_KEY_PAIR);
@@ -99,6 +99,9 @@ function applyTemplates(PDO $db, array $templates, string $key, ?int $actor): vo
       throw new HttpError(409, '現在の設定より古い標準設定は適用できません。');
     }
     $added = array_filter($preview[$domain], fn($item) => $item['state'] === '追加');
+    if ($selected !== null) {
+      $added = array_intersect_key($added, array_flip($selected));
+    }
     if ($previous === $version && !$added) {
       continue;
     }

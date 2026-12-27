@@ -134,6 +134,21 @@ function route(PDO $db, string $page, bool $post, array &$view): string
     try {
       return ledger($db, $page, true, $user, $view);
     } catch (Throwable $error) {
+      if ($page === 'domain-settings' && $error instanceof HttpError && $error->status === 422) {
+        $db->beginTransaction();
+        try {
+          ledger($db, $page, false, currentUser($db), $view);
+          $view['input'] = $_POST;
+          $view['saved'] = false;
+          $target = ($_POST['domain'] ?? '') . '-' . ($_POST['department_id'] ?? '') . '-' . ($_POST['user_id'] ?? '');
+          if (in_array($error->field, ['reason', 'end_condition'], true)) {
+            throw new HttpError(422, $error->getMessage(), $error->field . '-' . $target);
+          }
+          throw $error;
+        } finally {
+          $db->rollBack();
+        }
+      }
       // 保存とは別に最新の認可で入力候補を読み直す。失効・対象消失後は再表示しない。
       if (!in_array($page, ['equipment', 'equipment-settings'], true)
           || ($error instanceof HttpError && !in_array($error->status, [409, 422, 503], true))) {
@@ -313,6 +328,16 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     if (!$department || !isset($_GET['domain']) || $_GET['domain'] !== $domain) {
       throw new HttpError(404, '対象が見つかりません。');
     }
+    $view['back'] = ['department_id' => $department];
+    if (isset($_GET['id'])) {
+      $view['back']['id'] = findPark($db, $department, positiveId($_GET['id']), $domain)['id'];
+    }
+    if (isset($_GET['q'])) {
+      $view['back']['q'] = textField($_GET, 'q', '検索語', 100, false);
+    }
+    if (preg_match('/^[01][01]-[0-9]{1,9}$/D', $_GET['layout'] ?? '')) {
+      $view['back']['layout'] = $_GET['layout'];
+    }
     $view['history'] = registrationHistory($db, $department, $domain, $_GET['year'] ?? '');
     return $page;
   }
@@ -380,7 +405,7 @@ try {
   $view['error'] = $error;
   securityLog('request.' . $error->status . ':' . basename($failure->getFile()) . ':' . $failure->getLine(), $view['user']['id'] ?? null);
   $page = $view['page'] ?? 'error';
-  if ($page === 'domain-settings' && isset($_SESSION['csrf'], $_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])
+  if ($page === 'domain-settings' && !isset($view['settings']) && isset($_SESSION['csrf'], $_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])
       && in_array($error->status, [409, 422, 500, 503], true)) {
     $view['submitted'] = array_intersect_key(['department' => '部署名', 'reason' => '変更理由', 'end_condition' => '終了条件'], $_POST);
     $view['input'] = array_intersect_key($_POST, $view['submitted']);
@@ -392,6 +417,7 @@ try {
     'edit' => isset($view['detail'], $view['submittedName'], $_POST['expected_version'], $_POST['key'])
       && in_array($error->status, [409, 422, 500, 503], true),
     'equipment' => isset($view['equipment'], $view['key'], $view['mode'], $view['detail']),
+    'domain-settings' => isset($view['settings'], $view['enabled']) && $error->status === 422,
     'equipment-settings' => isset($view['settings']),
     'equipment-type' => isset($view['typeState']) && in_array($error->status, [409, 422, 500, 503], true),
     'standard' => isset($view['types']),

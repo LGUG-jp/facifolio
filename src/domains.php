@@ -53,6 +53,32 @@ function canManageDomains(array $user): bool
   return $user['is_admin'] === 1;
 }
 
+// 設定資格では件数を開示しない。認可した範囲内だけで集計し、設定の版にも含める。
+function featureImpact(PDO $db, int $userId): array
+{
+  $impact = [];
+  foreach (DOMAIN_FEATURES as $domain => $features) {
+    foreach ($features as $feature => $label) {
+      if ($feature === 'inspection') {
+        continue;
+      }
+      $sql = $feature === 'ledger'
+        ? 'SELECT count(*) AS 台帳, count(r.facility_id) AS 登録履歴 FROM facilities f
+           LEFT JOIN ledger_registrations r ON r.facility_id=f.id'
+        : 'SELECT count(*) AS 設備 FROM facilities f JOIN equipments e ON e.facility_id=f.id';
+      $query = $db->prepare($sql . ' WHERE f.domain=? AND f.department_id=?');
+      foreach (domainAccess($db, $userId, $domain, $feature) as $unit => $row) {
+        $query->execute([$domain, $unit]);
+        foreach ($query->fetch() as $key => $count) {
+          $impact[$domain][$unit][$feature][$key] = $count;
+          $impact[$domain][0][$feature][$key] = ($impact[$domain][0][$feature][$key] ?? 0) + $count;
+        }
+      }
+    }
+  }
+  return $impact;
+}
+
 function settingsState(PDO $db, array $user): array
 {
   if (!canManageDomains($user)) {
@@ -85,6 +111,7 @@ function settingsState(PDO $db, array $user): array
   $templates = standardTemplates('both');
   $preview = templatePreview($db, $templates);
   $state = compact('departments', 'users', 'roles', 'limits', 'applications', 'templates', 'preview');
+  $state['impact'] = featureImpact($db, $user['id']);
   $revision = $db->query('SELECT revision FROM settings_revision')->fetchColumn();
   $state['revision'] = hash('sha256', $revision . json_encode($state, JSON_THROW_ON_ERROR));
   return $state;
@@ -115,7 +142,15 @@ function changeSettings(PDO $db, array $input): void
       throw new HttpError(422, '領域を選んでください。');
     } elseif ($action === 'template') {
       $key = $db->query('SELECT idempotency_key FROM app_settings')->fetchColumn();
-      applyTemplates($db, standardTemplates($domain), $key, $actor);
+      $selected = [];
+      foreach (['common', $domain] as $part) {
+        foreach ($state['preview'][$part] as $item => $data) {
+          if ($data['state'] === '追加' && ($input['add_' . bin2hex($item)] ?? '') === '1') {
+            $selected[] = $item;
+          }
+        }
+      }
+      applyTemplates($db, array_intersect_key($state['templates'], ['common' => true, $domain => true]), $key, $actor, $selected);
       if ($domain === 'park' && !isset($state['applications']['park'])) {
         $db->exec('UPDATE app_settings SET parks_enabled = 1');
       }
@@ -157,6 +192,9 @@ function changeSettings(PDO $db, array $input): void
         if (!isset(DOMAIN_FEATURES[$domain][$feature]) || ($input['enabled'] ?? '') !== ($before ? '0' : '1')) {
           throw new HttpError(422, '変更する機能を確認してください。');
         }
+        if (!$before && $department && !featureEnabled($db, null, $domain, $feature)) {
+          throw new HttpError(403, '自治体で無効な機能は部署で有効にできません。');
+        }
         if ($domain === 'park' && $feature === 'ledger') {
           // 公園台帳の有効状態は旧版と同じ列で管理する。
           $db->prepare($department ? 'UPDATE departments SET parks_enabled=? WHERE id=?'
@@ -185,9 +223,8 @@ function registrationHistory(PDO $db, int $department, string $domain, string $y
   if (!preg_match('/^[1-9][0-9]{3}$/D', $year) || (int) $year > $current) {
     throw new HttpError(422, '年度は今年度までの西暦4桁で指定してください。');
   }
-  $query = $db->prepare('SELECT r.facility_id, r.registered_on, r.department_id, r.name, d.name AS department
+  $query = $db->prepare('SELECT r.facility_id, r.registered_on, r.department_id, r.name, r.department_name AS department
     FROM facilities f JOIN ledger_registrations r ON r.facility_id = f.id
-    JOIN departments d ON d.id = r.department_id
     WHERE f.department_id = ? AND f.domain = ? AND r.registered_on >= ? AND r.registered_on < ?
     ORDER BY r.department_id, r.registered_on, r.facility_id');
   $query->execute([$department, $domain, $year . '-04-01', ((int) $year + 1) . '-04-01']);

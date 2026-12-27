@@ -71,7 +71,11 @@ async function scenario(choice) {
       check((await staff((isPark ? 'parks' : 'facilities') + '&q=' + encodeURIComponent('サクラ'))).body.includes('さくら'), '最初の登録を検索')
       sql("UPDATE master_items SET name='独自の名称',active=0 WHERE template_key='common.mgmt.direct'")
       sql("UPDATE template_applications SET version=0 WHERE domain='common'")
-      await change(preset(isPark ? 'facility' : 'park'))
+      const other = isPark ? 'facility' : 'park'
+      const selected = isPark ? 'facility.ftype.office' : 'park.ftype.block'
+      await change({ ...preset(other), ['add_' + Buffer.from(selected).toString('hex')]: 1 })
+      check(sql("SELECT template_key FROM master_items WHERE domain='" + other + "'") === selected
+        && sql("SELECT count(*) FROM master_items WHERE domain='" + other + "'") === '1', '選んだ不足分だけを適用')
       await change(preset(choice))
       check(sql("SELECT count(*) FROM master_items WHERE domain='common'") === '4'
         && sql("SELECT count(*) FROM template_applications") === '3'
@@ -96,6 +100,13 @@ async function scenario(choice) {
     const post = { ...facility, id: 2, expected_version: 1, key: hidden(edit.body, 'key'), name: '編集後の施設' }
     check((await staff('facility-edit', post)).status === 303
       && (await staff('facility-edit', { ...post, key: facility.key })).status === 409, '施設の編集と楽観ロック')
+    const invalid = await admin('domain-settings', await payload({ ...role('facility', 'viewer'), end_condition: '' }))
+    check(invalid.status === 422 && invalid.body.includes('href="#end_condition-facility-1-2"')
+      && invalid.body.includes('value="viewer" selected') && invalid.body.includes('value="兼務見直し"'), '権限の入力を保ち終了条件に誘導')
+    const back = await staff('history&domain=facility&department_id=1&id=2&q=abc&layout=10-80')
+    check(back.body.includes('page=facilities&amp;department_id=1&amp;id=2&amp;q=abc&amp;layout=10-80'), '同じ領域への復帰条件を維持')
+    check((await admin('domain-settings')).body.includes('集計対象外または閲覧権限なし')
+      && !(await admin('domain-settings')).body.includes('台帳 1件'), '管理資格だけでは影響件数を開示しない')
     const stale = await payload(role('facility', 'viewer'))
     await change(role('facility', 'viewer'))
     check((await admin('domain-settings', stale)).status === 409, '設定の古い再送を拒否')
@@ -115,16 +126,22 @@ async function scenario(choice) {
     check((await staff('domains')).location === '/?page=facilities' && (await staff('parks&id=1')).status === 404,
       '従来の公園設定を部署単位で無効化')
     await change(feature('park', 'ledger', 1))
+    await change(feature('facility', 'ledger', 0))
     await change(feature('facility', 'ledger', 0, 0))
+    check((await admin('domain-settings', await payload(feature('facility', 'ledger', 1)))).status === 403,
+      '自治体無効中に部署の制限を解除できない')
     check((await staff(detail)).status === 404 && (await staff('domains')).location === '/?page=parks', '自治体の制限を部署が緩めない')
     await change(feature('facility', 'ledger', 1, 0))
+    check((await staff(detail)).status === 404, '自治体で再開後も部署の制限を維持')
+    await change(feature('facility', 'ledger', 1))
     check((await staff(detail)).body.includes(post.name), '再有効化後に既存台帳を表示')
     sql("INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at) VALUES ('facility',1,'過年度の登録','過年度',2,'2023-03-31T23:59:59+09:00')")
     sql("UPDATE facilities SET department_id=2,name='現在の名称',version=2 WHERE id=3")
+    sql("UPDATE departments SET name='改名後の部署' WHERE id=1")
     const year = 'history&domain=facility&year=2022&department_id='
     const moved = await staff(year + '2')
     check(moved.body.includes('過年度の登録') && moved.body.includes('管理課（部署ID 1） 1件')
-      && !moved.body.includes('現在の名称') && !(await staff(year + '1')).body.includes('過年度の登録'), '現所管で年度を絞り登録時所管で集計')
+      && !moved.body.includes('改名後の部署') && !moved.body.includes('現在の名称') && !(await staff(year + '1')).body.includes('過年度の登録'), '現所管で年度を絞り登録時所管で集計')
     await change(role('facility', 'none', 2))
     check((await staff(year + '2')).status === 404 && !(await staff('facilities')).body.includes('移管先'), '失効した兼務先の候補・集計を拒否')
     await change(role('facility', 'none'))
