@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { extractPackage } from './iis-package.mjs'
-import { checkBundle, digest } from './offline.mjs'
+import { digest, writeChecksums } from './offline.mjs'
 const scan = dir => execFileSync(process.execPath, ['scripts/check-secrets.mjs', 'dir', dir], { stdio: 'inherit' })
 
 const [, , destination, option] = process.argv
@@ -43,7 +43,16 @@ try {
   }
   writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
   scan(out)
-  await checkBundle(out, !option ? 'docker' : process.platform === 'win32' ? 'iis' : null)
+  const hashes = await writeChecksums(out)
+  const test = !option ? 'manage-docker' : process.platform === 'win32' ? 'manage-iis' : null
+  if (test) {
+    const result = execFileSync(process.execPath, [`tests/${test}.mjs`, out], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
+    }).trim()
+    assert.equal(result, `${test}: 1 件検証`, '保守操作の検証が完了していません')
+    console.log(result)
+  }
+  console.log(hashes.join('\n'))
 } finally {
   rmSync(stage, { recursive: true, force: true, maxRetries: 3 })
 }

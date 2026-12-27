@@ -76,7 +76,8 @@ IIS のプールを再起動するか、次の更新手順で Docker コンテ�
 外部設定、DB、ログが保持され、HTTP から直接取得できないことを確認する。
 
 CI では Windows Server 2025 の IIS Express と Linux の Docker で登録と再検索を試す。
-PowerShell のアプリ入れ替えと Docker の管理操作はそれぞれ一時領域で検査する。
+管理操作は Docker では CI の配布物生成時に、PowerShell では Windows で `node scripts/package.mjs <新規出力先> --zip-only` を実行したときに検査する。
+PowerShell の変更時はこのローカル試験の結果を PR に記録する。
 専用プールの権限、内部 HTTPS、ブラウザでの受入、PHP の独立更新は別途実機で確認する。
 
 ### 更新する

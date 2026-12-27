@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { digest } from '../scripts/offline.mjs'
+import { writeChecksums } from '../scripts/offline.mjs'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 
@@ -66,9 +66,7 @@ async function prepareUpgrade() {
   copyFileSync(join(out, 'manage.sh'), join(next, 'manage.sh'))
   writeFileSync(join(next, 'compose.yml'), readFileSync(join(out, 'compose.yml'), 'utf8').replace(image, tag))
   writeFileSync(join(next, 'image-id.txt'), `${nextId}\n`)
-  const sums = []
-  for (const name of readdirSync(next)) sums.push(`${await digest(join(next, name))}  ${name}\n`)
-  writeFileSync(join(next, 'SHA256SUMS'), sums.join(''))
+  await writeChecksums(next)
 }
 
 let dedicated = false
