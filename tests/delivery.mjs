@@ -88,6 +88,8 @@ function init() {
 let worker
 async function startLocal() {
   const appcmd = (...args) => run(join(process.env.SystemRoot, 'System32/inetsrv/appcmd.exe'), ...args)
+  assert.equal(appcmd('list', 'vdir', `${path}/`, '/text:physicalPath'), join(cwd, 'public'))
+  assert.equal(appcmd('list', 'app', `${path}/`, '/text:applicationPool'), path)
   if (worker) {
     appcmd('stop', 'apppool', `/apppool.name:${path}`)
     for (let i = 0; i < 150; i++) {
@@ -95,7 +97,7 @@ async function startLocal() {
       await delay(100)
     }
     assert.equal(appcmd('list', 'apppool', path, '/text:state'), 'Stopped')
-    assert.equal(appcmd('list', 'wp', `/apppool.name:${path}`, '/text:WP.NAME'), '')
+    assert.throws(() => process.kill(Number(worker), 0), { code: 'ESRCH' }, '旧ワーカーの終了')
     appcmd('start', 'apppool', `/apppool.name:${path}`)
   }
   const host = await ready(`http://127.0.0.1:${tag}`)
