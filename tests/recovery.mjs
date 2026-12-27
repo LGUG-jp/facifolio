@@ -24,7 +24,7 @@ try {
   const secrets = JSON.parse(app.php('-r', `
     require 'src/bootstrap.php'; $config=loadConfig(); $db=connectDb($config); startSession($config);
     startSetup($db, issueSetupToken($db)); $key=newKey();
-    $codes=completeSetup($db, ['key'=>$key, 'templates'=>parkDefaults(), 'input'=>[
+    $codes=completeSetup($db, ['key'=>$key, 'domain'=>'both', 'templates'=>standardTemplates('both'), 'input'=>[
       'municipality'=>'架空市','department'=>'公園課','admin'=>'manager','staff'=>'editor','grant'=>'1']], $key);
     $id=createUser($db,'retired',false); $codes['retired']=issueActivation($db,$id);
     $db->exec("INSERT INTO memberships VALUES (3,1,1)");
@@ -33,7 +33,11 @@ try {
     foreach ($codes as $login=>$token) activate($db,$login,$token,$passwords[$login]=newKey());
     $passwords['unused']=issueActivation($db,createUser($db,'unused',false));
     echo json_encode($passwords,JSON_THROW_ON_ERROR);`))
-  const changes = [{ action: 'disable', login: 'retired' }, { action: 'park.viewer', login: 'editor', department_id: 1 }]
+  const changes = [
+    { action: 'disable', login: 'retired' },
+    { action: 'park.viewer', login: 'editor', department_id: 1 },
+    { action: 'facility.viewer', login: 'editor', department_id: 1 },
+  ]
   const restrict = (admin, list) => command('restore-restrict', { admin, password: secrets[admin], changes: list })
   const old = [client(), client(), client()]
   let host = await app.serve()
@@ -45,6 +49,8 @@ try {
   const form = (await old[1](host, 'new')).body
   const park = { name: '退避時点の公園', department_id: '1', key: hidden(form, 'key'), csrf: hidden(form, 'csrf') }
   assert.equal((await old[1](host, 'new', park)).status, 303)
+  const facility = { ...park, name: '架空会館' }
+  assert.equal((await old[1](host, 'facility-new', facility)).status, 303)
   await app.stop(host)
   const masters = sql('SELECT count(*) FROM master_items')
   const target = root + '-restored'
@@ -80,6 +86,13 @@ try {
   check(detail.status === 200 && detail.body.includes(park.name) && sql('SELECT version FROM facilities WHERE id=1') === '1', '元の台帳ID・名称・版を復元')
   check((await fresh(host, 'edit', { ...park, id: '1', csrf: hidden(detail.body, 'csrf'), expected_version: '1', name: '不許可' })).status === 403
     && sql('SELECT name FROM facilities WHERE id=1') === park.name, '再認証後も編集失効を適用')
+  const restored = await fresh(host, 'facilities&id=2')
+  check(restored.body.includes(facility.name) && !restored.body.includes('facility-edit')
+    && (await fresh(host, 'facility-new', { ...facility, csrf: hidden(restored.body, 'csrf') })).status === 403
+    && sql("SELECT count(*) FROM audit_events WHERE action='restore.facility.viewer' AND user_id=1 AND target_id=2") === '1',
+  '同じ登録キーでも領域別に保持し、復元後の施設閲覧への降格を再送にも適用')
+  check(restrict('manager', [{ ...changes[2], action: 'facility.remove' }]) && (await fresh(host, 'facilities&id=2')).status === 404
+    && (await fresh(host, 'parks&id=1')).status === 200, '復元時の領域単位の解除と公園閲覧の維持')
   const log = readFileSync(join(target, 'logs/security.log'), 'utf8')
   check(log.includes('restore_revoked') && log.includes('restore_restricted')
     && Object.values(secrets).every(secret => !log.includes(secret)), '復元先の記録に一時情報とパスワードを残さない')

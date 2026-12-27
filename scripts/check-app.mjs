@@ -16,12 +16,13 @@ for (const script of ['ledger', 'edit', 'equipment', 'equipment-type']) {
   execFileSync(process.execPath, ['--check', `public/assets/${script}.js`], { stdio: 'inherit' })
 }
 for (const [command, script, group, minimum] of [
-  ['php', 'tests/database.php', 'database', 32],
+  ['php', 'tests/database.php', 'database', 36],
   [process.execPath, 'tests/registration.mjs', 'registration', 67],
+  [process.execPath, 'tests/domains.mjs', 'domains', 66],
   [process.execPath, 'tests/edit.mjs', 'edit', 38],
   [process.execPath, 'tests/equipment.mjs', 'equipment', 53],
   [process.execPath, 'tests/equipment-types.mjs', 'equipment-types', 32],
-  [process.execPath, 'tests/recovery.mjs', 'recovery', 15],
+  [process.execPath, 'tests/recovery.mjs', 'recovery', 17],
 ]) {
   const result = execFileSync(command, [script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
   const count = result.trim().match(new RegExp(`^${group}: (\\d+) 件検証$`))?.[1]

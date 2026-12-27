@@ -12,7 +12,7 @@ function equipmentTypes(PDO $db, bool $includeInactive = false): array
 
 function requireEquipmentAdmin(PDO $db, array $user): void
 {
-  if (!$user['is_admin'] || !$db->query('SELECT parks_enabled FROM app_settings WHERE id = 1')->fetchColumn()) {
+  if (!canManageDomains($user) || !featureEnabled($db, null, 'park', 'equipment')) {
     securityLog('equipment_settings_denied', $user['id']);
     throw new HttpError(403, '設備設定を利用できません。');
   }
@@ -28,6 +28,8 @@ function equipmentGrantTargets(PDO $db, int $actor, ?int $userId = null, ?int $d
     JOIN departments d ON d.id = r.department_id
     JOIN equipment_transfer_grants g ON g.user_id = r.user_id AND g.department_id = r.department_id AND g.domain = r.domain
     WHERE u.active = 1 AND u.id <> ? AND m.active = 1 AND r.domain = 'park' AND r.role = 'staff'
+      AND NOT EXISTS (SELECT 1 FROM feature_limits l WHERE l.domain='park' AND l.department_id=d.id
+        AND l.feature IN ('ledger','equipment'))
       AND d.parks_enabled = 1 AND d.effective_from <= ? AND (d.effective_to IS NULL OR d.effective_to > ?)";
   $today = substr(nowJst(), 0, 10);
   $params = [$actor, $today, $today];
@@ -46,7 +48,7 @@ function equipmentGrantTargets(PDO $db, int $actor, ?int $userId = null, ?int $d
 function equipmentUsage(PDO $db, int $userId, ?int $typeId = null): ?array
 {
   // 管理資格だけでは業務件数も開示しない。閲覧できる所管がない場合は 0 件と区別する。
-  $departments = array_keys(parkAccess($db, $userId));
+  $departments = array_keys(domainAccess($db, $userId, 'park', 'equipment'));
   if (!$departments) {
     return null;
   }

@@ -45,7 +45,8 @@ function restrictRestoredUsers(PDO $db, array $config): void
       $lookup = $db->prepare('SELECT id FROM users WHERE login = ? AND active = 1');
       $disable = $db->prepare('UPDATE users SET active = 0 WHERE id = ?');
       $viewer = $db->prepare("UPDATE user_department_roles SET role = 'viewer'
-        WHERE user_id = ? AND department_id = ? AND domain = 'park' AND role = 'staff'");
+        WHERE user_id = ? AND department_id = ? AND domain = ? AND role = 'staff'");
+      $remove = $db->prepare('DELETE FROM user_department_roles WHERE user_id=? AND department_id=? AND domain=?');
       foreach ($input->changes as $change) {
         if (!is_string($change->login ?? null) || !is_string($change->action ?? null)) {
           throw new InvalidArgumentException();
@@ -59,12 +60,14 @@ function restrictRestoredUsers(PDO $db, array $config): void
         if ($change->action === 'disable' && count((array) $change) === 2) {
           $disable->execute([$id]);
           audit($db, $actor['id'], 'restore.disable', $id, []);
-        } elseif ($change->action === 'park.viewer' && is_int($change->department_id ?? null) && count((array) $change) === 3) {
-          $viewer->execute([$id, $change->department_id]);
-          if ($viewer->rowCount() !== 1) {
+        } elseif (in_array($change->action, ['park.viewer', 'facility.viewer', 'park.remove', 'facility.remove'], true) && is_int($change->department_id ?? null) && count((array) $change) === 3) {
+          [$domain, $operation] = explode('.', $change->action);
+          $restrict = $operation === 'viewer' ? $viewer : $remove;
+          $restrict->execute([$id, $change->department_id, $domain]);
+          if ($restrict->rowCount() !== 1) {
             throw new InvalidArgumentException();
           }
-          audit($db, $actor['id'], 'restore.park.viewer', $id, ['department_id' => $change->department_id]);
+          audit($db, $actor['id'], 'restore.' . $change->action, $id, ['domain' => $domain, 'department_id' => $change->department_id]);
         } else {
           throw new InvalidArgumentException();
         }

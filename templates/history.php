@@ -1,0 +1,25 @@
+<?php
+declare(strict_types=1);
+
+$history = $v['history'];
+?>
+<p><?= html($v['department']) ?> ／ <?= html($labelDomain) ?>管理</p>
+<form method="get" action="/" class="search">
+  <input type="hidden" name="page" value="history">
+  <input type="hidden" name="department_id" value="<?= html($v['departmentId']) ?>">
+  <input type="hidden" name="domain" value="<?= html($domain) ?>">
+  <label for="year">登録年度（西暦）</label>
+  <input type="number" name="year" id="year" min="1000" max="<?= html($history['current']) ?>" required value="<?= html($history['year']) ?>">
+  <button>集計する</button>
+</form>
+<p>現在の所管にある台帳のうち、登録時の記録があるものを当時の部署別に集計します。年度は4月から翌年3月までです。</p>
+<?php if (!$history['groups']): ?><p>該当する登録記録はありません。</p><?php endif ?>
+<?php foreach ($history['groups'] as $unit => $rows): ?>
+  <h2><?= html($rows[0]['department']) ?>（部署ID <?= html($unit) ?>） <?= count($rows) ?>件</h2>
+  <ul>
+    <?php foreach ($rows as $row): ?>
+      <li><?= html($row['registered_on']) ?>　台帳ID <?= html($row['facility_id']) ?>　<?= html($row['name']) ?></li>
+    <?php endforeach ?>
+  </ul>
+<?php endforeach ?>
+<a href="/?page=<?= html($listPage) ?>&amp;department_id=<?= html($v['departmentId']) ?>">台帳に戻る</a>

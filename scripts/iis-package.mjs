@@ -5,6 +5,8 @@ import { dirname, join, relative } from 'node:path'
 
 // 配布対象の追加は明示的に行う。開発ファイルや実設定をディレクトリごと取り込まない。
 const sources = [
+  'data-templates/facility.json', 'migrations/0007_domain_setup.sql', 'src/domains.php',
+  'templates/domain-settings.php', 'templates/history.php',
   'LICENSE', 'THIRD_PARTY_NOTICES.md', 'bin/console.php', 'bin/recovery.php', 'data-templates/park.json',
   'migrations/0001_auth.sql', 'migrations/0002_parks.sql', 'migrations/0003_equipment.sql',
   'migrations/0004_equipment_types.sql', 'public/assets/equipment-type.js',

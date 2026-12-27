@@ -44,8 +44,16 @@ function testDatabase(string $root): void
     INSERT INTO departments(name, effective_from) VALUES ('公園課', '2020-01-01');
     INSERT INTO memberships VALUES (1, 1, 1);
     INSERT INTO user_department_roles VALUES (1, 1, 'park', 'staff')");
+  $legacy->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+  $legacy->exec("INSERT INTO facilities VALUES(1, 'park', 1, '改名後', '改名後', 2, 1, '2023-04-01T00:00:00+09:00');
+    INSERT INTO audit_events VALUES(1, 'legacy', '2023-04-01T00:00:00+09:00', 1, 'park.create', 1,
+      json_object('department_id',1,'name','旧名','version',1))");
   migrate($legacy);
   migrate($legacy);
+  dbCheck(parkAccess($legacy, 1)[1]['role'] === 'staff' && domainAccess($legacy, 1, 'facility') === []
+    && findPark($legacy, 1, 1)['name'] === '改名後', '既存職員の権限と台帳を公園だけに維持');
+  dbCheck(registrationHistory($legacy, 1, 'park', '2023')['groups'][1][0]['name'] === '旧名'
+    && !registrationHistory($legacy, 1, 'park', '2022')['groups'], '旧版登録監査の名称と年度を復元');
   dbCheck($legacy->query("SELECT template_key, name FROM master_items WHERE category='equipment_type' AND transfer_rule IS NULL ORDER BY id")
     ->fetchAll(PDO::FETCH_KEY_PAIR) === parkDefaults()['park']['equipment'], '旧版へ未設定の設備種別を補う');
   dbCheck($legacy->query("SELECT name FROM master_items WHERE id=1")->fetchColumn() === '旧公園種別'

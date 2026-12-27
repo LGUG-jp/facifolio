@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { client, fixture, hidden } from './fixture.mjs'
+
+let checks = 0
+function check(condition, reason) {
+  assert.ok(condition, reason)
+  checks++
+}
+
+const csrf = r => hidden(r.body, 'csrf')
+async function scenario(choice) {
+  const app = fixture()
+  const { sql } = app
+  try {
+    const host = await app.serve()
+    const session = () => client().bind(null, host)
+    const start = session()
+    const first = await start('setup')
+    await start('setup', { token: app.token, csrf: csrf(first) })
+    const form = await start('organization')
+    await start('organization', { municipality: '架空市', department: '管理課', admin: 'manager', staff: 'member', grant: 1, csrf: csrf(form) })
+    check((await start('setup')).location === '/?page=standard', '途中で離れても未確定の手順に戻る')
+    const standard = await start('standard')
+    check((await start('standard', { domain: 'common', csrf: csrf(standard) })).status === 422, '共通だけでは開始不可')
+    await start('standard', { domain: choice, csrf: csrf(standard) })
+    check((await start('setup')).location === '/?page=confirm', '領域選択後の再開')
+    const confirm = await start('confirm')
+    check(confirm.body.includes('公民館') === (choice !== 'park') && confirm.body.includes('街区公園') === (choice !== 'facility'),
+      '適用対象の分類だけを確認')
+    const submit = { key: hidden(confirm.body, 'key'), csrf: csrf(confirm) }
+    const complete = await start('confirm', submit)
+    check(complete.status === 200 && (await start('confirm', submit)).status === 404, '初期設定再送を拒否')
+    const codes = [...complete.body.matchAll(/<code>([a-f0-9]+)<\/code>/g)].map(m => m[1])
+    const admin = session()
+    const staff = session()
+    for (const [i, agent] of [admin, staff].entries()) {
+      const login = i ? 'member' : 'manager'
+      const password = randomBytes(16).toString('hex')
+      const activate = await agent('activate')
+      await agent('activate', { login, password, token: codes[i], csrf: csrf(activate) })
+      const r = await agent('login', { login, password, csrf: csrf(await agent('login')) })
+      const expected = i ? { park: 'parks', facility: 'facilities', both: 'domains' }[choice] : 'domains'
+      check(r.location === '/?page=' + expected, '有効な領域数ごとのログイン先')
+    }
+    async function payload(input) {
+      const r = await admin('domain-settings')
+      return { csrf: csrf(r), revision: hidden(r.body, 'revision'), confirm: 1, ...input }
+    }
+    async function change(input) {
+      const r = await admin('domain-settings', await payload(input))
+      check(r.status === 303, input.action + ' の変更 ' + r.status)
+    }
+    const role = (domain, role, department_id = 1) => ({
+      action: 'role', domain, role, department_id, user_id: 2, reason: '兼務見直し', end_condition: '担当終了',
+    })
+    const feature = (domain, feature, enabled, department_id = 1) => ({ action: 'feature', domain, feature, enabled, department_id })
+    const preset = domain => ({ action: 'template', domain })
+    const create = async (page, name) => {
+      const form = await staff(page)
+      const fields = { department_id: 1, csrf: csrf(form), key: hidden(form.body, 'key'), name }
+      const saved = await staff(page, fields)
+      check(saved.status === 303 && (await staff(page, fields)).location === saved.location, '台帳登録と再送')
+      return fields
+    }
+    if (choice !== 'both') {
+      const isPark = choice === 'park'
+      const only = await staff(isPark ? 'parks' : 'facilities')
+      check(!only.body.includes('管理に切り替え') && (await staff(isPark ? 'facilities' : 'parks')).status === 404, '単独利用')
+      await create(isPark ? 'new' : 'facility-new', 'さくら')
+      check((await staff((isPark ? 'parks' : 'facilities') + '&q=' + encodeURIComponent('サクラ'))).body.includes('さくら'), '最初の登録を検索')
+      sql("UPDATE master_items SET name='独自の名称',active=0 WHERE template_key='common.mgmt.direct'")
+      sql("UPDATE template_applications SET version=0 WHERE domain='common'")
+      await change(preset(isPark ? 'facility' : 'park'))
+      await change(preset(choice))
+      check(sql("SELECT count(*) FROM master_items WHERE domain='common'") === '4'
+        && sql("SELECT count(*) FROM template_applications") === '3'
+        && sql("SELECT name FROM master_items WHERE template_key='common.mgmt.direct' AND active=0") === '独自の名称'
+        && sql('SELECT count(*) FROM user_department_roles') === '1', '両順序で標準更新後も独自設定と権限を維持')
+      return
+    }
+
+    const menu = await staff('domains')
+    check(menu.body.includes('公園管理') && menu.body.includes('施設管理'), '両領域を選択可能')
+    check((await staff('domain-settings')).status === 403 && (await staff('domain-settings',
+      { ...await payload(preset('park')), csrf: csrf(menu) })).status === 403, '一般職員の直接設定を拒否')
+    check((await admin('domain-settings', await payload({ ...role('park', 'staff'), user_id: 1 }))).status === 403, '自己昇格を拒否')
+    await create('new', '公園だけの名称')
+    const facility = await create('facility-new', '施設だけの名称')
+    const detail = 'facilities&department_id=1&id=2'
+    const read = await staff(detail)
+    check(read.body.includes('施設だけの名称') && !read.body.includes('公園だけの名称') && !read.body.includes('設備')
+      && read.body.includes('公園管理に切り替え'), '施設の表示に公園候補や設備を出さない')
+    check((await staff('parks&id=2')).status === 404 && (await staff('facilities&id=1')).status === 404, '領域外の詳細拒否')
+    const edit = await staff('facility-edit&department_id=1&id=2')
+    const post = { ...facility, id: 2, expected_version: 1, key: hidden(edit.body, 'key'), name: '編集後の施設' }
+    check((await staff('facility-edit', post)).status === 303
+      && (await staff('facility-edit', { ...post, key: facility.key })).status === 409, '施設の編集と楽観ロック')
+    const stale = await payload(role('facility', 'viewer'))
+    await change(role('facility', 'viewer'))
+    check((await admin('domain-settings', stale)).status === 409, '設定の古い再送を拒否')
+    const viewer = await staff(detail)
+    check(viewer.body.includes(post.name) && !viewer.body.includes('facility-new') && !viewer.body.includes('facility-edit')
+      && (await staff('parks&id=1')).body.includes('公園名を編集'), '公園編集・施設閲覧')
+    check((await staff('facility-new', facility)).status === 403 && (await staff('facility-edit', post)).status === 403,
+      '閲覧者へ降格後の登録・編集再送を拒否')
+    await change({ action: 'department', department: '移管先' })
+    await change(role('facility', 'staff', 2))
+    check((await staff('facility-edit', { ...post, department_id: 2 })).status === 404
+      && !(await staff('facilities&department_id=2')).body.includes(post.name), '別部署の編集権限を合成しない')
+    await change(feature('park', 'equipment', 0))
+    check(!(await staff('parks&id=1')).body.includes('設備') && (await staff('equipment&mode=new&department_id=1&id=1')).status === 404,
+      '設備の入口と直接操作の両方を無効化')
+    await change(feature('park', 'ledger', 0))
+    check((await staff('domains')).location === '/?page=facilities' && (await staff('parks&id=1')).status === 404,
+      '従来の公園設定を部署単位で無効化')
+    await change(feature('park', 'ledger', 1))
+    await change(feature('facility', 'ledger', 0, 0))
+    check((await staff(detail)).status === 404 && (await staff('domains')).location === '/?page=parks', '自治体の制限を部署が緩めない')
+    await change(feature('facility', 'ledger', 1, 0))
+    check((await staff(detail)).body.includes(post.name), '再有効化後に既存台帳を表示')
+    sql("INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at) VALUES ('facility',1,'過年度の登録','過年度',2,'2023-03-31T23:59:59+09:00')")
+    sql("UPDATE facilities SET department_id=2,name='現在の名称',version=2 WHERE id=3")
+    const year = 'history&domain=facility&year=2022&department_id='
+    const moved = await staff(year + '2')
+    check(moved.body.includes('過年度の登録') && moved.body.includes('管理課（部署ID 1） 1件')
+      && !moved.body.includes('現在の名称') && !(await staff(year + '1')).body.includes('過年度の登録'), '現所管で年度を絞り登録時所管で集計')
+    await change(role('facility', 'none', 2))
+    check((await staff(year + '2')).status === 404 && !(await staff('facilities')).body.includes('移管先'), '失効した兼務先の候補・集計を拒否')
+    await change(role('facility', 'none'))
+    check((await staff(detail)).status === 404 && (await staff('facility-edit', post)).status === 404, '閲覧失効後の直接表示と再送拒否')
+    sql("CREATE TRIGGER audit_fail BEFORE INSERT ON audit_events WHEN NEW.action='domain.role' BEGIN SELECT RAISE(ABORT,'stop'); END")
+    check((await admin('domain-settings', await payload(role('park', 'none')))).status === 500
+      && (await staff('parks&id=1')).status === 200, '監査に失敗した権限変更の取消')
+    sql('DROP TRIGGER audit_fail')
+    await change(role('park', 'none'))
+    const none = await staff('domains')
+    check(none.body.includes('利用できる業務領域がありません') && !/一覧|登録|domain-settings|切り替え/.test(none.body), '権限なしは案内のみ')
+    check(sql("SELECT count(*) FROM audit_events WHERE action='domain.role' AND user_id=1 AND target_id=2") === '5', '成功した割当変更だけを監査')
+  } finally {
+    await app.dispose()
+  }
+}
+for (const choice of ['park', 'facility', 'both']) await scenario(choice)
+console.log(`domains: ${checks} 件検証`)
