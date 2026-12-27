@@ -81,7 +81,10 @@ function restore(backup) {
   assert.equal(docker('ps', '-aq', '--filter', label), '')
   assert.equal(docker('network', 'ls', '-q', '--filter', label), '')
   const compose = (...args) => execFileSync('docker', ['compose', '-p', name, '-f', join(out, 'compose.yml'), ...args],
-    { env: { ...env, FACIFOLIO_DATA: target }, stdio: 'ignore' })
+    {
+      env: { ...env, FACIFOLIO_DATA: target, FACIFOLIO_UID: String(process.getuid()), FACIFOLIO_GID: String(process.getgid()) },
+      stdio: 'ignore',
+    })
   try {
     compose('create', '--no-build', '--pull', 'never', 'web')
     const web = docker('ps', '-aq', '--filter', label)
