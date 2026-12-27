@@ -1,4 +1,4 @@
-# インストール済みのひな形から専用設定を作る。端末や利用者のサイト設定は変更しない。
+# Create an isolated configuration from the installed template without changing machine or user site settings.
 param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Work, [Parameter(Mandatory)][int]$Port)
 $ErrorActionPreference = 'Stop'
 $iis = Join-Path $env:ProgramFiles 'IIS Express'
@@ -7,7 +7,7 @@ $cgi = & "$PSScriptRoot\php-ini.ps1" -Work $Work
 $ini = Join-Path $Work 'php.ini'
 
 $doc = [xml](Get-Content -Raw -LiteralPath $template)
-# PHP 専用。ASP.NET の拡張子なし URL ハンドラーにルートの要求を渡さない。
+# Use a PHP-only pool so the ASP.NET extensionless URL handler does not intercept requests to /.
 $pools = $doc.SelectSingleNode('/configuration/system.applicationHost/applicationPools')
 $pool = $pools.PrependChild($doc.CreateElement('add'))
 $pool.SetAttribute('name', 'FaciFolioPool')
