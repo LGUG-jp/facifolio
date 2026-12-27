@@ -44,8 +44,9 @@ try {
   check((await save({ ...data, name: '別の設備' })).error === 'IDEMPOTENCY_CONFLICT', '異内容の再送を拒否')
   const second = { ...data, key: key(await request(form(1, 'new'))) }
   const duplicate = await save(second)
-  check(duplicate.error === 'BUSINESS_DUPLICATE' && duplicate.body.includes('南口&lt;入口&gt;') && duplicate.body.includes('href="#management_no"'), '公園内の重複と入力保持')
-  check((await save({ ...second, management_no: '', installed_on: '', note: '北口' })).status === 303
+  check(duplicate.error === 'BUSINESS_DUPLICATE' && key(duplicate) !== second.key
+    && duplicate.body.includes('南口&lt;入口&gt;') && duplicate.body.includes('href="#management_no"'), '公園内の重複と修正用の新しいキー・入力保持')
+  check((await save({ ...second, key: key(duplicate), management_no: '', installed_on: '', note: '北口' })).status === 303
     && sql('SELECT count(*) FROM equipments') === '2', '同種同名の個体を区別し番号なしで登録')
   const shown = await viewer(detail(1))
   check(shown.body.includes('設備ID 1') && shown.body.includes('設備ID 2') && shown.body.includes('北口')

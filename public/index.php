@@ -136,7 +136,8 @@ function route(PDO $db, string $page, bool $post, array &$view): string
           $view['settings'] = equipmentSettings($db, $view['user']);
         } else {
           $view['equipment'] = equipmentForm($db, $view['user'], $_POST, true);
-          $view['key'] = $_POST['key'] ?? '';
+          // 入力を修正する場合は別の要求。結果が不明な場合とロック超過では元のキーで照合する。
+          $view['key'] = $error instanceof HttpError && $error->status === 422 ? newKey() : ($_POST['key'] ?? '');
         }
       } finally {
         $db->rollBack();
