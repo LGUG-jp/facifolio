@@ -3,10 +3,11 @@ declare(strict_types=1);
 
 const EQUIPMENT_RULE_LABELS = ['required' => '必須', 'optional' => '任意', 'none' => '不要'];
 
-function equipmentTypes(PDO $db): array
+function equipmentTypes(PDO $db, bool $includeInactive = false): array
 {
-  return $db->query("SELECT id, name, transfer_rule, version FROM master_items
-    WHERE domain = 'park' AND category = 'equipment_type' AND active = 1 ORDER BY id")->fetchAll();
+  $filter = $includeInactive ? '' : ' AND active = 1';
+  return $db->query("SELECT id, name, active, sort_order, transfer_rule, version FROM master_items
+    WHERE domain = 'park' AND category = 'equipment_type' $filter ORDER BY sort_order, id")->fetchAll();
 }
 
 function requireEquipmentAdmin(PDO $db, array $user): void
@@ -42,23 +43,29 @@ function equipmentGrantTargets(PDO $db, int $actor, ?int $userId = null, ?int $d
   return $query;
 }
 
+function equipmentUsage(PDO $db, int $userId, ?int $typeId = null): ?array
+{
+  // 管理資格だけでは業務件数も開示しない。閲覧できる所管がない場合は 0 件と区別する。
+  $departments = array_keys(parkAccess($db, $userId));
+  if (!$departments) {
+    return null;
+  }
+  $slots = implode(',', array_fill(0, count($departments), '?'));
+  $filter = $typeId === null ? '' : ' AND e.type_master_id = ?';
+  $query = $db->prepare("SELECT e.type_master_id, count(*) AS total,
+      count(*) FILTER (WHERE e.status = 'retired') AS retired,
+      count(*) FILTER (WHERE e.registration_kind = 'transfer' AND e.transferred_from_equipment_id IS NULL) AS missing
+    FROM facilities f JOIN equipments e ON e.facility_id = f.id
+    WHERE f.domain = 'park' AND f.department_id IN ($slots) $filter GROUP BY e.type_master_id");
+  $query->execute($typeId === null ? $departments : [...$departments, $typeId]);
+  return array_column($query->fetchAll(), null, 'type_master_id');
+}
+
 function equipmentSettings(PDO $db, array $user): array
 {
   requireEquipmentAdmin($db, $user);
-  $types = equipmentTypes($db);
-
-  // 管理資格だけでは業務件数も開示しない。閲覧できる所管がない場合は 0 件と区別する。
-  $departments = array_keys(parkAccess($db, $user['id']));
-  $usage = null;
-  if ($departments) {
-    $slots = implode(',', array_fill(0, count($departments), '?'));
-    $query = $db->prepare("SELECT e.type_master_id, count(*) AS total,
-        count(*) FILTER (WHERE e.registration_kind = 'transfer' AND e.transferred_from_equipment_id IS NULL) AS missing
-      FROM facilities f JOIN equipments e ON e.facility_id = f.id
-      WHERE f.domain = 'park' AND f.department_id IN ($slots) GROUP BY e.type_master_id");
-    $query->execute($departments);
-    $usage = array_column($query->fetchAll(), null, 'type_master_id');
-  }
+  $types = equipmentTypes($db, true);
+  $usage = equipmentUsage($db, $user['id']);
   $targets = equipmentGrantTargets($db, $user['id'])->fetchAll();
   return compact('types', 'usage', 'targets');
 }

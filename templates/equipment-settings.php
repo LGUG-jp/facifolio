@@ -29,7 +29,10 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
   <p class="success" role="status">設備設定を保存しました。</p>
 <?php endif ?>
 <p>種別または職員ごとに開いて保存します。他の欄の入力は保存されません。</p>
-<h2>設備種別ごとの移設元の記録</h2>
+<div class="heading">
+  <h2>設備種別と移設元の記録</h2>
+  <a class="button" href="/?page=equipment-type">設備種別を追加</a>
+</div>
 <p>未設定の種別は新設のみ登録できます。「任意」で移設元を省略した場合や「不要」の場合、過去の個体とのつながりはたどれません。</p>
 <p>設定は全所管の今後の移設登録に適用します。既存の設備や移設元の参照、履歴は変更しません。</p>
 <?php if ($settings['usage'] === null): ?>
@@ -45,7 +48,9 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
   $usage = $settings['usage'][$id] ?? null;
   ?>
   <details class="defaults"<?= $submitted ? ' open' : '' ?>>
-    <summary><?= html($type['name']) ?> ／ 現在：<?= html(EQUIPMENT_RULE_LABELS[$type['transfer_rule']] ?? '未設定') ?></summary>
+    <summary><?= html($type['name']) ?> ／ <?= $type['active'] ? '移設元の記録：' . html(EQUIPMENT_RULE_LABELS[$type['transfer_rule']] ?? '未設定') : '無効' ?></summary>
+    <p><a href="/?page=equipment-type&amp;type_master_id=<?= html($id) ?>">名称・表示順・利用状態を編集</a></p>
+    <?php if ($type['active']): ?>
     <form method="post" action="/?page=equipment-settings" class="fields">
       <?php csrfInput() ?>
       <input type="hidden" name="action" value="rule">
@@ -67,6 +72,7 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
       <?php $confirmation("confirm-$field", '全所管の今後の移設登録に適用することを確認しました') ?>
       <div class="actions"><button><?= html($type['name']) ?>の設定を保存</button></div>
     </form>
+    <?php endif ?>
   </details>
 <?php endforeach ?>
 <h2>職員ごとの移設権限</h2>
