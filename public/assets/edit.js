@@ -9,6 +9,8 @@ document.addEventListener('submit', async event => {
   button.disabled = true
   const input = form.querySelector('#name')
   if (input) input.readOnly = true
+  const reviewed = form.querySelector('#reviewed')
+  if (reviewed) reviewed.disabled = true
   let reply
   try {
     const response = await fetch(form.action, {
