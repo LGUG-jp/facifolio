@@ -19,6 +19,7 @@ for (const [command, script, group, minimum] of [
   ['php', 'tests/database.php', 'database', 32],
   [process.execPath, 'tests/registration.mjs', 'registration', 67],
   [process.execPath, 'tests/edit.mjs', 'edit', 38],
+  [process.execPath, 'tests/recovery.mjs', 'recovery', 15],
 ]) {
   const result = execFileSync(command, [script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
   const count = result.trim().match(new RegExp(`^${group}: (\\d+) 件検証$`))?.[1]
