@@ -1,0 +1,49 @@
+<?php
+declare(strict_types=1);
+
+$equipmentUrl = '/?page=equipment&department_id=' . $v['departmentId'] . '&id=' . $selected['id']
+  . '&q=' . rawurlencode($v['q']) . '&mode=';
+?>
+<h2>設備（<?= count($v['equipmentRows']) ?>件）</h2>
+<?php if ($v['canCreate']): ?>
+  <div class="actions">
+    <a class="button secondary" href="<?= html($equipmentUrl . 'incoming') ?>">移設元を記録せずに登録</a>
+    <a class="button" href="<?= html($equipmentUrl . 'new') ?>">設備を新設</a>
+  </div>
+<?php endif ?>
+<?php if (!$v['equipmentRows']): ?><p class="empty">登録された設備はありません。</p><?php endif ?>
+<?php foreach ($v['equipmentRows'] as $row):
+  $retired = $row['status'] === 'retired';
+  ?>
+  <details class="equipment" id="equipment-<?= html($row['id']) ?>">
+    <summary>
+      <?= html($row['name']) ?> ／ <?= $retired ? '撤去済み' : '稼働中' ?>
+      <small><?= html($row['type_name']) ?> ／ 設備ID <?= html($row['id']) ?> ／ 管理番号 <?= html($row['management_no'] ?? '未登録') ?></small>
+    </summary>
+    <dl>
+      <dt>数量</dt><dd><?= html($row['quantity']) ?></dd>
+      <dt>備考</dt><dd><?= html($row['note'] !== '' ? $row['note'] : 'なし') ?></dd>
+      <dt>当初設置日</dt><dd><?= html($row['installed_on'] ?? '不明') ?></dd>
+      <dt>登録区分</dt><dd><?= $row['registration_kind'] === 'new' ? '新設' : '移設' ?></dd>
+      <?php if ($row['registration_kind'] === 'transfer'): ?>
+        <dt>移設日</dt><dd><?= html($row['transferred_on'] ?? '不明') ?></dd>
+      <?php endif ?>
+      <?php if ($retired): ?>
+        <dt>撤去日</dt><dd><?= html($row['retired_on'] ?? '不明') ?></dd>
+      <?php endif ?>
+      <?php foreach (['origin' => '移設元', 'target' => '移設先'] as $side => $label): ?>
+        <?php if (isset($row[$side . '_id'])): ?>
+          <dt><?= html($label) ?></dt>
+          <dd><a href="<?= html($listUrl . '&id=' . $row[$side . '_id'] . '#equipment-' . $row[$side . '_equipment']) ?>"><?= html($row[$side . '_name']) ?>（設備ID <?= html($row[$side . '_equipment']) ?>）</a></dd>
+        <?php endif ?>
+      <?php endforeach ?>
+    </dl>
+    <?php if (!$retired && $v['canMove'] && $row['active']): ?>
+      <?php if ($row['transfer_rule'] !== null): ?>
+        <div class="actions"><a class="button secondary" href="<?= html($equipmentUrl . 'move&equipment_id=' . $row['id']) ?>">別の公園へ移設</a></div>
+      <?php else: ?>
+        <p class="empty">移設するには、自治体管理者による移設元の記録方法の設定が必要です。</p>
+      <?php endif ?>
+    <?php endif ?>
+  </details>
+<?php endforeach ?>

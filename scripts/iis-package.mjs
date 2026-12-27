@@ -6,10 +6,13 @@ import { dirname, join, relative } from 'node:path'
 // 配布対象の追加は明示的に行う。開発ファイルや実設定をディレクトリごと取り込まない。
 const sources = [
   'LICENSE', 'THIRD_PARTY_NOTICES.md', 'bin/console.php', 'bin/recovery.php', 'data-templates/park.json',
-  'migrations/0001_auth.sql', 'migrations/0002_parks.sql', 'public/index.php', 'public/web.config',
-  'public/assets/app.css', 'public/assets/edit.js', 'public/assets/ledger.js',
+  'migrations/0001_auth.sql', 'migrations/0002_parks.sql', 'migrations/0003_equipment.sql',
+  'public/index.php', 'public/web.config', 'public/assets/app.css', 'public/assets/edit.js',
+  'public/assets/ledger.js', 'public/assets/equipment.js',
   'src/auth.php', 'src/bootstrap.php', 'src/database.php', 'src/parks.php', 'src/setup.php',
+  'src/equipment.php', 'src/equipment-settings.php',
   'templates/edit.php', 'templates/form.php', 'templates/page.php', 'templates/parks.php',
+  'templates/equipment.php', 'templates/equipment-settings.php', 'templates/equipment-list.php',
 ].sort()
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 

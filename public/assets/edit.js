@@ -1,24 +1,29 @@
 // 保存結果を受け取るまでは入力を画面に残す。自動再送や端末への永続保存はしない。
+const pendingSaves = new WeakMap()
 document.addEventListener('submit', async event => {
   const form = event.target
-  if (!form.matches('form[action="/?page=edit"]')) return
+  if (!form.matches('form[action="/?page=edit"], form[action="/?page=equipment"]')) return
   event.preventDefault()
   const button = form.querySelector('button')
-  if (button.disabled) return
-  const body = new URLSearchParams(new FormData(form))
-  button.disabled = true
-  const input = form.querySelector('#name')
-  if (input) input.readOnly = true
-  const reviewed = form.querySelector('#reviewed')
-  if (reviewed) reviewed.disabled = true
+  if (!button || button.disabled) return
+  const page = new URL(form.action).searchParams.get('page')
+  const body = pendingSaves.get(form) ?? new URLSearchParams(new FormData(form))
+  pendingSaves.set(form, body)
+  form.setAttribute('aria-busy', 'true')
+  for (const control of form.elements) {
+    if (control.type === 'text') control.readOnly = true
+    else control.disabled = true
+  }
+  button.textContent = '保存中…'
   let reply
   try {
     const response = await fetch(form.action, {
       method: 'POST', body, mode: 'same-origin', redirect: 'error',
-      headers: { 'X-FaciFolio-Save': 'edit' }, signal: AbortSignal.timeout(15000),
+      headers: { 'X-FaciFolio-Save': page }, signal: AbortSignal.timeout(15000),
     })
     const detail = response.headers.get('X-FaciFolio-Detail')
     if (response.status === 204 && detail?.startsWith('/?page=parks&')) {
+      form.dataset.saved = 'true'
       location.replace(detail + '#detail')
       return
     }
@@ -28,6 +33,7 @@ document.addEventListener('submit', async event => {
   } catch (error) {
     if (!(error instanceof TypeError) && error.name !== 'TimeoutError' && error.name !== 'AbortError') throw error
   }
+  form.removeAttribute('aria-busy')
   if (reply?.querySelector('main .alert:not([hidden])')) {
     document.title = reply.title
     document.body.replaceWith(reply.body)
@@ -37,8 +43,19 @@ document.addEventListener('submit', async event => {
   const warning = document.querySelector('#unknown')
   if (warning) {
     // 直前の競合通知は「未保存」と断定しているため、結果不明の案内と併記しない。
-    for (const previous of document.querySelectorAll('main > .alert:not(#unknown), .comparison, .comparison + p, .fields .choice')) {
+    for (const previous of document.querySelectorAll('main > .alert:not(#unknown), .comparison, .comparison + p, form[action="/?page=edit"] .choice')) {
       previous.hidden = true
+    }
+    if (!warning.querySelector('dl')) {
+      const values = document.createElement('dl')
+      for (const select of form.querySelectorAll('select')) {
+        const label = document.createElement('dt')
+        label.textContent = select.labels[0].firstChild.textContent
+        const selected = document.createElement('dd')
+        selected.textContent = select.selectedOptions[0]?.textContent ?? ''
+        values.append(label, selected)
+      }
+      if (values.childElementCount) warning.append(values)
     }
     warning.hidden = false
     warning.focus()

@@ -45,6 +45,25 @@ function listParks(PDO $db, int $department, string $q): array
   return $query->fetchAll();
 }
 
+// 親公園は findPark で照合済み。移設の両端も同じ閲覧範囲に絞り、範囲外の参照は返さない。
+function parkEquipment(PDO $db, int $department, int $id): array
+{
+  $query = $db->prepare("SELECT e.id, e.name, e.management_no, e.quantity, e.installed_on, e.note,
+      e.registration_kind, e.transferred_on, e.status, e.retired_on,
+      m.name AS type_name, m.active, m.transfer_rule,
+      origin.id AS origin_id, origin.name AS origin_name, old.id AS origin_equipment,
+      target.id AS target_id, target.name AS target_name, next.id AS target_equipment
+    FROM equipments e JOIN master_items m ON m.id = e.type_master_id
+    LEFT JOIN equipments old ON old.id = e.transferred_from_equipment_id
+    LEFT JOIN facilities origin ON origin.id = old.facility_id AND origin.domain = 'park' AND origin.department_id = ?
+    LEFT JOIN equipments next ON next.transferred_from_equipment_id = e.id
+    LEFT JOIN facilities target ON target.id = next.facility_id AND target.domain = 'park' AND target.department_id = ?
+    WHERE e.facility_id = ? AND m.domain = 'park' AND m.category = 'equipment_type'
+    ORDER BY e.status, e.id DESC");
+  $query->execute([$department, $department, $id]);
+  return $query->fetchAll();
+}
+
 function registerPark(PDO $db, array $input): int
 {
   return transaction($db, function () use ($db, $input) {

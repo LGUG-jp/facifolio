@@ -121,7 +121,28 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   }
   $view['municipality'] = $settings;
   if ($post) {
-    return ledger($db, $page, true, $user, $view);
+    try {
+      return ledger($db, $page, true, $user, $view);
+    } catch (Throwable $error) {
+      // 保存とは別に最新の認可で入力候補を読み直す。失効・対象消失後は再表示しない。
+      if (!in_array($page, ['equipment', 'equipment-settings'], true)
+          || ($error instanceof HttpError && !in_array($error->status, [409, 422, 503], true))) {
+        throw $error;
+      }
+      $db->beginTransaction();
+      try {
+        $view['user'] = currentUser($db);
+        if ($page === 'equipment-settings') {
+          $view['settings'] = equipmentSettings($db, $view['user']);
+        } else {
+          $view['equipment'] = equipmentForm($db, $view['user'], $_POST, true);
+          $view['key'] = $_POST['key'] ?? '';
+        }
+      } finally {
+        $db->rollBack();
+      }
+      throw $error;
+    }
   }
   // 利用時刻の更新後、認証・権限・一覧・詳細を同じ読取時点で判定する。
   $db->beginTransaction();
@@ -135,22 +156,48 @@ function route(PDO $db, string $page, bool $post, array &$view): string
 function ledger(PDO $db, string $page, bool $post, array $user, array &$view): string
 {
   $view['user'] = $user;
-  if ($page === 'edit') {
+  if ($page === 'equipment-settings') {
+    $view['settingsSaved'] = !empty($_SESSION['settingsSaved']);
+    unset($_SESSION['settingsSaved']);
+    if ($post) {
+      $view['input'] = $_POST;
+      currentUser($db, true);
+      saveEquipmentSettings($db, $_POST);
+      $_SESSION['settingsSaved'] = true;
+      redirectTo('equipment-settings');
+    }
+    $view['settings'] = equipmentSettings($db, $user);
+    return $page;
+  }
+  if ($page === 'edit' || $page === 'equipment') {
     $input = $post ? $_POST : $_GET;
     $id = positiveId($input['id'] ?? '');
     $department = positiveId($input['department_id'] ?? '');
     $q = textField($input, 'q', '検索語', 100, false);
     $view['q'] = $q;
-    $view['detail'] = 'parks&department_id=' . $department . '&id=' . $id . ($q === '' ? '' : '&q=' . rawurlencode($q));
-    $view['layout'] = $input['layout'] ?? '';
-    if (preg_match('/\A[01][01]-[0-9]{1,9}\z/', $view['layout'])) {
-      $view['detail'] .= '&layout=' . $view['layout'];
+    $view['layout'] = preg_match('/\A[01][01]-[0-9]{1,9}\z/', $input['layout'] ?? '') ? $input['layout'] : '';
+    $detail = static fn(int $parkId) => 'parks&department_id=' . $department . '&id=' . $parkId
+      . ($q === '' ? '' : '&q=' . rawurlencode($q)) . ($view['layout'] === '' ? '' : '&layout=' . $view['layout']);
+    $view['detail'] = $detail($id);
+    if ($page === 'equipment') {
+      $view['mode'] = $input['mode'] ?? '';
+      if (!$post) {
+        $view['equipment'] = equipmentForm($db, $user, $input);
+        $view['key'] = newKey();
+        return $page;
+      }
+      $view['input'] = $input;
     }
     if ($post) {
       currentUser($db, true);
-      updatePark($db, $input);
+      if ($page === 'equipment') {
+        $id = saveEquipment($db, $input);
+        $view['detail'] = $detail($id);
+      } else {
+        updatePark($db, $input);
+      }
       $_SESSION['updated'] = $id;
-      if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === 'edit') {
+      if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === $page) {
         header('X-FaciFolio-Detail: /?page=' . $view['detail']);
         http_response_code(204);
         exit;
@@ -203,6 +250,8 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       throw new HttpError(404, '対象が見つかりません。');
     }
     $view['selected'] = findPark($db, $department, positiveId($_GET['id']));
+    $view['equipmentRows'] = parkEquipment($db, $department, $view['selected']['id']);
+    $view['canMove'] = $view['canCreate'] && canTransferEquipment($db, $user['id'], $department);
   }
   $view['saved'] = isset($_SESSION['registered']) && $_SESSION['registered'] === ($view['selected']['id'] ?? null);
   $view['updated'] = isset($_SESSION['updated']) && $_SESSION['updated'] === ($view['selected']['id'] ?? null);
@@ -258,6 +307,8 @@ try {
     'organization' => $error->status === 422,
     'edit' => isset($view['detail'], $view['submittedName'], $_POST['expected_version'], $_POST['key'])
       && in_array($error->status, [409, 422, 500, 503], true),
+    'equipment' => isset($view['equipment'], $view['key'], $view['mode'], $view['detail']),
+    'equipment-settings' => isset($view['settings']),
     'standard' => isset($view['types']),
     'confirm', 'new' => isset($view['key']) && !in_array($error->status, [401, 403, 404], true),
     default => false,
@@ -265,6 +316,34 @@ try {
   if (!$canRetry) {
     $page = 'error';
     // 初回の読取りもできない場合は、認可情報を補わず元の送信内容だけで再試行する。
+    if (in_array($_GET['page'] ?? '', ['equipment', 'equipment-settings'], true)
+        && isset($_SESSION['csrf'], $_POST['csrf']) && is_string($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])
+        && in_array($error->status, [401, 403, 404, 503], true)) {
+      $labels = [
+        'name' => '設備名', 'management_no' => '管理番号', 'note' => '備考', 'quantity' => '数量',
+        'installed_on' => '当初設置日', 'transferred_on' => '移設日', 'reason' => '理由', 'end_condition' => '終了条件',
+        'type_master_id' => '設備種別ID', 'destination_id' => '移設先の台帳ID', 'transfer_rule' => '移設元の記録方法',
+        'record_source' => '移設元の記録', 'allow' => '移設権限の操作', 'user_id' => '対象職員ID',
+      ];
+      $view['submitted'] = array_intersect_key($labels, $_POST);
+      $view['input'] = array_intersect_key($_POST, $labels);
+      foreach ([
+        'record_source' => ['0' => '記録しない', '1' => '記録する'],
+        'allow' => ['0' => '解除', '1' => '許可'],
+        'transfer_rule' => EQUIPMENT_RULE_LABELS,
+      ] as $field => $options) {
+        if (isset($view['input'][$field])) {
+          $view['input'][$field] = $options[$view['input'][$field]] ?? '指定なし';
+        }
+      }
+      if ($error->status === 503) {
+        $view['retryPage'] = $_GET['page'];
+        $view['retry'] = array_intersect_key($_POST, $labels + array_flip([
+          'key', 'mode', 'department_id', 'id', 'equipment_id', 'expected_version', 'type_version',
+          'confirm', 'action', 'revision', 'q', 'layout',
+        ]));
+      }
+    }
     if (in_array($error->status, [401, 503], true) && in_array($_GET['page'] ?? '', ['new', 'edit'], true)
       && isset($_SESSION['csrf'], $_POST['csrf'], $_POST['name']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
       $view['submittedName'] = $_POST['name'];
