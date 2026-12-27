@@ -1,0 +1,104 @@
+<?php
+declare(strict_types=1);
+
+$editing = isset($fieldForm['row']);
+$classes = $fieldForm['choices'] ?? [];
+?>
+<input type="hidden" name="fields_start" value="1">
+<?php
+foreach ($classes as $key => $items):
+  $label = PARK_CLASSIFICATIONS[$key][1];
+  $value = $input[$key] ?? (string) ($fieldForm['park'][$key] ?? '');
+  $invalid = $error?->field === $key;
+  if (!$items && $value === '' && !$invalid) continue;
+  ?>
+  <div class="field">
+    <label for="<?= html($key) ?>"><?= html($label) ?></label>
+    <select name="<?= html($key) ?>" id="<?= html($key) ?>"<?= $invalid ? ' aria-invalid="true" aria-describedby="error-' . $key . '"' : '' ?>>
+      <option value="">未設定</option>
+      <?php if ($value !== '' && !isset($items[$value])): ?>
+        <option value="<?= html($value) ?>" selected>利用できません（ID <?= html($value) ?>）</option>
+      <?php endif ?>
+      <?php foreach ($items as $id => $name): ?>
+        <option value="<?= html($id) ?>"<?= $value === (string) $id ? ' selected' : '' ?>><?= html($name) ?>（ID <?= html($id) ?>）</option>
+      <?php endforeach ?>
+    </select>
+    <?php if ($invalid): ?><strong class="invalid" id="error-<?= html($key) ?>"><?= html($error->getMessage()) ?></strong><?php endif ?>
+  </div>
+<?php endforeach ?>
+<?php foreach ($fieldForm['definitions'] as $id => $d):
+  $key = "field_$id";
+  $target = $d['target_type_id'];
+  $old = $fieldForm['values'][$id] ?? [];
+  $existing = $old['value_raw'] ?? (string) ($old['option_id'] ?? '');
+  $value = $input[$key] ?? $existing;
+  $state = $input["state_$id"] ?? ($old['value_state'] ?? 'entered');
+  $warning = $editing && $d['is_required'] && !$old && ($target === null || $target === $fieldForm['row']['type_master_id']);
+  $invalid = $error?->field === $key;
+  $hint = match ($d['data_type']) {
+    'integer' => '整数', 'number' => '数値（例 12.5）', 'text' => '500文字以内',
+    'date' => '年月日（例 2026-04-01）', 'time' => '24時間表記（例 08:30）', default => '1つ選択',
+  };
+  $items = null;
+  if ($d['data_type'] === 'boolean') $items = ['true' => 'はい', 'false' => 'いいえ'];
+  if ($d['data_type'] === 'select') {
+    $items = [];
+    foreach ($d['options'] as $optionId => $option) {
+      if ($option['active'] || ($old['option_id'] ?? null) === $optionId) {
+        $items[$optionId] = $option['label'] . ($option['active'] ? '' : '（無効・現在値）');
+      }
+    }
+  }
+  $states = ['entered' => '値を入力'];
+  if ($d['value_state_mode'] === 'extended') $states += ['unknown' => '不明', 'none' => 'なし'];
+  if ($old && !$d['is_required']) $states['clear'] = '消去';
+  ?>
+  <div data-target-type="<?= html($target ?? '') ?>">
+    <div class="field">
+      <input type="hidden" name="revision_<?= html($id) ?>" value="<?= html($d['version']) ?>">
+      <label for="<?= html($key) ?>"><?= html($d['label']) ?>
+        <?php if ($d['is_required']): ?><span class="required">必須</span><?php endif ?>
+      </label>
+      <small id="hint-<?= html($key) ?>"><?= html($hint) ?> ／ 項目ID <?= html($id) ?>
+        <?php if ($target): ?> ／ <?= html($fieldForm['types'][$target]) ?>用<?php endif ?>
+        <?php if ($warning): ?><strong class="invalid">必須項目未入力。変更しない場合だけ空欄のまま保存できます。</strong><?php endif ?>
+      </small>
+      <?php if (count($states) > 1): ?>
+        <label for="state_<?= html($id) ?>"><?= html($d['label']) ?>の状態</label>
+        <select name="state_<?= html($id) ?>" id="state_<?= html($id) ?>">
+          <?php foreach ($states as $code => $caption): ?>
+            <option value="<?= html($code) ?>"<?= $state === $code ? ' selected' : '' ?>><?= html($caption) ?></option>
+          <?php endforeach ?>
+        </select>
+        <small>「値を入力」以外を選ぶときは、値を空にしてください。</small>
+      <?php endif ?>
+      <div class="field-value">
+        <?php if (is_array($items)): ?>
+          <select
+        <?php else: ?>
+          <input type="text" value="<?= html($value) ?>"
+        <?php endif ?>
+          name="<?= html($key) ?>" id="<?= html($key) ?>" aria-describedby="hint-<?= html($key) ?><?= $d['unit'] !== '' ? ' unit-' . $key : '' ?><?= $invalid ? ' error-' . $key : '' ?>"
+          <?= $invalid ? 'aria-invalid="true"' : '' ?>>
+        <?php if (is_array($items)): ?>
+            <option value="">未入力</option>
+            <?php if ($value !== '' && !isset($items[$value])): ?><option value="<?= html($value) ?>" selected>利用できません（<?= html($value) ?>）</option><?php endif ?>
+            <?php foreach ($items as $code => $caption): ?>
+              <option value="<?= html($code) ?>"<?= (string) $code === $value ? ' selected' : '' ?>><?= html($caption) ?></option>
+            <?php endforeach ?>
+          </select>
+        <?php endif ?>
+        <?php if ($d['unit'] !== ''): ?><span id="unit-<?= html($key) ?>"><?= html($d['unit']) ?></span><?php endif ?>
+      </div>
+      <?php if ($invalid): ?><strong class="invalid" id="error-<?= html($key) ?>"><?= html($error->getMessage()) ?></strong><?php endif ?>
+    </div>
+  </div>
+<?php endforeach ?>
+<input type="hidden" name="fields_end" value="1">
+<?php if ($error): ?>
+  <?php foreach (fieldInputLabels($input) as $key => $label): ?>
+    <?php if (preg_match('/^(?:field|state)_([0-9]+)$/', $key, $m) && !isset($fieldForm['definitions'][$m[1]]) && $input[$key] !== ''): ?>
+      <p class="alert"><?= html($label) ?>は現在利用できません。送信内容を控えてください。<?= html($input[$key]) ?></p>
+    <?php endif ?>
+  <?php endforeach ?>
+<?php endif ?>

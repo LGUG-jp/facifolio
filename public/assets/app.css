@@ -73,7 +73,7 @@ header {
 .heading { justify-content: space-between; }
 .actions { justify-content: flex-end; border-top: var(--line); padding-top: var(--space-4); }
 .actions a, .search a { display: inline-flex; align-items: center; min-height: var(--control); }
-button, .button, input:not([type=checkbox]), select {
+button, .button, input:not([type=checkbox]), select, textarea {
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   min-height: var(--control);
@@ -115,6 +115,8 @@ dialog.sheet::backdrop { background: color-mix(in srgb, var(--color-primary) 50%
 .steps [aria-current] { border-color: currentColor; color: var(--color-accent); font-weight: bold; }
 .fields { gap: var(--space-3); }
 .field { gap: var(--space-1); }
+.field-value { display: flex; align-items: center; gap: var(--space-2); }
+.field-value > input, .field-value > select { flex: 1; min-width: 0; }
 label { font-weight: bold; }
 .required { display: inline-block; margin-left: var(--space-2); font-size: var(--text-caption); color: var(--color-danger-fg); }
 .choice { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: var(--space-2); }
@@ -193,5 +195,5 @@ summary:hover, nav a:hover { background: var(--color-accent-subtle); }
 }
 @media (pointer: coarse) {
   :root { --control: 2.75rem; }
-  input:not([type=checkbox]), select { font-size: var(--text-h2); }
+  input:not([type=checkbox]), select, textarea { font-size: var(--text-h2); }
 }

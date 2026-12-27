@@ -64,17 +64,12 @@ function completeSetup(PDO $db, array $wizard, string $key): array
     $db->prepare('INSERT INTO memberships(user_id, department_id) VALUES (?, ?)')->execute([$staff, $department]);
     $db->prepare("INSERT INTO user_department_roles VALUES (?, ?, 'park', 'staff')")->execute([$staff, $department]);
     $application = $db->prepare("INSERT INTO template_applications VALUES (?, ?, ?, 'setup', ?, ?)");
-    $master = $db->prepare('INSERT INTO master_items(domain, template_key, category, name, semantic_role) VALUES (?, ?, ?, ?, ?)');
     foreach ($templates as $domain => $template) {
       $equipment = $template['equipment'] ?? [];
       $application->execute([$domain, $template['version'], nowJst(), count($template['items']) + count($equipment), $key]);
-      foreach ($template['items'] as $item => $name) {
-        $role = $domain === 'common' ? substr($item, strlen('common.mgmt.')) : null;
-        $master->execute([$domain, $item, $template['category'], $name, $role]);
-      }
-      foreach ($equipment as $item => $name) {
-        $role = $item === 'park.etype.playground' ? 'playground_target' : null;
-        $master->execute([$domain, $item, 'equipment_type', $name, $role]);
+      $keys = array_keys($template['items'] + $equipment);
+      if (addStandardMasters($db, $domain, $template, $keys) !== $keys) {
+        throw new HttpError(409, '標準設定が既に存在します。初期設定の状態を確認してください。');
       }
     }
     $codes = [

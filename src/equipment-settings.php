@@ -13,8 +13,8 @@ function equipmentTypes(PDO $db, bool $includeInactive = false): array
 function requireEquipmentAdmin(PDO $db, array $user): void
 {
   if (!$user['is_admin'] || !$db->query('SELECT parks_enabled FROM app_settings WHERE id = 1')->fetchColumn()) {
-    securityLog('equipment_settings_denied', $user['id']);
-    throw new HttpError(403, '設備設定を利用できません。');
+    securityLog('settings_denied', $user['id']);
+    throw new HttpError(403, 'この設定を利用できません。');
   }
 }
 

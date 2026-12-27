@@ -2,7 +2,7 @@
 const pendingSaves = new WeakMap()
 document.addEventListener('submit', async event => {
   const form = event.target
-  if (!form.matches('form[action="/?page=edit"], form[action="/?page=equipment"]')) return
+  if (!form.matches('form[action="/?page=edit"], form[action="/?page=equipment"], form[action="/?page=fields"], form[action="/?page=new"]')) return
   event.preventDefault()
   const button = form.querySelector('button')
   if (!button || button.disabled) return
@@ -24,7 +24,7 @@ document.addEventListener('submit', async event => {
     const detail = response.headers.get('X-FaciFolio-Detail')
     if (response.status === 204 && detail?.startsWith('/?page=parks&')) {
       form.dataset.saved = 'true'
-      location.replace(detail + '#detail')
+      location.replace(detail.includes('#') ? detail : detail + '#detail')
       return
     }
     if (response.headers.has('X-FaciFolio-Error')) {
@@ -37,6 +37,7 @@ document.addEventListener('submit', async event => {
   if (reply?.querySelector('main .alert:not([hidden])')) {
     document.title = reply.title
     document.body.replaceWith(reply.body)
+    document.dispatchEvent(new Event('facifolio:form'))
     document.querySelector('main .alert').focus()
     return
   }
@@ -49,6 +50,7 @@ document.addEventListener('submit', async event => {
     if (!warning.querySelector('dl')) {
       const values = document.createElement('dl')
       for (const select of form.querySelectorAll('select')) {
+        if (select.closest('[hidden]')) continue
         const label = document.createElement('dt')
         label.textContent = select.labels[0].firstChild.textContent
         const selected = document.createElement('dd')

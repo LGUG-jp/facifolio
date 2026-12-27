@@ -1,0 +1,136 @@
+import { editFixture, hidden } from './fixture.mjs'
+
+const app = await editFixture(3)
+const { sql, actors: [{ request: admin }, { request: staff }, { request: second }] } = app
+const page = 'master-settings'
+let checks = 0
+function check(value, reason) {
+  if (!value) throw Error(reason)
+  checks++
+}
+
+try {
+  sql("INSERT INTO template_applications VALUES ('park',1,'2026-01-01','setup',1,'fixture'), ('common',1,'2026-01-01','setup',1,'fixture')")
+  sql("INSERT INTO departments(name,effective_from) VALUES ('緑地課','2000-01-01')")
+  sql('UPDATE users SET is_admin=1 WHERE id IN (1,3)')
+  sql('UPDATE memberships SET active=0 WHERE user_id=3')
+  const csrf = hidden((await admin(page)).body, 'csrf')
+  const other = hidden((await second(page)).body, 'csrf')
+  const base = { csrf, action: 'preview', kind: 'facility_type', name: '緑地', sort_order: '1', active: '1' }
+  const prepare = (values, request = admin) => request(page, { ...base, ...values })
+  const commit = (response, action = 'apply') => ({ csrf: hidden(response.body, 'csrf'), nonce: hidden(response.body, 'nonce'), action })
+  const save = async values => {
+    const preview = await prepare(values)
+    if (preview.status !== 200 || !preview.body.includes('この内容で確定')) throw Error('確認画面が開けない ' + values.kind)
+    const response = await admin(page, commit(preview))
+    if (response.status !== 303) throw Error('設定を保存できない ' + values.kind)
+  }
+  check((await staff(page)).status === 403 && (await staff(page, { ...base, csrf: hidden((await staff('parks')).body, 'csrf') })).status === 403,
+    '業務権限だけでは設定を開けず直接投稿も不可')
+  check((await prepare({ csrf: '' })).status === 403, 'CSRF を検証')
+  check((await prepare({ kind: 'unknown' })).status === 404, '分類の許可リスト')
+  check((await prepare({ name: '　' })).body.includes('href="#name"'), '空白の名称を拒否しエラーから入力に移動')
+  check((await prepare({ sort_order: '-1' })).status === 422, '負の表示順を拒否')
+  check((await prepare({ department_id: '1' })).status === 422, '公園種別の部署独自追加をサーバーで拒否')
+  const stale = await prepare({ name: '先の入力' })
+  const first = await prepare({ name: '<緑地>' })
+  const expired = await admin(page, { ...base, ...commit(stale), name: '先の入力' })
+  check(expired.status === 409 && expired.body.includes('先の入力'), '無効な確認画面は入力を保ち、現在の確認を失効させない')
+  check(first.body.includes('&lt;緑地&gt;') && sql('SELECT count(*) FROM master_items') === '0', '確認でHTMLをエスケープし、未確定のまま')
+  check((await admin(page, commit(first, 'revise'))).body.includes('&lt;緑地&gt;')
+    && (await admin(page, commit(first))).status === 409, '戻った入力は保持し古い確認は失効')
+  const pending = commit(await prepare({}))
+  const busy = await app.withLock('IMMEDIATE', () => admin(page, pending))
+  check(busy.status === 503 && hidden(busy.body, 'nonce') === pending.nonce, '競合と書込待ち超過を区別し同じ確認を再送可能')
+  check((await admin(page, { ...pending, name: '差し替え', kind: 'area' })).status === 303
+    && sql("SELECT count(*) FROM master_items WHERE category='facility_type' AND name='緑地'") === '1', '確定時に確認済みの内容だけを使う')
+  check((await admin(page, pending)).status === 409 && sql('SELECT count(*) FROM master_items') === '1', '同じ操作の再送で重複しない')
+  check((await prepare({})).error === 'BUSINESS_DUPLICATE', '同一範囲で同名の登録を拒否')
+  const edit = { id: '1', expected_version: '1', name: '森林公園' }
+  check((await prepare({ ...edit, active: '0' })).status === 422, '最後の種別を無効化できない')
+  check((await prepare({ ...edit, kind: 'area' })).status === 404, '別の分類のIDを拒否')
+  sql('UPDATE facilities SET type_master_id=1 WHERE id=1')
+  const before = await prepare(edit)
+  check(before.body.includes('登録済み台帳</dt><dd>1 件') && before.body.includes('分類履歴</dt><dd>1 件'), '登録済み台帳と履歴の件数')
+  sql('UPDATE facilities SET type_master_id=1 WHERE id=2')
+  check((await admin(page, commit(before))).error === 'VERSION_CONFLICT', '影響件数が増えたら再確認')
+  const restricted = await prepare({ ...edit, csrf: other }, second)
+  check(restricted.body.includes('閲覧権限がないため') && !restricted.body.includes('登録済み台帳</dt>'), '管理者だけでは台帳件数を開示しない')
+  const revoked = commit(await prepare(edit))
+  sql('UPDATE users SET is_admin=0 WHERE id=1')
+  check((await admin(page, revoked)).status === 403 && sql('SELECT version FROM master_items') === '1', '管理資格失効後に更新できない')
+  sql('UPDATE users SET is_admin=1 WHERE id=1')
+  sql("CREATE TRIGGER audit_failure BEFORE INSERT ON audit_events WHEN NEW.action='master.save' BEGIN SELECT RAISE(ABORT,'失敗'); END")
+  check((await admin(page, commit(await prepare(edit)))).status === 500 && sql('SELECT version FROM master_items') === '1', '監査失敗は全件取消')
+  sql('DROP TRIGGER audit_failure')
+  await save(edit)
+  check((await second(page, commit(restricted))).error === 'VERSION_CONFLICT'
+    && (await prepare({ ...edit, name: '別名' })).error === 'VERSION_CONFLICT'
+    && sql("SELECT count(*) FROM audit_events WHERE action='master.conflict' AND target_id=1") === '3', '確認前後の版競合を監査')
+  check(sql('SELECT type_name FROM classification_history WHERE facility_id=1') === '緑地', '改名前の履歴を保持')
+  await save({ ...edit, expected_version: '2', scope_department: '1', hidden: '1' })
+  check(sql('SELECT department_id FROM master_hidden WHERE master_id=1') === '1', '部署だけを非表示')
+  await save({ kind: 'area' })
+  await save({ kind: 'area', name: '東', parent_id: '2' })
+  await save({ kind: 'area', name: '東', parent_id: '3' })
+  check((await prepare({ kind: 'area', name: '南', parent_id: '4' })).status === 422, '4階層目を拒否')
+  check((await prepare({ kind: 'area', id: '2', expected_version: '1', active: '0' })).status === 422, '有効な子地域を孤立させない')
+  await save({ kind: 'work_type', department_id: '1', name: '巡回' })
+  await save({ kind: 'work_type', department_id: '2', name: '巡回' })
+  check(sql("SELECT count(DISTINCT id) FROM master_items WHERE name='巡回'") === '2'
+    && (await prepare({ kind: 'work_type', name: '巡回' })).status === 422, '別部署で同名別ID、共通との重複は拒否')
+  const person = { kind: 'person', person_type: 'external', name: '架空 一郎', can_work: '1', can_inspect: '1', note: '外部' }
+  await save(person)
+  await save({ ...person, department_id: '2', person_type: 'internal', can_inspect: '0' })
+  check(sql('SELECT count(*) FROM persons') === '2' && sql('SELECT count(*) FROM users') === '3'
+    && sql("SELECT count(*) FROM audit_events WHERE details LIKE '%架空 一郎%'") === '0', '同姓同名の人物は別IDで登録し認証と分離、監査に氏名を複製しない')
+  check((await prepare({ ...person, can_work: '0', can_inspect: '0' })).status === 422, '人物の用途が必要')
+  await save({ ...person, id: '1', expected_version: '1', scope_department: '2', hidden: '1' })
+  check(sql('SELECT department_id FROM person_hidden WHERE person_id=1') === '2', '人物の利用部署を制限')
+  await save({ kind: 'vendor', name: '架空組合' })
+  check((await prepare({ kind: 'vendor', name: '架空組合' })).status === 422, '委託先名重複を拒否')
+  const field = { kind: 'field', name: '面積', target_entity: 'facility', target_type_id: '1', data_type: 'number',
+    unit: '㎡', is_required: '0', value_state_mode: 'extended' }
+  for (const patch of [{ data_type: 'text' }, { unit: 'm'.repeat(21) }, { data_type: 'invalid' }, { target_entity: 'equipment' },
+    { target_type_id: '2' }, { value_state_mode: 'other' }, { name: '字'.repeat(61) }]) {
+    check((await prepare({ ...field, ...patch })).status === 422, '項目定義の不正値 ' + Object.keys(patch)[0])
+  }
+  await save(field)
+  const required = { ...field, id: '1', expected_version: '1', is_required: '1' }
+  const warning = await prepare(required)
+  check(warning.body.includes('うち未入力</dt><dd>2 件') && warning.body.includes('消せません'), '必須化前に未入力の件数と挙動を確認')
+  sql("INSERT INTO custom_field_values(field_id,facility_id,value_state) VALUES (1,1,'unknown')")
+  check((await admin(page, commit(warning))).status === 409, '必須化の確認中に未入力件数が変わったら拒否')
+  check((await prepare({ ...required, value_state_mode: 'standard' })).status === 422, '不明のまま通常に縮小できない')
+  await save({ ...required, name: '敷地面積', unit: 'm²' })
+  check(sql('SELECT label FROM field_value_history') === '面積', '改名・単位表記の統一後も記録時の名称を保持')
+  sql('DELETE FROM custom_field_values')
+  for (const patch of [{ data_type: 'integer' }, { unit: 'cm' }, { target_type_id: '' }]) {
+    check((await prepare({ ...required, expected_version: '2', ...patch })).status === 422, '消去後も型・単位・対象を保持')
+  }
+  const select = { ...field, name: '地盤', data_type: 'select', unit: '' }
+  check((await prepare(select)).status === 422 && (await prepare({ ...select, options: '砂\n砂' })).status === 422, '選択肢なし・重複を拒否')
+  await save({ ...select, options: '砂\r\n土' })
+  const option = { kind: 'option', field_id: '2', id: '1', name: '砂質', expected_version: '1', active: '0' }
+  sql("INSERT INTO custom_field_values(field_id,facility_id,value_state,option_id) VALUES (2,1,'entered',1)")
+  await save(option)
+  check(sql('SELECT option_label FROM field_value_history WHERE field_id=2') === '砂'
+    && sql('SELECT option_id FROM custom_field_values') === '1'
+    && sql('SELECT version FROM custom_field_definitions WHERE id=2') === '2', '選択肢の改名・無効化で値と履歴を保持し親の版を加算')
+  check((await prepare({ ...option, id: '2', name: '土', expected_version: '2' })).status === 422, '選択肢は1件以上有効')
+  check((await prepare({ ...option, active: '1' })).status === 409, '選択肢更新も親の版を検証')
+  await save({ kind: 'inspection_type', name: '日常点検' })
+  await save({ kind: 'inspection_type', name: '定期点検' })
+  const inspection = sql("SELECT id FROM master_items WHERE name='日常点検'")
+  await save({ kind: 'inspection_type', id: inspection, name: '通常点検', expected_version: '1', active: '0' })
+  check(sql("SELECT count(*) FROM master_items WHERE name='通常点検' AND category='inspection_type' AND active=0 AND domain='park'") === '1',
+    '点検種別の登録・改名・無効化')
+  sql("INSERT INTO master_items(domain,template_key,category,name) VALUES ('park','park.etype.fixture','equipment_type','外灯')")
+  const equipment = sql("SELECT id FROM master_items WHERE name='外灯'")
+  await save({ kind: 'equipment_type', id: equipment, expected_version: '1', scope_department: '1', hidden: '1' })
+  check(sql("SELECT count(*) FROM master_hidden h JOIN master_items m ON m.id=h.master_id WHERE h.department_id=1 AND m.name='外灯' AND m.version=2") === '1'
+    && !(await staff('equipment&mode=new&id=1&department_id=1')).body.includes('外灯'), '設備種別の編集は分け、部署別の候補表示だけを反映')
+} finally {
+  await app.dispose()
+}
+console.log(`master-settings: ${checks} 件検証`)

@@ -26,6 +26,18 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
       <?php if ($v['canCreate']): ?><a href="/?page=new&amp;department_id=<?= html($v['departmentId']) ?>">公園の登録</a><?php endif ?>
       <?php if ($selected): ?><a href="#detail">選択中の公園へ</a><?php endif ?>
     </details>
+    <?php if (!empty($v['missingFields'])): ?>
+      <details>
+        <summary>必須項目未入力（<?= count($v['missingFields']) ?>件）</summary>
+        <?php foreach ($v['missingFields'] as $missing):
+          $anchor = $missing['equipment_id'] === null ? '#detail' : '#equipment-' . $missing['equipment_id'];
+          ?>
+          <a href="<?= html($listUrl . '&id=' . $missing['park_id'] . $anchor) ?>"><?= html($missing['name']) ?>
+            （台帳ID <?= html($missing['park_id']) ?><?= $missing['equipment_id'] ? ' ／ 設備ID ' . html($missing['equipment_id']) : '' ?>）
+            <?= html($missing['label']) ?>（項目ID <?= html($missing['id']) ?>）</a>
+        <?php endforeach ?>
+      </details>
+    <?php endif ?>
   </nav>
   <details class="results" open>
     <summary id="results">公園一覧<?php if (!$error): ?>（<?= count($v['parks']) ?>件）<?php endif ?></summary>
@@ -59,10 +71,19 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
         <dt>版</dt><dd><?= html($selected['version']) ?></dd>
         <dt>所管部署</dt><dd><?= html($selected['department']) ?></dd>
         <dt>登録日時</dt><dd><time datetime="<?= html($selected['created_at']) ?>"><?= html((new DateTimeImmutable($selected['created_at']))->format('Y年n月j日 H:i:s')) ?></time></dd>
+        <?php foreach (PARK_CLASSIFICATIONS as $key => [, $label]): ?>
+          <?php if (isset($selected[$key])): ?>
+            <dt><?= html($label) ?></dt>
+            <dd><?= html($selected[$key . '_name']) ?>（ID <?= html($selected[$key]) ?>）</dd>
+          <?php endif ?>
+        <?php endforeach ?>
+        <?php $entity = 'facility'; $row = $selected; require __DIR__ . '/fields-detail.php' ?>
       </dl>
+      <?php $fieldsUrl = '/?page=fields&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']); ?>
       <div class="actions">
         <?php if ($v['canCreate']): ?>
           <a class="button" href="<?= html('/?page=edit&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q'])) ?>">公園名を編集</a>
+          <a class="button secondary" href="<?= html($fieldsUrl) ?>">分類と追加項目を編集</a>
         <?php endif ?>
         <?php if ($inResults): ?>
           <a href="#park-<?= html($selected['id']) ?>">一覧の選択行へ</a>
