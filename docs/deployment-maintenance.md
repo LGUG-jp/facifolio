@@ -32,7 +32,8 @@
 
 **Docker**：搬入先の専用ホストで、出力先に移動する。以下の `image` は `manifest.json` にあるタグを使う。
 `/srv/facifolio` は空のローカル領域とし、実行ユーザー（既定 UID・GID 33）だけが書き込めるようにする。
-閉域での起動にビルド用ファイルは不要。ループバックのポートに庁内の HTTPS 終端から接続する。
+閉域での起動にビルド用ファイルは不要。ホストへのポート公開は行わない。
+同じ Linux ホストの HTTPS 終端から専用ブリッジ内の `web` のアドレス（8080 番）へ接続する。再作成のたびにアドレスを確認し、接続先に反映する。
 
 ```sh
 export FACIFOLIO_DATA=/srv/facifolio/data
@@ -41,6 +42,7 @@ image=$(docker compose -f compose.yml config --images)
 docker run --rm --pull=never --network none --log-driver=none -v /srv/facifolio:/state "$image" php bin/console.php init /state/data
 docker compose -f compose.yml run --rm --no-deps web php bin/console.php check
 docker compose -f compose.yml up -d --no-build --pull never
+docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose -f compose.yml ps -q web)"
 ```
 
 `config` は読取専用で、実データのディレクトリは個別にマウントする。

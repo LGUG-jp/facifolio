@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { isIPv4 } from 'node:net'
 import { isAbsolute, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { client, hidden } from './fixture.mjs'
@@ -39,7 +40,7 @@ function init() {
   assert.ok(process.platform === 'linux' && process.getuid() !== 0 && process.getgid() !== 0, 'Linux の非特権ユーザーで実行してください')
   Object.assign(env, {
     DOCKER_HOST: 'unix:///var/run/docker.sock', COMPOSE_DISABLE_ENV_FILE: '1',
-    FACIFOLIO_DATA: data, FACIFOLIO_PORT: '0',
+    FACIFOLIO_DATA: data,
     FACIFOLIO_UID: String(process.getuid()), FACIFOLIO_GID: String(process.getgid()),
   })
   assert.ok(compose('config', '--images') === tag, 'Compose の版が一致しません')
@@ -66,9 +67,9 @@ async function start() {
   const id = compose('ps', '-q', 'web')
   assert.ok(id && id !== container, 'コンテナが起動・再作成されていません')
   container = id
-  const address = compose('port', 'web', '8080')
-  assert.ok(/^127\.0\.0\.1:\d+$/.test(address), 'ループバックの公開ポートを確認できません')
-  const host = `http://${address}`
+  const address = run('docker', 'inspect', '-f', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', id)
+  assert.ok(isIPv4(address), '内部ネットワークのアドレスを確認できません')
+  const host = `http://${address}:8080`
   for (let i = 0; i < 50; i++) {
     try {
       const response = await fetch(host, { redirect: 'manual', signal: AbortSignal.timeout(2000) })
