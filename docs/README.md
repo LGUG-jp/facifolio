@@ -15,7 +15,7 @@
 | 同時編集・競合制御・性能検証 | [concurrency-and-reliability.md](concurrency-and-reliability.md) |
 | 画面・UI・デザイン | [ui-design.md](ui-design.md)（付属：[共通デザインシステム](design-system/tokens-and-components.md)） |
 | 開発の段階・優先順位 | [roadmap.md](roadmap.md) |
-| 開発環境・検証・レビュー方法 | [development.md](development.md) |
+| 開発環境・検証・レビュー方法 | [development.md](development.md)（付属：[検証計画案](verification.md)） |
 | 維持すべき品質条件 | [quality-invariants.md](quality-invariants.md) |
 | Git/GitHub・並行作業・権限 | [repository-rules.md](repository-rules.md) |
 | AIに委任する作業 | [AGENTS.md](../AGENTS.md) |

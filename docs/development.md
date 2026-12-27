@@ -8,22 +8,37 @@
 
 本番アプリケーションの実行・ビルド・DB環境は技術選定後に追記する。
 
-### モックアップの JavaScript 構文チェック（任意）
+### 文書とモックアップの検査（任意）
 
-Node.js が使える場合は、リポジトリのルートで次のコマンドを実行すると、v0.7 の HTML に埋め込まれたスクリプトを実行せずに構文を確認できる。
+リポジトリのルートで、変更範囲に応じて次のいずれかを実行する。
+[検査スクリプト](../scripts/check.mjs)は Node.js の標準機能を使い、文書の検査には Git も使う。
+追加パッケージは不要。
 
 ```sh
-node -e "
-const fs = require('node:fs')
-const html = fs.readFileSync('prototype/facifolio-mockup-v0.7.html', 'utf8')
-const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)]
-if (scripts.length === 0) throw new Error('スクリプトが見つかりません')
-for (const [, source] of scripts) new (require('node:vm').Script)(source)
-console.log(scripts.length + ' 件の構文チェックに成功しました')
-"
+node scripts/check.mjs docs       # Markdown の相対リンク
+node scripts/check.mjs prototype  # v0.7 の JavaScript 構文
+node scripts/check.mjs            # 上記の両方
 ```
 
-このコマンドは属性のない `<script>` 要素を対象とする。画面操作や `localStorage` への保存は確認できない。
+- `docs` は Git 管理下の Markdown と、無視されていない新規 Markdown（拡張子 `.md`）を調べる。
+  1 行内の `[説明](相対パス)` 形式を対象に、リンク先のファイル名と存在を確認する。
+  空白や丸括弧を含むパス、参照形式、見出しのアンカー、外部 URL は検査しない。
+  新規ファイルも対象になるため、提出前に Git の差分と追加漏れを確認する。
+- `prototype` は HTML コメントの外にある属性のない `<script>` 要素を対象に、コードを実行せずに構文を確認する。
+  コメント内にしかスクリプトがない場合は対象 0 件として失敗する。
+  画面操作や `localStorage` への保存は確認できない。
+
+指定した検査の対象が 0 件、リンク切れ、構文エラー、対象外のスクリプト形式などで異常終了する。
+引数なしで文書の検査に失敗した場合、構文検査は未実施となる。
+公開 push 前には、[リリース方針](release.md)に従って[履歴と公開対象の秘密情報検査](verification.md#公開前の秘密情報検査)も行う。
+
+検査スクリプトの変更時は、Node.js の標準テストランナーと Git で[回帰テスト](../scripts/check.test.mjs)を実行する。
+一時ディレクトリ内に架空の文書と HTML を作り、正常時の件数と異常時の終了コードを確認する。
+個別実行でも成功件数を[必須件数](../scripts/run-tests.mjs)と照合し、失敗・取消・スキップ・未実装がないことを確認する。
+
+```sh
+node scripts/check.test.mjs
+```
 
 ## 技術選定で決めること
 
@@ -63,7 +78,32 @@ console.log(scripts.length + ' 件の構文チェックに成功しました')
 
 ローカルでは作業中の直接影響範囲の確認を行う。CIはPRやリリースの共通検証を担い、原因切り分けや環境差の確認が必要な場合を除き、同じ検査の重複実行を求めない。実行対象・出力・終了条件から必要な検証の実施を確認し、未実施・失敗・取消・必須テスト0件や全件スキップを成功扱いしない。一部の必須テストのスキップも検証未完了とする。
 
-現時点では本番コード・CIは存在しない。技術選定後、lint・テスト・ビルドの入口、テスト配置、必要なCI、外部Actionの固定と最小権限を定める。本実装または実用目的の継続開発・保守の開始前に秘密情報の機械検査を整備し、少なくともマージ前に対象変更を検査する。公開リポジトリでの設計・試作も、公開push・PR前の秘密情報の機械検査は [リリース方針](release.md) に従う。技術選定に依存するCIや特定ツールの導入は必要性に応じて行う。この移行条件は [#2](https://github.com/LGUG-jp/facifolio/issues/2) の本実装移行判定で確認する。
+### PR の共通検査
+
+[GitHub Actions の設定](../.github/workflows/verify.yml)は、PR の追加履歴（コミットメッセージ、作成者・コミッター情報、ファイル差分）とマージ結果の秘密情報検査、文書とモックアップの検査、検査スクリプトの回帰テストを順に実行する。
+共通検査を手元で確認するときは、Node.js 24、Git、[Gitleaks CLI](verification.md#準備) を用意し、リポジトリのルートで実行する。
+以下は現在の先端までの全履歴と、未コミットの変更を含む作業ディレクトリを調べる例。
+公開前には[検査範囲](verification.md#実行範囲)を実際の履歴と生成物に合わせる。
+
+```sh
+node scripts/check-secrets.mjs git HEAD
+node scripts/check-secrets.mjs dir .
+node scripts/check.mjs
+node scripts/run-tests.mjs
+```
+
+各コマンドの終了コードと件数を確認し、異常があればその段階で止める。
+[必須テストの判定](../scripts/run-tests.mjs)では、文書とモックアップ、秘密情報検査、判定処理自体の 3 群をファイルごとに集計する。
+Node.js が空ファイルを 1 件の成功と数える場合があるため、群ごとの最低件数も照合する。
+失敗、取消、スキップ、未実装（`todo`）、集計の欠落があれば合格にしない。
+必須テストを追加・統合するときは、テストと一緒に対象ファイルと最低件数を見直す。
+
+### 本実装への移行条件
+
+本番コードはまだない。
+PHP と TypeScript の検査、業務テスト、ビルドは[検証計画案](verification.md)に沿って追加する。
+本実装または実用目的の継続開発・保守の開始前に、秘密情報の機械検査を含む必須検査がマージ前に機能することを [#2](https://github.com/LGUG-jp/facifolio/issues/2) で確認する。
+公開 push・PR 前の秘密情報検査は、設計・試作段階でも[リリース方針](release.md)に従う。
 
 CIの利用枠・障害を理由に必須検証を省略しない。既存の必須条件に反しない同等検証を責任者が承認し、理由・対象・条件・結果を記録できる場合は代替できる。必須条件を無断で置換せず、必要な検証・承認が得られなければマージ・公開を保留する。
 
