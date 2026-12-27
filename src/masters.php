@@ -78,17 +78,6 @@ function fieldHistory(PDO $db, int $department, int $park): array
   return $history;
 }
 
-// 確認画面と保存処理は同じ分類・キーを扱う。点検用の分類は収録した版から展開する。
-function standardMasterGroups(array $template): array
-{
-  $groups = [$template['category'] => $template['items']];
-  if (isset($template['equipment'])) $groups['equipment_type'] = $template['equipment'];
-  foreach (['playground_type', 'inspection_type'] as $category) {
-    if (isset($template[$category])) $groups[$category] = $template[$category];
-  }
-  return $groups;
-}
-
 // 初回展開と、管理者が選択した標準設定の追加で共用する。呼出側で版・権限・監査と同じ取引に含める。
 // 配布済みテンプレートだけを渡す。外部 JSON から固定の業務意味を設定しない。
 function addStandardMasters(PDO $db, string $domain, array $template, array $selectedKeys): array
@@ -97,7 +86,7 @@ function addStandardMasters(PDO $db, string $domain, array $template, array $sel
   $duplicate = $db->prepare('SELECT 1 FROM master_items WHERE domain = ? AND category = ? AND name = ?');
   $insert = $db->prepare('INSERT INTO master_items(domain, template_key, category, name, semantic_role) VALUES (?, ?, ?, ?, ?)');
   $added = [];
-  foreach (standardMasterGroups($template) as $category => $items) {
+  foreach (standardGroups($domain, $template) as $category => $items) {
     foreach ($items as $key => $name) {
       if (!in_array($key, $selectedKeys, true)) {
         continue;

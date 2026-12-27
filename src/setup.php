@@ -36,11 +36,24 @@ function parkDefaults(): array
   return $data;
 }
 
+// 配布データにある分類だけを展開する。公園以外には遊具・点検の分類を追加しない。
+function standardGroups(string $domain, array $template): array
+{
+  $groups = [$template['category'] => $template['items']];
+  if (isset($template['equipment'])) {
+    $groups['equipment_type'] = $template['equipment'];
+  }
+  if ($domain === 'park') {
+    $groups += array_intersect_key($template, ['playground_type' => true, 'inspection_type' => true]);
+  }
+  return $groups;
+}
+
 function defaultLabels(array $templates): array
 {
   $labels = [];
   foreach (['park', 'common'] as $domain) {
-    foreach (standardMasterGroups($templates[$domain]) as $category => $items) {
+    foreach (standardGroups($domain, $templates[$domain]) as $category => $items) {
       $labels[] = MASTER_CATEGORIES[$category] . '：' . implode('、', $items);
     }
   }
@@ -68,7 +81,7 @@ function completeSetup(PDO $db, array $wizard, string $key): array
     $application = $db->prepare("INSERT INTO template_applications VALUES (?, ?, ?, 'setup', ?, ?)");
     $applied = [];
     foreach ($templates as $domain => $template) {
-      $keys = array_keys(array_merge(...array_values(standardMasterGroups($template))));
+      $keys = array_keys(array_merge(...array_values(standardGroups($domain, $template))));
       $application->execute([$domain, $template['version'], nowJst(), count($keys), $key]);
       if (addStandardMasters($db, $domain, $template, $keys) !== $keys) {
         throw new HttpError(409, '標準設定が既に存在します。初期設定の状態を確認してください。');

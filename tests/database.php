@@ -109,6 +109,7 @@ function testDatabase(string $root): void
   $templates = parkDefaults();
   $templates['park']['playground_type'] = ['park.ptype.test' => '試験遊具'];
   $templates['park']['inspection_type'] = ['park.itype.test' => '試験点検'];
+  dbCheck(!isset(standardGroups('facility', $templates['park'])['inspection_type']), '公園以外に点検分類を展開しない');
   $labels = defaultLabels($templates);
   dbCheck(in_array('遊具種別：試験遊具', $labels, true) && in_array('点検種別：試験点検', $labels, true)
     && addStandardMasters($old, 'park', $templates['park'], ['park.itype.test']) === ['park.itype.test']
