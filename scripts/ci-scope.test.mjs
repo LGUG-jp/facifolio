@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { isLight } from './ci-scope.mjs'
 
 const script = fileURLToPath(new URL('./ci-scope.mjs', import.meta.url))
 
@@ -43,6 +44,14 @@ test('文書・試作の混在と日本語・空白のあるパスは軽量検�
   add('prototype/ui-comparison/tests/measure.cjs')
   commit()
   assert.equal(detect(), 'scope=light')
+})
+
+test('Windows で展開できない名前や長いパスは文書・試作でも全検証', () => {
+  for (const path of ['docs/12:30.md', 'docs/AuX.md', 'prototype/COM1.js', 'docs/nul /例.md',
+    'docs/LPT0.md', 'docs/末尾./例.md', 'docs/ab\\cd.md', 'docs/a?.md', `docs/${'a'.repeat(215)}.md`]) {
+    assert.equal(isLight(path), false, path)
+  }
+  assert.equal(isLight('docs/auxiliary/概要.md'), true)
 })
 
 test('最後のコミットが文書だけでも、先行する本体変更を含めて全検証', t => {
