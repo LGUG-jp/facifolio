@@ -39,7 +39,15 @@ declare(strict_types=1);
       <?php csrfInput() ?>
       <input type="hidden" name="nonce" value="<?= html($v['preview']['nonce']) ?>">
       <?php if ($error): ?>
-        <p class="alert" tabindex="-1" role="alert" autofocus><?= html($error->getMessage()) ?></p>
+        <p class="alert" tabindex="-1" role="alert" autofocus>
+          <?php if ($error->status === 500): ?>
+            <?= html($error->getMessage()) ?> 保存結果を確認し、解決しない場合は管理者に障害識別子 <code><?= html(requestId()) ?></code> をお知らせください。
+          <?php elseif (str_starts_with($error->field, 'take-')): ?>
+            <a href="#<?= html($error->field) ?>"><?= html($error->getMessage()) ?></a>
+          <?php else: ?>
+            <?= html($error->getMessage()) ?>
+          <?php endif ?>
+        </p>
       <?php endif ?>
       <p>選ばなかった設定と既存値は変わりません。新規の必須項目は対象台帳の未入力一覧に反映します。</p>
       <?php foreach ($v['preview']['plan'] as $i => $entry):

@@ -77,10 +77,13 @@ try {
   check((await to(page, { ...commit, nonce: 'x' })).status === 409, '別タブの確認を拒否')
   const noParent = { action: 'apply', csrf, nonce: commit.nonce, take_0: 'on', take_2: 'on' }
   const failed = await to(page, noParent)
-  check(failed.body.includes('name="take_2" checked') && hidden(failed.body, 'nonce') === commit.nonce, '入力エラーでも選択を維持')
+  check(failed.body.includes('href="#take-2"') && failed.body.includes('name="take_2" checked') && hidden(failed.body, 'nonce') === commit.nonce, '入力エラーでも選択を維持')
   check(failed.status === 422 && b.sql('SELECT name FROM master_items WHERE id=1') === '小公園', '参照先がなければ名称更新も取消')
   b.sql("CREATE TRIGGER fail_import BEFORE INSERT ON audit_events WHEN NEW.action='settings.import' BEGIN SELECT RAISE(ABORT,'fail'); END")
-  check((await to(page, commit)).status === 500 && b.sql('SELECT count(*) FROM master_items') === '3', '監査失敗で全件取消')
+  const failure = await to(page, commit)
+  check(/<dialog[^>]*>[\s\S]*?role="alert" autofocus>[^<]*保存結果を確認[^<]*障害識別子 <code>[0-9a-f]{32}/.test(failure.body),
+    '障害時は差分画面内でも識別子と復旧案内を提示')
+  check(failure.status === 500 && b.sql('SELECT count(*) FROM master_items') === '3', '監査失敗で全件取消')
   b.sql('DROP TRIGGER fail_import')
   check((await to(page, commit)).status === 303, '選択した設定を追加')
   check((await to(page, commit)).status === 409 && b.sql('SELECT count(*) FROM custom_field_options') === '2', '再送でも重複しない')
