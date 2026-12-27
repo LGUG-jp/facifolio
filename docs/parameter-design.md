@@ -111,7 +111,7 @@ SQLite（`PRAGMA foreign_keys = ON`）を前提とした論理構造。物理テ
 | **3. 部署・認可境界** | `departments`, `users`, `user_department_roles`, `department_settings` | `department_id`, `user_id`, `domain`, `role`, `is_active`, `(department_id, domain, setting_key)`, `setting_value`, `version` | 兼務部署でも `(department_id, domain, setting_key)` で部署別設定を領域分離し、別部署・別領域の台帳・候補・添付・CSV への越権をサーバー側で拒否（#10 と整合） |
 | **4. 施設・設備の親子関係** | `facilities`, `equipments` | `facilities(id, management_no, domain, department_id, type_master_id, area_master_id, name, status, version)` / `equipments(id, facility_id, management_no, name, type_master_id, status, version)` | 施設 1:N 設備。`area_master_id` は任意（地域なしの自治体対応）。内部 ID と管理番号を分離。設備の所属施設不一致を拒否。履歴参照のある親を無条件に物理削除しない |
 | **5. 分類・地域マスタ** | `master_items` | `id`, `category`, `domain`, `parent_id`（任意）, `name`, `semantic_role`, `sort_order`, `is_active`, `template_key`, `version` | 施設/公園種別・設備種別・任意の地域階層を同構造で表現。種別を追加・改名・無効化後も既存台帳・履歴・CSV 列が壊れないこと。`version` で楽観ロック（#19） |
-| **6. カスタム項目（1 件）** | `custom_field_definitions`, `custom_field_values` | 定義：`id`, `target_entity`, `domain`, `target_type_id`（NULL 可）, `label`, `data_type`, `unit`, `value_state_mode`, `is_required`, `is_active`, `version`<br>値：`UNIQUE(entity_type, entity_id, field_id)`, `value_state`（`entered`/`unknown`/`none`/`unentered`）, `value_raw`, `version` | 自治体 A：`integer`（便器数）、自治体 B：`boolean`（タイマー有無）で、未入力・不明・なし・0・実測値の区別と、定義改名・無効化後の値保持・CSV 出力を確認。未入力の物理表現（行不在または `unentered` 行のどちらか一方に統一）と親台帳 `version` を含む楽観ロック単位は #19・#20 で確定 |
+| **6. カスタム項目（1 件）** | `custom_field_definitions`, `custom_field_values` | 定義：`id`, `target_entity`, `domain`, `target_type_id`（NULL 可）, `label`, `data_type`, `unit`, `value_state_mode`, `is_required`, `is_active`, `version`<br>値：`UNIQUE(entity_type, entity_id, field_id)`, `value_state`（`entered`/`unknown`/`none`）, `value_raw` | 自治体 A：`integer`（便器数）、自治体 B：`boolean`（タイマー有無）で、未入力・不明・なし・0・実測値の区別と、定義改名・無効化後の値保持・CSV 出力を確認。未入力は行不在とし、値の更新は親台帳の `version` で競合を検知する |
 | **7. 業務履歴（代表 1 種）** | `inspections`（最小点検履歴） | `id`, `facility_id`, `equipment_id`（任意）, `inspected_at`, `department_id_at_event`, `department_name_at_event`, `type_id_at_event`, `type_name_at_event`, `snapshot_source`, `version` | 本格的な点検機能設計ではなく、[ADR 0002](adr/0002-parameter-and-history-preservation.md) の対象属性限定スナップショットを検証する最小構成。マスタ改名・無効化や所管変更後も過年度集計と現行追跡が両立し、スナップショットを認可判定に使わないことを確認 |
 | **8. 添付ファイル関連** | `attachments` | `id`, `facility_id`, `equipment_id`（任意）, `storage_key`, `original_filename`, `mime_type`, `size_bytes`, `created_by`, `created_at` | 非公開領域（`storage_path`）に保存。設備指定時は `equipment.facility_id == facility_id` を強制。直接 URL でも認可検証を通す |
 | **9. 一括・CSV 重複防止** | `import_jobs` | `id`, `idempotency_key`, `operation_type`, `domain`, `department_id`, `request_hash`, `status`, `row_count`, `result_summary_json`, `created_by`, `created_at` | 下記の冪等性キー契約に従い重複登録を防止（#19 と整合）。全件検証通過後に 1 トランザクションで確定し、確定時に再認可・再検証・競合検知を行う |
@@ -351,7 +351,7 @@ SQLite（`PRAGMA foreign_keys = ON`）を前提とした論理構造。物理テ
 ### 5.4 値の状態と更新操作の分離、設定変更前の影響確認
 
 - **データの値の状態（5 区分）**：`unentered`（未入力）、`unknown`（不明）、`none`（なし）、`entered` + `0`、`entered` + 実測値。
-  - ※未入力の物理表現（`custom_field_values` の行不在とするか `unentered` 行を保持するか）は #20 でいずれか一方に統一し、論理契約・API・CSV では同一の `unentered` として扱う。
+  - [実装規約](implementation-conventions.md)に従い、未入力は `custom_field_values` の行不在で表す。論理契約・API・CSV では `unentered` として扱う。
 - **更新操作の区分（一括更新・CSV 取込）**：
   - **変更しない（`skip` / `omit`）**：既存値を維持する（既存更新時の空セルを無条件で消去とみなさない）
   - **値を設定・更新する（`set`）**：指定値または `unknown` / `none` を設定する
@@ -451,11 +451,11 @@ SQLite（`PRAGMA foreign_keys = ON`）を前提とした論理構造。物理テ
 
 | 関連 Issue | 本書からの引き渡し・整合契約 | 未決事項（区分） |
 |---|---|---|
-| **#2（統括）** | Phase 2A（#4 入力）＋ Phase 2B（全 6 分類・契約・机上検証）を基本設計へ統合 | 本実装移行判定、ADR 0002 の「提案→確定」判断（#4・周辺設計完了後） |
-| **#4（技術検証）** | 第 3 節の Phase 2A 最小モデル（10 領域・架空 2 自治体最小例・バックアップ整合前提）をそのまま検証入力とする（Phase 2B 完了を待たない） | IIS / Docker 実機での性能・同時書込・CSV 先頭ゼロ/式注入検証結果のフィードバック（**本実装前ブロッカー**） |
-| **#9（要求確定）** | 初回リリース範囲（A 14 機能＋F-05 光熱費・F-06 簡易予算・F-08 添付閲覧、F-11/F-12 は将来連携設計のみ・実装後続、F-18 後続）、F-13〜F-16・F-19・F-20 の設定基盤、必須化の段階是正、初回オフライン JSON 設定共有契約、CSV マッピング・プリセット・表入力要件を整合 | 担当課評価（機能完成ごとに実施・未実施）、予算管理単位と移設元記録の標準既定値、AppBox CSV 取込適合確認、直接 API 連携・xlsx 出力の要否（**後続判断**）、設計案・ADR の正式承認 |
-| **#10（認証・認可）** | 4 層設定・部署別機能制限・人物マスタとログイン分離・スナップショット非認可原則を整合 | DB 分離方式の正式採否、過年度データ閲覧権限、誤登録訂正の実行権限、監査記録の保存期間（**共通基盤実装前ブロッカー**） |
-| **#12（UI/UX）** | 初期セットアップ最小手順、設定変更前の影響確認情報（必須化の影響件数・警告・要是正一覧）、CSV マッピング・プレビュー・エラー修正、表入力（設備・点検・日誌・料金・予算）の複数セル貼付・行複製、競合再編集、遡及入力 4 区分 UI を連携 | 警告・要是正一覧の表示場所・導線、Excel 複数セル貼付時の書式揺れの案内表現（**UI 設計時確認**） |
-| **#18（業務領域・データモデル）** | 領域軸（`common`/`park`/`facility`）、施設/設備親子とカスタム項目 4 パターン、移設元記録の設備種別別ルール、予算管理単位・標準費目、半開区間 `[from, to)` の適用期間履歴、遡及入力 4 区分を整合 | 公園内建物の重複登録防止・管理責任・横断集計単位、共通台帳と領域固有テーブルの物理構成、F-11/F-12 将来連携データ境界（**業務設計ブロッカー**） |
-| **#19（競合制御）** | 設定・マスタ・台帳の楽観ロック（`version`）、`import_jobs` 冪等性キー契約、確定時再検証・全件取消原則を整合 | 親台帳とカスタム項目値の楽観ロック単位、後続での点検一括入力の部分成功採否、同時書込合否目安（**共通基盤実装前ブロッカー**） |
-| **#20（実装規約・配布）** | 外部環境設定キー体系、SQLite 外部キー有効化、未入力状態と CSV 可逆安全化の論理契約を連携 | IIS / Docker 環境設定ファイルの具体配置と優先順位、未入力の物理表現（行不在 vs `unentered` 行の統一）、機械移行用別形式（JSON 等）の採否（**実装開始前ブロッカー／別形式は後続判断**） |
+| **#2（統括）** | 最小モデルと詳細設計を該当する実装 Issue に引き継ぐ | ADR 0002 の正式採否は #4 の結果を踏まえて判断する |
+| **#4（技術検証）** | 第 3 節の架空 2 自治体の例を本体の機能追加に合わせて使う | 台帳更新時の競合・性能、CSV 追加時の先頭ゼロ・式注入対策、配布前の両環境の実測 |
+| **#9（要求確定）** | 初回 17 機能、標準設定、段階是正、オフライン JSON 共有、表入力と CSV の条件を反映 | 予算管理単位と移設元記録の既定値、AppBox CSV 適合性は各機能で確認。直接 API と xlsx は後続判断 |
+| **#10（認証・認可）** | 4 層設定、部署別機能制限、人物マスタとログインの分離、履歴から権限を付与しない原則 | 過年度閲覧と訂正は各操作の追加時、DB 分離方式の正式採否と監査記録の保存期間は実運用前 |
+| **#12（UI/UX）** | 初期設定、必須化の影響確認、CSV プレビュー、表入力、競合再編集、遡及入力 4 区分 | 各画面で警告・要是正一覧への導線、Excel 貼り付け時の書式の案内を確認 |
+| **#18（業務領域・データモデル）** | 領域軸、親子関係、カスタム項目、移設、標準費目と適用期間 | 公園内建物の管理責任と重複防止、横断集計は施設追加時、工事・委託との連携は関連テーブルの設計時 |
+| **#19（競合制御）** | `version` による競合検知、`import_jobs` の冪等性、確定時再検証、全件取消の原則 | 台帳と追加項目の同時更新時に親台帳単位で競合を検知できるか確認し、負荷を実測する。点検一括入力の部分成功は後続判断 |
+| **#20（実装規約・配布）** | 外部設定、SQLite 外部キー、未入力は行不在、CSV 可逆安全化 | 配備時に設定ファイルの配置と優先順位を確認。機械移行用別形式は後続判断 |
