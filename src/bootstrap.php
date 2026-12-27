@@ -11,7 +11,9 @@ final class HttpError extends RuntimeException
   public function __construct(
     public readonly int $status,
     string $message,
-    public readonly string $field = ''
+    public readonly string $field = '',
+    public readonly ?string $reason = null,
+    public readonly ?array $latest = null,
   ) {
     parent::__construct($message);
   }

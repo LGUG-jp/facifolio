@@ -23,7 +23,10 @@ export function client() {
       assert.ok(/HttpOnly/i.test(next) && /SameSite=Strict/i.test(next))
       cookie = next.split(';')[0]
     }
-    return { status: response.status, body: await response.text(), location: response.headers.get('location') }
+    return {
+      status: response.status, body: await response.text(), location: response.headers.get('location'),
+      error: response.headers.get('x-facifolio-error'),
+    }
   }
 }
 
@@ -78,4 +81,48 @@ export function fixture() {
     }
   }
   return { token, php, sql, serve, stop, dispose, env, withLock, root }
+}
+
+// 編集試験だけの架空データ。各職員が別プロセスの HTTP 接続で同じ DB を利用する。
+export async function editFixture(users = 2, parks = 2) {
+  const app = fixture()
+  try {
+    const passwords = JSON.parse(app.php('-r', `
+      require 'src/bootstrap.php';
+      $config=loadConfig();
+      $db=connectDb($config);
+      transaction($db, function () use ($db, $argv) {
+        $db->exec("DELETE FROM setup_access");
+        $db->exec("INSERT INTO app_settings VALUES (1,'架空市',1,1,'fixture')");
+        $db->exec("INSERT INTO departments(id,name,effective_from) VALUES (1,'公園課','2020-01-01')");
+        $passwords=[];
+        for ($i=1; $i<=$argv[1]; $i++) {
+          $id=createUser($db,'staff'.$i,false);
+          $passwords[]=$password=newKey();
+          $db->prepare('UPDATE users SET password_hash=? WHERE id=?')->execute([password_hash($password,PASSWORD_DEFAULT),$id]);
+          $db->prepare('INSERT INTO memberships VALUES (?,1,1)')->execute([$id]);
+          $db->prepare("INSERT INTO user_department_roles VALUES (?,1,'park','staff')")->execute([$id]);
+        }
+        $insert=$db->prepare("INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at)
+          VALUES ('park',1,?,?,1,?)");
+        for ($i=1; $i<=$argv[2]; $i++) {
+          $insert->execute(['公園'.$i,'公園'.$i,nowJst()]);
+        }
+        echo json_encode($passwords,JSON_THROW_ON_ERROR);
+      });`, '--', String(users), String(parks)))
+    const actors = []
+    for (const [index, password] of passwords.entries()) {
+      const host = await app.serve()
+      const session = client()
+      const request = (page, fields, server = host) => session(server, page, fields)
+      const id = index + 1
+      const csrf = hidden((await request('login')).body, 'csrf')
+      assert.equal((await request('login', { login: `staff${id}`, password, csrf })).status, 303)
+      actors.push({ host, request, id })
+    }
+    return { ...app, actors }
+  } catch (error) {
+    await app.dispose()
+    throw error
+  }
 }

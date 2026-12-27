@@ -106,7 +106,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   $user = currentUser($db, !$post);
   if ($post) {
     checkCsrf($_POST['csrf'] ?? '');
-    if ($page === 'new') {
+    if ($page === 'new' || $page === 'edit') {
       $view['submittedName'] = $_POST['name'] ?? '';
     }
   }
@@ -116,6 +116,27 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   }
   $view['municipality'] = $settings;
   $view['user'] = $user;
+  if ($page === 'edit') {
+    $input = $post ? $_POST : $_GET;
+    $id = positiveId($input['id'] ?? '');
+    $department = positiveId($input['department_id'] ?? '');
+    $q = textField($input, 'q', '検索語', 100, false);
+    $view['q'] = $q;
+    $view['detail'] = 'parks&department_id=' . $department . '&id=' . $id . ($q === '' ? '' : '&q=' . rawurlencode($q));
+    if ($post) {
+      currentUser($db, true);
+      updatePark($db, $input);
+      $_SESSION['updated'] = $id;
+      redirectTo($view['detail']);
+    }
+    $park = editablePark($db, parkAccess($db, $user['id']), $department, $id);
+    $view['edit'] = [
+      'name' => $park['name'], 'id' => $id, 'department_id' => $department,
+      'expected_version' => $park['version'], 'key' => newKey(),
+    ];
+    $view['department'] = $park['department'];
+    return 'edit';
+  }
   $access = parkAccess($db, $user['id']);
   if ($page === 'new') {
     $view['departments'] = array_column(array_filter($access, fn($r) => $r['role'] === 'staff'), 'name', 'id');
@@ -156,7 +177,8 @@ function route(PDO $db, string $page, bool $post, array &$view): string
     $view['selected'] = findPark($db, $department, positiveId($_GET['id']));
   }
   $view['saved'] = isset($_SESSION['registered']) && $_SESSION['registered'] === ($view['selected']['id'] ?? null);
-  unset($_SESSION['registered']);
+  $view['updated'] = isset($_SESSION['updated']) && $_SESSION['updated'] === ($view['selected']['id'] ?? null);
+  unset($_SESSION['registered'], $_SESSION['updated']);
   try {
     $view['q'] = $department ? textField($_GET, 'q', '検索語', 100, false) : '';
   } catch (HttpError $error) {
@@ -194,12 +216,20 @@ try {
     default => new HttpError(500, '処理できませんでした。管理者にお問い合わせください。'),
   };
   http_response_code($error->status);
+  $reason = $error->reason ?? match ($error->status) {
+    401 => 'UNAUTHENTICATED', 403 => 'FORBIDDEN', 404 => 'NOT_FOUND',
+    422 => 'VALIDATION_ERROR', 503 => 'DB_BUSY_RETRYABLE', 500 => 'INTERNAL_ERROR',
+    default => 'REQUEST_ERROR',
+  };
+  header('X-FaciFolio-Error: ' . $reason);
   $view['error'] = $error;
   securityLog('request.' . $error->status . ':' . basename($failure->getFile()) . ':' . $failure->getLine(), $view['user']['id'] ?? null);
   $page = $view['page'] ?? 'error';
   $canRetry = match ($page) {
     'setup', 'login', 'activate' => in_array($error->status, [401, 403, 422, 429, 503], true),
     'organization' => $error->status === 422,
+    'edit' => isset($view['detail'], $view['submittedName'], $_POST['expected_version'], $_POST['key'])
+      && in_array($error->status, [409, 422, 500, 503], true),
     'standard' => isset($view['types']),
     'confirm', 'new' => isset($view['key']) && !in_array($error->status, [401, 403, 404], true),
     default => false,
@@ -207,11 +237,22 @@ try {
   if (!$canRetry) {
     $page = 'error';
     // 初回の読取りもできない場合は、認可情報を補わず元の送信内容だけで再試行する。
-    if ($error->status === 503 && ($_GET['page'] ?? '') === 'new'
+    if ($error->status === 503 && in_array($_GET['page'] ?? '', ['new', 'edit'], true)
       && isset($_SESSION['csrf'], $_POST['csrf'], $_POST['name'], $_POST['department_id'], $_POST['key'])
       && hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
       $view['submittedName'] = $_POST['name'];
-      $view['retry'] = array_intersect_key($_POST, array_flip(['name', 'department_id', 'key']));
+      $view['retryPage'] = $_GET['page'];
+      $view['retry'] = array_intersect_key($_POST, array_flip(['name', 'department_id', 'key', 'expected_version', 'id', 'q']));
+    }
+  } elseif ($page === 'edit') {
+    $view['edit'] = array_intersect_key($_POST, array_flip(['name', 'id', 'department_id', 'expected_version', 'key']));
+    $view['edit']['name'] ??= '';
+    if ($error->latest !== null) {
+      $view['edit']['expected_version'] = $error->latest['version'];
+      $view['department'] = $error->latest['department'];
+    }
+    if ($error->status === 409 || $error->status === 422) {
+      $view['edit']['key'] = newKey();
     }
   } elseif ($page === 'new' && in_array($error->status, [500, 503], true)) {
     $view['key'] = $_POST['key'] ?? $view['key'];
