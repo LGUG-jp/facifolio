@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createReadStream, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import assert from 'node:assert/strict'
@@ -20,7 +20,6 @@ const requested = resolve(destination)
 const out = join(realpathSync(dirname(requested)), basename(requested))
 const path = relative(realpathSync(process.cwd()), out)
 assert.ok(isAbsolute(path) || /^\.\.[/\\]/.test(path), 'リポジトリの外に出力してください')
-mkdirSync(out)
 const stage = mkdtempSync(join(tmpdir(), 'facifolio-package-'))
 try {
   const zip = join(out, 'facifolio-iis.zip')

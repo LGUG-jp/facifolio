@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 
 // 配布対象の追加は明示的に行う。開発ファイルや実設定をディレクトリごと取り込まない。
 const sources = [
@@ -24,6 +24,7 @@ export function extractPackage(zip, app) {
     return [match[2], match[1]]
   }))
   assert.deepEqual([...blobs.keys()].sort(), sources, '配布対象とコミットの内容が異なります')
+  mkdirSync(dirname(zip))
   git('archive', '--format=zip', `--output=${zip}`, `--add-virtual-file=REVISION:${revision}`, revision, '--', ...sources)
   mkdirSync(app)
   if (process.platform === 'win32') execFileSync('tar.exe', ['-xf', zip, '-C', app])

@@ -37,7 +37,7 @@ function run(command, ...args) {
 const compose = (...args) => run('docker', 'compose', '-p', project, '-f', 'compose.yml', ...args)
 
 async function prepareIis() {
-  extractPackage(join(dir, 'facifolio-iis.zip'), cwd)
+  extractPackage(join(dir, 'archive/facifolio-iis.zip'), cwd)
   const socket = createServer()
   socket.listen(0, '127.0.0.1')
   await once(socket, 'listening')
@@ -111,7 +111,17 @@ async function ready(host) {
     if (iis && server.exitCode !== null) throw Error(`IIS Express 起動失敗: ${server.exitCode}`)
     try {
       const response = await fetch(host, { redirect: 'manual', signal: AbortSignal.timeout(2000) })
-      await response.body.cancel()
+      if (iis && response.status !== 200) {
+        // IIS のエラー本文には実パス等が含まれるため、診断は応答種別とサブステータスだけに限る。
+        const body = await response.text()
+        const substatus = body.match(/HTTP Error (\\d{3}\\.\\d+)/)?.[1]
+        console.error('IIS 初期応答:', substatus ?? response.status, '本文文字数:', body.length)
+        for (const path of ['/index.php', '/assets/app.css']) {
+          const probe = await fetch(host + path, { redirect: 'manual', signal: AbortSignal.timeout(2000) })
+          console.error(path, probe.status, 'アプリ応答:', probe.headers.has('content-security-policy'))
+          await probe.body.cancel()
+        }
+      } else await response.body.cancel()
       assert.equal(response.status, 200, `${mode} の初期応答`)
       if (docker) assert.ok(/;\s*Secure(?:;|$)/i.test(response.headers.get('set-cookie')), 'Docker の Secure 属性')
       return host
