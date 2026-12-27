@@ -60,7 +60,14 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
         <dt>所管部署</dt><dd><?= html($selected['department']) ?></dd>
         <dt>登録日時</dt><dd><time datetime="<?= html($selected['created_at']) ?>"><?= html((new DateTimeImmutable($selected['created_at']))->format('Y年n月j日 H:i:s')) ?></time></dd>
       </dl>
+      <?php $inspectionScope = '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']) ?>
       <div class="actions">
+        <?php if ($v['inspectionRole']): ?>
+          <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope) ?>">点検履歴</a>
+        <?php endif ?>
+        <?php if ($v['inspectionRole'] === 'staff'): ?>
+          <a class="button" href="<?= html('/?page=inspections' . $inspectionScope) ?>">点検を登録</a>
+        <?php endif ?>
         <?php if ($v['canCreate']): ?>
           <a class="button" href="<?= html('/?page=edit&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q'])) ?>">公園名を編集</a>
         <?php endif ?>

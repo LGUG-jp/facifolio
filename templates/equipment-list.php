@@ -38,6 +38,9 @@ $equipmentUrl = '/?page=equipment&department_id=' . $v['departmentId'] . '&id=' 
         <?php endif ?>
       <?php endforeach ?>
     </dl>
+    <?php if ($v['inspectionRole']): ?>
+      <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope . '&target=' . $row['id']) ?>">この設備の点検履歴</a>
+    <?php endif ?>
     <?php if (!$retired && $v['canMove'] && $row['active']): ?>
       <?php if ($row['transfer_rule'] !== null): ?>
         <div class="actions"><a class="button secondary" href="<?= html($equipmentUrl . 'move&equipment_id=' . $row['id']) ?>">別の公園へ移設</a></div>

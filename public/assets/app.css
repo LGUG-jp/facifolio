@@ -195,3 +195,22 @@ summary:hover, nav a:hover { background: var(--color-accent-subtle); }
   :root { --control: 2.75rem; }
   input:not([type=checkbox]), select { font-size: var(--text-h2); }
 }
+
+.sheet.inspections { width: calc(100% - 2 * var(--gutter)); padding: var(--space-3); }
+.inspections [hidden] { display: none; }
+.inspections .search { align-items: end; }
+.inspections .search label { max-width: 100%; }
+.inspection-table { overflow: auto; padding: var(--space-1); }
+.inspection-table table { width: 100%; border-collapse: collapse; }
+.inspection-table :is(th, td) { text-align: left; border-bottom: var(--line); padding: var(--space-1); }
+.inspection-table thead, .inspection-table tbody tr:nth-child(even) { background: var(--color-bg-subtle); }
+.inspection-table tr:has(:checked[type=checkbox]) { background: var(--color-accent-subtle); }
+.inspection-table tbody th { min-width: 10rem; }
+.inspection-table td { min-width: 5rem; }
+.inspection-table :is(select, input:not([type=checkbox]), button) {
+  width: 100%; padding: var(--space-1); min-height: 2rem;
+}
+.inspection-table select { min-width: 8rem; }
+.inspection-table .copy { min-width: 4rem; }
+.inspections [aria-invalid=true] { outline: var(--ring) solid var(--color-danger-fg); }
+.inspections dialog .actions { margin-top: var(--space-4); }

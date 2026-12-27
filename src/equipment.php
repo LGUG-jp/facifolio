@@ -196,6 +196,14 @@ function saveEquipment(PDO $db, array $input): int
       || ($previous !== null && $transferred < $previous))) {
       throw new HttpError(422, '移設日は当初設置日と前回の移設日以降にしてください。', 'transferred_on');
     }
+    if ($source && $transferred !== null) {
+      $after = $db->prepare("SELECT 1 FROM inspections WHERE facility_id = ? AND equipment_id = ?
+        AND record_status = 'active' AND inspected_on > ? LIMIT 1");
+      $after->execute([$park['id'], $source['id'], $transferred]);
+      if ($after->fetchColumn()) {
+        throw new HttpError(422, 'この移設日では登録できません。日付を確認してください。', 'transferred_on');
+      }
+    }
     $note = textField($input, 'note', '備考', required: false);
     $number = textField($input, 'management_no', '管理番号', required: false);
     if ($number !== '') {
@@ -221,10 +229,10 @@ function saveEquipment(PDO $db, array $input): int
     }
     $kind = $mode === 'new' ? 'new' : 'transfer';
     $db->prepare("INSERT INTO equipments(facility_id, management_no, name, type_master_id, installed_on,
-      quantity, status, registration_kind, transferred_from_equipment_id, transferred_on, note, created_by, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)")->execute([
+      quantity, status, registration_kind, transferred_from_equipment_id, transferred_on, note, created_by, created_at, playground_type_id)
+      VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)")->execute([
         $destination, $number === '' ? null : $number, $name, $type, $installed, $quantity,
-        $kind, $from, $transferred, $note, $userId, nowJst(),
+        $kind, $from, $transferred, $note, $userId, nowJst(), $source['playground_type_id'] ?? null,
       ]);
     $id = (int) $db->lastInsertId();
     audit($db, $userId, 'equipment.create', $id, [

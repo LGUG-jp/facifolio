@@ -33,6 +33,9 @@ function parkDefaults(): array
   if (empty($data['park']['equipment']['park.etype.playground'])) {
     throw new RuntimeException('公園の設備種別が不完全です。');
   }
+  if (empty($data['park']['playground_type']) || empty($data['park']['inspection_type'])) {
+    throw new RuntimeException('点検の標準設定が不完全です。');
+  }
   return $data;
 }
 
@@ -41,6 +44,8 @@ function defaultLabels(array $templates): array
   return [
     '公園種別：' . implode('、', $templates['park']['items']),
     '設備種別：' . implode('、', $templates['park']['equipment']),
+    '遊具種別：' . implode('、', $templates['park']['playground_type']),
+    '点検種別：' . implode('、', $templates['park']['inspection_type']),
     '管理区分：' . implode('、', $templates['common']['items']),
   ];
 }
@@ -67,7 +72,8 @@ function completeSetup(PDO $db, array $wizard, string $key): array
     $master = $db->prepare('INSERT INTO master_items(domain, template_key, category, name, semantic_role) VALUES (?, ?, ?, ?, ?)');
     foreach ($templates as $domain => $template) {
       $equipment = $template['equipment'] ?? [];
-      $application->execute([$domain, $template['version'], nowJst(), count($template['items']) + count($equipment), $key]);
+      $inspection = array_intersect_key($template, array_flip(['playground_type', 'inspection_type']));
+      $application->execute([$domain, $template['version'], nowJst(), count($template['items']) + count($equipment) + array_sum(array_map('count', $inspection)), $key]);
       foreach ($template['items'] as $item => $name) {
         $role = $domain === 'common' ? substr($item, strlen('common.mgmt.')) : null;
         $master->execute([$domain, $item, $template['category'], $name, $role]);
@@ -76,6 +82,11 @@ function completeSetup(PDO $db, array $wizard, string $key): array
         $role = $item === 'park.etype.playground' ? 'playground_target' : null;
         $master->execute([$domain, $item, 'equipment_type', $name, $role]);
       }
+      foreach ($inspection as $category => $items) {
+        foreach ($items as $item => $name) {
+          $master->execute([$domain, $item, $category, $name, null]);
+        }
+      }
     }
     $codes = [
       $values['admin'] => issueActivation($db, $admin),
@@ -83,7 +94,8 @@ function completeSetup(PDO $db, array $wizard, string $key): array
     ];
     audit($db, null, 'setup.complete', $department, [
       'actor' => 'setup', 'admin' => $admin, 'staff' => $staff, 'role' => 'staff', 'domain' => 'park',
-      'items' => array_keys($templates['common']['items'] + $templates['park']['items'] + $templates['park']['equipment']),
+      'items' => array_keys($templates['common']['items'] + $templates['park']['items'] + $templates['park']['equipment']
+        + $templates['park']['playground_type'] + $templates['park']['inspection_type']),
     ]);
     finishSetup($db);
     return $codes;

@@ -195,7 +195,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $view['settings'] = equipmentSettings($db, $user);
     return $page;
   }
-  if ($page === 'edit' || $page === 'equipment') {
+  if (in_array($page, ['edit', 'equipment', 'inspections', 'inspection-history'], true)) {
     $input = $post ? $_POST : $_GET;
     $id = positiveId($input['id'] ?? '');
     $department = positiveId($input['department_id'] ?? '');
@@ -205,6 +205,30 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $detail = static fn(int $parkId) => 'parks&department_id=' . $department . '&id=' . $parkId
       . ($q === '' ? '' : '&q=' . rawurlencode($q)) . ($view['layout'] === '' ? '' : '&layout=' . $view['layout']);
     $view['detail'] = $detail($id);
+    if ($page === 'inspections' || $page === 'inspection-history') {
+      if ($post) {
+        if ($page !== 'inspections') {
+          throw new HttpError(405, 'この操作には対応していません。');
+        }
+        currentUser($db, true);
+        $response = inspectionRequest($db, $input);
+        header('Content-Type: application/json; charset=UTF-8');
+        echo json_encode($response + ['key' => newKey()], JSON_THROW_ON_ERROR);
+        exit;
+      }
+      $access = inspectionAccess($db, $user['id']);
+      if (!isset($access[$department])) {
+        throw new HttpError(404, '対象が見つかりません。');
+      }
+      $park = $page === 'inspections' ? editablePark($db, $access, $department, $id) : findPark($db, $department, $id);
+      $view['park'] = $park;
+      $view['catalog'] = inspectionCatalog($db, $park);
+      if ($page === 'inspection-history') {
+        $view['records'] = inspectionHistory($db, $park, $view['catalog'], $input);
+        $view['input'] = $input;
+      }
+      return $page;
+    }
     if ($page === 'equipment') {
       $view['mode'] = $input['mode'] ?? '';
       if (!$post) {
@@ -277,6 +301,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     }
     $view['selected'] = findPark($db, $department, positiveId($_GET['id']));
     $view['equipmentRows'] = parkEquipment($db, $department, $view['selected']['id']);
+    $view['inspectionRole'] = inspectionAccess($db, $user['id'])[$department]['role'] ?? null;
     $view['canMove'] = $view['canCreate'] && canTransferEquipment($db, $user['id'], $department);
   }
   $view['saved'] = isset($_SESSION['registered']) && $_SESSION['registered'] === ($view['selected']['id'] ?? null);
@@ -327,6 +352,14 @@ try {
   header('X-FaciFolio-Error: ' . $reason);
   $view['error'] = $error;
   securityLog('request.' . $error->status . ':' . basename($failure->getFile()) . ':' . $failure->getLine(), $view['user']['id'] ?? null);
+  if (($_GET['page'] ?? '') === 'inspections' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode([
+      'message' => $error->getMessage(), 'field' => $error->field, 'reason' => $reason,
+      'latest' => $error->latest, 'key' => newKey(), 'request' => requestId(),
+    ], JSON_THROW_ON_ERROR);
+    exit;
+  }
   $page = $view['page'] ?? 'error';
   $canRetry = match ($page) {
     'setup', 'login', 'activate' => in_array($error->status, [401, 403, 422, 429, 503], true),
