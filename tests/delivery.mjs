@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { isAbsolute, join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { client, hidden } from './fixture.mjs'
+
+const [mode, path, tag, ...extra] = process.argv.slice(2)
+const docker = mode === 'docker'
+assert.ok(path && !extra.length && (docker ? /^facifolio:git-[a-f0-9]{40}$/.test(tag)
+  : mode === 'zip' && isAbsolute(path) && tag === undefined),
+'node tests/delivery.mjs zip <展開先絶対パス> | docker <出力先> <イメージタグ>')
+const cwd = resolve(path)
+const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+  !/^(FACIFOLIO_|COMPOSE_|PHP_CLI_SERVER_WORKERS$|DOCKER_HOST$|DOCKER_CONTEXT$)/i.test(key)))
+const project = `facifolio-${randomUUID()}`
+const dir = mkdtempSync(join(tmpdir(), 'facifolio-delivery-'))
+const data = join(dir, 'data')
+let server, container
+let composeStarted = false
+
+// init の標準出力には一時認証情報がある。失敗時も子プロセスの出力は転記しない。
+function run(command, ...args) {
+  const result = spawnSync(command, args, { cwd, env, encoding: 'utf8', timeout: 60000 })
+  if (result.status !== 0) throw Error(`${command} ${args[0]} に失敗しました (${result.status})`)
+  return result.stdout.trim()
+}
+const compose = (...args) => run('docker', 'compose', '-p', project, '-f', 'compose.yml', ...args)
+
+function init() {
+  if (!docker) {
+    const output = run('php', 'bin/console.php', 'init', data, '--local')
+    env.FACIFOLIO_CONFIG_PATH = join(data, 'config', 'config.json')
+    return output
+  }
+  assert.ok(process.platform === 'linux' && process.getuid() !== 0 && process.getgid() !== 0, 'Linux の非特権ユーザーで実行してください')
+  Object.assign(env, {
+    DOCKER_HOST: 'unix:///var/run/docker.sock', COMPOSE_DISABLE_ENV_FILE: '1',
+    FACIFOLIO_DATA: data, FACIFOLIO_PORT: '0',
+    FACIFOLIO_UID: String(process.getuid()), FACIFOLIO_GID: String(process.getgid()),
+  })
+  assert.ok(compose('config', '--images') === tag, 'Compose の版が一致しません')
+  return run('docker', 'run', '--rm', '--pull=never', '--network', 'none', '--log-driver=none',
+    '--user', `${env.FACIFOLIO_UID}:${env.FACIFOLIO_GID}`, '-v', `${dir}:/state`, tag,
+    'php', 'bin/console.php', 'init', '/state/data', '--local')
+}
+
+async function start() {
+  if (!docker) {
+    if (server && server.exitCode === null && server.signalCode === null) {
+      const exited = once(server, 'exit')
+      server.kill()
+      await exited
+    }
+    server = spawn('php', ['-S', '127.0.0.1:0', '-t', 'public'], { cwd, env, stdio: ['ignore', 'ignore', 'pipe'] })
+    const [message] = await Promise.race([once(server.stderr, 'data'), once(server, 'exit')])
+    const host = String(message).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]
+    assert.ok(host, 'PHP 起動失敗')
+    return host
+  }
+  composeStarted = true
+  compose('up', '-d', '--no-build', '--pull', 'never', '--force-recreate', 'web')
+  const id = compose('ps', '-q', 'web')
+  assert.ok(id && id !== container, 'コンテナが起動・再作成されていません')
+  container = id
+  const address = compose('port', 'web', '8080')
+  assert.ok(/^127\.0\.0\.1:\d+$/.test(address), 'ループバックの公開ポートを確認できません')
+  const host = `http://${address}`
+  for (let i = 0; i < 50; i++) {
+    try {
+      const response = await fetch(host, { redirect: 'manual', signal: AbortSignal.timeout(2000) })
+      await response.body.cancel()
+      assert.equal(response.status, 200, 'Apache の初期応答')
+      return host
+    } catch (error) {
+      if (!['ECONNREFUSED', 'ECONNRESET', 'UND_ERR_SOCKET'].includes(error.cause?.code)) throw error
+      await delay(100)
+    }
+  }
+  throw Error('Apache 起動待ちが時間切れになりました')
+}
+
+function session(host) {
+  const request = client()
+  return async (page, fields, status = fields ? 303 : 200) => {
+    const response = await request(host, page, fields)
+    assert.equal(response.status, status, `${page}: HTTP ${response.status}`)
+    return response
+  }
+}
+const csrf = response => hidden(response.body, 'csrf')
+const staff = { login: 'member', password: randomUUID() }
+const name = '架空ひまわり公園'
+
+async function register(host, token) {
+  const setup = session(host)
+  await setup('setup', { csrf: csrf(await setup('setup')), token })
+  await setup('organization', { csrf: csrf(await setup('organization')), municipality: '架空市',
+    department: '公園課', admin: 'manager', staff: staff.login, grant: '1' })
+  await setup('standard', { csrf: csrf(await setup('standard')), domain: 'park' })
+  const confirm = await setup('confirm')
+  const done = await setup('confirm', { csrf: csrf(confirm), key: hidden(confirm.body, 'key') }, 200)
+  const codes = [...done.body.matchAll(/<code>([a-f0-9]+)<\/code>/g)]
+  assert.ok(codes.length === 2 && codes[0][1] !== codes[1][1], '個別の初回認証情報')
+  const user = session(host)
+  await user('activate', { ...staff, csrf: csrf(await user('activate')), token: codes[1][1] })
+  await user('login', { ...staff, csrf: csrf(await user('login')) })
+  const form = await user('new')
+  const saved = await user('new', { name, department_id: '1', csrf: csrf(form), key: hidden(form.body, 'key') })
+  const id = saved.location?.match(/^\/\?page=parks&department_id=1&id=(\d+)$/)?.[1]
+  assert.ok(id, '登録した公園の台帳ID')
+  const detail = await user(`parks&department_id=1&id=${id}`)
+  checkDetail(detail.body, id)
+  await user('logout', { csrf: csrf(detail) })
+  return id
+}
+
+function checkDetail(body, id) {
+  assert.ok(body.includes(`<h3>${name}</h3>`) && body.includes(`<dt>台帳ID</dt><dd><code>${id}</code>`), '詳細の公園名と台帳ID')
+}
+
+async function checkStorage(host) {
+  for (const file of ['config/config.json', 'db/facifolio.sqlite', 'logs/security.log']) {
+    const saved = statSync(join(data, file))
+    assert.ok(saved.isFile() && saved.size > 0, `${file} の保存`)
+    const response = await fetch(`${host}/${file}`, { redirect: 'manual', signal: AbortSignal.timeout(8000) })
+    await response.body.cancel()
+    assert.ok([403, 404].includes(response.status), `${file} の公開拒否`)
+  }
+  const log = readFileSync(join(data, 'logs/security.log'), 'utf8')
+  assert.ok(log.includes('migration.completed') && log.includes('login_success'), '初期化・ログインのログ保持')
+}
+
+function cleanup() {
+  server?.kill()
+  try {
+    if (composeStarted) compose('down')
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+  }
+}
+process.once('exit', cleanup)
+process.once('SIGINT', () => process.exit(130))
+process.once('SIGTERM', () => process.exit(143))
+try {
+  const token = init().split(/\r?\n/).at(-1)
+  const versions = docker
+    ? compose('run', '--rm', '--no-deps', '-T', 'web', 'php', 'bin/console.php', 'check')
+    : run('php', 'bin/console.php', 'check')
+  assert.match(versions, /^PHP \d+\.\d+\.\d+.* \/ SQLite \d+\.\d+\.\d+$/)
+  console.log(`${mode}: ${versions}`)
+  const host = await start()
+  const id = await register(host, token)
+  await checkStorage(host)
+  const restarted = await start()
+  await checkStorage(restarted)
+  const user = session(restarted)
+  await user('login', { ...staff, csrf: csrf(await user('login')) })
+  const search = `parks&q=${encodeURIComponent('ひまわり')}`
+  const list = await user(search)
+  assert.ok(list.body.includes(name) && list.body.includes(`&amp;id=${id}#detail`), '再検索した公園と台帳ID')
+  checkDetail((await user(`${search}&id=${id}`)).body, id)
+} finally {
+  process.off('exit', cleanup)
+  cleanup()
+}
+console.log(`${docker ? 'Docker 再作成' : 'ZIP（PHP 組み込みサーバー再起動、IIS 未確認）'}: 初期設定・登録・再検索 1 件、非公開領域 3 件を確認`)

@@ -5,10 +5,49 @@
 ## 1. 配備と通信
 
 - Windows Server / IIS 用 ZIP と Linux 用 Docker イメージの両配布方式を初期設計対象とする（Docker を IIS 導入の必須条件にせず、IIS 固有の条件も Docker に課さない）。インターネットへの到達性を要求せず、内部HTTPS・内部認証基盤の要件は区別する。外部CDN、フォント、テレメトリ、外部API、起動時の外部ライセンス確認等に依存しない。
-- 接続可能な開発環境/CIでTypeScriptをビルドし、PHP・HTML・CSS・生成JS等を配備用ZIPおよびDockerイメージへまとめる。本番環境でnpm install、Composer install、コンパイルを実行しない。
+- 開発環境・CI で PHP、HTML、CSS、JavaScript を ZIP と Docker イメージにまとめる。現在の JavaScript はビルド不要で、本番環境では npm install、Composer install、コンパイルを実行しない。
 - IIS向けにはIIS/CGI機能、対応PHP公式x64 NTS配布物、必要なVCランタイム・拡張等の別途必要資材を明示し、閉域への持込手順を用意する。Docker向けにはComposeローカルビルド（開発・公開前検証）と固定版イメージ利用を区別し、閉域では保存したイメージアーカイブとCompose設定をハッシュ照合・`docker load` で搬入する。
 - 管理者が取得元・版・公開ハッシュ/署名（提供される場合）を確認し、組織の持込・マルウェア検査ルールに従う。アプリ配布物（ZIP・イメージ）にはSHA-256を付与し、持込後に照合する。ハッシュの照合だけで出所の信頼性を保証しない。
 - 公開ルートはpublic/のみとし、実行アカウントを最小権限にする。DB・添付・ログは非公開・非実行のローカル永続領域（Dockerではローカル永続ボリューム／マウント）へ分離して必要な書込み権限のみを与え、実設定・秘密ファイルはアプリ実行アカウントから原則読取専用（Dockerでは読取専用マウントを原則）とする。バックアップ領域は通常のアプリ実行権限から分離して保守処理専用とし、コンテナ再作成や配布物更新で実データが失われない構成とする。HTTPS・接続元制限・認可は [SECURITY.md](../SECURITY.md) に従う。
+
+### 公園台帳の導入試験
+
+次の手順は検証用で、対応環境や配布版の決定ではない。
+[配布物検査](verification.md#配布物の検査手順)の結果と実機の記録は分ける。
+
+1. 変更のない対象コミットで `node scripts/package.mjs <リポジトリ外の新規出力先>` を実行する。
+   使い捨ての Ubuntu 26.04 x86_64 ランナーとローカル Docker Engine、Compose、Git、Node.js、PHP 8.5（CLI・CGI）、Apache、unzip、jq、Gitleaks 8.30.1 を使う。
+   CI では既設の Ubuntu パッケージから単一の検証用イメージを作り、保存・再読込する。公式 PHP Apache イメージの採用可否は別途判断する。
+   Windows の `--zip-only` は ZIP の展開と組み込みサーバーでの予備検証に限る。
+2. 成功した出力の `SHA256SUMS` を信頼できる経路で取得し、搬入前後に `sha256sum -c SHA256SUMS` または `Get-FileHash -Algorithm SHA256` で照合する。
+   `manifest.json` のコミット、ファイルごとのハッシュ、イメージのタグとダイジェスト、`runtime.tsv` の依存と権利表示を確認する。失敗途中の出力を使わない。
+3. 外部通信を遮断し、内部 HTTPS と接続元制限を用意する。検証用の匿名データだけを扱う。
+   `init` が表示する一時認証情報をログや報告に残さない。`--local` はループバックの予備試験以外で使わない。
+
+**IIS**：`facifolio-iis.zip` を新しい場所に展開する。専用アプリケーションプールを作り、サイトの物理パスを `public` に限定する。
+事前に別途照合した PHP 8.5 x64 NTS と VC ランタイムを用意し、`*.php` を FastCGI の `php-cgi.exe` に割り当てる。
+ハンドラーが使えない場合は配信を止める。CLI と FastCGI の双方で[必須拡張](implementation-conventions.md#22-php-拡張と-https-要件の分離)を確認する。
+展開先で `php bin/console.php init D:\FaciFolioData` を実行し、表示された `FACIFOLIO_CONFIG_PATH` を FastCGI と保守用 CLI に設定する。
+プールにはアプリと `config` の読取り、`db`・`storage`・`logs` と非公開セッション領域の変更だけを許可する。`php bin/console.php check` で版と接続を確認する。
+
+**Docker**：搬入先の専用ホストで、出力先に移動する。以下の `image` は `manifest.json` にあるタグを使う。
+`/srv/facifolio` は空のローカル領域とし、実行ユーザー（既定 UID・GID 33）だけが書き込めるようにする。
+閉域での起動にビルド用ファイルは不要。ループバックのポートに庁内の HTTPS 終端から接続する。
+
+```sh
+export FACIFOLIO_DATA=/srv/facifolio/data
+docker image load -i facifolio-linux.tar
+image=$(docker compose -f compose.yml config --images)
+docker run --rm --pull=never --network none --log-driver=none -v /srv/facifolio:/state "$image" php bin/console.php init /state/data
+docker compose -f compose.yml run --rm --no-deps web php bin/console.php check
+docker compose -f compose.yml up -d --no-build --pull never
+```
+
+`config` は読取専用で、実データのディレクトリは個別にマウントする。
+
+**両方式の照合**：[初期設定と公園登録](development.md)を行い、OS、Web サーバー、PHP と拡張、SQLite の実版を記録する。
+IIS のプールを再起動するか `docker compose -f compose.yml up -d --no-build --pull never --force-recreate` でコンテナを再作成する。
+再ログインし、公園名で検索して台帳 ID を照合する。外部設定、DB、ログが保持され、HTTP から直接取得できないことを確認する。
 
 ## 2. 更新・依存関係の保守責任
 
