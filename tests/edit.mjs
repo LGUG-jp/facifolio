@@ -152,8 +152,11 @@ try {
   const expired = await open(b, 7, '期限後の入力')
   sql(`UPDATE auth_sessions SET last_seen_at=unixepoch()-1800 WHERE user_id=${b.id}`)
   const unauthenticated = await b.request('edit', expired)
-  check(unauthenticated.status === 401 && !unauthenticated.body.includes(latest.name) && state(7, latest.name, 2),
-    '編集開始後の認証期限切れでは保存も最新値の取得もできない')
+  const forged = await b.request('edit', { ...expired, csrf: '' })
+  check(unauthenticated.status === 401 && !unauthenticated.body.includes(latest.name)
+    && unauthenticated.body.includes(expired.name) && !unauthenticated.body.includes('name="key"')
+    && !forged.body.includes(expired.name) && state(7, latest.name, 2),
+    '期限切れでは正しいCSRFの元の入力だけを表示し、最新値と再送手段を渡さない')
 } finally {
   await app.dispose()
 }

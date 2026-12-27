@@ -120,6 +120,7 @@ label { font-weight: bold; }
 .defaults { padding: var(--space-4); background: var(--color-bg-subtle); }
 .defaults p { margin-top: var(--space-2); }
 .comparison { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.comparison[hidden], .choice[hidden] { display: none; }
 .comparison > div { padding: var(--space-3); background: var(--color-bg-subtle); }
 .comparison p { margin-top: var(--space-2); white-space: pre-wrap; }
 .discard summary { font-size: var(--text-body); }

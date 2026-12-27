@@ -38,6 +38,7 @@ function renderPage(string $page, array $v): void
   <title><?= html($title) ?> | FaciFolio</title>
   <link rel="stylesheet" href="/assets/app.css">
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
+  <?php if ($page === 'edit' || ($v['retryPage'] ?? '') === 'edit'): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
 <body>
   <a class="skip" href="#main">本文へ移動</a>

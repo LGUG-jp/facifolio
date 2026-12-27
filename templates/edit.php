@@ -15,6 +15,11 @@ $invalid = $error?->field === 'name';
   </section>
   <p>先に保存された内容を確認してから、公園名を修正してください。</p>
 <?php endif ?>
+<div class="alert" role="alert" tabindex="-1" hidden id="unknown">
+  <p>応答が届かず、保存結果がわかりません。先に公園詳細を確認してください。</p>
+  <a href="/?page=<?= html($v['detail']) ?>#detail" target="_blank" rel="noopener">別のタブで保存結果を確認</a>
+  <p>反映されていない場合に限り、24時間以内に同じ内容で再送してください。</p>
+</div>
 <form class="fields" method="post" action="/?page=edit">
   <?php csrfInput() ?>
   <?php foreach (['id', 'department_id', 'expected_version', 'key'] as $field): ?>

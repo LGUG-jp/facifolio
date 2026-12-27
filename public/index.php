@@ -9,7 +9,7 @@ header('Content-Type: text/html; charset=UTF-8');
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
-header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 
 function redirectTo(string $page): never
 {
@@ -145,6 +145,11 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       currentUser($db, true);
       updatePark($db, $input);
       $_SESSION['updated'] = $id;
+      if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === 'edit') {
+        header('X-FaciFolio-Detail: /?page=' . $view['detail']);
+        http_response_code(204);
+        exit;
+      }
       redirectTo($view['detail']);
     }
     $park = editablePark($db, parkAccess($db, $user['id']), $department, $id);
@@ -255,12 +260,13 @@ try {
   if (!$canRetry) {
     $page = 'error';
     // 初回の読取りもできない場合は、認可情報を補わず元の送信内容だけで再試行する。
-    if ($error->status === 503 && in_array($_GET['page'] ?? '', ['new', 'edit'], true)
-      && isset($_SESSION['csrf'], $_POST['csrf'], $_POST['name'], $_POST['department_id'], $_POST['key'])
-      && hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
+    if (in_array($error->status, [401, 503], true) && in_array($_GET['page'] ?? '', ['new', 'edit'], true)
+      && isset($_SESSION['csrf'], $_POST['csrf'], $_POST['name']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
       $view['submittedName'] = $_POST['name'];
-      $view['retryPage'] = $_GET['page'];
-      $view['retry'] = array_intersect_key($_POST, array_flip(['name', 'department_id', 'key', 'expected_version', 'id', 'q', 'layout']));
+      if ($error->status === 503 && isset($_POST['department_id'], $_POST['key'])) {
+        $view['retryPage'] = $_GET['page'];
+        $view['retry'] = array_intersect_key($_POST, array_flip(['name', 'department_id', 'key', 'expected_version', 'id', 'q', 'layout']));
+      }
     }
   } elseif ($page === 'edit') {
     $view['edit'] = array_intersect_key($_POST, array_flip(['name', 'id', 'department_id', 'expected_version', 'key']));

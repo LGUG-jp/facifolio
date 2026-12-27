@@ -12,7 +12,9 @@ const files = ['bin', 'public', 'src', 'templates', 'tests', 'scripts'].flatMap(
 for (const file of files) execFileSync('php', ['-l', file])
 console.log(`PHP 構文 ${files.length} 件成功`)
 execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
-execFileSync(process.execPath, ['--check', 'public/assets/ledger.js'], { stdio: 'inherit' })
+for (const script of ['ledger', 'edit']) {
+  execFileSync(process.execPath, ['--check', `public/assets/${script}.js`], { stdio: 'inherit' })
+}
 for (const [command, script, group, minimum] of [
   ['php', 'tests/database.php', 'database', 32],
   [process.execPath, 'tests/registration.mjs', 'registration', 67],
