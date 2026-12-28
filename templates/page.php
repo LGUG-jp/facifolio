@@ -39,6 +39,7 @@ function renderPage(string $page, array $v): void
     'repairs' => $labelDomain . 'の修繕履歴',
     'inspections' => '点検を登録',
     'inspection-history' => '点検履歴',
+    'work-settings' => '作業日誌の権限設定',
     'equipment-settings' => !isset($v['settings']['targets']['grant']) ? '原資料確認の設定'
       : (isset($v['settings']['targets']['confirmation-grant']) ? '設備種別・移設・原資料確認の設定' : '設備種別・移設の設定'),
     'equipment-type' => $v['typeState']['type'] === null ? '設備種別の追加' : '設備種別の編集',
@@ -128,6 +129,9 @@ function renderPage(string $page, array $v): void
       <?php if (!empty($v['equipmentSettings']) && $page !== 'error'): ?>
         <a class="button secondary" href="/?page=equipment-settings">設備種別・移設・原資料確認の設定</a>
       <?php endif ?>
+      <?php if (!empty($v['workSettings']) && $page !== 'error'): ?>
+        <a class="button secondary" href="/?page=work-settings">作業日誌の権限設定</a>
+      <?php endif ?>
       <?php if ($ledger && $v['canCreate']): ?>
         <a class="button" data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a>
       <?php endif ?>
@@ -170,6 +174,10 @@ function renderPage(string $page, array $v): void
       <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
     <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing', 'repairs', 'repair-grants'], true)): ?>
       <?php require __DIR__ . '/' . $page . '.php' ?>
+    <?php elseif ($page === 'work-log'): ?>
+      <?php require __DIR__ . '/work-log.php' ?>
+    <?php elseif ($page === 'work-history'): ?>
+      <?php require __DIR__ . '/work-history.php' ?>
     <?php elseif ($page === 'inspections' || $page === 'inspection-history'): ?>
       <?php require __DIR__ . '/inspections.php' ?>
     <?php elseif ($page === 'equipment'): ?>
@@ -178,7 +186,7 @@ function renderPage(string $page, array $v): void
       <?php require __DIR__ . '/equipment-batch.php' ?>
     <?php elseif ($page === 'equipment-type'): ?>
       <?php require __DIR__ . '/equipment-type.php' ?>
-    <?php elseif ($page === 'equipment-settings'): ?>
+    <?php elseif ($page === 'equipment-settings' || $page === 'work-settings'): ?>
       <?php require __DIR__ . '/equipment-settings.php' ?>
     <?php elseif ($page === 'edit'): ?>
       <?php require __DIR__ . '/edit.php' ?>

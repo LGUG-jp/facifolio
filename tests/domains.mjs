@@ -93,7 +93,9 @@ async function scenario(choice) {
       check(sql("SELECT template_key FROM master_items WHERE domain='" + other + "'") === selected
         && sql("SELECT count(*) FROM master_items WHERE domain='" + other + "'") === '1', '選んだ不足分だけを適用')
       await change(preset(choice))
-      check(sql("SELECT count(*) FROM master_items WHERE domain='common'") === '4'
+      check(sql("SELECT count(*) FROM master_items WHERE domain='common' AND category='management_type'") === '4'
+        && sql("SELECT count(*) FROM master_items WHERE domain='common' AND category='work_type' AND department_id IS NULL") === '5'
+        && sql("SELECT count(*) FROM master_items WHERE domain='common'") === '9'
         && sql("SELECT count(*) FROM template_applications") === '3'
         && sql("SELECT name FROM master_items WHERE template_key='common.mgmt.direct' AND active=0") === '独自の名称'
         && sql('SELECT count(*) FROM user_department_roles') === '1', '両順序で標準更新後も独自設定と権限を維持')
