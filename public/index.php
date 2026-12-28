@@ -150,7 +150,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
         }
       }
       // 保存とは別に最新の認可で入力候補を読み直す。失効・対象消失後は再表示しない。
-      if (!in_array($page, ['equipment', 'equipment-settings', 'work-settings', 'fields', 'edit'], true)
+      if (!in_array($page, ['equipment', 'equipment-settings', 'work-settings', 'csv-settings', 'fields', 'edit'], true)
           || ($error instanceof HttpError && !in_array($error->status, [409, 422, 503], true))) {
         throw $error;
       }
@@ -159,8 +159,8 @@ function route(PDO $db, string $page, bool $post, array &$view): string
         $view['user'] = currentUser($db);
         if ($page === 'edit') {
           $view['original'] = editLedgerContext($db, $view, $_POST);
-        } elseif ($page === 'equipment-settings' || $page === 'work-settings') {
-          $view['settings'] = equipmentSettings($db, $view['user'], $page === 'work-settings');
+        } elseif (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings'], true)) {
+          $view['settings'] = equipmentSettings($db, $view['user'], $page);
         } else {
           if ($page === 'fields') {
             $view['fields'] = ledgerFields($db, $view['user'], $_POST);
@@ -214,6 +214,10 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       exit;
     }
     repairPage($db, $view, $_GET);
+    return $page;
+  }
+  if ($page === 'park-csv') {
+    parkCsvPage($db, $user, $post, $view);
     return $page;
   }
   if ($page === 'repair-grants') {
@@ -299,21 +303,21 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     }
     return $page;
   }
-  if ($page === 'equipment-settings' || $page === 'work-settings') {
+  if (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings'], true)) {
     $view['settingsSaved'] = !empty($_SESSION['settingsSaved']);
     unset($_SESSION['settingsSaved']);
     if ($post) {
       $view['input'] = $_POST;
       currentUser($db, true);
       $feature = EQUIPMENT_GRANTS[$_POST['action'] ?? '']['feature'] ?? '';
-      if (($page === 'work-settings') !== ($feature === 'work_log')) {
+      if ($page !== grantSettingsPage($feature)) {
         throw new HttpError(403, 'この画面では指定した操作はできません。');
       }
       saveEquipmentSettings($db, $_POST);
       $_SESSION['settingsSaved'] = true;
       redirectTo($page);
     }
-    $view['settings'] = equipmentSettings($db, $user, $page === 'work-settings');
+    $view['settings'] = equipmentSettings($db, $user, $page);
     return $page;
   }
   if (in_array($page, ['edit', 'equipment', 'equipment-batch', 'fields', 'inspections', 'inspection-history', 'work-log', 'work-history'], true)) {
@@ -529,6 +533,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     return 'suggest';
   }
   $view['canCreate'] = ($access[$department]['role'] ?? '') === 'staff';
+  $view['csvAvailable'] = $domain === 'park' && $view['canCreate'] && parkCsvGrant($db, $user['id'], $department);
   $repairAccess = domainAccess($db, $user['id'], $domain, 'repair');
   $view['repairAvailable'] = (bool) $repairAccess;
   $view['repairRole'] = $repairAccess[$department]['role'] ?? null;
@@ -656,19 +661,31 @@ try {
       && in_array($error->status, [409, 422, 500, 503], true),
     'fields' => isset($view['fields'], $view['key'], $view['detail']),
     'master-settings' => isset($view['masterState']) && in_array($error->status, [409, 422, 500, 503], true),
+    'park-csv' => isset($view['csvUnit']) && ($error->field === 'csv' || in_array($error->status, [409, 422], true)),
     'sharing' => isset($view['shareItems']) && in_array($error->status, [409, 422, 500, 503], true),
     'equipment' => isset($view['equipment'], $view['key'], $view['mode'], $view['detail']),
     'domain-settings' => isset($view['settings'], $view['enabled']) && in_array($error->status, [409, 422], true),
-    'equipment-settings', 'work-settings' => isset($view['settings']),
+    'equipment-settings', 'work-settings', 'csv-settings' => isset($view['settings']),
     'equipment-type' => isset($view['typeState']) && in_array($error->status, [409, 422, 500, 503], true),
     'standard' => isset($view['types']),
     'confirm', 'new' => isset($view['key']) && !in_array($error->status, [401, 403, 404], true),
     default => false,
   };
+  if (!$canRetry && ($_GET['page'] ?? '') === 'park-csv' && isset($_POST['csv'], $_POST['csrf'], $_SESSION['csrf'])
+      && is_string($_POST['csv']) && is_string($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])
+      && strlen($_POST['csv']) <= 262144) {
+    $view['submittedCsv'] = $_POST['csv'];
+    if ($error->status === 503) {
+      $view['retryPage'] = 'park-csv';
+      $view['retry'] = array_filter($_POST, static fn($name) =>
+        in_array($name, ['department_id', 'action', 'key', 'csv', 'remember', 'revision'], true)
+        || preg_match('/\Acolumn_[0-9a-f]{64}\z/', (string) $name), ARRAY_FILTER_USE_KEY);
+    }
+  }
   if (!$canRetry) {
     $page = 'error';
     // 初回の読取りもできない場合は、認可情報を補わず元の送信内容だけで再試行する。
-    if (in_array($_GET['page'] ?? '', ['equipment', 'equipment-settings', 'work-settings', 'equipment-type', 'fields', 'master-settings'], true)
+    if (in_array($_GET['page'] ?? '', ['equipment', 'equipment-settings', 'work-settings', 'csv-settings', 'equipment-type', 'fields', 'master-settings'], true)
         && isset($_SESSION['csrf'], $_POST['csrf']) && is_string($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])
         && in_array($error->status, [401, 403, 404, 503], true)) {
       $labels = [
@@ -679,6 +696,7 @@ try {
         'allow' => ($_POST['action'] ?? '') === 'confirmation-grant' ? '原資料確認資格の操作' : '移設権限の操作',
         'sort_order' => '表示順', 'active' => '利用状態',
       ];
+      if ($_GET['page'] === 'csv-settings') $labels['allow'] = '公園の追加項目のCSV更新権限';
       if ($_GET['page'] === 'work-settings') {
         $labels['allow'] = '作業日誌の権限操作';
         $labels['facility_id'] = '公園の台帳ID';

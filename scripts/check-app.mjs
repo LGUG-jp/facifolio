@@ -12,12 +12,13 @@ const files = ['bin', 'public', 'src', 'templates', 'tests', 'scripts'].flatMap(
 for (const file of files) execFileSync('php', ['-l', file])
 console.log(`PHP 構文 ${files.length} 件成功`)
 execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
-for (const script of ['domain-settings', 'ledger', 'edit', 'equipment', 'equipment-batch', 'equipment-type', 'fields', 'inspections', 'work-log', 'work-history', 'repairs']) {
+for (const script of ['domain-settings', 'park-csv', 'ledger', 'edit', 'equipment', 'equipment-batch', 'equipment-type', 'fields', 'inspections', 'work-log', 'work-history', 'repairs']) {
   execFileSync(process.execPath, ['--check', `public/assets/${script}.js`], { stdio: 'inherit' })
 }
 for (const [command, script, group, minimum] of [
   ['php', 'tests/database.php', 'database', 71],
   ['php', 'tests/csv-ledger.php', 'csv-ledger', 18],
+  [process.execPath, 'tests/park-csv.mjs', 'park-csv', 50],
   [process.execPath, 'tests/ledger.mjs', 'ledger', 82],
   [process.execPath, 'tests/registration.mjs', 'registration', 69],
   [process.execPath, 'tests/domains.mjs', 'domains', 100],
