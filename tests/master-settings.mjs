@@ -166,6 +166,39 @@ try {
     check(privateView.body.includes('閲覧権限がないため') && !privateView.body.includes(`${label}</dt>`),
       `管理資格だけでは ${change.kind} の影響件数を開示しない`)
   }
+  sql(`INSERT INTO inspections(batch_id,facility_id,equipment_id,type_id_at_event,inspection_type_id,inspector_person_id,
+      inspector_name,inspected_on,result_code,finding,action_taken,department_id_at_event,inspection_type_name,snapshot_source,created_by,created_at)
+    SELECT batch_id,facility_id,1,${equipment},inspection_type_id,inspector_person_id,inspector_name,inspected_on,
+      result_code,finding,action_taken,department_id_at_event,inspection_type_name,snapshot_source,created_by,created_at
+    FROM inspections WHERE facility_id=1`)
+  const typeChange = { kind: 'equipment_type', id: equipment, expected_version: '2', scope_department: '1', hidden: '0' }
+  const personChange = { ...person, id: '1', expected_version: '2', name: '架空 二郎' }
+  check((await prepare(typeChange)).body.includes('点検実績</dt><dd>1 件')
+    && (await prepare(personChange)).body.includes('点検実績</dt><dd>2 件'), '設備・点検が有効なら設備点検を含める')
+  sql("INSERT INTO feature_limits VALUES ('park','inspection',1)")
+  const noInspection = await prepare(typeChange)
+  check(noInspection.body.includes('登録済み台帳</dt><dd>1 件') && !noInspection.body.includes('点検実績</dt>'),
+    '点検停止時は設備種別の影響に点検件数を出さない')
+  sql("UPDATE feature_limits SET feature='equipment' WHERE department_id=1")
+  for (const change of [personChange, { kind: 'inspection_type', id: inspection, expected_version: '2', name: '日常巡回' }]) {
+    check((await prepare(change)).body.includes('点検実績</dt><dd>1 件'), `${change.kind} は設備停止部署で公園全体の点検だけ集計`)
+  }
+  const noEquipment = await prepare(typeChange)
+  check(!noEquipment.body.includes('登録済み台帳</dt>') && !noEquipment.body.includes('分類履歴</dt>')
+    && !noEquipment.body.includes('点検実績</dt>') && noEquipment.body.includes('閲覧権限がないため'), '設備停止部署の設備種別の件数を非表示')
+  check((await admin(page + '&kind=equipment_type')).body.includes('href="/?page=equipment-settings"'),
+    '自治体で設備管理が有効なら分類設定から設備種別の編集に移れる')
+  sql("UPDATE feature_limits SET department_id=NULL WHERE feature='equipment'")
+  const settings = await admin(page + '&kind=equipment_type')
+  check(settings.status === 200 && settings.body.includes('href="/?page=domains"') && !settings.body.includes('href="/?page=equipment-settings"'),
+    '設備停止中も分類を開け、設備設定へのリンクは表示しない')
+  const fieldPreview = await prepare({ ...field, target_entity: 'equipment', name: '灯数', target_type_id: equipment })
+  check(fieldPreview.body.includes('閲覧権限がないため') && !fieldPreview.body.includes('対象台帳</dt>')
+    && (await admin(page, commit(fieldPreview))).status === 303, '設備の台帳件数を開示せず項目定義を保存可能')
+  const parkPreview = commit(await prepare({ name: '公園停止前' }))
+  sql("INSERT INTO feature_limits VALUES ('park','ledger',NULL)")
+  check((await admin(page)).status === 403 && (await admin(page, parkPreview)).status === 403
+    && sql("SELECT count(*) FROM master_items WHERE name='公園停止前'") === '0', '公園停止時は分類の表示と確定を拒否')
 } finally {
   await app.dispose()
 }

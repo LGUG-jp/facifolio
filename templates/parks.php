@@ -3,15 +3,15 @@ declare(strict_types=1);
 
 $selected = $v['selected'];
 $inResults = false;
-$baseUrl = '/?page=parks&department_id=' . $v['departmentId'];
+$baseUrl = '/?page=' . $listPage . '&department_id=' . $v['departmentId'];
 $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
 ?>
-<?php if ($v['saved']): ?><p class="success" role="status">公園を登録しました。</p><?php endif ?>
-<?php if ($v['updated']): ?><p class="success" role="status">変更を受け付けました。現在の公園詳細を表示しています。</p><?php endif ?>
+<?php if ($v['saved']): ?><p class="success" role="status"><?= html($labelDomain) ?>を登録しました。</p><?php endif ?>
+<?php if ($v['updated']): ?><p class="success" role="status">変更を受け付けました。現在の<?= html($labelDomain) ?>詳細を表示しています。</p><?php endif ?>
 <form class="search" role="search" method="get" action="/">
-  <input type="hidden" name="page" value="parks">
+  <input type="hidden" name="page" value="<?= html($listPage) ?>">
   <input type="hidden" name="department_id" value="<?= html($v['departmentId']) ?>">
-  <label for="q">公園名 <small>100文字以内</small></label>
+  <label for="q"><?= html($labelDomain) ?>名 <small>100文字以内</small></label>
   <input type="search" name="q" id="q" value="<?= html($v['q']) ?>"
     <?php if ($error?->field === 'q'): ?>aria-invalid="true" aria-describedby="error-q"<?php endif ?>>
   <button class="secondary">検索</button>
@@ -19,12 +19,15 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
   <?php if ($error?->field === 'q'): ?><strong class="invalid" id="error-q"><?= html($error->getMessage()) ?></strong><?php endif ?>
 </form>
 <div class="panes">
-  <nav aria-label="公園台帳の操作">
+  <nav aria-label="<?= html($labelDomain) ?>台帳の操作">
     <details>
       <summary>メニュー</summary>
-      <a href="<?= html($baseUrl) ?>">公園一覧</a>
-      <?php if ($v['canCreate']): ?><a href="/?page=new&amp;department_id=<?= html($v['departmentId']) ?>">公園の登録</a><?php endif ?>
-      <?php if ($selected): ?><a href="#detail">選択中の公園へ</a><?php endif ?>
+      <a href="/?page=history&amp;<?= html(http_build_query([
+        'domain' => $domain, 'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
+      ], '', '&', PHP_QUERY_RFC3986)) ?>">年度別登録履歴</a>
+      <a href="<?= html($baseUrl) ?>"><?= html($labelDomain) ?>一覧</a>
+      <?php if ($v['canCreate']): ?><a data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>の登録</a><?php endif ?>
+      <?php if ($selected): ?><a href="#detail">選択中の<?= html($labelDomain) ?>へ</a><?php endif ?>
     </details>
     <?php if (!empty($v['missingFields'])): ?>
       <details class="missing-fields">
@@ -40,11 +43,11 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
     <?php endif ?>
   </nav>
   <details class="results" open>
-    <summary id="results">公園一覧<?php if (!$error): ?>（<?= count($v['parks']) ?>件）<?php endif ?></summary>
+    <summary id="results"><?= html($labelDomain) ?>一覧<?php if (!$error): ?>（<?= count($v['parks']) ?>件）<?php endif ?></summary>
     <?php if ($error): ?>
       <p class="empty">検索語を修正してから検索してください。</p>
     <?php elseif (!$v['parks']): ?>
-      <p class="empty"><?= $v['q'] === '' ? '登録された公園はありません。' : '該当する公園がありません。検索条件を変更してください。' ?></p>
+      <p class="empty"><?= $v['q'] === '' ? '登録された' . $labelDomain . 'はありません。' : '該当する' . $labelDomain . 'がありません。検索条件を変更してください。' ?></p>
     <?php else: ?>
       <ul>
         <?php foreach ($v['parks'] as $park):
@@ -63,7 +66,7 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
     <?php endif ?>
   </details>
   <section id="detail" tabindex="-1" aria-labelledby="detail-title">
-    <h2 id="detail-title">公園詳細</h2>
+    <h2 id="detail-title"><?= html($labelDomain) ?>詳細</h2>
     <?php if ($selected): ?>
       <h3><?= html($selected['name']) ?></h3>
       <dl>
@@ -71,6 +74,7 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
         <dt>版</dt><dd><?= html($selected['version']) ?></dd>
         <dt>所管部署</dt><dd><?= html($selected['department']) ?></dd>
         <dt>登録日時</dt><dd><time datetime="<?= html($selected['created_at']) ?>"><?= html((new DateTimeImmutable($selected['created_at']))->format('Y年n月j日 H:i:s')) ?></time></dd>
+        <?php if ($domain === 'park'): ?>
         <?php foreach (PARK_CLASSIFICATIONS as $key => [, $label]): ?>
           <?php if (isset($selected[$key])): ?>
             <dt><?= html($label) ?></dt>
@@ -78,30 +82,33 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
           <?php endif ?>
         <?php endforeach ?>
         <?php $entity = 'facility'; $row = $selected; require __DIR__ . '/fields-detail.php' ?>
+        <?php endif ?>
       </dl>
       <?php $fieldsUrl = '/?page=fields&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']); ?>
       <?php $inspectionScope = '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']) ?>
       <div class="actions">
-        <?php if ($v['inspectionRole']): ?>
+        <?php if (!empty($v['inspectionRole'])): ?>
           <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope) ?>">点検履歴</a>
         <?php endif ?>
-        <?php if ($v['inspectionRole'] === 'staff'): ?>
+        <?php if (($v['inspectionRole'] ?? null) === 'staff'): ?>
           <a class="button" href="<?= html('/?page=inspections' . $inspectionScope) ?>">点検を登録</a>
         <?php endif ?>
         <?php if ($v['canCreate']): ?>
-          <a class="button" href="<?= html('/?page=edit&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q'])) ?>">公園名を編集</a>
+          <a class="button" href="<?= html('/?page=' . $editPage . '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q'])) ?>"><?= html($labelDomain) ?>名を編集</a>
+          <?php if ($domain === 'park'): ?>
           <a class="button secondary" href="<?= html($fieldsUrl) ?>">分類と追加項目を編集</a>
+          <?php endif ?>
         <?php endif ?>
         <?php if ($inResults): ?>
           <a href="#park-<?= html($selected['id']) ?>">一覧の選択行へ</a>
         <?php else: ?>
-          <span>選択中の公園は検索条件に一致しません。</span>
+          <span>選択中の<?= html($labelDomain) ?>は検索条件に一致しません。</span>
         <?php endif ?>
         <a href="<?= html($listUrl) ?>#results">選択を解除</a>
       </div>
-      <?php require __DIR__ . '/equipment-list.php' ?>
+      <?php if (isset($v['equipmentRows'])) require __DIR__ . '/equipment-list.php' ?>
     <?php else: ?>
-      <p class="empty">公園一覧で名称を選ぶと、詳細を表示します。</p>
+      <p class="empty"><?= html($labelDomain) ?>一覧で名称を選ぶと、詳細を表示します。</p>
     <?php endif ?>
   </section>
 </div>

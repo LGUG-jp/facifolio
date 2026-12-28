@@ -39,6 +39,34 @@ try {
   const confirmationRevision = body => hidden(body.split('name="action" value="confirmation-grant"')[1], 'revision')
   const confirmation = { ...grant, action: 'confirmation-grant', revision: confirmationRevision(config.body), reason: '点検原資料の照合' }
   const confirmationState = 'SELECT allowed FROM inspection_confirmation_grants WHERE user_id=1 AND department_id=1'
+  check(config.body.includes('href="/?page=domains"'), '設備設定から利用領域に戻る')
+  for (const [feature, blocked, available] of [['equipment', grant, confirmation], ['inspection', confirmation, grant]]) {
+    sql(`INSERT INTO feature_limits VALUES ('park','${feature}',1)`)
+    const limited = await admin(settings)
+    const refused = await admin(settings, blocked)
+    check(limited.body.includes(available.revision) && !limited.body.includes(blocked.revision)
+      && refused.status === 404 && refused.body.includes(blocked.reason) && !refused.body.includes('staff1')
+      && !refused.body.includes(blocked.revision),
+    `部署で停止した機能の付与欄を隠し、送信した理由は転記できるが職員名や再送用の版を返さない ${feature}`)
+    sql(`UPDATE feature_limits SET department_id=NULL WHERE feature='${feature}'`)
+    const restricted = await admin(settings)
+    check(restricted.status === 200 && restricted.body.includes(available.revision) && !restricted.body.includes(blocked.revision)
+      && (await admin(settings, blocked)).status === 403 && (await admin('domains')).body.includes('page=equipment-settings'),
+    `自治体で停止した機能のみ付与を拒否し他方の設定へ到達できる ${feature}`)
+    if (feature === 'equipment') {
+      check(!restricted.body.includes('ベンチ・東屋') && !restricted.body.includes('page=equipment-type')
+        && (await admin('equipment-type')).status === 403 && (await admin(settings, rule)).status === 403,
+      '点検のみ有効な場合、設備種別の表示・設定を拒否')
+    } else {
+      check(!restricted.body.includes('原資料確認資格') && restricted.body.includes('ベンチ・東屋'),
+        '設備のみ有効な場合は確認資格を表示しない')
+    }
+    sql(`DELETE FROM feature_limits WHERE feature='${feature}'`)
+  }
+  sql("INSERT INTO feature_limits VALUES ('park','equipment',NULL), ('park','inspection',NULL)")
+  check((await admin(settings)).status === 403 && !(await admin('domains')).body.includes('page=equipment-settings'),
+    '両機能の停止中は設定へのリンクと直接アクセスを拒否')
+  sql("DELETE FROM feature_limits WHERE domain='park' AND feature IN ('equipment','inspection')")
   check(sql(confirmationState) === '0' && (await request(settings, { ...confirmation, csrf: data.csrf })).status === 403
     && (await admin(settings, { ...confirmation, user_id: '2' })).status === 403
     && (await admin(settings, { ...confirmation, user_id: '3' })).status === 404, '原資料確認は既定で不可、一般職員の操作・自己付与・閲覧者への付与を拒否')
@@ -47,9 +75,11 @@ try {
     const id = field === 'confirm' ? 'confirm-confirmation-grant-1-1' : field
     check(invalid.status === 422 && invalid.body.includes(`href="#${id}"`) && sql(confirmationState) === '0', `原資料確認資格の必須項目 ${field}`)
   }
+  sql("INSERT INTO feature_limits VALUES ('park','equipment',NULL)")
   check((await admin(settings, { ...confirmation, revision: grant.revision })).status === 409
     && (await admin(settings, confirmation)).status === 303 && sql(confirmationState) === '1'
     && sql('SELECT allowed FROM equipment_transfer_grants WHERE user_id=1') === '0', '移設の版は使えず、原資料確認だけを許可')
+  sql("DELETE FROM feature_limits WHERE feature='equipment'")
   const permitted = await admin(settings)
   check(permitted.body.includes('staff1の原資料確認資格を解除する')
     && (await admin(settings, { ...confirmation, allow: '0', revision: confirmationRevision(permitted.body) })).status === 303
@@ -82,7 +112,9 @@ try {
   check((await request(form(1, 'move', 1))).status === 403, '通常の編集資格だけでは移設できない')
   const missing = await admin(settings, { ...grant, end_condition: '' })
   check(missing.status === 422 && missing.body.includes('移設の担当') && missing.body.includes('href="#end_condition"'), '権限の終了条件と入力保持')
-  check((await admin(settings, grant)).status === 303 && (await admin(settings, grant)).status === 409, '許可の重複を拒否')
+  sql("INSERT INTO feature_limits VALUES ('park','inspection',NULL)")
+  check((await admin(settings, grant)).status === 303 && (await admin(settings, grant)).status === 409, '点検停止中も移設を許可し重複を拒否')
+  sql("DELETE FROM feature_limits WHERE feature='inspection'")
   const move = await request(form(1, 'move', 1))
   check(move.status === 200 && move.body.includes('公園2') && !move.body.includes('他部署公園'), '移設先候補を所管内に限定')
   const transfer = { csrf: data.csrf, key: key(move), department_id: '1', id: '1', mode: 'move', equipment_id: '1',

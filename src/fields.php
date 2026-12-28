@@ -88,7 +88,7 @@ function parkFieldForm(PDO $db, array $departments, array $input, array $park = 
 function ledgerFields(PDO $db, array $user, array $input): array
 {
   $department = positiveId($input['department_id'] ?? '');
-  $access = parkAccess($db, $user['id']);
+  $access = domainAccess($db, $user['id'], 'park', isset($input['equipment_id']) ? 'equipment' : 'ledger');
   $park = editablePark($db, $access, $department, positiveId($input['id'] ?? ''));
   if (isset($input['equipment_id'])) {
     $query = $db->prepare("SELECT e.*, m.name AS type_name FROM equipments e JOIN master_items m ON m.id = e.type_master_id
@@ -296,6 +296,7 @@ function saveLedgerFields(PDO $db, array $input): void
 function loadLedgerDetails(PDO $db, array &$view): void
 {
   $park = $view['selected'];
+  $equipment = featureEnabled($db, $park['department_id'], 'park', 'equipment');
   $query = $db->prepare("SELECT d.id, d.label, d.unit, d.data_type, d.target_type_id, d.is_active,
       v.value_state, v.value_raw, v.equipment_id, o.label AS option_label, o.is_active AS option_active
     FROM custom_field_values v JOIN custom_field_definitions d ON d.id = v.field_id
@@ -303,11 +304,11 @@ function loadLedgerDetails(PDO $db, array &$view): void
     WHERE d.domain = 'park' AND ((d.target_entity = 'facility' AND v.facility_id = ?)
       OR (d.target_entity = 'equipment' AND v.equipment_id IN (SELECT id FROM equipments WHERE facility_id = ?)))
     ORDER BY d.sort_order, d.id");
-  $query->execute([$park['id'], $park['id']]);
+  $query->execute([$park['id'], $equipment ? $park['id'] : null]);
   foreach ($query as $value) {
     $view['fieldValues'][$value['equipment_id'] ?? 0][] = $value;
   }
-  $view['equipmentFields'] = array_column(ledgerDefinitions($db, 'equipment'), 'target_type_id');
+  $view['equipmentFields'] = $equipment ? array_column(ledgerDefinitions($db, 'equipment'), 'target_type_id') : [];
 }
 
 function missingLedgerFields(PDO $db, int $department): array
@@ -326,6 +327,6 @@ function missingLedgerFields(PDO $db, int $department): array
     WHERE NOT EXISTS (SELECT 1 FROM custom_field_values v WHERE v.field_id = d.id
       AND ((t.entity = 'facility' AND v.facility_id = t.park_id) OR v.equipment_id = t.equipment_id))
     ORDER BY t.park_id, t.equipment_id, d.sort_order, d.id");
-  $query->execute([$department, $department]);
+  $query->execute([$department, featureEnabled($db, $department, 'park', 'equipment') ? $department : null]);
   return $query->fetchAll();
 }

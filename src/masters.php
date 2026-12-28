@@ -69,7 +69,8 @@ function fieldHistory(PDO $db, int $department, int $park): array
     JOIN facilities f ON f.id = coalesce(h.facility_id, e.facility_id)
     WHERE f.id = ? AND f.department_id = ? AND f.domain = 'park'
     ORDER BY h.recorded_at DESC, h.id DESC");
-  $query->execute([$park, $park, $park, $park, $park, $department]);
+  $equipmentPark = featureEnabled($db, $department, 'park', 'equipment') ? $park : null;
+  $query->execute([$park, $equipmentPark, $park, $equipmentPark, $park, $department]);
   $history = [];
   foreach ($query as $row) {
     $entity = $row['facility_id'] === null ? 'equipment' : 'facility';

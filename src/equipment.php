@@ -12,7 +12,7 @@ function canTransferEquipment(PDO $db, int $userId, int $department): bool
 function equipmentContext(PDO $db, int $userId, array $input): array
 {
   $department = positiveId($input['department_id'] ?? '');
-  $park = editablePark($db, parkAccess($db, $userId), $department, positiveId($input['id'] ?? ''));
+  $park = editablePark($db, domainAccess($db, $userId, 'park', 'equipment'), $department, positiveId($input['id'] ?? ''));
   $mode = $input['mode'] ?? '';
   if (!in_array($mode, ['new', 'incoming', 'move'], true)) {
     throw new HttpError(422, '登録方法を選び直してください。', 'mode');

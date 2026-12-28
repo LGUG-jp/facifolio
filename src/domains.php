@@ -1,0 +1,293 @@
+<?php
+declare(strict_types=1);
+
+const DOMAIN_NAMES = ['park' => '公園', 'facility' => '施設'];
+const LEDGERS = ['park' => 'parks', 'facility' => 'facilities'];
+const DOMAIN_FEATURES = [
+  'park' => ['ledger' => '公園台帳', 'equipment' => '設備管理', 'inspection' => '点検'],
+  'facility' => ['ledger' => '施設台帳'],
+];
+
+function featureEnabled(PDO $db, ?int $department, string $domain, string $feature): bool
+{
+  if (!isset(DOMAIN_FEATURES[$domain][$feature])) {
+    return false;
+  }
+  $check = $db->prepare("SELECT 1 FROM app_settings s
+    LEFT JOIN departments d ON d.id = :dept
+    WHERE s.id = 1 AND s.setup_completed = 1
+      AND (:dept IS NULL OR (d.effective_from <= :today AND (d.effective_to IS NULL OR d.effective_to > :today)))
+      AND ((:domain = 'park' AND s.parks_enabled AND (:dept IS NULL OR d.parks_enabled))
+        OR (:domain = 'facility' AND EXISTS (SELECT 1 FROM template_applications WHERE domain = 'facility')))
+      AND NOT EXISTS (SELECT 1 FROM feature_limits
+        WHERE domain = :domain AND feature IN ('ledger', :feature)
+          AND (department_id IS NULL OR department_id = :dept))");
+  $check->execute(['dept' => $department, 'today' => substr(nowJst(), 0, 10), 'domain' => $domain, 'feature' => $feature]);
+  return (bool) $check->fetchColumn();
+}
+
+function domainAccess(PDO $db, int $userId, string $domain, string $feature = 'ledger'): array
+{
+  $query = $db->prepare('SELECT d.id, d.name, r.role FROM user_department_roles r
+    JOIN users u ON u.id = r.user_id AND u.active = 1
+    JOIN memberships m ON m.user_id = r.user_id AND m.department_id = r.department_id
+    JOIN departments d ON d.id = m.department_id
+    WHERE r.user_id = ? AND r.domain = ? AND m.active = 1 ORDER BY d.id');
+  $query->execute([$userId, $domain]);
+  $departments = [];
+  foreach ($query as $row) {
+    if (featureEnabled($db, $row['id'], $domain, $feature)) {
+      $departments[$row['id']] = $row;
+    }
+  }
+  return $departments;
+}
+
+function availableDomains(PDO $db, int $userId): array
+{
+  return array_filter(LEDGERS, fn($domain) => domainAccess($db, $userId, $domain), ARRAY_FILTER_USE_KEY);
+}
+
+function canManageDomains(array $user): bool
+{
+  return $user['is_admin'] === 1;
+}
+
+// 設定資格では件数を開示しない。認可した範囲内だけで集計し、設定の版にも含める。
+function featureImpact(PDO $db, int $userId): array
+{
+  $impact = [];
+  foreach (DOMAIN_FEATURES as $domain => $features) {
+    foreach ($features as $feature => $label) {
+      $sql = match ($feature) {
+        'ledger' => 'SELECT count(*) AS 台帳, count(r.facility_id) AS 登録履歴 FROM facilities f
+          LEFT JOIN ledger_registrations r ON r.facility_id=f.id',
+        'equipment' => 'SELECT count(*) AS 設備 FROM facilities f JOIN equipments e ON e.facility_id=f.id',
+        'inspection' => "SELECT count(*) AS 点検実績, count(i.equipment_id) AS 設備点検
+          FROM facilities f JOIN inspections i ON i.facility_id=f.id AND i.record_status='active'
+          AND (i.equipment_id IS NULL OR CAST(? AS INTEGER)=1)",
+      };
+      $query = $db->prepare($sql . ' WHERE f.domain=? AND f.department_id=?');
+      foreach (domainAccess($db, $userId, $domain, $feature) as $unit => $row) {
+        $params = [$domain, $unit];
+        if ($feature === 'inspection') {
+          array_unshift($params, (int) featureEnabled($db, $unit, $domain, 'equipment'));
+        }
+        $query->execute($params);
+        foreach ($query->fetch() as $key => $count) {
+          // 台帳の停止は配下の全機能、設備の停止は設備に対する点検にも及ぶ。
+          $affected = match ($key) {
+            '設備点検' => isset($impact[$domain][$unit]['equipment']) ? ['equipment'] : [],
+            '設備', '点検実績' => [$feature, 'ledger'],
+            default => [$feature],
+          };
+          foreach ($affected as $scope) {
+            $impact[$domain][$unit][$scope][$key] = $count;
+            $impact[$domain][0][$scope][$key] = ($impact[$domain][0][$scope][$key] ?? 0) + $count;
+          }
+        }
+      }
+    }
+  }
+  return $impact;
+}
+
+function lastEnabledDomain(PDO $db, string $domain): bool
+{
+  foreach (DOMAIN_NAMES as $other => $label) {
+    if ($other !== $domain && featureEnabled($db, null, $other, 'ledger')) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// 編集権限の変更でトリガーが削除する資格を、変更前の同じトランザクションで取得する。
+function parkRoleGrants(PDO $db, ?int $target = null): array
+{
+  $grants = [];
+  foreach (EQUIPMENT_GRANTS as $action => $grant) {
+    $sql = "SELECT user_id, department_id, allowed, revision FROM {$grant['table']}";
+    $query = $db->prepare($sql . ($target === null ? '' : ' WHERE user_id=?') . ' ORDER BY department_id, user_id');
+    $query->execute($target === null ? [] : [$target]);
+    foreach ($query as $row) {
+      $grants[$row['department_id']][$row['user_id']][$action] = $row;
+    }
+  }
+  return $grants;
+}
+
+function auditRevokedGrants(PDO $db, int $actor, array $grants, string $cause): void
+{
+  foreach ($grants as $action => $grant) {
+    if ($grant['allowed']) {
+      audit($db, $actor, EQUIPMENT_GRANTS[$action]['event'], $grant['user_id'], [
+        'domain' => 'park', 'department_id' => $grant['department_id'],
+        'before' => true, 'after' => false, 'cause' => $cause,
+      ]);
+    }
+  }
+}
+
+function settingsState(PDO $db, array $user): array
+{
+  if (!canManageDomains($user)) {
+    throw new HttpError(403, '自治体の設定権限が必要です。');
+  }
+  $staff = $db->prepare('SELECT id, login FROM users WHERE active AND id <> ? ORDER BY login');
+  $staff->execute([$user['id']]);
+  $users = $staff->fetchAll(PDO::FETCH_KEY_PAIR);
+  $units = $db->prepare('SELECT id, name FROM departments
+    WHERE effective_from <= ? AND (effective_to IS NULL OR effective_to > ?) ORDER BY id');
+  $today = substr(nowJst(), 0, 10);
+  $units->execute([$today, $today]);
+  $departments = $units->fetchAll(PDO::FETCH_KEY_PAIR);
+  $roles = $limits = [];
+  foreach ($db->query('SELECT * FROM user_department_roles ORDER BY user_id, department_id, domain') as $row) {
+    if (isset($users[$row['user_id']], $departments[$row['department_id']])) {
+      $roles[$row['domain']][$row['department_id']][$row['user_id']] = $row['role'];
+    }
+  }
+  foreach ($db->query('SELECT * FROM feature_limits ORDER BY domain, department_id, feature') as $row) {
+    $limits[$row['domain']][$row['department_id'] ?? 0][$row['feature']] = true;
+  }
+  if (!(int) $db->query('SELECT parks_enabled FROM app_settings WHERE id=1')->fetchColumn()) {
+    $limits['park'][0]['ledger'] = true;
+  }
+  foreach ($db->query('SELECT id FROM departments WHERE parks_enabled=0') as $unit) {
+    $limits['park'][$unit['id']]['ledger'] = true;
+  }
+  $applications = $db->query('SELECT domain, version FROM template_applications ORDER BY domain')->fetchAll(PDO::FETCH_KEY_PAIR);
+  $templates = standardTemplates('both');
+  $preview = templatePreview($db, $templates);
+  $state = compact('departments', 'users', 'roles', 'limits', 'applications', 'templates', 'preview');
+  $state['grants'] = parkRoleGrants($db);
+  $state['impact'] = featureImpact($db, $user['id']);
+  $revision = $db->query('SELECT revision FROM settings_revision')->fetchColumn();
+  $state['revision'] = hash('sha256', $revision . json_encode($state, JSON_THROW_ON_ERROR));
+  return $state;
+}
+
+function changeSettings(PDO $db, array $input): void
+{
+  transaction($db, function () use ($db, $input) {
+    $user = currentUser($db);
+    $state = settingsState($db, $user);
+    if (!hash_equals($state['revision'], $input['revision'] ?? '')) {
+      throw new HttpError(409, '設定が変わりました。現在の内容を確認し直してください。', reason: 'VERSION_CONFLICT');
+    }
+    if (($input['confirm'] ?? '') !== '1') {
+      throw new HttpError(422, '変更する対象と影響を確認してください。');
+    }
+    $actor = $user['id'];
+    $action = $input['action'] ?? '';
+    $domain = $input['domain'] ?? '';
+    if ($action === 'department') {
+      $name = textField($input, 'department', '部署名');
+      if (in_array($name, $state['departments'], true)) {
+        throw new HttpError(422, '同名の部署が既にあります。');
+      }
+      $db->prepare('INSERT INTO departments(name, effective_from) VALUES (?, ?)')->execute([$name, substr(nowJst(), 0, 10)]);
+      audit($db, $actor, 'department.create', (int) $db->lastInsertId(), ['name' => $name]);
+    } elseif (!isset(DOMAIN_NAMES[$domain])) {
+      throw new HttpError(422, '領域を選んでください。');
+    } elseif ($action === 'template') {
+      $key = $db->query('SELECT idempotency_key FROM app_settings')->fetchColumn();
+      $selected = [];
+      foreach (['common', $domain] as $part) {
+        foreach ($state['preview'][$part] as $item => $data) {
+          if ($data['state'] === '追加' && ($input['add_' . bin2hex($item)] ?? '') === '1') {
+            $selected[] = $item;
+          }
+        }
+      }
+      applyTemplates($db, array_intersect_key($state['templates'], ['common' => true, $domain => true]), $key, $actor, $selected);
+      if ($domain === 'park' && !isset($state['applications']['park'])) {
+        $db->exec('UPDATE app_settings SET parks_enabled = 1');
+      }
+    } else {
+      if (!isset($state['applications'][$domain])) {
+        throw new HttpError(403, '先に標準設定を適用してください。');
+      }
+      $department = ($input['department_id'] ?? '') === '0' ? 0 : positiveId($input['department_id'] ?? '');
+      if ($department && !isset($state['departments'][$department])) {
+        throw new HttpError(404, '対象が見つかりません。');
+      }
+      $details = ['domain' => $domain, 'department_id' => $department ?: null];
+      if ($action === 'role' && $department) {
+        $target = positiveId($input['user_id'] ?? '');
+        if (!isset($state['users'][$target])) {
+          throw new HttpError(403, '対象の職員には設定できません。');
+        }
+        $before = $state['roles'][$domain][$department][$target] ?? 'none';
+        $after = $input['role'] ?? '';
+        if (!in_array($after, ['none', 'viewer', 'staff'], true) || $before === $after) {
+          throw new HttpError(422, '変更後の権限を選んでください。');
+        }
+        $reason = textField($input, 'reason', '変更理由');
+        $end = textField($input, 'end_condition', '終了条件', 100, $after !== 'none');
+        if ($after === 'none') {
+          $db->prepare('DELETE FROM user_department_roles WHERE user_id=? AND department_id=? AND domain=?')
+            ->execute([$target, $department, $domain]);
+        } else {
+          $db->prepare('INSERT INTO memberships VALUES (?, ?, 1) ON CONFLICT(user_id, department_id) DO UPDATE SET active=1')
+            ->execute([$target, $department]);
+          $db->prepare('INSERT INTO user_department_roles VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id, department_id, domain) DO UPDATE SET role=excluded.role')
+            ->execute([$target, $department, $domain, $after]);
+        }
+        audit($db, $actor, 'domain.role', $target, $details + compact('before', 'after', 'reason', 'end'));
+        if ($domain === 'park' && $before === 'staff') {
+          auditRevokedGrants($db, $actor, $state['grants'][$department][$target] ?? [], 'domain.role');
+        }
+      } elseif ($action === 'feature') {
+        $feature = $input['feature'] ?? '';
+        $before = !isset($state['limits'][$domain][$department][$feature]);
+        if (!isset(DOMAIN_FEATURES[$domain][$feature]) || ($input['enabled'] ?? '') !== ($before ? '0' : '1')) {
+          throw new HttpError(422, '変更する機能を確認してください。');
+        }
+        if (!$department && $before && $feature === 'ledger' && lastEnabledDomain($db, $domain)) {
+          throw new HttpError(422, '自治体で利用する領域を一つ以上残してください。');
+        }
+        if (!$before && $department && !featureEnabled($db, null, $domain, $feature)) {
+          throw new HttpError(403, '自治体で無効な機能は部署で有効にできません。');
+        }
+        if ($domain === 'park' && $feature === 'ledger') {
+          // 公園台帳の有効状態は旧版と同じ列で管理する。
+          $db->prepare($department ? 'UPDATE departments SET parks_enabled=? WHERE id=?'
+            : 'UPDATE app_settings SET parks_enabled=? WHERE id=?')->execute([(int) !$before, $department ?: 1]);
+        } else {
+          $db->prepare($before ? 'INSERT INTO feature_limits VALUES (?, ?, ?)'
+            : 'DELETE FROM feature_limits WHERE domain=? AND feature=? AND department_id IS ?')
+            ->execute([$domain, $feature, $department ?: null]);
+        }
+        audit($db, $actor, 'domain.feature', $department ?: null,
+          $details + ['feature' => $feature, 'before' => $before, 'after' => !$before]);
+      } else {
+        throw new HttpError(422, '操作を確認してください。');
+      }
+    }
+    $db->exec('UPDATE settings_revision SET revision = lower(hex(randomblob(16)))');
+  });
+}
+
+// 現所管で認可した台帳の登録実績を、登録当時の部署別に数える。
+function registrationHistory(PDO $db, int $department, string $domain, string $year): array
+{
+  $today = nowJst();
+  $current = (int) substr($today, 0, 4) - (int) (substr($today, 5, 2) < '04');
+  $year = $year === '' ? (string) $current : $year;
+  if (!preg_match('/^[1-9][0-9]{3}$/D', $year) || (int) $year > $current) {
+    throw new HttpError(422, '年度は今年度までの西暦4桁で指定してください。');
+  }
+  $query = $db->prepare('SELECT r.facility_id, r.registered_on, r.department_id, r.name, r.department_name AS department
+    FROM facilities f JOIN ledger_registrations r ON r.facility_id = f.id
+    WHERE f.department_id = ? AND f.domain = ? AND r.registered_on >= ? AND r.registered_on < ?
+    ORDER BY r.department_id, r.registered_on, r.facility_id');
+  $query->execute([$department, $domain, $year . '-04-01', ((int) $year + 1) . '-04-01']);
+  $groups = [];
+  foreach ($query as $row) {
+    $groups[$row['department_id']][] = $row;
+  }
+  return compact('current', 'year', 'groups');
+}

@@ -24,11 +24,12 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
   <?php
 };
 ?>
-<a href="/?page=parks">公園台帳へ戻る</a>
+<a href="/?page=domains">利用領域に戻る</a>
 <?php if ($v['settingsSaved'] ?? false): ?>
   <p class="success" role="status">設備設定を保存しました。</p>
 <?php endif ?>
-<p>種別または職員ごとに開いて保存します。他の欄の入力は保存されません。</p>
+<p>変更する項目を開いて保存します。他の欄の入力は保存されません。</p>
+<?php if (isset($settings['targets']['grant'])): ?>
 <div class="heading">
   <h2>設備種別と移設元の記録</h2>
   <a class="button" href="/?page=equipment-type">設備種別を追加</a>
@@ -75,6 +76,7 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
     <?php endif ?>
   </details>
 <?php endforeach ?>
+<?php endif ?>
 <?php foreach ($settings['targets'] as $action => $targets):
   $permission = EQUIPMENT_GRANTS[$action]['label'];
   ?>

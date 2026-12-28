@@ -1,0 +1,12 @@
+{
+  "facility": {
+    "version": 1,
+    "category": "facility_type",
+    "items": {
+      "facility.ftype.community_center": "公民館",
+      "facility.ftype.meeting_hall": "集会所",
+      "facility.ftype.sports": "体育施設",
+      "facility.ftype.office": "庁舎・事務所"
+    }
+  }
+}

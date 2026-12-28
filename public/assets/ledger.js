@@ -2,7 +2,7 @@
 const nav = document.querySelector('nav details')
 const results = document.querySelector('.results')
 const list = results.querySelector('ul')
-const links = document.querySelectorAll('#detail .button, .equipment a[href*="#equipment-"], .missing-fields a')
+const links = document.querySelectorAll('nav a[href^="/?page=history&"], .missing-fields a, a[data-register], #detail .button, .equipment a[href*="#equipment-"]')
 const layout = new URLSearchParams(location.search).get('layout')?.match(/^([01])([01])-(\d{1,9})$/)
 if (/^#equipment-\d+$/.test(location.hash)) {
   const equipment = document.querySelector(location.hash)

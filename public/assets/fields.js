@@ -20,8 +20,15 @@ document.addEventListener('change', event => {
   if (!next || next === select.value) return
   dialog.returnValue = 'cancel'
   dialog.addEventListener('close', () => {
-    if (dialog.returnValue === 'switch') location.replace('/?page=new&department_id=' + encodeURIComponent(next))
-    else select.focus()
+    if (dialog.returnValue === 'switch') {
+      const nextPage = new URL(select.form.action)
+      for (const key of ['back_department', 'back_id', 'q', 'layout']) {
+        const value = select.form.elements.namedItem(key)?.value
+        if (value) nextPage.searchParams.set(key, value)
+      }
+      nextPage.searchParams.set('department_id', next)
+      location.replace(nextPage)
+    } else select.focus()
   }, { once: true })
   dialog.showModal()
 })

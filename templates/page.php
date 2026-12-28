@@ -15,20 +15,29 @@ function csrfInput(): void
 
 function renderPage(string $page, array $v): void
 {
+  $domain = $v['domain'] ?? 'park';
+  $labelDomain = DOMAIN_NAMES[$domain];
+  $listPage = LEDGERS[$domain];
+  $newPage = $domain === 'park' ? 'new' : 'facility-new';
+  $editPage = $domain === 'park' ? 'edit' : 'facility-edit';
   $steps = ['setup' => '開始認証', 'organization' => '自治体と権限', 'standard' => '標準設定', 'confirm' => '確認と確定'];
   $title = match ($page) {
     'complete' => '初期設定が完了しました',
     'activate' => '初回パスワード設定',
     'login' => 'ログイン',
-    'parks' => $v['department'] === '' ? '利用権限のご案内' : '公園台帳',
-    'new' => '公園の登録',
+    'parks' => $v['department'] === '' ? '利用権限のご案内' : $labelDomain . '台帳',
+    'domains' => $v['domains'] ? '利用領域を選択' : '利用権限のご案内',
+    'domain-settings' => '領域・部署と権限の設定',
+    'history' => $labelDomain . '台帳の年度別登録履歴',
+    'new' => $labelDomain . 'の登録',
+    'edit' => $labelDomain . '名の編集',
     'master-settings' => '分類と追加項目の設定',
     'sharing' => '設定の共有',
     'fields' => '台帳の分類と追加項目',
-    'edit' => '公園名の編集',
     'inspections' => '点検を登録',
     'inspection-history' => '点検履歴',
-    'equipment-settings' => '設備種別・移設・原資料確認の設定',
+    'equipment-settings' => !isset($v['settings']['targets']['grant']) ? '原資料確認の設定'
+      : (isset($v['settings']['targets']['confirmation-grant']) ? '設備種別・移設・原資料確認の設定' : '設備種別・移設の設定'),
     'equipment-type' => $v['typeState']['type'] === null ? '設備種別の追加' : '設備種別の編集',
     'equipment' => match ($v['mode']) {
       'new' => '設備の新設登録', 'incoming' => '移設元を記録しない移設登録', 'move' => '別の公園へ移設',
@@ -39,6 +48,12 @@ function renderPage(string $page, array $v): void
   $ledger = $page === 'parks' && $v['department'] !== '';
   $error = $v['error'];
   $input = $v['input'];
+  if ($ledger && $v['canCreate']) {
+    $newLink = '/?' . http_build_query([
+      'page' => $newPage, 'department_id' => $v['departmentId'], 'back_department' => $v['departmentId'],
+      'back_id' => $v['selected']['id'] ?? null, 'q' => $error ? '' : $v['q'],
+    ], '', '&', PHP_QUERY_RFC3986);
+  }
   ?>
 <!doctype html>
 <html lang="ja">
@@ -47,12 +62,13 @@ function renderPage(string $page, array $v): void
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= html($title) ?> | FaciFolio</title>
   <link rel="stylesheet" href="/assets/app.css">
+  <?php if ($page === 'domain-settings'): ?><script src="/assets/domain-settings.js" defer></script><?php endif ?>
   <?php if ($page === 'inspections'): ?><script src="/assets/inspections.js" defer></script><?php endif ?>
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
   <?php if (in_array($page, ['new', 'equipment', 'fields'], true)): ?><script src="/assets/fields.js" defer></script><?php endif ?>
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
-  <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
+  <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
 <body>
   <a class="skip" href="#main">本文へ移動</a>
@@ -62,11 +78,14 @@ function renderPage(string $page, array $v): void
       <span><?= html($v['municipality']) ?></span>
     <?php endif ?>
     <?php if ($ledger): ?>
-      <span><?= html($v['department']) ?> ／ 公園</span>
+      <span><?= html($v['department']) ?> ／ <?= html($labelDomain) ?></span>
+      <?php foreach (array_diff_key($v['domains'], [$domain => true]) as $other => $url): ?>
+        <a class="button secondary" href="/?page=<?= html($url) ?>"><?= html(DOMAIN_NAMES[$other]) ?>管理に切り替え</a>
+      <?php endforeach ?>
     <?php endif ?>
     <?php if ($ledger && count($v['departments']) > 1): ?>
       <form class="scope" method="get" action="/">
-        <input type="hidden" name="page" value="parks">
+        <input type="hidden" name="page" value="<?= html($listPage) ?>">
         <label for="department_id">所管部署</label>
         <select id="department_id" name="department_id">
           <?php foreach ($v['departments'] as $id => $name): ?>
@@ -94,12 +113,15 @@ function renderPage(string $page, array $v): void
     <?php endif ?>
     <div class="heading">
       <h1><?= html($title) ?></h1>
-      <?php if ($page === 'parks' && $v['user']['is_admin']): ?>
-        <a class="button secondary" href="/?page=master-settings">分類と追加項目の設定</a>
+      <?php if (in_array($page, ['parks', 'domains'], true) && canManageDomains($v['user'])): ?>
+        <a class="button secondary" href="/?page=domain-settings">領域・部署と権限の設定</a>
+        <?php if (!empty($v['masterSettings'])): ?><a class="button secondary" href="/?page=master-settings">分類と追加項目の設定</a><?php endif ?>
+      <?php endif ?>
+      <?php if (!empty($v['equipmentSettings']) && $page !== 'error'): ?>
         <a class="button secondary" href="/?page=equipment-settings">設備種別・移設・原資料確認の設定</a>
       <?php endif ?>
       <?php if ($ledger && $v['canCreate']): ?>
-        <a class="button" href="/?page=new&amp;department_id=<?= html($v['departmentId']) ?>">公園を登録</a>
+        <a class="button" data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a>
       <?php endif ?>
     </div>
     <?php if ($error !== null): ?>
@@ -116,7 +138,17 @@ function renderPage(string $page, array $v): void
     <?php endif ?>
     <?php if ($ledger): ?>
       <?php require __DIR__ . '/parks.php' ?>
-    <?php elseif ($page === 'parks'): ?>
+    <?php elseif ($page === 'domain-settings'): ?>
+      <?php require __DIR__ . '/domain-settings.php' ?>
+    <?php elseif ($page === 'history'): ?>
+      <?php require __DIR__ . '/history.php' ?>
+    <?php elseif ($page === 'domains' && $v['domains']): ?>
+      <div class="actions">
+        <?php foreach ($v['domains'] as $id => $url): ?>
+          <a class="button" href="/?page=<?= html($url) ?>"><?= html(DOMAIN_NAMES[$id]) ?>管理</a>
+        <?php endforeach ?>
+      </div>
+    <?php elseif ($page === 'parks' || $page === 'domains'): ?>
       <p>利用できる業務領域がありません。業務権限が必要な場合は管理者に連絡してください。</p>
     <?php elseif ($page === 'complete'): ?>
       <p>初期設定は閉鎖されました。次の初回認証情報はこの画面でのみ確認できます。</p>
@@ -150,8 +182,8 @@ function renderPage(string $page, array $v): void
         </dl>
       <?php endif ?>
       <?php if (isset($v['submittedName'])): ?>
-        <p>送信した公園名を控え、登録状況を確認してください。</p>
-        <dl><dt>入力した公園名</dt><dd><?= html($v['submittedName']) ?></dd></dl>
+        <p>送信した<?= html($labelDomain) ?>名を控え、登録状況を確認してください。</p>
+        <dl><dt>入力した<?= html($labelDomain) ?>名</dt><dd><?= html($v['submittedName']) ?></dd></dl>
       <?php endif ?>
       <?php if (isset($v['retry'])): ?>
         <form class="fields" method="post" action="/?page=<?= html($v['retryPage']) ?>">
@@ -162,7 +194,9 @@ function renderPage(string $page, array $v): void
           <button>同じ内容で再試行</button>
         </form>
       <?php endif ?>
-      <?php if ($error->status === 401): ?>
+      <?php if (!empty($v['returnSettings'])): ?>
+        <a href="/?page=domain-settings">現在の設定を確認する</a>
+      <?php elseif ($error->status === 401): ?>
         <a href="/">開始画面から認証し直す</a>
       <?php else: ?>
         <a href="/">開始画面へ戻る</a>

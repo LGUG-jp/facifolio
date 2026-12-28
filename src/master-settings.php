@@ -34,9 +34,17 @@ function settingVisibility(string $kind): array
   };
 }
 
+function requireMasterAdmin(PDO $db, array $user): void
+{
+  if (!canManageDomains($user) || !featureEnabled($db, null, 'park', 'ledger')) {
+    securityLog('master_settings_denied', $user['id']);
+    throw new HttpError(403, '分類・追加項目の設定を利用できません。');
+  }
+}
+
 function masterSettingState(PDO $db, array $user, array $input): array
 {
-  requireEquipmentAdmin($db, $user);
+  requireMasterAdmin($db, $user);
   $kind = $input['kind'] ?? 'facility_type';
   $id = isset($input['id']) ? positiveId($input['id']) : null;
   $missing = new HttpError(404, '対象が見つかりません。');
@@ -308,7 +316,11 @@ function settingImpact(PDO $db, int $actor, array $state, array $change, bool $c
     $impact['関連する追加項目'] = $query->fetchColumn();
   }
   $inspection = in_array($kind, ['inspection_type', 'person'], true);
-  $departments = array_keys($inspection ? inspectionAccess($db, $actor) : parkAccess($db, $actor));
+  $field = $state['parent'] ?? $change['values'] ?? [];
+  $equipment = in_array($kind, ['equipment_type', 'playground_type'], true)
+    || ($field['target_entity'] ?? null) === 'equipment';
+  $feature = $inspection ? 'inspection' : ($equipment ? 'equipment' : 'ledger');
+  $departments = array_keys(domainAccess($db, $actor, 'park', $feature));
   if (!$departments) {
     return [$impact, []];
   }
@@ -320,8 +332,6 @@ function settingImpact(PDO $db, int $actor, array $state, array $change, bool $c
     return $query->fetchColumn();
   };
   if ($kind === 'field' || $kind === 'option') {
-    $field = $state['parent'] ?? $change['values'];
-    $equipment = $field['target_entity'] === 'equipment';
     $from = $equipment ? 'equipments e JOIN facilities f ON f.id=e.facility_id' : 'facilities f';
     $link = $equipment ? 'equipment_id=e.id' : 'facility_id=f.id';
     $alias = $equipment ? 'e' : 'f';
@@ -342,8 +352,14 @@ function settingImpact(PDO $db, int $actor, array $state, array $change, bool $c
     }
   } elseif ($id && $inspection) {
     $key = $kind === 'person' ? 'inspector_person_id' : 'inspection_type_id';
+    $units = array_intersect($departments, array_keys(domainAccess($db, $actor, 'park', 'equipment')));
+    $targets = 'i.equipment_id IS NULL';
+    if ($units) {
+      $places = implode(',', array_fill(0, count($units), '?'));
+      $targets .= " OR f.department_id IN ($places)";
+    }
     $impact['点検実績'] = $count("inspections i JOIN facilities f ON f.id=i.facility_id
-      WHERE $scope AND i.record_status='active' AND i.$key=?", [...$departments, $id]);
+      WHERE $scope AND i.record_status='active' AND i.$key=? AND ($targets)", [...$departments, $id, ...$units]);
   } elseif ($id && $kind === 'playground_type') {
     $impact['登録済み設備'] = $count("equipments e JOIN facilities f ON f.id=e.facility_id
       WHERE $scope AND e.playground_type_id=?", [...$departments, $id]);
@@ -353,7 +369,6 @@ function settingImpact(PDO $db, int $actor, array $state, array $change, bool $c
       'management_type' => ['management_category_id', 'management_id'],
       default => ['type_master_id', 'type_id'],
     };
-    $equipment = $kind === 'equipment_type';
     $from = $equipment ? 'equipments e JOIN facilities f ON f.id=e.facility_id' : 'facilities f';
     $link = $equipment ? 'equipment_id=e.id' : 'facility_id=f.id';
     $alias = $equipment ? 'e' : 'f';
