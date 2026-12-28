@@ -51,6 +51,9 @@ function standardTemplates(string $choice): array
 function standardGroups(string $domain, array $template): array
 {
   $groups = [$template['category'] => $template['items']];
+  if ($domain === 'common' && isset($template['work_type'])) {
+    $groups['work_type'] = $template['work_type'];
+  }
   if (isset($template['equipment'])) {
     $groups['equipment_type'] = $template['equipment'];
   }
@@ -62,7 +65,7 @@ function standardGroups(string $domain, array $template): array
 
 function defaultLabels(array $templates): array
 {
-  $labels = ['management_type' => '管理区分', 'equipment_type' => '設備種別',
+  $labels = ['work_type' => '作業種別', 'management_type' => '管理区分', 'equipment_type' => '設備種別',
     'playground_type' => '遊具種別', 'inspection_type' => '点検種別'];
   $groups = [];
   foreach ($templates as $domain => $template) {

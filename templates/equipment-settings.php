@@ -26,7 +26,7 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
 ?>
 <a href="/?page=domains">利用領域に戻る</a>
 <?php if ($v['settingsSaved'] ?? false): ?>
-  <p class="success" role="status">設備設定を保存しました。</p>
+  <p class="success" role="status"><?= $page === 'work-settings' ? '作業日誌の権限' : '設備設定' ?>を保存しました。</p>
 <?php endif ?>
 <p>変更する項目を開いて保存します。他の欄の入力は保存されません。</p>
 <?php if (isset($settings['targets']['grant'])): ?>
@@ -52,7 +52,7 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
     <summary><?= html($type['name']) ?> ／ <?= $type['active'] ? '移設元の記録：' . html(EQUIPMENT_RULE_LABELS[$type['transfer_rule']] ?? '未設定') : '無効' ?></summary>
     <p><a href="/?page=equipment-type&amp;type_master_id=<?= html($id) ?>">名称・表示順・利用状態を編集</a></p>
     <?php if ($type['active']): ?>
-    <form method="post" action="/?page=equipment-settings" class="fields">
+    <form method="post" action="/?page=<?= html($page) ?>" class="fields">
       <?php csrfInput() ?>
       <input type="hidden" name="action" value="rule">
       <input type="hidden" name="type_master_id" value="<?= html($id) ?>">
@@ -83,6 +83,12 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
 <h2>職員ごとの<?= html($permission) ?></h2>
 <?php if ($action === 'grant'): ?>
 <p>表示した部署が所管する公園間での設備移設（移設元の撤去を含む）を許可または解除します。保存後すぐに反映します。</p>
+<?php elseif ($action === 'work-confirmation-grant'): ?>
+<p>履歴から分からない当時の所管や設備種別を、原資料の参照番号とともに登録できます。日誌の訂正には別に訂正資格が必要です。</p>
+<?php elseif ($action === 'work-batch-grant'): ?>
+<p>表示した部署の公園で日誌の表入力と複数セルの貼り付けを許可します。</p>
+<?php elseif ($action === 'work-correction-grant'): ?>
+<p>指定した公園・年度の日誌の訂正と取消を許可します。対象を変更するには一度解除してください。</p>
 <?php else: ?>
 <p>表示した部署が所管する公園の過去の点検を登録するとき、原資料で確認した当時の情報を「確認済み」として登録する資格です。移設権限とは別に設定し、保存後すぐに反映します。</p>
 <?php endif ?>
@@ -98,7 +104,7 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
   ?>
   <details class="defaults"<?= $submitted ? ' open' : '' ?>>
     <summary><?= html($target['department']) ?>（部署ID <?= html($department) ?>）／ ログイン名：<?= html($target['login']) ?> ／ <?= html($permission) ?>：<?= $target['allowed'] ? '許可済み' : '未許可' ?></summary>
-    <form method="post" action="/?page=equipment-settings" class="fields">
+    <form method="post" action="/?page=<?= html($page) ?>" class="fields">
       <?php csrfInput() ?>
       <input type="hidden" name="action" value="<?= html($action) ?>">
       <input type="hidden" name="user_id" value="<?= html($userId) ?>">
@@ -107,6 +113,20 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
       <input type="hidden" name="revision" value="<?= html($target['revision']) ?>">
       <?php if ($submitted && ($input['revision'] ?? '') !== $target['revision']): ?>
         <p class="alert">送信時の操作：<?= ($input['allow'] ?? '') === '1' ? '許可' : '解除' ?>。現在の操作は「<?= html($operation) ?>」です。対象と理由を再確認してください。</p>
+      <?php endif ?>
+      <?php if ($action === 'work-correction-grant'): ?>
+        <?php if ($target['allowed']): ?>
+          <p>対象の台帳ID <?= html($target['facility_id']) ?> ／ <?= html($target['fiscal_year']) ?>年度</p>
+        <?php else: ?>
+          <?php foreach (['facility_id' => '公園の台帳ID', 'fiscal_year' => '作業年度（西暦4桁）'] as $name => $label):
+            $field = $submitted ? $name : "$name-$suffix"; ?>
+            <div class="field">
+              <label for="<?= html($field) ?>"><?= html($label) ?><span class="required">必須</span></label>
+              <input id="<?= html($field) ?>" name="<?= html($name) ?>" inputmode="numeric" value="<?= html($submitted ? ($input[$name] ?? '') : '') ?>" required<?php $invalid($field) ?>>
+              <?php $message($field) ?>
+            </div>
+          <?php endforeach ?>
+        <?php endif ?>
       <?php endif ?>
       <?php foreach (['reason' => '職務上の理由', 'end_condition' => '終了条件'] as $name => $label):
         $field = $submitted ? $name : "$name-$suffix";

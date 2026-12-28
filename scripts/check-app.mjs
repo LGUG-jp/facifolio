@@ -12,7 +12,7 @@ const files = ['bin', 'public', 'src', 'templates', 'tests', 'scripts'].flatMap(
 for (const file of files) execFileSync('php', ['-l', file])
 console.log(`PHP 構文 ${files.length} 件成功`)
 execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
-for (const script of ['domain-settings', 'ledger', 'edit', 'equipment', 'equipment-batch', 'equipment-type', 'fields', 'inspections']) {
+for (const script of ['domain-settings', 'ledger', 'edit', 'equipment', 'equipment-batch', 'equipment-type', 'fields', 'inspections', 'work-log', 'work-history']) {
   execFileSync(process.execPath, ['--check', `public/assets/${script}.js`], { stdio: 'inherit' })
 }
 for (const [command, script, group, minimum] of [
@@ -30,6 +30,7 @@ for (const [command, script, group, minimum] of [
   [process.execPath, 'tests/sharing.mjs', 'sharing', 42],
   [process.execPath, 'tests/inspections.mjs', 'inspections', 82],
   [process.execPath, 'tests/inspection-table.mjs', 'inspection-table', 23],
+  [process.execPath, 'tests/work-log.mjs', 'work-log', 156],
   [process.execPath, 'tests/recovery.mjs', 'recovery', 21],
 ]) {
   const result = execFileSync(command, [script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })

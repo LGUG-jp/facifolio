@@ -1,0 +1,28 @@
+#workers {
+  flex: 1 1 24rem;
+  border: var(--line);
+  border-radius: var(--radius-md);
+}
+#workers .search { max-height: 8rem; overflow: auto; }
+#workers label { padding-block: var(--space-1); }
+#work-log td { vertical-align: top; }
+#work-log td:has([data-key=facility_id]) { width: 23%; min-width: 11rem; }
+#work-log td:has(textarea) { width: 24%; min-width: 9rem; }
+#work-log textarea { width: 100%; padding: var(--space-1); resize: vertical; }
+#work-log select[data-key] { min-width: 6rem; width: 100%; max-width: 13rem; }
+#work-log td:has(select) { max-width: 10rem; }
+#work-log td:has([data-key=duration_minutes]) { width: 5rem; }
+#work-log .row-actions { display: flex; gap: var(--space-1); }
+#work-log .row-actions button { min-width: 3rem; }
+#work-log :is(small, .invalid) { display: block; }
+#work-log .danger, #save.danger { color: var(--color-danger-fg); background: var(--color-danger-bg); border-color: currentColor; margin-right: auto; }
+#park-picker { position: fixed; inset: auto; width: min(31rem, 95vw); overflow: auto; }
+#park-picker ul { max-height: none; }
+#notice button { margin: var(--space-1); }
+#review #confirmed td { white-space: pre-wrap; min-width: 6rem; max-width: 18rem; }
+#review #confirmed td:first-child { min-width: 2rem; }
+#notice .work-comparison { width: 100%; background: var(--color-bg-surface); color: var(--color-primary); }
+#notice .work-comparison td { white-space: pre-wrap; border-bottom: var(--line); padding: var(--space-1); }
+#work-log .evidence summary { font-size: var(--text-caption); padding: var(--space-1); }
+#work-log .evidence label { margin-top: var(--space-1); }
+#work-log .evidence select { width: 100%; min-width: 0; }

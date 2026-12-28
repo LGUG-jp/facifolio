@@ -35,8 +35,11 @@ function renderPage(string $page, array $v): void
     'sharing' => '設定の共有',
     'fields' => '台帳の分類と追加項目',
     'equipment-batch' => '設備の一括登録',
+    'work-log' => isset($v['log']) ? '作業日誌の訂正・取消' : '日誌を登録',
+    'work-history' => '作業履歴・集計',
     'inspections' => '点検を登録',
     'inspection-history' => '点検履歴',
+    'work-settings' => '作業日誌の権限設定',
     'equipment-settings' => !isset($v['settings']['targets']['grant']) ? '原資料確認の設定'
       : (isset($v['settings']['targets']['confirmation-grant']) ? '設備種別・移設・原資料確認の設定' : '設備種別・移設の設定'),
     'equipment-type' => $v['typeState']['type'] === null ? '設備種別の追加' : '設備種別の編集',
@@ -64,6 +67,10 @@ function renderPage(string $page, array $v): void
   <title><?= html($title) ?> | FaciFolio</title>
   <link rel="stylesheet" href="/assets/app.css">
   <?php if ($page === 'domain-settings'): ?><script src="/assets/domain-settings.js" defer></script><?php endif ?>
+  <?php if ($page === 'work-log'): ?>
+    <link rel="stylesheet" href="/assets/work-log.css">
+    <script src="/assets/work-log.js" defer></script>
+  <?php elseif ($page === 'work-history'): ?><script src="/assets/work-history.js" defer></script><?php endif ?>
   <?php if ($page === 'inspections'): ?><script src="/assets/inspections.js" defer></script><?php endif ?>
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
@@ -105,7 +112,7 @@ function renderPage(string $page, array $v): void
       </form>
     <?php endif ?>
   </header>
-  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) || $page === 'equipment-batch' ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
+  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) || $page === 'work-history' || $page === 'equipment-batch' ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
     <?php if (isset($steps[$page])): ?>
       <ol class="steps" aria-label="初期設定の進行状況">
         <?php foreach ($steps as $id => $label): ?>
@@ -121,6 +128,9 @@ function renderPage(string $page, array $v): void
       <?php endif ?>
       <?php if (!empty($v['equipmentSettings']) && $page !== 'error'): ?>
         <a class="button secondary" href="/?page=equipment-settings">設備種別・移設・原資料確認の設定</a>
+      <?php endif ?>
+      <?php if (!empty($v['workSettings']) && $page !== 'error'): ?>
+        <a class="button secondary" href="/?page=work-settings">作業日誌の権限設定</a>
       <?php endif ?>
       <?php if ($ledger && $v['canCreate']): ?>
         <a class="button" data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a>
@@ -164,6 +174,10 @@ function renderPage(string $page, array $v): void
       <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
     <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing'], true)): ?>
       <?php require __DIR__ . '/' . $page . '.php' ?>
+    <?php elseif ($page === 'work-log'): ?>
+      <?php require __DIR__ . '/work-log.php' ?>
+    <?php elseif ($page === 'work-history'): ?>
+      <?php require __DIR__ . '/work-history.php' ?>
     <?php elseif ($page === 'inspections' || $page === 'inspection-history'): ?>
       <?php require __DIR__ . '/inspections.php' ?>
     <?php elseif ($page === 'equipment'): ?>
@@ -172,7 +186,7 @@ function renderPage(string $page, array $v): void
       <?php require __DIR__ . '/equipment-batch.php' ?>
     <?php elseif ($page === 'equipment-type'): ?>
       <?php require __DIR__ . '/equipment-type.php' ?>
-    <?php elseif ($page === 'equipment-settings'): ?>
+    <?php elseif ($page === 'equipment-settings' || $page === 'work-settings'): ?>
       <?php require __DIR__ . '/equipment-settings.php' ?>
     <?php elseif ($page === 'edit'): ?>
       <?php require __DIR__ . '/edit.php' ?>

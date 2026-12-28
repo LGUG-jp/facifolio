@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 const EQUIPMENT_RULE_LABELS = ['required' => '必須', 'optional' => '任意', 'none' => '不要'];
 const EQUIPMENT_GRANTS = [
+  'work-confirmation-grant' => ['feature' => 'work_log', 'table' => 'work_confirmation_grants', 'label' => '日誌の原資料確認資格', 'event' => 'work_log.confirmation_grant'],
+  'work-batch-grant' => ['feature' => 'work_log', 'table' => 'work_batch_grants', 'label' => '日誌の一括登録資格', 'event' => 'work_log.batch_grant'],
+  'work-correction-grant' => ['feature' => 'work_log', 'table' => 'work_correction_grants', 'label' => '日誌の訂正・取消資格', 'event' => 'work_log.correction_grant'],
   'grant' => ['feature' => 'equipment', 'table' => 'equipment_transfer_grants', 'label' => '移設権限', 'event' => 'equipment.transfer_grant'],
   'confirmation-grant' => ['feature' => 'inspection', 'table' => 'inspection_confirmation_grants', 'label' => '原資料確認資格', 'event' => 'inspection.confirmation_grant'],
 ];
@@ -19,11 +22,12 @@ function requireEquipmentAdmin(PDO $db, array $user): void
   equipmentSettingGrants($db, $user, 'grant');
 }
 
-function equipmentSettingGrants(PDO $db, array $user, ?string $action = null): array
+function equipmentSettingGrants(PDO $db, array $user, ?string $action = null, bool $work = false): array
 {
   $available = [];
   if (canManageDomains($user)) {
     foreach (EQUIPMENT_GRANTS as $key => $grant) {
+      if ($action === null && ($grant['feature'] === 'work_log') !== $work) continue;
       if (($action === null || $action === $key) && featureEnabled($db, null, 'park', $grant['feature'])) {
         $available[$key] = $grant;
       }
@@ -39,8 +43,9 @@ function equipmentSettingGrants(PDO $db, array $user, ?string $action = null): a
 function equipmentGrantTargets(PDO $db, int $actor, string $action, ?int $userId = null, ?int $departmentId = null): PDOStatement
 {
   $table = EQUIPMENT_GRANTS[$action]['table'];
+  $scope = $action === 'work-correction-grant' ? ', g.facility_id, g.fiscal_year' : '';
   $sql = "SELECT u.id AS user_id, u.login, d.id AS department_id, d.name AS department,
-      g.allowed, g.revision
+      g.allowed, g.revision$scope
     FROM user_department_roles r
     JOIN users u ON u.id = r.user_id
     JOIN memberships m ON m.user_id = r.user_id AND m.department_id = r.department_id
@@ -82,9 +87,9 @@ function equipmentUsage(PDO $db, int $userId, ?int $typeId = null): ?array
   return array_column($query->fetchAll(), null, 'type_master_id');
 }
 
-function equipmentSettings(PDO $db, array $user): array
+function equipmentSettings(PDO $db, array $user, bool $work = false): array
 {
-  $grants = equipmentSettingGrants($db, $user);
+  $grants = equipmentSettingGrants($db, $user, work: $work);
   $types = isset($grants['grant']) ? equipmentTypes($db, true) : [];
   $usage = isset($grants['grant']) ? equipmentUsage($db, $user['id']) : null;
   $targets = [];
@@ -157,10 +162,18 @@ function saveEquipmentSettings(PDO $db, array $input): void
     if (!$confirmed) {
       throw new HttpError(422, '申請者と対象職員、操作範囲を確認してください。', "confirm-$suffix");
     }
-    $db->prepare("UPDATE $table SET allowed = ?, revision = ?
-      WHERE user_id = ? AND department_id = ? AND domain = 'park'")
-      ->execute([(int) $allow, newKey(), $target, $department]);
-    audit($db, $actor, $event, $target, [
+    $scope = [];
+    if ($action === 'work-correction-grant') {
+      $scope = workCorrectionScope($db, $department, $input, $row, $allow);
+      $db->prepare('UPDATE work_correction_grants SET allowed=?, revision=?, facility_id=?, fiscal_year=?
+        WHERE user_id=? AND department_id=?')->execute([(int) $allow, newKey(), $allow ? $scope['facility_id'] : null,
+          $allow ? $scope['fiscal_year'] : null, $target, $department]);
+    } else {
+      $db->prepare("UPDATE $table SET allowed = ?, revision = ?
+        WHERE user_id = ? AND department_id = ? AND domain = 'park'")
+        ->execute([(int) $allow, newKey(), $target, $department]);
+    }
+    audit($db, $actor, $event, $target, $scope + [
       'department_id' => $department, 'domain' => 'park', 'before' => !$allow, 'after' => $allow,
       'reason' => $reason, 'end_condition' => $end,
     ]);
