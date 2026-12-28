@@ -216,3 +216,8 @@ summary:hover, nav a:hover { background: var(--color-accent-subtle); }
 .inspection-table .copy { min-width: 4rem; }
 .inspections [aria-invalid=true] { outline: var(--ring) solid var(--color-danger-fg); }
 .inspections dialog .actions { margin-top: var(--space-4); }
+.batch-table { max-height: 55dvh; scroll-padding-block: var(--space-2); }
+.batch-table tbody th { min-width: 2rem; }
+.batch-table td[data-target], #confirmed td { min-width: 9rem; max-width: 18rem; }
+.batch-table select { max-width: 16rem; }
+.batch-table :disabled { background: var(--color-bg-subtle); color: var(--color-text-muted); cursor: not-allowed; }

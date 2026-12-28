@@ -1,19 +1,22 @@
 <?php
 declare(strict_types=1);
 
-$equipmentUrl = '/?page=equipment&department_id=' . $v['departmentId'] . '&id=' . $selected['id']
-  . '&q=' . rawurlencode($v['q']) . '&mode=';
+$equipmentScope = '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']);
+$equipmentUrl = '/?page=equipment' . $equipmentScope . '&mode=';
+$today = substr(nowJst(), 0, 10);
 ?>
 <h2>設備（<?= count($v['equipmentRows']) ?>件）</h2>
 <?php if ($v['canCreate']): ?>
   <div class="actions">
     <a class="button secondary" href="<?= html($equipmentUrl . 'incoming') ?>">移設元を記録せずに登録</a>
+    <a class="button secondary" href="<?= html('/?page=equipment-batch' . $equipmentScope) ?>">設備を一括登録</a>
     <a class="button" href="<?= html($equipmentUrl . 'new') ?>">設備を新設</a>
   </div>
 <?php endif ?>
 <?php if (!$v['equipmentRows']): ?><p class="empty">登録された設備はありません。</p><?php endif ?>
 <?php foreach ($v['equipmentRows'] as $row):
   $retired = $row['status'] === 'retired';
+  $years = equipmentYears($row['installed_on'], $retired ? $row['retired_on'] : $today);
   ?>
   <details class="equipment" id="equipment-<?= html($row['id']) ?>">
     <summary>
@@ -24,6 +27,8 @@ $equipmentUrl = '/?page=equipment&department_id=' . $v['departmentId'] . '&id=' 
       <dt>数量</dt><dd><?= html($row['quantity']) ?></dd>
       <dt>備考</dt><dd><?= html($row['note'] !== '' ? $row['note'] : 'なし') ?></dd>
       <dt>当初設置日</dt><dd><?= html($row['installed_on'] ?? '不明') ?></dd>
+      <dt>通算使用年数</dt>
+      <dd><?= $years === null ? '算定できません' : html($years) . '年' ?>（当初設置日から<?= $retired ? '撤去日' : '今日' ?>まで。休止期間を含む）</dd>
       <dt>登録区分</dt><dd><?= $row['registration_kind'] === 'new' ? '新設' : '移設' ?></dd>
       <?php if ($row['registration_kind'] === 'transfer'): ?>
         <dt>移設日</dt><dd><?= html($row['transferred_on'] ?? '不明') ?></dd>

@@ -34,6 +34,7 @@ function renderPage(string $page, array $v): void
     'master-settings' => '分類と追加項目の設定',
     'sharing' => '設定の共有',
     'fields' => '台帳の分類と追加項目',
+    'equipment-batch' => '設備の一括登録',
     'inspections' => '点検を登録',
     'inspection-history' => '点検履歴',
     'equipment-settings' => !isset($v['settings']['targets']['grant']) ? '原資料確認の設定'
@@ -66,6 +67,7 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'inspections'): ?><script src="/assets/inspections.js" defer></script><?php endif ?>
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
+  <?php if ($page === 'equipment-batch'): ?><script src="/assets/equipment-batch.js" defer></script><?php endif ?>
   <?php if (in_array($page, ['new', 'equipment', 'fields'], true)): ?><script src="/assets/fields.js" defer></script><?php endif ?>
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
   <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
@@ -103,7 +105,7 @@ function renderPage(string $page, array $v): void
       </form>
     <?php endif ?>
   </header>
-  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
+  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) || $page === 'equipment-batch' ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
     <?php if (isset($steps[$page])): ?>
       <ol class="steps" aria-label="初期設定の進行状況">
         <?php foreach ($steps as $id => $label): ?>
@@ -166,6 +168,8 @@ function renderPage(string $page, array $v): void
       <?php require __DIR__ . '/inspections.php' ?>
     <?php elseif ($page === 'equipment'): ?>
       <?php require __DIR__ . '/equipment.php' ?>
+    <?php elseif ($page === 'equipment-batch'): ?>
+      <?php require __DIR__ . '/equipment-batch.php' ?>
     <?php elseif ($page === 'equipment-type'): ?>
       <?php require __DIR__ . '/equipment-type.php' ?>
     <?php elseif ($page === 'equipment-settings'): ?>

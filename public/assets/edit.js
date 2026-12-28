@@ -4,10 +4,10 @@ document.addEventListener('submit', async event => {
   const form = event.target
   if (!form.matches('form[action="/?page=facility-new"], form[action="/?page=facility-edit"], form[action="/?page=edit"], form[action="/?page=equipment"], form[action="/?page=fields"], form[action="/?page=new"]')) return
   event.preventDefault()
-  const button = form.querySelector('button')
+  const button = event.submitter ?? form.querySelector('button')
   if (!button || button.disabled) return
   const page = new URL(form.action).searchParams.get('page')
-  const body = pendingSaves.get(form) ?? new URLSearchParams(new FormData(form))
+  const body = pendingSaves.get(form) ?? new URLSearchParams(new FormData(form, event.submitter))
   pendingSaves.set(form, body)
   form.setAttribute('aria-busy', 'true')
   for (const control of form.elements) {
@@ -22,9 +22,11 @@ document.addEventListener('submit', async event => {
       headers: { 'X-FaciFolio-Save': page }, signal: AbortSignal.timeout(15000),
     })
     const detail = response.headers.get('X-FaciFolio-Detail')
-    if (response.status === 204 && detail?.startsWith(page.startsWith('facility-') ? '/?page=facilities&' : '/?page=parks&')) {
+    const continuing = page === 'equipment' && body.get('continue') === '1'
+    const prefix = continuing ? '/?page=equipment&mode=new&' : page.startsWith('facility-') ? '/?page=facilities&' : '/?page=parks&'
+    if (response.status === 204 && detail?.startsWith(prefix)) {
       form.dataset.saved = 'true'
-      location.replace(detail.includes('#') ? detail : detail + '#detail')
+      location.replace(continuing || detail.includes('#') ? detail : detail + '#detail')
       return
     }
     if (response.headers.has('X-FaciFolio-Error')) {

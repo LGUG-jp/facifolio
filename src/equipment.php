@@ -132,6 +132,54 @@ function lastTransferDate(PDO $db, array $source, int $department): ?string
   return $dates->fetchColumn() ?: null;
 }
 
+function newEquipmentData(array $input, array $types, bool $incoming): array
+{
+  $type = equipmentNumber($input, 'type_master_id', '設備種別');
+  $master = $types[$type] ?? throw new HttpError(422, '利用できる設備種別を選択してください。', 'type_master_id');
+  if ($incoming && !in_array($master['transfer_rule'], ['optional', 'none'], true)) {
+    throw new HttpError(422, 'この種別は移設元を記録せずに移設登録できません。', 'type_master_id');
+  }
+  $name = textField($input, 'name', '設備名');
+  $quantity = equipmentNumber($input, 'quantity', '数量');
+  $installed = equipmentDate($input, 'installed_on', '当初設置日');
+  return compact('type', 'name', 'quantity', 'installed');
+}
+
+function equipmentDetails(PDO $db, int $destination, array $input): array
+{
+  $note = textField($input, 'note', '備考', required: false);
+  $number = textField($input, 'management_no', '管理番号', required: false);
+  if ($number !== '') {
+    $query = $db->prepare('SELECT 1 FROM equipments WHERE facility_id = ? AND management_no = ?');
+    $query->execute([$destination, $number]);
+    if ($query->fetchColumn()) {
+      throw new HttpError(422, 'この公園で既に使われている管理番号です。', 'management_no', 'BUSINESS_DUPLICATE');
+    }
+  }
+  return compact('note', 'number');
+}
+
+function insertEquipment(PDO $db, int $userId, int $department, int $destination, array $data,
+  string $kind, ?int $from = null, ?string $transferred = null, ?int $playground = null): void
+{
+  $number = $data['number'] === '' ? null : $data['number'];
+  $db->prepare("INSERT INTO equipments(facility_id, management_no, name, type_master_id, installed_on,
+    quantity, status, registration_kind, transferred_from_equipment_id, transferred_on, note, created_by, created_at, playground_type_id)
+    VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)")->execute([
+      $destination, $number, $data['name'], $data['type'], $data['installed'], $data['quantity'],
+      $kind, $from, $transferred, $data['note'], $userId, nowJst(), $playground,
+    ]);
+  $id = (int) $db->lastInsertId();
+  writeLedgerValues($db, 'equipment', $id, $data['changes']);
+  audit($db, $userId, 'equipment.create', $id, [
+    'field_ids' => array_keys($data['changes']),
+    'department_id' => $department, 'facility_id' => $destination, 'type_master_id' => $data['type'],
+    'registration_kind' => $kind, 'transferred_from_equipment_id' => $from,
+    'transferred_on' => $transferred, 'installed_on' => $data['installed'], 'management_no' => $number,
+    'name' => $data['name'], 'quantity' => $data['quantity'], 'version' => 1,
+  ]);
+}
+
 function saveEquipment(PDO $db, array $input): int
 {
   $result = transaction($db, function () use ($db, $input) {
@@ -156,14 +204,7 @@ function saveEquipment(PDO $db, array $input): int
     $mode = $input['mode'];
     $from = null;
     if ($source === null) {
-      $type = equipmentNumber($input, 'type_master_id', '設備種別');
-      $master = masterCandidates($db, 'equipment_type', $department)[$type] ?? throw new HttpError(422, '利用できる設備種別を選択してください。', 'type_master_id');
-      if ($mode === 'incoming' && !in_array($master['transfer_rule'], ['optional', 'none'], true)) {
-        throw new HttpError(422, 'この種別は移設元を記録せずに移設登録できません。', 'type_master_id');
-      }
-      $name = textField($input, 'name', '設備名');
-      $quantity = equipmentNumber($input, 'quantity', '数量');
-      $installed = equipmentDate($input, 'installed_on', '当初設置日');
+      $data = newEquipmentData($input, masterCandidates($db, 'equipment_type', $department), $mode === 'incoming');
     } else {
       $version = equipmentNumber($input, 'expected_version', '設備の版');
       $typeVersion = equipmentNumber($input, 'type_version', '設備種別の版');
@@ -191,12 +232,11 @@ function saveEquipment(PDO $db, array $input): int
       if (($input['confirm'] ?? '') !== '1') {
         throw new HttpError(422, '移設元の設備を撤去することを確認してください。', 'confirm');
       }
-      $type = $source['type_master_id'];
-      $name = $source['name'];
-      $quantity = $source['quantity'];
-      $installed = $source['installed_on'];
+      $data = ['type' => $source['type_master_id'], 'name' => $source['name'],
+        'quantity' => $source['quantity'], 'installed' => $source['installed_on']];
     }
-    $changes = ledgerChanges($db, $userId, ledgerDefinitions($db, 'equipment'), $type, $input);
+    $installed = $data['installed'];
+    $changes = ledgerChanges($db, $userId, ledgerDefinitions($db, 'equipment'), $data['type'], $input);
     if ($changes instanceof HttpError) return $changes;
     $transferred = equipmentDate($input, 'transferred_on', '移設日');
     $previous = $transferred !== null && $source !== null ? lastTransferDate($db, $source, $department) : null;
@@ -212,15 +252,8 @@ function saveEquipment(PDO $db, array $input): int
         throw new HttpError(422, 'この移設日では登録できません。日付を確認してください。', 'transferred_on');
       }
     }
-    $note = textField($input, 'note', '備考', required: false);
-    $number = textField($input, 'management_no', '管理番号', required: false);
-    if ($number !== '') {
-      $query = $db->prepare('SELECT 1 FROM equipments WHERE facility_id = ? AND management_no = ?');
-      $query->execute([$destination, $number]);
-      if ($query->fetchColumn()) {
-        throw new HttpError(422, 'この公園で既に使われている管理番号です。', 'management_no', 'BUSINESS_DUPLICATE');
-      }
-    }
+    $data += equipmentDetails($db, $destination, $input);
+    $data['changes'] = $changes;
 
     if ($source !== null) {
       $change = $db->prepare("UPDATE equipments SET status = 'retired', retired_on = ?, version = version + 1
@@ -235,22 +268,8 @@ function saveEquipment(PDO $db, array $input): int
         'after' => ['status' => 'retired', 'version' => $version + 1, 'retired_on' => $transferred],
       ]);
     }
-    $kind = $mode === 'new' ? 'new' : 'transfer';
-    $db->prepare("INSERT INTO equipments(facility_id, management_no, name, type_master_id, installed_on,
-      quantity, status, registration_kind, transferred_from_equipment_id, transferred_on, note, created_by, created_at, playground_type_id)
-      VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)")->execute([
-        $destination, $number === '' ? null : $number, $name, $type, $installed, $quantity,
-        $kind, $from, $transferred, $note, $userId, nowJst(), $source['playground_type_id'] ?? null,
-      ]);
-    $id = (int) $db->lastInsertId();
-    writeLedgerValues($db, 'equipment', $id, $changes);
-    audit($db, $userId, 'equipment.create', $id, [
-      'field_ids' => array_keys($changes),
-      'department_id' => $department, 'facility_id' => $destination, 'type_master_id' => $type,
-      'registration_kind' => $kind, 'transferred_from_equipment_id' => $from,
-      'transferred_on' => $transferred, 'installed_on' => $installed, 'management_no' => $number === '' ? null : $number,
-      'name' => $name, 'quantity' => $quantity, 'version' => 1,
-    ]);
+    insertEquipment($db, $userId, $department, $destination, $data, $mode === 'new' ? 'new' : 'transfer',
+      $from, $transferred, $source['playground_type_id'] ?? null);
     recordSave($db, $scope, $hash, $destination);
     return $destination;
   });

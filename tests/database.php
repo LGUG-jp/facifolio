@@ -27,6 +27,13 @@ function expectDbFailure(callable $action, string $message, string $type = Runti
   throw new RuntimeException($message);
 }
 
+dbCheck(equipmentYears('2024-02-29', '2025-02-28') === 0 && equipmentYears('2024-02-29', '2025-03-01') === 1,
+  'うるう日の設置は翌年3月1日で満1年');
+dbCheck(equipmentYears('2018-04-01', '2026-03-31') === 7 && equipmentYears('2018-04-01', '2026-04-01') === 8,
+  '年度が変わっても当初設置日の応当日までは年数を進めない');
+dbCheck(equipmentYears(null, '2026-01-01') === null && equipmentYears('2024-01-01', null) === null
+  && equipmentYears('2027-01-01', '2026-01-01') === null, '設置日や撤去日が不明な設備と設置前の設備に年数を付けない');
+
 function testDatabase(string $root): void
 {
   // 旧版で初期設定を確定済みの配備と、新規の標準設定に同じ設備種別が揃うこと。

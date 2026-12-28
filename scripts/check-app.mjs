@@ -12,15 +12,16 @@ const files = ['bin', 'public', 'src', 'templates', 'tests', 'scripts'].flatMap(
 for (const file of files) execFileSync('php', ['-l', file])
 console.log(`PHP 構文 ${files.length} 件成功`)
 execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
-for (const script of ['domain-settings', 'ledger', 'edit', 'equipment', 'equipment-type', 'fields', 'inspections']) {
+for (const script of ['domain-settings', 'ledger', 'edit', 'equipment', 'equipment-batch', 'equipment-type', 'fields', 'inspections']) {
   execFileSync(process.execPath, ['--check', `public/assets/${script}.js`], { stdio: 'inherit' })
 }
 for (const [command, script, group, minimum] of [
-  ['php', 'tests/database.php', 'database', 54],
+  ['php', 'tests/database.php', 'database', 57],
   [process.execPath, 'tests/registration.mjs', 'registration', 69],
   [process.execPath, 'tests/domains.mjs', 'domains', 100],
   [process.execPath, 'tests/edit.mjs', 'edit', 38],
-  [process.execPath, 'tests/equipment.mjs', 'equipment', 71],
+  [process.execPath, 'tests/equipment.mjs', 'equipment', 74],
+  [process.execPath, 'tests/equipment-batch.mjs', 'equipment-batch', 52],
   [process.execPath, 'tests/equipment-types.mjs', 'equipment-types', 36],
   [process.execPath, 'tests/master-settings.mjs', 'master-settings', 68],
   [process.execPath, 'tests/fields.mjs', 'fields', 60],
