@@ -36,6 +36,30 @@ try {
   check((await admin(settings, { ...grant, user_id: '2' })).status === 403 && (await admin(settings, { ...grant, user_id: '3' })).status === 404,
     '自分・閲覧者への付与を拒否')
   check((await save({ ...data, csrf: '' })).status === 403 && (await admin(settings, { ...rule, csrf: '' })).status === 403, '登録と設定のCSRF対策')
+  const confirmationRevision = body => hidden(body.split('name="action" value="confirmation-grant"')[1], 'revision')
+  const confirmation = { ...grant, action: 'confirmation-grant', revision: confirmationRevision(config.body), reason: '点検原資料の照合' }
+  const confirmationState = 'SELECT allowed FROM inspection_confirmation_grants WHERE user_id=1 AND department_id=1'
+  check(sql(confirmationState) === '0' && (await request(settings, { ...confirmation, csrf: data.csrf })).status === 403
+    && (await admin(settings, { ...confirmation, user_id: '2' })).status === 403
+    && (await admin(settings, { ...confirmation, user_id: '3' })).status === 404, '原資料確認は既定で不可、一般職員の操作・自己付与・閲覧者への付与を拒否')
+  for (const field of ['reason', 'end_condition', 'confirm']) {
+    const invalid = await admin(settings, { ...confirmation, [field]: '' })
+    const id = field === 'confirm' ? 'confirm-confirmation-grant-1-1' : field
+    check(invalid.status === 422 && invalid.body.includes(`href="#${id}"`) && sql(confirmationState) === '0', `原資料確認資格の必須項目 ${field}`)
+  }
+  check((await admin(settings, { ...confirmation, revision: grant.revision })).status === 409
+    && (await admin(settings, confirmation)).status === 303 && sql(confirmationState) === '1'
+    && sql('SELECT allowed FROM equipment_transfer_grants WHERE user_id=1') === '0', '移設の版は使えず、原資料確認だけを許可')
+  const permitted = await admin(settings)
+  check(permitted.body.includes('staff1の原資料確認資格を解除する')
+    && (await admin(settings, { ...confirmation, allow: '0', revision: confirmationRevision(permitted.body) })).status === 303
+    && sql(confirmationState) === '0' && (await admin(settings, confirmation)).error === 'VERSION_CONFLICT', '解除後の古い確認資格付与を拒否')
+  const events = JSON.parse(sql(`SELECT json_group_array(json(details)) FROM audit_events
+    WHERE action='inspection.confirmation_grant' AND user_id=2 AND target_id=1`))
+  check(events.length === 2 && events.some(e => e.after === true) && events.some(e => e.after === false)
+    && events.every(e => e.before !== e.after && e.department_id === 1 && e.reason === confirmation.reason && e.end_condition === confirmation.end_condition)
+    && sql("SELECT count(*) FROM audit_events WHERE action='inspection.confirmation_grant_conflict' AND target_id=1") === '2',
+    '確認資格の付与・解除と競合を監査')
   for (const patch of [{ name: '　' }, { name: '字'.repeat(101) }, { installed_on: '2025-02-29' }, { quantity: '0' },
     { quantity: '-3' }, { quantity: '1.5' }, { type_master_id: '2' }, { transferred_on: '2026-02-28' }, { equipment_id: '1' }]) {
     check((await save({ ...data, ...patch })).status === 422, `不正な新設内容を拒否 ${Object.keys(patch)[0]}`)
@@ -124,8 +148,11 @@ try {
   sql('UPDATE facilities SET department_id=2 WHERE id=2')
   check(!(await request(detail(1))).body.includes('#equipment-3') && !(await request(detail(3))).body.includes('公園2') && (await save(transfer)).status === 404,
     '移設後の所管変更時は参照と再送結果を開示しない')
+  const renewed = { ...confirmation, revision: confirmationRevision((await admin(settings)).body) }
+  check((await admin(settings, renewed)).status === 303, '移設を許可した職員にも確認資格を別途付与')
   sql("UPDATE user_department_roles SET role='viewer' WHERE user_id=1")
   sql("UPDATE user_department_roles SET role='staff' WHERE user_id=1")
+  check(sql(confirmationState) === '0' && (await admin(settings, renewed)).status === 409, '降格で確認資格を失い再昇格時は未許可かつ旧版無効')
   check((await request(form(3, 'move', 4))).status === 403, '降格前の追加権限は復活しない')
 } finally {
   await app.dispose()

@@ -33,6 +33,9 @@ function parkDefaults(): array
   if (empty($data['park']['equipment']['park.etype.playground'])) {
     throw new RuntimeException('公園の設備種別が不完全です。');
   }
+  if (empty($data['park']['playground_type']) || empty($data['park']['inspection_type'])) {
+    throw new RuntimeException('点検の標準設定が不完全です。');
+  }
   return $data;
 }
 

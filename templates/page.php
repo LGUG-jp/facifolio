@@ -26,7 +26,9 @@ function renderPage(string $page, array $v): void
     'sharing' => '設定の共有',
     'fields' => '台帳の分類と追加項目',
     'edit' => '公園名の編集',
-    'equipment-settings' => '設備種別と移設の設定',
+    'inspections' => '点検を登録',
+    'inspection-history' => '点検履歴',
+    'equipment-settings' => '設備種別・移設・原資料確認の設定',
     'equipment-type' => $v['typeState']['type'] === null ? '設備種別の追加' : '設備種別の編集',
     'equipment' => match ($v['mode']) {
       'new' => '設備の新設登録', 'incoming' => '移設元を記録しない移設登録', 'move' => '別の公園へ移設',
@@ -45,6 +47,7 @@ function renderPage(string $page, array $v): void
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= html($title) ?> | FaciFolio</title>
   <link rel="stylesheet" href="/assets/app.css">
+  <?php if ($page === 'inspections'): ?><script src="/assets/inspections.js" defer></script><?php endif ?>
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
   <?php if (in_array($page, ['new', 'equipment', 'fields'], true)): ?><script src="/assets/fields.js" defer></script><?php endif ?>
@@ -81,7 +84,7 @@ function renderPage(string $page, array $v): void
       </form>
     <?php endif ?>
   </header>
-  <main id="main" class="<?= $ledger ? 'ledger' : 'sheet' ?>" tabindex="-1">
+  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
     <?php if (isset($steps[$page])): ?>
       <ol class="steps" aria-label="初期設定の進行状況">
         <?php foreach ($steps as $id => $label): ?>

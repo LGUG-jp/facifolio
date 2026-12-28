@@ -367,10 +367,19 @@ try {
   header('X-FaciFolio-Error: ' . $reason);
   $view['error'] = $error;
   securityLog('request.' . $error->status . ':' . basename($failure->getFile()) . ':' . $failure->getLine(), $view['user']['id'] ?? null);
+  if (($_GET['page'] ?? '') === 'inspections' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode([
+      'message' => $error->getMessage(), 'field' => $error->field, 'reason' => $reason,
+      'latest' => $error->latest, 'key' => newKey(), 'request' => requestId(),
+    ], JSON_THROW_ON_ERROR);
+    exit;
+  }
   $page = $view['page'] ?? 'error';
   $canRetry = match ($page) {
     'setup', 'login', 'activate' => in_array($error->status, [401, 403, 422, 429, 503], true),
     'organization' => $error->status === 422,
+    'inspection-history' => isset($view['catalog']) && $error->status === 422 && in_array($error->field, ['from', 'to'], true),
     'edit' => isset($view['detail'], $view['submittedName'], $_POST['expected_version'], $_POST['key'])
       && in_array($error->status, [409, 422, 500, 503], true),
     'fields' => isset($view['fields'], $view['key'], $view['detail']),
@@ -393,7 +402,8 @@ try {
         'name' => '設備名', 'management_no' => '管理番号', 'note' => '備考', 'quantity' => '数量',
         'installed_on' => '当初設置日', 'transferred_on' => '移設日', 'reason' => '理由', 'end_condition' => '終了条件',
         'type_master_id' => '設備種別ID', 'destination_id' => '移設先の台帳ID', 'transfer_rule' => '移設元の記録方法',
-        'record_source' => '移設元の記録', 'allow' => '移設権限の操作', 'user_id' => '対象職員ID',
+        'record_source' => '移設元の記録', 'user_id' => '対象職員ID',
+        'allow' => ($_POST['action'] ?? '') === 'confirmation-grant' ? '原資料確認資格の操作' : '移設権限の操作',
         'sort_order' => '表示順', 'active' => '利用状態',
       ];
       if ($_GET['page'] === 'equipment-type') {

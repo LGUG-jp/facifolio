@@ -44,8 +44,18 @@ function testDatabase(string $root): void
     INSERT INTO departments(name, effective_from) VALUES ('公園課', '2020-01-01');
     INSERT INTO memberships VALUES (1, 1, 1);
     INSERT INTO user_department_roles VALUES (1, 1, 'park', 'staff')");
+  $legacy->exec("CREATE TRIGGER stop_inspection BEFORE INSERT ON schema_migrations
+    WHEN NEW.version='0005_inspections.sql' BEGIN SELECT RAISE(ABORT,'stop'); END");
+  expectDbFailure(fn() => migrate($legacy), '点検の版記録失敗', PDOException::class);
+  dbCheck(!$legacy->query("SELECT 1 FROM sqlite_master WHERE name='inspections'")->fetchColumn()
+    && $legacy->query('SELECT count(*) FROM master_items')->fetchColumn() === 1, '点検移行の失敗で分類と表を取り消す');
+  $legacy->exec('DROP TRIGGER stop_inspection');
   migrate($legacy);
   migrate($legacy);
+  foreach (['playground_type', 'inspection_type'] as $category) {
+    dbCheck($legacy->query("SELECT template_key, name FROM master_items WHERE category='$category' ORDER BY id")
+      ->fetchAll(PDO::FETCH_KEY_PAIR) === parkDefaults()['park'][$category], '旧版と新規導入で点検用の標準項目が一致');
+  }
   dbCheck($legacy->query("SELECT template_key, name FROM master_items WHERE category='equipment_type' AND transfer_rule IS NULL ORDER BY id")
     ->fetchAll(PDO::FETCH_KEY_PAIR) === parkDefaults()['park']['equipment'], '旧版へ未設定の設備種別を補う');
   dbCheck($legacy->query("SELECT name FROM master_items WHERE id=1")->fetchColumn() === '旧公園種別'
