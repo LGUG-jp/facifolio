@@ -1,0 +1,645 @@
+const byId = id => document.getElementById(id)
+const form = byId('work-log')
+const rows = byId('rows')
+const review = byId('review')
+const notice = byId('notice')
+const { parks, equipment, log } = JSON.parse(form.dataset.catalog)
+const template = byId('new-row').content.querySelector('tr')
+const headings = [...form.querySelectorAll('th[data-key]')]
+const columns = headings.map(th => th.dataset.key)
+const labels = Object.fromEntries(headings.map(th => [th.dataset.key, th.firstChild.textContent]))
+const field = (row, key) => row.querySelector('[data-key="' + key + '"]')
+const limit = byId('add') ? 50 : 1
+const parkInfo = p => '台帳ID ' + p.id + ' ／ ' + p.department + ' ／ 管理番号 ' + (p.management_no || '未設定') + ' ／ ' + (p.address || p.area_name || '所在地未設定')
+const equipmentList = id => Object.values(equipment).filter(e => String(e.facility_id) === String(id))
+let dirty = false
+let busy = false
+let pending = null
+
+const sources = { historical: '履歴あり', confirmed: '原資料で確認', estimated: '推定', unknown: '当時情報不明' }
+
+function evidence(row, reset = false) {
+  const controls = row.querySelectorAll('[data-evidence]')
+  const source = controls[0]
+  if (reset && source) source.selectedIndex = 0
+  const values = {}
+  for (const input of controls) {
+    const key = input.dataset.evidence
+    if (input !== source) {
+      if (reset) input.value = ''
+      input.parentElement.hidden = source.value !== 'confirmed' || (key === 'type_name_at_event' && !field(row, 'equipment_id').value)
+      if (input.parentElement.hidden) continue
+    }
+    values[key] = input.value
+  }
+  return values
+}
+
+function setPark(row, id, item = '', typing = false) {
+  evidence(row, true)
+  const input = field(row, 'facility_id')
+  const park = parks[id]
+  input.dataset.id = id
+  if (!typing) input.value = park?.name || ''
+  input.nextElementSibling.textContent = park ? parkInfo(park) : '候補を選択してください'
+  const select = field(row, 'equipment_id')
+  if (!select) return
+  select.replaceChildren(new Option('指定なし', ''))
+  select.disabled = !park
+  for (const e of equipmentList(id)) {
+    select.add(new Option(e.name + '（ID ' + e.id + (e.management_no ? ' ／ ' + e.management_no : '') + '）', e.id))
+  }
+  if (item && !equipment[item] && log) select.add(new Option(log.equipment_name + '（当時）', item))
+  select.value = item || ''
+}
+
+function newRow(values) {
+  const row = template.cloneNode(true)
+  setPark(row, values.facility_id, values.equipment_id)
+  field(row, 'facility_id').readOnly = !!log
+  for (const key of columns.slice(1)) {
+    if (key !== 'equipment_id') field(row, key).value = values[key] ?? ''
+  }
+  return row
+}
+
+function valuesOf(row) {
+  const values = { facility_id: field(row, 'facility_id').dataset.id, equipment_id: '' }
+  for (const key of columns.slice(1)) values[key] = field(row, key).value
+  return values
+}
+
+function renumber() {
+  clearNotice()
+  if (byId('add')) byId('add').disabled = rows.rows.length >= limit
+  for (const row of rows.rows) {
+    const number = row.sectionRowIndex + 1
+    row.cells[0].textContent = number
+    for (const key of columns) {
+      const input = field(row, key)
+      input.id = 'row_' + number + '_' + key
+      input.setAttribute('aria-label', number + '行目 ' + labels[key])
+    }
+    for (const input of row.querySelectorAll('[data-evidence]')) {
+      input.id = 'row_' + number + '_' + input.dataset.evidence
+      input.setAttribute('aria-label', number + '行目 ' + input.parentElement.firstChild.textContent.trim())
+    }
+    for (const button of row.querySelectorAll('button')) {
+      button.setAttribute('aria-label', number + '行目を' + button.textContent)
+      button.disabled = button.matches('.remove') ? rows.rows.length === 1 : rows.rows.length >= limit
+    }
+  }
+}
+
+function addRow(source) {
+  const values = source ? { ...valuesOf(source), status: '' } : { facility_id: form.elements.namedItem('id').value }
+  const row = newRow(values)
+  if (source) source.after(row)
+  else rows.append(row)
+  dirty = true
+  renumber()
+  field(row, 'facility_id').focus()
+}
+
+rows.append(newRow(log || { facility_id: form.elements.namedItem('id').value }))
+renumber()
+byId('add')?.addEventListener('click', () => addRow())
+rows.addEventListener('click', event => {
+  const row = event.target.closest('tr')
+  if (event.target.matches('.copy')) addRow(row)
+  if (event.target.matches('.remove') && confirm(row.cells[0].textContent + '行目の入力を削除しますか？')) {
+    const next = row.nextElementSibling || row.previousElementSibling
+    row.remove()
+    dirty = true
+    renumber()
+    field(next, 'facility_id').focus()
+  }
+})
+
+// 入力中の検索文字列と、明示的に選んだ台帳IDを区別する。
+const picker = byId('park-picker')
+const options = byId('suggestions')
+const normalize = value => (value || '').normalize('NFKC').toLowerCase()
+  .replace(/[ぁ-ゖ]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 96))
+let current
+let active = -1
+
+function closePicker() {
+  if (!current) return
+  current.setAttribute('aria-expanded', 'false')
+  current.removeAttribute('aria-activedescendant')
+  picker.hidden = true
+  options.replaceChildren()
+  current = null
+  active = -1
+}
+
+function positionPicker() {
+  if (!current) return
+  const box = current.getBoundingClientRect()
+  const above = box.bottom > innerHeight / 2
+  picker.style.left = Math.max(0, Math.min(box.left, innerWidth - picker.offsetWidth - 8)) + 'px'
+  picker.style.maxHeight = Math.min(innerHeight * 0.44, (above ? box.top : innerHeight - box.bottom) - 8) + 'px'
+  picker.style.top = (above ? box.top - picker.offsetHeight : box.bottom) + 'px'
+}
+
+function suggest(input) {
+  closePicker()
+  current = input
+  const query = input.dataset.id ? '' : normalize(input.value)
+  const filters = [...byId('park-filters').querySelectorAll('[data-field]')]
+  const show = byId('show').value
+  let matches = Object.values(parks).filter(p =>
+    (!byId('daily').checked || p.daily) && (show !== 'favorite' || p.favorite) &&
+    filters.every(f => !f.value || f.value === p[f.dataset.field]) &&
+    [p.name, p.reading, p.alias, p.management_no].some(s => normalize(s).includes(query)))
+  if (show === 'recent') {
+    matches = matches.filter(p => p.recent_at).sort((a, b) => b.recent_at.localeCompare(a.recent_at)).slice(0, 10)
+  }
+  const items = document.createDocumentFragment()
+  for (const park of matches) {
+    const li = document.createElement('li')
+    li.id = 'candidate-' + park.id
+    li.dataset.id = park.id
+    li.setAttribute('role', 'option')
+    li.setAttribute('aria-selected', 'false')
+    li.textContent = park.name
+    const info = document.createElement('small')
+    info.textContent = parkInfo(park)
+    li.append(info)
+    items.append(li)
+  }
+  options.append(items)
+  picker.querySelector('p').textContent = matches.length ? '候補 ' + matches.length + '件' : '候補がありません。絞り込みや検索語を確認してください。'
+  picker.hidden = false
+  picker.scrollTop = 0
+  input.setAttribute('aria-expanded', 'true')
+  positionPicker()
+}
+
+function choose(option) {
+  const input = current
+  const id = option.dataset.id
+  closePicker()
+  if (input.dataset.id === id) return
+  setPark(input.closest('tr'), id)
+  dirty = true
+}
+
+byId('clear-filter')?.addEventListener('click', () => {
+  for (const select of byId('park-filters').querySelectorAll('select')) select.selectedIndex = 0
+  byId('daily').checked = false
+})
+picker.addEventListener('mousedown', event => event.preventDefault())
+options.addEventListener('click', event => {
+  const option = event.target.closest('[role=option]')
+  if (option) choose(option)
+})
+window.addEventListener('resize', positionPicker)
+document.addEventListener('scroll', event => {
+  if (event.target !== picker) closePicker()
+}, true)
+rows.addEventListener('focusout', closePicker)
+rows.addEventListener('click', event => {
+  if (!log && event.target.dataset.key === 'facility_id') suggest(event.target)
+})
+form.addEventListener('input', event => {
+  if (event.target.closest('#park-filters')) return
+  dirty = true
+  const input = event.target
+  byId('progress').textContent = ''
+  if (input.id === 'work_on') {
+    for (const row of rows.rows) evidence(row, true)
+  }
+  if (input.dataset.key === 'equipment_id') evidence(input.closest('tr'), true)
+  if (input.dataset.evidence === 'source') evidence(input.closest('tr'))
+  if (input.dataset.key !== 'facility_id') return
+  if (input.dataset.id) {
+    setPark(input.closest('tr'), '', '', true)
+  }
+  if (!event.isComposing) suggest(input)
+})
+rows.addEventListener('compositionend', event => {
+  if (event.target.dataset.key === 'facility_id') suggest(event.target)
+})
+rows.addEventListener('keydown', event => {
+  const input = event.target
+  if (!input.dataset.key || event.isComposing || event.keyCode === 229) return
+  if (event.key === 'Escape' && current) {
+    event.preventDefault()
+    closePicker()
+  }
+  if (!log && input.dataset.key === 'facility_id' && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
+    event.preventDefault()
+    if (!current) suggest(input)
+    const count = options.childElementCount
+    if (!count) return
+    options.children[active]?.setAttribute('aria-selected', 'false')
+    const delta = event.key === 'ArrowUp' ? -1 : 1
+    active = active < 0 && delta < 0 ? count - 1 : (active + delta + count) % count
+    const item = options.children[active]
+    item.setAttribute('aria-selected', 'true')
+    input.setAttribute('aria-activedescendant', item.id)
+    item.scrollIntoView({ block: 'nearest' })
+  }
+  if (event.key !== 'Enter') return
+  event.preventDefault()
+  if (event.ctrlKey && input.matches('textarea')) {
+    input.setRangeText('\n', input.selectionStart, input.selectionEnd, 'end')
+    dirty = true
+    return
+  }
+  if (current && active !== -1) return choose(options.children[active])
+  const fields = [...rows.querySelectorAll('tr:not([hidden]) [data-key]:enabled')]
+  const next = fields[fields.indexOf(input) + (event.shiftKey ? -1 : 1)]
+  const destination = next || byId(event.shiftKey ? 'work_on' : 'preview')
+  destination.focus()
+})
+
+function showAll() {
+  for (const row of rows.rows) row.hidden = false
+}
+
+function clearNotice() {
+  showAll()
+  notice.hidden = true
+  notice.replaceChildren()
+  const input = form.querySelector('[aria-invalid]')
+  if (input) {
+    input.removeAttribute('aria-invalid')
+    input.removeAttribute('aria-describedby')
+    byId('input-error').remove()
+  }
+}
+
+function problem(message, input) {
+  clearNotice()
+  const line = document.createElement('p')
+  line.textContent = message
+  notice.append(line)
+  if (input && !input.disabled && !form.hidden) {
+    const details = input.closest('details')
+    if (details) details.open = true
+    const link = document.createElement('a')
+    link.href = '#' + input.id
+    link.textContent = (input.getAttribute('aria-label') || '該当欄') + 'へ移動'
+    notice.append(link)
+    const error = document.createElement('strong')
+    error.id = 'input-error'
+    error.className = 'invalid'
+    error.textContent = message
+    const after = input.dataset.key === 'facility_id' ? input.nextElementSibling : input
+    after.after(error)
+    input.setAttribute('aria-invalid', 'true')
+    input.setAttribute('aria-describedby', error.id)
+    const target = input.closest('tr')
+    if (target && rows.rows.length > 1) {
+      assist('エラー行のみ表示', event => {
+        if (![...rows.rows].some(row => row.hidden)) {
+          if (!confirm('ほかの行の入力を残したまま一時的に隠しますか？ 確認前に全行を再表示します。')) return
+          for (const row of rows.rows) row.hidden = row !== target
+          event.target.textContent = '全行を表示'
+        } else {
+          showAll()
+          event.target.textContent = 'エラー行のみ表示'
+        }
+        input.focus()
+      })
+    }
+  }
+  notice.hidden = false
+  notice.focus()
+}
+
+function choiceId(candidates, raw) {
+  if (!raw) return ''
+  const matches = candidates.filter(c => /^#\d+$/.test(raw) ? '#' + c.id === raw : c.name === raw)
+  return matches.length === 1 ? String(matches[0].id) : null
+}
+
+// 全セルを変換してからまとめて反映する。公園変更時は新しい公園の設備だけを照合する。
+rows.addEventListener('paste', event => {
+  const anchor = event.target
+  const first = columns.indexOf(anchor.dataset.key)
+  const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n$/, '')
+  if (first < 0 || !/[\t\n]/.test(text)) return
+  event.preventDefault()
+  if ([...rows.rows].some(row => row.hidden)) return problem('全行を表示してから貼り付けてください。')
+  if (limit === 1) return problem('この画面では複数セルを貼り付けられません。', anchor)
+  const grid = text.split('\n').map(line => line.split('\t'))
+  const start = anchor.closest('tr').sectionRowIndex
+  const end = start + grid.length
+  const last = first + grid[0].length - 1
+  if (end > limit || last >= columns.length || grid.some(line => line.length !== grid[0].length || line.some(v => v.startsWith('"')))) {
+    return problem('表内の50行まで、列数を揃え、セル内改行・タブ・先頭の引用符を除いてください。', anchor)
+  }
+  const planned = []
+  let overwrite = 0
+  for (const [i, line] of grid.entries()) {
+    const row = rows.rows[start + i]
+    const values = row ? valuesOf(row) : { facility_id: '' }
+    if (row && !values.facility_id && first !== 0) return problem((start + i + 1) + '行目の公園を選択してください。', field(row, 'facility_id'))
+    for (const [j, raw] of line.entries()) {
+      const key = columns[first + j]
+      const error = reason => problem((start + i + 1) + '行目 ' + labels[key] + '：' + reason, row ? field(row, key) : anchor)
+      let value = raw
+      if (key === 'facility_id') {
+        value = choiceId(Object.values(parks), raw)
+        if (values.facility_id !== value && values.equipment_id) {
+          values.equipment_id = ''
+          overwrite++
+        }
+      }
+      if (key === 'equipment_id') value = choiceId(equipmentList(values.facility_id), raw)
+      if (key === 'work_type_id' || key === 'status') {
+        const options = [...field(template, key).options].slice(1)
+        value = choiceId(options.map(o => ({ id: o.value, name: o.dataset.name || o.textContent })), raw)
+      }
+      if (value === null) return error('候補を確認し、同名の場合は #ID を使ってください。')
+      if (key === 'duration_minutes' && value && (!/^\d{1,4}$/.test(value) || Number(value) > 1440)) return error('0～1440の整数か空欄にしてください。')
+      if (values[key] && values[key] !== value) overwrite++
+      values[key] = value
+    }
+    // 貼付先の公園と設備が変わらない行だけ、入力中の根拠と開閉を保つ。
+    const replacement = newRow(values)
+    if (row && values.facility_id === field(row, 'facility_id').dataset.id &&
+        values.equipment_id === (field(row, 'equipment_id')?.value || '')) {
+      const before = row.querySelectorAll('[data-evidence]')
+      for (const [index, input] of [...replacement.querySelectorAll('[data-evidence]')].entries()) {
+        input.value = before[index].value
+        if (index === 0) input.closest('details').open = before[index].closest('details').open
+      }
+      evidence(replacement)
+    }
+    planned.push(replacement)
+  }
+  const range = (start + 1) + '～' + end + '行目、' + labels[columns[first]] + '～' + labels[columns[last]]
+  if (!confirm(range + 'を貼り付けますか？ 上書き・消去 ' + overwrite + 'セル。公園変更時は旧設備を、公園・設備変更時は当時情報の根拠をクリアします。')) return
+  closePicker()
+  for (const [i, row] of planned.entries()) {
+    const old = rows.rows[start + i]
+    if (old) old.replaceWith(row)
+    else rows.append(row)
+  }
+  dirty = true
+  renumber()
+  field(planned[0], columns[first]).focus()
+})
+
+const operation = { create: '登録', edit: '訂正', cancel: '取消' }
+const statusName = value => [...field(template, 'status').options].find(o => o.value === value)?.textContent
+const personLabel = (name, id) => name + '（人物ID ' + id + '）'
+function showReview(data) {
+  const { mode, body, list, workers } = pending
+  const cancel = mode === 'cancel'
+  byId('summary').textContent = operation[mode] + ' ' + data.checked + '件 ／ 延べ ' + data.minutes +
+    '人・分 ／ 時間未入力 ' + data.missing + '件 ／ エラー 0件'
+  byId('participants').textContent = (cancel ? log.work_on : body.get('work_on')) + ' ／ ' +
+    workers.map((id, i) => personLabel(data.people[i], id)).join('、') +
+    (log ? ' ／ 理由 ' + body.get('reason') : '') + (cancel ? '（訂正中の値は保存されません）' : '')
+  const table = byId('confirmed')
+  const header = form.querySelector('thead').cloneNode(true)
+  if (limit > 1) header.rows[0].lastElementChild.remove()
+  for (const span of header.querySelectorAll('.required')) span.remove()
+  table.replaceChildren(header)
+  const tbody = table.createTBody()
+  for (const [i, values] of list.entries()) {
+    const target = data.targets[i]
+    const snapshot = '当時の所管 ' + (target.department_name || '不明') +
+      (values.equipment_id ? ' ／ 設備種別 ' + (target.equipment_type_name || '不明') : '') +
+      '（' + sources[target.snapshot_source] + '）'
+    const display = {
+      facility_id: target.facility_name + ' ／ ' + parkInfo(parks[values.facility_id]) + '\n' + snapshot,
+      equipment_id: values.equipment_id ? target.equipment_name + '（ID ' + values.equipment_id + '）' : '指定なし',
+      work_type_id: target.work_type_name + '（ID ' + values.work_type_id + '）',
+      duration_minutes: values.duration_minutes == null || values.duration_minutes === '' ? '未入力'
+        : values.duration_minutes + '分 × ' + workers.length + '人 ＝ ' + values.duration_minutes * workers.length + '人・分',
+      content: values.content.trim(), status: statusName(values.status),
+    }
+    const row = tbody.insertRow()
+    row.insertCell().textContent = i + 1
+    for (const key of columns) row.insertCell().textContent = display[key]
+  }
+  byId('save').textContent = cancel ? '取消を確定' : operation[mode] + 'を確定'
+  byId('save').classList.toggle('danger', cancel)
+  form.hidden = true
+  review.hidden = false
+  byId('summary').focus()
+}
+
+function edit() {
+  clearNotice()
+  pending = null
+  review.inert = false
+  review.hidden = true
+  form.hidden = false
+  byId('preview').focus()
+}
+
+function assist(text, action) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = text
+  button.onclick = action
+  notice.append(button)
+}
+
+function compare(latest, body, values) {
+  const table = document.createElement('table')
+  table.className = 'work-comparison'
+  const workers = [...byId('workers').querySelectorAll(':checked')].map(c => c.parentElement.textContent.trim()).join('、')
+  for (const fields of [
+    ['項目', '入力中', '最新版 ' + latest.version],
+    ['作業日', body.get('work_on'), latest.work_on],
+    ['作業員', workers, Object.entries(latest.workers).map(([id, name]) => personLabel(name, id)).join('、')],
+    ['設備', field(rows.rows[0], 'equipment_id')?.selectedOptions[0]?.textContent, latest.equipment_name],
+    ['種別', field(rows.rows[0], 'work_type_id').selectedOptions[0].textContent, latest.work_type_name],
+    ['分／人', values.duration_minutes, latest.duration_minutes],
+    ['内容', values.content, latest.content],
+    ['状態', statusName(values.status), statusName(latest.status)],
+    ['根拠', sources[values.source] || '変更なし', sources[latest.snapshot_source]],
+    ['当時の所管', values.department_name_at_event, latest.department_name],
+    ['当時の設備種別', values.type_name_at_event, latest.equipment_type_name],
+  ]) {
+    const row = table.insertRow()
+    for (const value of fields) row.insertCell().textContent = value == null || value === '' ? '—' : value
+  }
+  notice.append(table)
+  assist('最新版を確認して再編集', () => {
+    if (!confirm('最新版を確認しましたか？ 入力中の内容で再編集し、確定すると最新版を更新します。')) return
+    form.elements.version.value = latest.version
+    // 取消の確認には表示時点の原本が必要。再編集を選んだ場合は先に再読込する。
+    byId('cancel').hidden = true
+    clearNotice()
+    byId('reason').focus()
+  })
+}
+
+function uncertain(message) {
+  pending.uncertain = true
+  problem(message + ' 保存結果が不明です。別のタブで履歴を確認し、未反映なら同じ内容を再送してください。')
+  review.inert = true
+  assist('同じ内容を再送', () => request(true))
+}
+
+async function renew() {
+  if (busy) return
+  busy = true
+  try {
+    const response = await fetch(location.href, { mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(15000) })
+    if (!response.ok) throw Error()
+    const fresh = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('work-log')
+    if (!fresh || fresh.dataset.actor !== form.dataset.actor ||
+        ['id', 'department_id', 'log_id'].some(k => form.elements.namedItem(k).value !== fresh.elements.namedItem(k).value)) throw Error()
+    form.elements.csrf.value = fresh.elements.csrf.value
+    if (pending) {
+      pending.body.set('csrf', form.elements.csrf.value)
+      uncertain('権限を確認しました。')
+    } else {
+      form.elements.key.value = fresh.elements.key.value
+      clearNotice()
+      byId('preview').focus()
+    }
+  } catch {
+    notice.firstChild.textContent = '元の職員と対象の権限を確認できません。入力は保持しています。'
+  } finally {
+    busy = false
+  }
+}
+
+function failure(status, data, saving) {
+  const { mode, body, list } = pending
+  const text = data.message + (status >= 500 && data.request ? ' 障害識別子 ' + data.request : '')
+  if (data.reason === 'IDEMPOTENCY_CONFLICT') {
+    problem(text + ' 履歴で反映状況を確認してください。')
+    review.inert = true
+    byId('preview').disabled = true
+    return
+  }
+  if (status === 401 || status === 403) {
+    if (pending.uncertain) uncertain(text)
+    else {
+      edit()
+      problem(text + ' 入力は保持しています。権限を確認してください。')
+    }
+    const link = document.createElement('a')
+    link.href = '/?page=login'
+    link.target = '_blank'
+    link.rel = 'noopener'
+    link.textContent = '別のタブで再ログイン'
+    notice.append(link)
+    assist('同じ職員で権限を再確認', renew)
+    return
+  }
+  if (data.reason === 'DB_BUSY_RETRYABLE' && !pending.uncertain) {
+    problem('他の利用者の処理が集中しているため全件未保存です。少し待ってから再試行してください。')
+    if (!saving) pending = null
+    assist('再試行', () => saving ? request(true) : preview(mode))
+    return
+  }
+  if (saving && (status >= 500 || data.reason === 'IDEMPOTENCY_IN_PROGRESS' || (pending.uncertain && data.reason !== 'VERSION_CONFLICT'))) return uncertain(text)
+  edit()
+  if (data.key) form.elements.key.value = data.key
+  const input = /^(work_on|workers|reason|row_\d+_\w+)$/.test(data.field) ? byId(data.field) : null
+  problem('全件未保存です。' + text + ' 入力を保持しています。', input)
+  if (status === 409 || status === 404) {
+    if (data.latest?.log?.record_status === 'cancelled') {
+      notice.prepend('この日誌は取消済みです。')
+      byId('cancel').disabled = byId('preview').disabled = true
+    }
+    if (log && data.latest?.log && mode === 'edit' && data.latest.log.record_status === 'active') {
+      compare(data.latest.log, body, list[0])
+    }
+    assist('入力を破棄して再読込', () => {
+      if (!confirm('未保存の入力を破棄しますか？')) return
+      dirty = false
+      location.reload()
+    })
+  }
+}
+
+async function request(saving) {
+  if (busy || !pending) return
+  busy = true
+  const { body, list, mode } = pending
+  clearNotice()
+  const panel = saving ? review : form
+  panel.inert = true
+  panel.setAttribute('aria-busy', 'true')
+  byId('progress').textContent = saving ? '保存中です。' : '全件を確認しています。'
+  body.set('action', saving ? 'save' : 'preview')
+  let response, data
+  try {
+    response = await fetch(form.action, { method: 'POST', body, mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(30000) })
+    data = await response.json()
+    if (response.ok && ((saving ? data.saved : data.checked) !== list.length || !data.key)) throw Error()
+    if (!response.ok && !data.message) throw Error()
+  } catch {
+    if (saving) return uncertain('通信を確認してください。')
+    pending = null
+    return problem('確認できませんでした。入力を保持しています。もう一度確認してください。')
+  } finally {
+    panel.inert = !!pending?.uncertain
+    panel.removeAttribute('aria-busy')
+    byId('progress').textContent = ''
+    busy = false
+  }
+  if (!response.ok) return failure(response.status, data, saving)
+  if (!saving) return showReview(data)
+  dirty = false
+  byId('progress').textContent = data.saved + '件を' + operation[mode] + 'しました。'
+  if (pending.again) {
+    // 作業日・作業員と最終行の公園だけを残し、明細と受付キーを作り直す。
+    form.elements.key.value = data.key
+    rows.replaceChildren(newRow({ facility_id: list.at(-1).facility_id }))
+    renumber()
+    edit()
+    review.inert = false
+    field(rows.rows[0], 'facility_id').focus()
+  } else {
+    pending = null
+    review.inert = true
+    location.replace(byId('return').href)
+  }
+}
+
+function preview(mode) {
+  if (busy || pending) return
+  if ([...rows.rows].some(row => row.hidden)) {
+    clearNotice()
+    return problem('全行を再表示しました。全件の内容を確認してから進んでください。')
+  }
+  const body = new URLSearchParams(new FormData(form))
+  const workers = mode === 'cancel' ? Object.keys(log.workers) : [...byId('workers').querySelectorAll(':checked')].map(c => c.value)
+  const list = mode === 'cancel' ? [log] : [...rows.rows].map(row => ({ ...valuesOf(row), ...evidence(row) }))
+  body.set('mode', mode)
+  if (mode === 'cancel') body.delete('work_on')
+  else {
+    body.set('workers', JSON.stringify(workers))
+    body.set('rows', JSON.stringify(list))
+  }
+  pending = { mode, body, workers, list }
+  request(false)
+}
+
+form.onsubmit = event => {
+  event.preventDefault()
+  preview(log ? 'edit' : 'create')
+}
+byId('preview').disabled = false
+byId('cancel')?.addEventListener('click', () => preview('cancel'))
+byId('revise').onclick = edit
+byId('again')?.addEventListener('click', () => {
+  pending.again = true
+  request(true)
+})
+byId('save').onclick = () => {
+  pending.again = false
+  request(true)
+}
+window.addEventListener('beforeunload', event => {
+  if (dirty || busy || pending) {
+    event.preventDefault()
+    event.returnValue = true
+  }
+})

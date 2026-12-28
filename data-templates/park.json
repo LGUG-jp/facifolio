@@ -1,12 +1,19 @@
 {
   "common": {
-    "version": 1,
+    "version": 2,
     "category": "management_type",
     "items": {
       "common.mgmt.direct": "直営",
       "common.mgmt.designated": "指定管理",
       "common.mgmt.community": "地域管理",
       "common.mgmt.other": "その他"
+    },
+    "work_type": {
+      "common.work.cleaning": "清掃",
+      "common.work.weeding": "草刈り・除草",
+      "common.work.minor_repair": "軽微補修",
+      "common.work.complaint": "苦情・要望対応",
+      "common.work.patrol": "巡回"
     }
   },
   "park": {

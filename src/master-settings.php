@@ -297,6 +297,16 @@ function masterSettingChange(PDO $db, array $state, array $input): array
       }
     }
     validateSettingPeers($state, $values);
+    if ($kind === 'work_type' && $old && $old['active']) {
+      // 他部署だけで使える種別は代替候補にならない。無効化と部署別非表示を同時に判定する。
+      foreach ($state['departments'] as $unit => $label) {
+        if (($active && !in_array($unit, $hidden, true)) || !featureEnabled($db, $unit, 'park', 'work_log')) continue;
+        $available = masterCandidates($db, 'work_type', $unit);
+        if (count($available) === 1 && isset($available[$old['id']])) {
+          throw new HttpError(422, "{$label}で使える作業種別を1件以上残してください。", $active ? 'hidden' : 'active');
+        }
+      }
+    }
   }
   if ($old && $hidden === $state['hidden'] && !array_diff_assoc($values, $old)) {
     throw new HttpError(422, '変更する項目を指定してください。');
@@ -319,7 +329,10 @@ function settingImpact(PDO $db, int $actor, array $state, array $change, bool $c
   $field = $state['parent'] ?? $change['values'] ?? [];
   $equipment = in_array($kind, ['equipment_type', 'playground_type'], true)
     || ($field['target_entity'] ?? null) === 'equipment';
-  $feature = $inspection ? 'inspection' : ($equipment ? 'equipment' : 'ledger');
+  $feature = match ($kind) {
+    'work_type' => 'work_log',
+    default => $inspection ? 'inspection' : ($equipment ? 'equipment' : 'ledger'),
+  };
   $departments = array_keys(domainAccess($db, $actor, 'park', $feature));
   $scopes = [];
   if ($departments) $scopes['park'] = $departments;
@@ -327,7 +340,12 @@ function settingImpact(PDO $db, int $actor, array $state, array $change, bool $c
     $facilities = array_keys(domainAccess($db, $actor, 'facility'));
     if ($facilities) $scopes['facility'] = $facilities;
   }
-  if (!$scopes) return [$impact, []];
+  $workUnits = [];
+  if ($id && in_array($kind, ['work_type', 'person'], true)) {
+    $workUnits = array_keys(domainAccess($db, $actor, 'park', 'work_log'));
+    if ($workUnits) $impact['作業実績'] = workMasterImpact($db, $workUnits, $kind, $id);
+  }
+  if (!$scopes) return [$impact, $workUnits];
   $clauses = [];
   foreach ($scopes as $domain => $allowed) {
     $slots = implode(',', array_fill(0, count($allowed), '?'));
