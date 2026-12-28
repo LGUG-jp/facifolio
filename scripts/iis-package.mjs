@@ -8,6 +8,7 @@ const sources = [
   'LICENSE', 'THIRD_PARTY_NOTICES.md', 'bin/console.php', 'bin/recovery.php', 'data-templates/park.json',
   'migrations/0001_auth.sql', 'migrations/0002_parks.sql', 'migrations/0003_equipment.sql',
   'migrations/0004_equipment_types.sql', 'public/assets/equipment-type.js',
+  'migrations/0005_inspections.sql', 'public/assets/inspections.js', 'src/inspections.php', 'templates/inspections.php',
   'public/index.php', 'public/web.config', 'public/assets/app.css', 'public/assets/edit.js',
   'public/assets/ledger.js', 'public/assets/equipment.js',
   'src/auth.php', 'src/bootstrap.php', 'src/database.php', 'src/parks.php', 'src/setup.php',

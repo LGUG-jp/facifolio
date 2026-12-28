@@ -2,6 +2,10 @@
 declare(strict_types=1);
 
 const EQUIPMENT_RULE_LABELS = ['required' => '必須', 'optional' => '任意', 'none' => '不要'];
+const EQUIPMENT_GRANTS = [
+  'grant' => ['table' => 'equipment_transfer_grants', 'label' => '移設権限', 'event' => 'equipment.transfer_grant'],
+  'confirmation-grant' => ['table' => 'inspection_confirmation_grants', 'label' => '原資料確認資格', 'event' => 'inspection.confirmation_grant'],
+];
 
 function equipmentTypes(PDO $db, bool $includeInactive = false): array
 {
@@ -18,15 +22,16 @@ function requireEquipmentAdmin(PDO $db, array $user): void
   }
 }
 
-function equipmentGrantTargets(PDO $db, int $actor, ?int $userId = null, ?int $departmentId = null): PDOStatement
+function equipmentGrantTargets(PDO $db, int $actor, string $action, ?int $userId = null, ?int $departmentId = null): PDOStatement
 {
+  $table = EQUIPMENT_GRANTS[$action]['table'];
   $sql = "SELECT u.id AS user_id, u.login, d.id AS department_id, d.name AS department,
       g.allowed, g.revision
     FROM user_department_roles r
     JOIN users u ON u.id = r.user_id
     JOIN memberships m ON m.user_id = r.user_id AND m.department_id = r.department_id
     JOIN departments d ON d.id = r.department_id
-    JOIN equipment_transfer_grants g ON g.user_id = r.user_id AND g.department_id = r.department_id AND g.domain = r.domain
+    JOIN $table g ON g.user_id = r.user_id AND g.department_id = r.department_id AND g.domain = r.domain
     WHERE u.active = 1 AND u.id <> ? AND m.active = 1 AND r.domain = 'park' AND r.role = 'staff'
       AND d.parks_enabled = 1 AND d.effective_from <= ? AND (d.effective_to IS NULL OR d.effective_to > ?)";
   $today = substr(nowJst(), 0, 10);
@@ -66,7 +71,10 @@ function equipmentSettings(PDO $db, array $user): array
   requireEquipmentAdmin($db, $user);
   $types = equipmentTypes($db, true);
   $usage = equipmentUsage($db, $user['id']);
-  $targets = equipmentGrantTargets($db, $user['id'])->fetchAll();
+  $targets = [];
+  foreach (EQUIPMENT_GRANTS as $action => $grant) {
+    $targets[$action] = equipmentGrantTargets($db, $user['id'], $action)->fetchAll();
+  }
   return compact('types', 'usage', 'targets');
 }
 
@@ -106,36 +114,37 @@ function saveEquipmentSettings(PDO $db, array $input): void
       ]);
       return;
     }
-    if ($action !== 'grant' || !in_array($input['allow'] ?? '', ['0', '1'], true)) {
+    if (!isset(EQUIPMENT_GRANTS[$action]) || !in_array($input['allow'] ?? '', ['0', '1'], true)) {
       throw new HttpError(400, '設備設定の操作を確認してください。');
     }
+    ['table' => $table, 'label' => $label, 'event' => $event] = EQUIPMENT_GRANTS[$action];
     $target = positiveId($input['user_id'] ?? '');
     $department = positiveId($input['department_id'] ?? '');
     if ($actor === $target) {
-      throw new HttpError(403, '自分の移設権限は変更できません。');
+      throw new HttpError(403, "自分の{$label}は変更できません。");
     }
-    $row = equipmentGrantTargets($db, $actor, $target, $department)->fetch();
+    $row = equipmentGrantTargets($db, $actor, $action, $target, $department)->fetch();
     if (!$row) {
       throw new HttpError(404, '対象が見つかりません。');
     }
     // 許可は未許可から、解除は許可済みからの遷移だけを受け付ける。
     $allow = $input['allow'] === '1';
     if ((bool) $row['allowed'] === $allow || $row['revision'] !== ($input['revision'] ?? '')) {
-      audit($db, $actor, 'equipment.transfer_grant_conflict', $target, [
+      audit($db, $actor, $event . '_conflict', $target, [
         'department_id' => $department, 'requested' => $allow, 'allowed' => (bool) $row['allowed'],
       ]);
-      return new HttpError(409, '移設権限が変わりました。現在の権限を確認して再度指定してください。', reason: 'VERSION_CONFLICT');
+      return new HttpError(409, "{$label}が変わりました。現在の権限を確認して再度指定してください。", reason: 'VERSION_CONFLICT');
     }
-    $suffix = "grant-$target-$department";
+    $suffix = "$action-$target-$department";
     $reason = textField($input, 'reason', '職務上の理由');
     $end = textField($input, 'end_condition', '終了条件');
     if (!$confirmed) {
       throw new HttpError(422, '申請者と対象職員、操作範囲を確認してください。', "confirm-$suffix");
     }
-    $db->prepare("UPDATE equipment_transfer_grants SET allowed = ?, revision = ?
+    $db->prepare("UPDATE $table SET allowed = ?, revision = ?
       WHERE user_id = ? AND department_id = ? AND domain = 'park'")
       ->execute([(int) $allow, newKey(), $target, $department]);
-    audit($db, $actor, 'equipment.transfer_grant', $target, [
+    audit($db, $actor, $event, $target, [
       'department_id' => $department, 'domain' => 'park', 'before' => !$allow, 'after' => $allow,
       'reason' => $reason, 'end_condition' => $end,
     ]);
