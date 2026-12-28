@@ -8,9 +8,12 @@ LGUG — Local Government Underground の共同開発へのご協力ありがと
 
 ## 作業の進め方
 
-1. 類似するIssueを確認し、背景・目的・対象範囲・受入条件を共有します。軽微な変更の扱いは [リポジトリ運用](docs/repository-rules.md) に従います。
+1. 類似する Issue を確認し、機能の提案や実装には [機能追加・改善のひな型](.github/ISSUE_TEMPLATE/feature_request.md) を使います。
+   既存の Issue で同じ成果を扱っている場合は、不足する条件だけを追記します。
+   軽微な変更の扱いは [リポジトリ運用](docs/repository-rules.md) に従います。
 2. 最新の main から作業ブランチを作成します。Write権限のない外部協力者はフォークを利用し、PRを送ってください。大きな仕様変更・技術選定はIssueで合意します。
-3. 変更を実施し、[開発ガイド](docs/development.md) に従い影響範囲の検証を行います。
+3. 編集前に [並行作業の手順](docs/repository-rules.md#並行作業) に沿って担当範囲を共有し、必要なら DB 移行番号を予約します。
+   変更後は [開発ガイド](docs/development.md) に従い影響範囲を検証します。
 4. PRを作成し、変更内容、関連Issue、検証結果、残るリスクを記載します。レビュー・マージ・並行作業の正本は [リポジトリ運用](docs/repository-rules.md) です。
 
 画面変更の場合は人による受入確認が必要な箇所を記載し、必要に応じ架空データのスクリーンショットを共有します。AIの利用は任意であり、作業ルールは [AGENTS.md](AGENTS.md) に従います。
