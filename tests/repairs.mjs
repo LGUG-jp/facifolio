@@ -114,7 +114,17 @@ try {
   check(slide.equipment_name === 'すべり台' && bench.vendor_id === null && count() === 3, '設備指定と業者未指定')
   check(slide.snapshot_source === 'historical' && slide.department_name_at_event === '公園課'
     && slide.type_name_at_event === '街区公園' && slide.equipment_type_name_at_event === '遊具', '修繕時点の所管・種別を保持')
+  check(bench.snapshot_source === 'historical' && bench.type_unset_at_event === 1
+    && bench.type_name_at_event === null, '種別未設定の公園でも当時の履歴を保持')
+  const estimate = await preview(await form({ facility_id: '2', source: 'estimated' }))
+  check(estimate.status === 200 && JSON.parse(estimate.body).record.snapshot_source === 'historical',
+    '未設定の種別は最古の履歴から推定しない')
   const all = records(await request(park))
+  const byId = [...all].sort((a, b) => a.id - b.id)
+  const { rows } = sandbox.repairSummary(byId)
+  const voids = sandbox.repairSummary(byId.map(record => ({ ...record, record_status: 'void' })))
+  check(rows.map(r => r.id).join() === '2,3,1' && voids.cancelled.map(r => r.id).join() === '2,3,1'
+    && voids.total === 0n, '有効・取消一覧とも修繕日、同日は修繕IDの降順。取消は合計外')
   summary(all, {}, [1, 2, 3], 25000n)
   summary(all, { facility_id: '1' }, [1, 2], 20000n)
   summary(all, { year: '2025' }, [1, 3], 17000n)
@@ -129,6 +139,14 @@ try {
   check((await preview(await form(correction))).status === 403, '登録権限だけでは訂正不可')
   sql(`INSERT INTO repair_grants(user_id,department_id,facility_id,fiscal_year,operation)
     VALUES (1,1,1,2026,'correct'), (2,1,1,2026,'correct'), (1,1,2,2025,'cancel')`)
+  sql(`INSERT INTO repair_grants(user_id,department_id,facility_id,fiscal_year,operation)
+    VALUES (1,1,2,2025,'correct'), (1,1,2,2025,'confirm')`)
+  const evidence = await preview(await form({ facility_id: '2', equipment_id: '2', operation: 'correct',
+    repair_id: '3', version: '1', change_reason: '内容変更', source: 'confirmed',
+    confirmation_reference: '架空資料', type_name_at_event: '上書き不可' }))
+  const prior = JSON.parse(evidence.body).record
+  check(prior.snapshot_source === 'historical' && prior.type_name_at_event === null,
+    '同日訂正で原資料確認資格があっても、履歴上の種別未設定を上書きしない')
   const first = await form(correction)
   check((await preview({ ...first, repaired_on: '2026-03-31' })).status === 403, '移動先の年度にも訂正資格が必要')
   const stale = await form({ ...correction, amount_yen: '8500' }, other)
@@ -199,6 +217,14 @@ try {
   const hall = await form({ facility_id: '4', target_name: '会館全体', amount_yen: '0' }, request, facility)
   const zero = await commit(hall, request, facility)
   check(zero.amount_yen === '0' && zero.equipment_id === null, '施設全体の修繕費0円を空欄と区別')
+  check(zero.snapshot_source === 'historical' && zero.type_unset_at_event === 1, '施設でも未設定を履歴として保持')
+  sql("INSERT INTO classification_history(facility_id,recorded_at) VALUES (4,'2023-01-01')")
+  const historicalHall = await form({ facility_id: '4', repaired_on: '2024-01-01' }, request, facility)
+  const historicalPreview = await preview(historicalHall, request, facility)
+  assert.equal(historicalPreview.status, 200)
+  const partial = JSON.parse(historicalPreview.body).record
+  check(partial.snapshot_source === 'unknown' && partial.type_unset_at_event === 1
+    && sandbox.repairType(partial) !== sandbox.repairType(retro), '分類履歴のみ残るときは所管不明、種別未設定として区別する')
   summary(records(await request(facility)), {}, [4], 0n)
   check((await request(park + '&facility_id=4')).status === 404 && (await request(facility + '&facility_id=1')).status === 404
     && (await other(facility)).status === 404 && (await preview(hall)).status === 404, '公園と施設の領域分離・直接指定')

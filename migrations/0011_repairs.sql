@@ -1,4 +1,4 @@
--- 0009 からの単独検証と、作業日誌の制限を登録済みの環境の両方を扱う。
+-- 0010 の作業日誌を含む全庁・部署別の制限を引き継ぐ。
 CREATE TABLE repair_feature_limits (
   domain TEXT NOT NULL CHECK(domain IN ('park','facility')),
   feature TEXT NOT NULL CHECK(feature IN ('ledger','equipment','inspection','work_log','repair')),
@@ -27,6 +27,8 @@ CREATE TABLE repairs (
   department_name_at_event TEXT,
   type_id_at_event INTEGER REFERENCES master_items,
   type_name_at_event TEXT,
+  type_unset_at_event INTEGER NOT NULL CHECK(type_unset_at_event IN (0,1)
+    AND (type_unset_at_event=0 OR (type_id_at_event IS NULL AND type_name_at_event IS NULL))),
   equipment_type_id_at_event INTEGER REFERENCES master_items,
   equipment_type_name_at_event TEXT,
   confirmation_reference TEXT,

@@ -135,6 +135,8 @@ function repairSnapshot(PDO $db, array $facility, ?array $equipment, string $dat
     'department_id_at_event' => $department['department_id'] ?? null,
     'department_name_at_event' => $department['department_name'] ?? null,
     'type_id_at_event' => $event['type_id'] ?? null, 'type_name_at_event' => $event['type_name'] ?? null,
+    // 所管・設備種別の履歴が欠けていても、履歴上の「種別未設定」は不明と区別する。
+    'type_unset_at_event' => (int) ($event !== false && $event['type_id'] === null),
     'equipment_name' => $equipment['name'] ?? null,
     'equipment_type_id_at_event' => $type['type_id'] ?? null, 'equipment_type_name_at_event' => $type['name'] ?? null,
   ];
@@ -155,7 +157,8 @@ function repairSnapshot(PDO $db, array $facility, ?array $equipment, string $dat
       }
     }
   }
-  $fields = ['department' => '当時の所管名', 'type' => '当時の公園・施設種別名'];
+  $fields = ['department' => '当時の所管名'];
+  if (!$snapshot['type_unset_at_event']) $fields['type'] = '当時の公園・施設種別名';
   if ($equipment) $fields['equipment_type'] = '当時の設備種別名';
   $missing = array_filter($fields, fn($key) => $snapshot[$key . '_name_at_event'] === null, ARRAY_FILTER_USE_KEY);
   $snapshot['snapshot_source'] = $missing ? 'unknown' : 'historical';

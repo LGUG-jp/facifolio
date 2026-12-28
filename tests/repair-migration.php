@@ -23,7 +23,8 @@ $db->exec("INSERT INTO users(login,is_admin) VALUES ('staff',0);
   INSERT INTO departments(name,effective_from) VALUES ('架空課','2020-01-01');
   INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at)
     VALUES ('facility',1,'架空会館','架空会館',1,'2020-04-01');
-  INSERT INTO feature_limits VALUES ('park','inspection',NULL),('facility','ledger',1);
+  INSERT INTO feature_limits VALUES ('park','inspection',NULL),('facility','ledger',1),
+    ('park','work_log',NULL),('park','work_log',1);
   CREATE TRIGGER fail_repairs BEFORE INSERT ON schema_migrations WHEN NEW.version='0011_repairs.sql'
     BEGIN SELECT RAISE(ABORT,'stop'); END");
 $limits = $db->query('SELECT * FROM feature_limits ORDER BY feature')->fetchAll();
@@ -39,9 +40,9 @@ $db->exec('DROP TRIGGER fail_repairs');
 migrate($db);
 migrationCheck($limits === $db->query('SELECT * FROM feature_limits ORDER BY feature')->fetchAll());
 migrationCheck($db->query('SELECT facility_name FROM repair_facility_history')->fetchColumn() === '架空会館');
-$db->exec("INSERT INTO feature_limits VALUES ('park','work_log',1),('park','repair',1)");
+$db->exec("INSERT INTO feature_limits VALUES ('park','repair',1)");
 migrate($db);
-migrationCheck($db->query('SELECT count(*) FROM feature_limits')->fetchColumn() === 4);
+migrationCheck($db->query('SELECT count(*) FROM feature_limits')->fetchColumn() === 5);
 migrationCheck(!$db->query('PRAGMA foreign_key_check')->fetch());
 try {
   $db->exec("INSERT INTO feature_limits VALUES ('park','repair',1)");

@@ -176,6 +176,12 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           <p role="alert" class="invalid"></p>
           <p role="status"></p>
         </form>
+        <?php if (!empty($v['workRole'])): ?>
+          <a class="button secondary" href="<?= html('/?page=work-history' . $inspectionScope) ?>">作業履歴・集計</a>
+        <?php endif ?>
+        <?php if (($v['workRole'] ?? null) === 'staff' && $selected['status'] !== 'retired'): ?>
+          <a class="button" href="<?= html('/?page=work-log' . $inspectionScope) ?>">日誌を登録</a>
+        <?php endif ?>
         <?php if (!empty($v['repairRole'])):
           $repairUrl = '/?page=repairs&domain=' . $domain . '&facility_id=' . $selected['id']
             . '&department_id=' . $v['departmentId'] . '&q=' . rawurlencode($v['q']) . $v['filterSuffix'];

@@ -35,6 +35,8 @@ function renderPage(string $page, array $v): void
     'sharing' => '設定の共有',
     'fields' => '台帳の分類と追加項目',
     'equipment-batch' => '設備の一括登録',
+    'work-log' => isset($v['log']) ? '作業日誌の訂正・取消' : '日誌を登録',
+    'work-history' => '作業履歴・集計',
     'repair-grants' => '修繕履歴の訂正・取消権限',
     'repairs' => $labelDomain . 'の修繕履歴',
     'inspections' => '点検を登録',
@@ -67,6 +69,10 @@ function renderPage(string $page, array $v): void
   <title><?= html($title) ?> | FaciFolio</title>
   <link rel="stylesheet" href="/assets/app.css">
   <?php if ($page === 'domain-settings'): ?><script src="/assets/domain-settings.js" defer></script><?php endif ?>
+  <?php if ($page === 'work-log'): ?>
+    <link rel="stylesheet" href="/assets/work-log.css">
+    <script src="/assets/work-log.js" defer></script>
+  <?php elseif ($page === 'work-history'): ?><script src="/assets/work-history.js" defer></script><?php endif ?>
   <?php if ($page === 'repairs'): ?>
     <link rel="stylesheet" href="/assets/repairs.css">
     <script src="/assets/repairs.js" defer></script>
@@ -112,7 +118,7 @@ function renderPage(string $page, array $v): void
       </form>
     <?php endif ?>
   </header>
-  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) || in_array($page, ['equipment-batch', 'repairs'], true) ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
+  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) || in_array($page, ['equipment-batch', 'work-history', 'repairs'], true) ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
     <?php if (isset($steps[$page])): ?>
       <ol class="steps" aria-label="初期設定の進行状況">
         <?php foreach ($steps as $id => $label): ?>

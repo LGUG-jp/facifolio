@@ -4,6 +4,7 @@ function repairSearchText(value) {
 }
 
 function repairType(record) {
+  if (record.type_unset_at_event) return 'unset'
   if (record.type_id_at_event) return String(record.type_id_at_event)
   return record.type_name_at_event ? 'name:' + record.type_name_at_event : '0'
 }
@@ -37,6 +38,9 @@ function repairSummary(records, filters = {}) {
       cancelled.push(record)
     }
   }
+  const latestFirst = (a, b) => b.repaired_on.localeCompare(a.repaired_on) || b.id - a.id
+  rows.sort(latestFirst)
+  cancelled.sort(latestFirst)
   return { rows, total, cancelled }
 }
 
@@ -73,11 +77,15 @@ function initRepairs() {
     if (select.selectedIndex === -1) select.selectedIndex = 0
   }
 
+  function typeLabel(record) {
+    return record.type_name_at_event || (record.type_unset_at_event ? '未設定' : '不明')
+  }
+
   function snapshot(record) {
     const source = { historical: '履歴あり', unknown: '当時情報に不明あり', estimated: '推定', confirmed: '原資料確認済み' }
-    const values = [record.department_name_at_event, record.type_name_at_event, record.equipment_type_name_at_event]
-      .map((name, index) => name || (index === 2 && !record.equipment_id ? '' : '不明')).filter(Boolean).join(' ／ ')
-    return [values, source[record.snapshot_source], record.confirmation_reference].filter(Boolean).join(' ／ ')
+    const values = [record.department_name_at_event || '不明', typeLabel(record)]
+    if (record.equipment_id) values.push(record.equipment_type_name_at_event || '不明')
+    return [...values, source[record.snapshot_source], record.confirmation_reference].filter(Boolean).join(' ／ ')
   }
 
   function resultRow(body, record) {
@@ -110,7 +118,6 @@ function initRepairs() {
     byId('total').textContent = '有効な修繕 ' + rows.length + '件　合計 ' + yen(total) + '円' +
       (rows.length ? '' : '　該当する明細はありません。')
     const body = document.createDocumentFragment()
-    rows.sort((a, b) => b.repaired_on.localeCompare(a.repaired_on) || b.id - a.id)
     for (const record of rows) resultRow(body, record)
     byId('records').replaceChildren(body)
     byId('results').hidden = !rows.length
@@ -140,10 +147,10 @@ function initRepairs() {
     for (const record of records) {
       const key = repairType(record)
       if (!types.has(key)) types.set(key, new Set())
-      types.get(key).add(record.type_name_at_event || '未設定・不明')
+      types.get(key).add(typeLabel(record))
     }
     selectOptions(field('type'), 'すべて', [...types].map(([key, names]) =>
-      [key, [...names].join(' ／ ') + (key.startsWith('name:') ? '（名称のみ）' : key !== '0' ? '（ID ' + key + '）' : '')]), type)
+      [key, [...names].join(' ／ ') + (key.startsWith('name:') ? '（名称のみ）' : Number(key) ? '（ID ' + key + '）' : '')]), type)
     equipmentFilter(equipment)
     search()
   }
