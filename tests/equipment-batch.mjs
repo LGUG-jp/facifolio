@@ -36,7 +36,8 @@ try {
   for (const department_id of ['1', '2']) {
     const outside = { ...initial, department_id, id: '3' }
     const responses = [await request(`equipment-batch&department_id=${department_id}&id=3`), await post(outside), await save(outside)]
-    check(responses.every(r => r.status === 404 && !r.body.includes('所管外公園')), `所管外の公園を開示しない 部署${department_id}`)
+    check(responses.every((r, index) => r.status === 404
+      && !(index === 0 ? r.body : JSON.stringify(JSON.parse(r.body))).includes('所管外公園')), `所管外の公園を開示しない 部署${department_id}`)
   }
   const invalid = async rows => post({ ...initial, rows: JSON.stringify(rows) })
   for (const [patch, field] of [
@@ -140,7 +141,9 @@ try {
   check((await post(remapped)).status === 200, '種別の適用先変更前に確認')
   sql("UPDATE custom_field_definitions SET target_type_id=1,label='別種別に移った列',version=4 WHERE id=3")
   const movedField = await save(remapped)
-  check(movedField.error === 'VERSION_CONFLICT' && !movedField.body.includes('別種別に移った列') && count() === 5,
+  const conflictData = JSON.parse(movedField.body)
+  check(movedField.error === 'VERSION_CONFLICT' && conflictData.field === 'row_1_field_3'
+    && !JSON.stringify(conflictData).includes('別種別に移った列') && count() === 5,
     '別の種別へ移った追加項目は新しい列名を開示せず全件取消')
   sql("UPDATE custom_field_definitions SET target_type_id=2,label='タイマー',version=5 WHERE id=3")
   empty.revision_3 = updated.revision_3 = '5'
