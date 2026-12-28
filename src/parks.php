@@ -33,6 +33,14 @@ function listParks(PDO $db, int $department, string $q, string $domain = 'park')
   return $query->fetchAll();
 }
 
+// 設置日と基準日は YYYY-MM-DD。2月29日の翌年は3月1日に満1年となる。
+function equipmentYears(?string $installed, ?string $until): ?int
+{
+  if ($installed === null || $until === null || $installed > $until) return null;
+  return (int) substr($until, 0, 4) - (int) substr($installed, 0, 4)
+    - (int) (substr($until, 5) < substr($installed, 5));
+}
+
 // 親公園は findPark で照合済み。移設の両端も同じ閲覧範囲に絞り、範囲外の参照は返さない。
 function parkEquipment(PDO $db, int $department, int $id): array
 {

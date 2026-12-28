@@ -65,6 +65,9 @@ if ($move) {
   $fields['confirm'] = '移設先を確認しました。移設元の設備を撤去扱いにして、移設先に登録します。';
 }
 ?>
+<?php if (!empty($v['continued'])): ?>
+  <p class="success" role="status">設備を登録しました。続けて次の設備を入力できます。</p>
+<?php endif ?>
 <p><?= $move ? '移設元' : '登録先' ?>：<?= html($park['name']) ?>（台帳ID <?= html($park['id']) ?> ／ <?= html($park['department']) ?>）</p>
 <?php if ($move): ?>
   <dl>
@@ -142,6 +145,9 @@ if ($move) {
     </details>
     <?php if ($blocked === ''): ?>
       <button type="submit"><?= $error?->status === 503 ? '再試行' : ($move ? '移設する' : '設備を登録') ?></button>
+      <?php if ($v['mode'] === 'new'): ?>
+        <button class="secondary" type="submit" name="continue" value="1">保存して続けて登録</button>
+      <?php endif ?>
     <?php endif ?>
   </div>
 </form>

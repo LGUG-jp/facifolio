@@ -269,7 +269,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $view['settings'] = equipmentSettings($db, $user);
     return $page;
   }
-  if (in_array($page, ['edit', 'equipment', 'fields', 'inspections', 'inspection-history'], true)) {
+  if (in_array($page, ['edit', 'equipment', 'equipment-batch', 'fields', 'inspections', 'inspection-history'], true)) {
     $input = $post ? $_POST : $_GET;
     $id = positiveId($input['id'] ?? '');
     $department = positiveId($input['department_id'] ?? '');
@@ -279,16 +279,21 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $detail = static fn(int $parkId) => LEDGERS[$domain] . '&department_id=' . $department . '&id=' . $parkId
       . ($q === '' ? '' : '&q=' . rawurlencode($q)) . ($view['layout'] === '' ? '' : '&layout=' . $view['layout']);
     $view['detail'] = $detail($id);
+    if ($post && in_array($page, ['equipment-batch', 'inspections'], true)) {
+      currentUser($db, true);
+      $response = $page === 'inspections' ? inspectionRequest($db, $input) : equipmentBatchRequest($db, $input);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode($response + ['key' => newKey()], JSON_THROW_ON_ERROR);
+      exit;
+    }
+    if ($page === 'equipment-batch') {
+      $view['equipment'] = equipmentForm($db, $user, ['mode' => 'new'] + $input);
+      $view['key'] = newKey();
+      return $page;
+    }
     if ($page === 'inspections' || $page === 'inspection-history') {
       if ($post) {
-        if ($page !== 'inspections') {
-          throw new HttpError(405, 'この操作には対応していません。');
-        }
-        currentUser($db, true);
-        $response = inspectionRequest($db, $input);
-        header('Content-Type: application/json; charset=UTF-8');
-        echo json_encode($response + ['key' => newKey()], JSON_THROW_ON_ERROR);
-        exit;
+        throw new HttpError(405, 'この操作には対応していません。');
       }
       $access = inspectionAccess($db, $user['id']);
       if (!isset($access[$department])) {
@@ -319,13 +324,18 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       if (!$post) {
         $view['equipment'] = equipmentForm($db, $user, $input);
         $view['key'] = newKey();
+        $view['continued'] = $view['mode'] === 'new' && ($_SESSION['equipmentContinued'] ?? null) === $id;
+        unset($_SESSION['equipmentContinued']);
         return $page;
       }
       $view['input'] = $input;
     }
     if ($post) {
       currentUser($db, true);
+      $continue = $page === 'equipment' && $view['mode'] === 'new' && ($input['continue'] ?? '') === '1';
       if ($page === 'equipment') {
+        // 次画面の指定は登録内容ではない。同じキーでの再送時も登録は1回だけ。
+        if ($continue) unset($input['continue']);
         $id = saveEquipment($db, $input);
         $view['detail'] = $detail($id);
       } elseif ($page === 'fields') {
@@ -333,13 +343,21 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       } else {
         updatePark($db, $input, $domain);
       }
-      $_SESSION['updated'] = $id;
+      $next = $view['detail'];
+      if ($continue) {
+        $_SESSION['equipmentContinued'] = $id;
+        $next = 'equipment&mode=new&' . http_build_query([
+          'department_id' => $department, 'id' => $id, 'q' => $q, 'layout' => $view['layout'],
+        ], '', '&', PHP_QUERY_RFC3986);
+      } else {
+        $_SESSION['updated'] = $id;
+      }
       if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === $_GET['page']) {
-        header('X-FaciFolio-Detail: /?page=' . $view['detail']);
+        header('X-FaciFolio-Detail: /?page=' . $next);
         http_response_code(204);
         exit;
       }
-      redirectTo($view['detail']);
+      redirectTo($next);
     }
     $park = editablePark($db, domainAccess($db, $user['id'], $domain), $department, $id, $domain);
     $view['edit'] = [
@@ -494,7 +512,7 @@ try {
   header('X-FaciFolio-Error: ' . $reason);
   $view['error'] = $error;
   securityLog('request.' . $error->status . ':' . basename($failure->getFile()) . ':' . $failure->getLine(), $view['user']['id'] ?? null);
-  if (($_GET['page'] ?? '') === 'inspections' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+  if (in_array($_GET['page'] ?? '', ['inspections', 'equipment-batch'], true) && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=UTF-8');
     echo json_encode([
       'message' => $error->getMessage(), 'field' => $error->field, 'reason' => $reason,
@@ -592,7 +610,7 @@ try {
         $view['retryPage'] = $_GET['page'];
         $view['retry'] = array_intersect_key($_POST, $labels + array_flip([
           'key', 'mode', 'department_id', 'id', 'equipment_id', 'expected_version', 'type_version',
-          'confirm', 'action', 'revision', 'nonce', 'q', 'layout', 'fields_start', 'fields_end',
+          'confirm', 'action', 'revision', 'nonce', 'q', 'layout', 'fields_start', 'fields_end', 'continue',
         ]));
       }
       if ($_GET['page'] === 'master-settings') {

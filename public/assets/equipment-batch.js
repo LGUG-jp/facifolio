@@ -1,0 +1,353 @@
+const byId = id => document.getElementById(id)
+const form = byId('equipment-batch')
+if (form) setupBatch()
+
+function setupBatch() {
+  const rows = byId('rows')
+  const headings = form.querySelector('thead')
+  const headers = headings.rows[0].cells
+  const template = byId('new-row').content.querySelector('tr')
+  const review = byId('review')
+  const typeOf = row => row.querySelector('[data-key="type_master_id"]')
+  const label = cell => headers[cell.cellIndex].dataset.label
+  const limit = 50
+  let dirty = false
+  let busy = false
+  let pending = null
+
+  function clearNotice() {
+    for (const id of ['notice', 'jump', 'lookup', 'retry', 'reload', 'conflict', 'reauth']) byId(id).hidden = true
+    const invalid = rows.querySelector('[aria-invalid]')
+    if (invalid) {
+      invalid.removeAttribute('aria-invalid')
+      invalid.removeAttribute('aria-describedby')
+      invalid.parentElement.querySelector('.invalid').remove()
+    }
+  }
+
+  function problem(message, input = null, inline = message) {
+    clearNotice()
+    byId('problem').textContent = message
+    if (input && !input.disabled) {
+      const jump = byId('jump')
+      jump.hidden = false
+      jump.href = '#' + input.id
+      jump.textContent = input.getAttribute('aria-label') + 'へ移動'
+      const error = document.createElement('strong')
+      error.className = 'invalid'
+      error.id = 'cell-error'
+      error.textContent = inline
+      input.parentElement.append(error)
+      input.setAttribute('aria-invalid', 'true')
+      input.setAttribute('aria-describedby', error.id)
+    }
+    byId('notice').hidden = false
+    byId('notice').focus()
+  }
+
+  function applicability(row) {
+    const type = typeOf(row).value
+    for (const cell of row.querySelectorAll('td[data-target]:not([data-target=""])')) {
+      const input = cell.firstElementChild
+      input.disabled = cell.dataset.target !== type
+      input.title = input.disabled ? 'この種別では登録しません' : ''
+    }
+  }
+
+  function refresh() {
+    clearNotice()
+    const count = rows.rows.length
+    byId('add').disabled = count >= limit
+    byId('progress').textContent = '未保存 ' + count + '件'
+    for (const row of rows.rows) {
+      const n = row.sectionRowIndex + 1
+      row.cells[0].textContent = n
+      for (const input of row.querySelectorAll('[data-key]:not([type=hidden])')) {
+        input.id = 'row_' + n + '_' + input.dataset.key
+        input.setAttribute('aria-label', n + '行目 ' + label(input.parentElement))
+      }
+      for (const button of row.querySelectorAll('button')) {
+        button.setAttribute('aria-label', n + '行目を' + button.textContent)
+      }
+      row.querySelector('.copy').disabled = count >= limit
+      row.querySelector('.remove').disabled = count === 1
+    }
+  }
+
+  function add(source = null) {
+    const row = template.cloneNode(true)
+    if (source) {
+      for (const cell of source.querySelectorAll('td[data-target]')) {
+        const input = cell.firstElementChild
+        if (!input.disabled && input.dataset.key !== 'management_no') {
+          row.cells[cell.cellIndex].firstElementChild.value = input.value
+        }
+      }
+    }
+    applicability(row)
+    rows.append(row)
+    refresh()
+    return row
+  }
+
+  add()
+  byId('add').onclick = () => {
+    dirty = true
+    add().cells[1].firstElementChild.focus()
+  }
+  rows.onclick = event => {
+    const row = event.target.closest('tr')
+    if (event.target.matches('.copy')) {
+      dirty = true
+      add(row).cells[1].firstElementChild.focus()
+    } else if (event.target.matches('.remove') && confirm(row.sectionRowIndex + 1 + '行目の入力を削除しますか？')) {
+      const next = row.nextElementSibling || row.previousElementSibling
+      row.remove()
+      refresh()
+      next.cells[1].firstElementChild.focus()
+    }
+  }
+  rows.oninput = event => {
+    dirty = true
+    if (event.target.dataset.key === 'type_master_id') applicability(event.target.closest('tr'))
+    if (event.target.hasAttribute('aria-invalid') && byId('conflict').hidden) clearNotice()
+  }
+  rows.onkeydown = event => {
+    if (event.key !== 'Enter' || event.isComposing || !event.target.matches('[data-key]')) return
+    event.preventDefault()
+    const cells = [...rows.querySelectorAll('[data-key]:enabled:not([type=hidden])')]
+    cells[cells.indexOf(event.target) + (event.shiftKey ? -1 : 1)]?.focus()
+  }
+
+  rows.onpaste = event => {
+    const anchor = event.target
+    if (!anchor.matches('[data-key]')) return
+    const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n$/, '')
+    if (!/[\t\n]/.test(text) && !anchor.options) return
+    if (!text) return
+    event.preventDefault()
+    const start = anchor.closest('tr').sectionRowIndex
+    const first = anchor.parentElement.cellIndex
+    const grid = text.split('\n').map(line => line.split('\t'))
+    const last = first + grid[0].length - 1
+    if (start + grid.length > limit || last >= headers.length - 1) {
+      return problem('貼り付け範囲が50行または最終列を超えています。', anchor)
+    }
+    if (grid.some(line => line.length !== grid[0].length || line.some(value => value.startsWith('"')))) {
+      return problem('列数を揃え、セル内の改行・タブ・先頭の引用符を除いてください。', anchor)
+    }
+    // 全セルを変換できるまで既存の入力にも行数にも触れない。
+    const changes = []
+    const extra = []
+    let overwrite = 0
+    for (const [i, line] of grid.entries()) {
+      const row = rows.rows[start + i] || template.cloneNode(true)
+      if (!row.isConnected) extra.push(row)
+      let type = typeOf(row).value
+      for (const [j, raw] of line.entries()) {
+        const cell = row.cells[first + j]
+        const input = cell.firstElementChild
+        const invalid = reason => problem((start + i + 1) + '行目 ' + label(cell) + '：' + reason,
+          row.isConnected && !input.disabled ? input : anchor)
+        if (cell.dataset.target && cell.dataset.target !== type) {
+          if (raw) return invalid('設備種別の対象外です。')
+          continue
+        }
+        let value = raw
+        if (input.options) {
+          const matches = [...input.options].filter(option => option.value && option.textContent === raw)
+          if (raw && matches.length !== 1) return invalid('選択肢の表示名を確認してください。')
+          value = raw ? matches[0].value : input.options[0].value
+        }
+        if (input.dataset.key === 'type_master_id') type = value
+        if (input.dataset.key === 'quantity' && !/^[1-9]\d*$/.test(value)) return invalid('1以上の整数を指定してください。')
+        if (row.isConnected && input.value && input.value !== value) overwrite++
+        changes.push([input, value])
+      }
+    }
+    const range = (start + 1) + '～' + (start + grid.length) + '行目、' + headers[first].dataset.label + '～' + headers[last].dataset.label
+    if (!confirm(range + '\n' + changes.length + 'セルを貼り付けます。上書き ' + overwrite + 'セル、追加 ' + extra.length + '行。種別の対象外は登録しません。')) return
+    for (const [input, value] of changes) input.value = value
+    rows.append(...extra)
+    for (const row of rows.rows) applicability(row)
+    dirty = true
+    refresh()
+    anchor.focus()
+  }
+
+  function payload(row) {
+    const values = { type_version: typeOf(row).selectedOptions[0].dataset.version || '' }
+    for (const cell of row.querySelectorAll('td[data-target]')) {
+      if (cell.firstElementChild.disabled) continue
+      for (const input of cell.children) {
+        if (input.dataset.key) values[input.dataset.key] = input.value
+      }
+    }
+    return values
+  }
+
+  function showReview(list, data) {
+    const table = byId('confirmed')
+    const head = headings.cloneNode(true)
+    head.rows[0].lastElementChild.remove()
+    table.replaceChildren(head)
+    const body = table.createTBody()
+    for (const [index, values] of list.entries()) {
+      const row = body.insertRow()
+      const number = document.createElement('th')
+      number.scope = 'row'
+      number.textContent = index + 1
+      row.append(number)
+      for (const cell of template.querySelectorAll('td[data-target]')) {
+        const input = cell.firstElementChild
+        const value = values[input.dataset.key]
+        const option = input.options && [...input.options].find(item => item.value === value)
+        row.insertCell().textContent = value === undefined ? '対象外' : option?.textContent || value || '未入力'
+      }
+    }
+    byId('summary').textContent = data.department + ' ／ ' + data.park + '（台帳ID ' + pending.get('id') + '）に新設 ' + data.checked + '件'
+    form.hidden = true
+    review.hidden = false
+    byId('summary').focus()
+  }
+
+  function edit() {
+    pending = null
+    review.hidden = true
+    form.hidden = false
+    byId('progress').textContent = '未保存 ' + rows.rows.length + '件'
+    byId('preview').focus()
+  }
+
+  function uncertain(message) {
+    problem(message + ' 公園詳細で反映状況を確認し、未反映の場合だけ同じ内容を再送してください。')
+    byId('lookup').hidden = byId('retry').hidden = false
+    byId('save').hidden = byId('revise').hidden = true
+  }
+
+  // 別職員や別の公園に入力を渡さない。結果不明の再送では元のキーを維持する。
+  byId('resume').onclick = async () => {
+    if (busy) return
+    busy = true
+    byId('resume').disabled = true
+    try {
+      const response = await fetch(location.href, { mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(15000) })
+      if (!response.ok) throw Error()
+      const fresh = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('equipment-batch')
+      if (!fresh || fresh.dataset.actor !== form.dataset.actor ||
+          ['id', 'department_id'].some(name => fresh.elements.namedItem(name).value !== form.elements.namedItem(name).value)) throw Error()
+      form.elements.csrf.value = fresh.elements.csrf.value
+      if (pending) pending.set('csrf', fresh.elements.csrf.value)
+      else form.elements.key.value = fresh.elements.key.value
+    } catch {
+      byId('problem').textContent = '元の職員と登録先の権限を確認できません。入力は保持しています。'
+      return
+    } finally {
+      byId('resume').disabled = false
+      busy = false
+    }
+    clearNotice()
+    if (pending) uncertain('前回の保存結果は不明です。')
+    else form.requestSubmit()
+  }
+
+  async function request(list = null) {
+    if (busy) return
+    const saving = !list
+    busy = true
+    form.inert = review.inert = true
+    clearNotice()
+    byId('progress').textContent = saving ? '登録中です。' : '全件を確認しています。'
+    pending.set('action', saving ? 'save' : 'preview')
+    let response, data
+    try {
+      response = await fetch(form.action, {
+        method: 'POST', body: pending, mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(30000),
+      })
+      data = await response.json()
+      if (response.ok && (saving ? data.saved : data.checked) !== rows.rows.length) throw Error()
+      if (!response.ok && !data.message) throw Error()
+    } catch {
+      byId('progress').textContent = ''
+      if (saving) return uncertain('保存結果が不明です。')
+      pending = null
+      return problem('確認できませんでした。入力は残っています。もう一度確認してください。')
+    } finally {
+      form.inert = review.inert = false
+      busy = false
+    }
+    byId('progress').textContent = ''
+    if (!response.ok) {
+      const message = data.message + (data.latest?.message ? ' ' + data.latest.message : '') +
+        (response.status >= 500 && data.request ? ' 障害識別子 ' + data.request : '')
+      if (response.status === 401 || response.status === 403) {
+        if (saving && byId('revise').hidden) uncertain(message)
+        else {
+          edit()
+          problem(message + ' 入力は保持しています。再ログイン後に同じ職員で全件を確認し直してください。')
+        }
+        byId('reauth').hidden = false
+        return
+      }
+      if (response.status === 503 && data.reason === 'DB_BUSY_RETRYABLE' && !byId('revise').hidden) {
+        problem('全件未保存です。ほかの処理が続いています。少し待ってから再試行してください。')
+        if (!saving) pending = null
+        return
+      }
+      if (saving && (response.status >= 500 || data.reason === 'IDEMPOTENCY_IN_PROGRESS' ||
+          (byId('revise').hidden && ![409, 422].includes(response.status)))) {
+        return uncertain(message)
+      }
+      if (data.reason === 'IDEMPOTENCY_CONFLICT') {
+        problem(message + ' 前回の結果を確認してから公園詳細で登録をやり直してください。')
+        byId('lookup').hidden = false
+        byId('save').hidden = byId('revise').hidden = true
+        byId('preview').disabled = true
+        return
+      }
+      edit()
+      byId('save').hidden = byId('revise').hidden = false
+      if ([409, 422].includes(response.status)) form.elements.key.value = data.key
+      const field = data.field?.replace(/_type_version$/, '_type_master_id').replace(/_(revision|datatype)_/, '_field_')
+      const input = /^row_\d+_/.test(field) ? byId(field) : null
+      const conflict = data.reason === 'VERSION_CONFLICT'
+      const current = conflict && input ? ' 入力値：' + (input.selectedOptions?.[0].textContent || input.value || '未入力') : ''
+      problem('全件未保存です。' + message + current + ' 入力を保持しています。修正後に全件を再確認してください。', input, data.message)
+      byId('conflict').hidden = byId('reload').hidden = !conflict
+      return
+    }
+    if (!saving) return showReview(list, data)
+    dirty = false
+    pending = null
+    review.inert = true
+    byId('progress').textContent = data.saved + '件を登録しました。'
+    location.replace(byId('return').href)
+  }
+
+  byId('preview').disabled = false
+  form.onsubmit = event => {
+    event.preventDefault()
+    if (busy || pending || byId('preview').disabled) return
+    const list = [...rows.rows].map(payload)
+    // 確認と確定・再送で同一の内容とキーを使い、確認後は表を読み直さない。
+    pending = new URLSearchParams(new FormData(form))
+    pending.set('rows', JSON.stringify(list))
+    request(list)
+  }
+  byId('revise').onclick = () => {
+    clearNotice()
+    edit()
+  }
+  byId('save').onclick = byId('retry').onclick = () => request()
+  byId('reload').onclick = () => {
+    if (!confirm('未保存の全行を破棄して設定を読み込み直しますか？')) return
+    dirty = false
+    location.reload()
+  }
+  window.addEventListener('beforeunload', event => {
+    if (dirty || busy || pending) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+  })
+}

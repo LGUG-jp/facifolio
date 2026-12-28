@@ -94,7 +94,15 @@ try {
     { quantity: '-3' }, { quantity: '1.5' }, { type_master_id: '2' }, { transferred_on: '2026-02-28' }, { equipment_id: '1' }]) {
     check((await save({ ...data, ...patch })).status === 422, `不正な新設内容を拒否 ${Object.keys(patch)[0]}`)
   }
-  check((await save(data)).location === '/?page=' + detail(1) && (await save(data)).status === 303, '同じ設備の再送')
+  const first = await save({ ...data, continue: '1', q: '公園', layout: '01-42' })
+  check(first.status === 303 && first.location === '/?page=equipment&mode=new&department_id=1&id=1'
+    + '&q=' + encodeURIComponent('公園') + '&layout=01-42', '連続新設で対象公園・検索条件・一覧の位置を維持')
+  const next = await request(first.location.slice('/?page='.length))
+  check(next.status === 200 && next.body.includes('設備を登録しました') && key(next) !== data.key
+    && !next.body.includes('木製ベンチ') && !next.body.includes('木-1') && !next.body.includes('2024-02-29')
+    && !next.body.includes('南口'), '登録済み個体の名前・番号・設置日・備考は次の設備へ引き継がない')
+  check((await save(data)).location === '/?page=' + detail(1) && (await save(data)).status === 303
+    && sql('SELECT count(*) FROM equipments') === '1', '同じ設備の再送')
   check((await save({ ...data, name: '別の設備' })).error === 'IDEMPOTENCY_CONFLICT', '異内容の再送を拒否')
   const second = { ...data, key: key(await request(form(1, 'new'))) }
   const duplicate = await save(second)
@@ -155,6 +163,8 @@ try {
   const conflict = await save({ ...transfer, key: key(await request(form(1, 'new'))) })
   check(conflict.error === 'DELETED_CONFLICT' && conflict.body.includes('園路の改修') && !conflict.body.includes('>移設する</button>'), '二度目の移設を拒否し入力を残す')
   check((await request(detail(1))).body.includes('id=2#equipment-3') && (await request(detail(2))).body.includes('id=1#equipment-1'), '移設先・元を双方向にたどれる')
+  check((await request(detail(1))).body.includes('1年（当初設置日から撤去日まで。休止期間を含む）')
+    && (await request(detail(2))).body.includes('当初設置日</dt><dd>2024-02-29</dd>'), '移設元の年数は撤去日時点で固定し、移設先でも起算日を保持')
   const again = { ...transfer, id: '2', equipment_id: '3', destination_id: '3', key: key(await request(form(2, 'move', 3))) }
   check((await save({ ...again, transferred_on: '2025-02-28' })).status === 422, '前回の移設日より前の再移設を拒否')
   check((await admin(settings, { ...rule, expected_version: '2', transfer_rule: 'optional' })).status === 303
