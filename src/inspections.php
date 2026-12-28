@@ -5,32 +5,27 @@ const INSPECTION_RESULTS = [
   'normal' => '異常なし', 'observe' => '要経過観察', 'repair_needed' => '要修繕', 'prohibited' => '使用禁止',
 ];
 
-// 領域別の認可がある版では、台帳の権限だけで点検を許可しない。
 function inspectionAccess(PDO $db, int $user): array
 {
-  if (!function_exists('domainAccess')) {
-    return parkAccess($db, $user);
-  }
-  $domainAccess = 'domainAccess';
-  return $domainAccess($db, $user, 'park', 'inspection');
+  return domainAccess($db, $user, 'park', 'inspection');
 }
 
 // 呼出側で同一トランザクション内の公園の現所管と権限を確認してから読む。
 function inspectionCatalog(PDO $db, array $park, ?int $editor = null): array
 {
+  $department = $park['department_id'];
+  $equipmentEnabled = featureEnabled($db, $department, 'park', 'equipment');
   $types = $playgrounds = [];
+  $categories = $equipmentEnabled ? "'inspection_type','playground_type'" : "'inspection_type'";
   foreach ($db->query("SELECT id, category, name, active, version FROM master_items
-      WHERE domain='park' AND category IN ('inspection_type','playground_type') ORDER BY sort_order, id") as $item) {
+      WHERE domain='park' AND category IN ($categories) ORDER BY sort_order, id") as $item) {
     if ($item['category'] === 'inspection_type') {
       $types[$item['id']] = $item;
     } else {
       $playgrounds[$item['id']] = $item;
     }
   }
-  // 共通マスタを導入した場合は現在の利用候補と履歴の検索候補を分ける。
-  $department = $park['department_id'];
-  $featureEnabled = 'featureEnabled';
-  $equipmentEnabled = !function_exists($featureEnabled) || $featureEnabled($db, $department, 'park', 'equipment');
+  // 現在の利用候補と履歴の検索候補を分ける。
   $query = $db->prepare("SELECT DISTINCT i.local_person_id, i.inspector_person_id, i.inspector_name, i.inspection_type_id
     FROM inspections i JOIN facilities f ON f.id=i.facility_id
     WHERE f.domain='park' AND f.department_id=? AND i.record_status='active'
@@ -56,30 +51,33 @@ function inspectionCatalog(PDO $db, array $park, ?int $editor = null): array
   }
 
   // 公園全体は画面上だけ 0 と表す。設備の履歴とは別に先行登録を検出する。
+  $filter = $equipmentEnabled ? '' : ' AND equipment_id IS NULL';
   $query = $db->prepare("SELECT ifnull(equipment_id,0), max(id) FROM inspections
-    WHERE facility_id=? AND record_status='active' GROUP BY equipment_id");
+    WHERE facility_id=? AND record_status='active' $filter GROUP BY equipment_id");
   $query->execute([$park['id']]);
   $last = $query->fetchAll(PDO::FETCH_KEY_PAIR);
-  $query = $db->prepare("SELECT e.id, e.name, e.management_no, e.version, e.status, e.installed_on, e.transferred_on, e.transferred_from_equipment_id,
-      e.type_master_id, e.playground_type_id, m.name AS type_name, m.semantic_role, m.version AS type_version
-    FROM equipments e JOIN master_items m ON m.id=e.type_master_id
-    WHERE e.facility_id=? AND m.domain='park' AND m.category='equipment_type'
-    ORDER BY CASE WHEN m.semantic_role='playground_target' THEN 0 ELSE 1 END, e.id");
-  $query->execute([$equipmentEnabled ? $park['id'] : null]);
   $targets = [];
-  foreach ($query as $row) {
-    $id = $row['id'];
-    $targets[$id] = $row + [
-      'group' => $row['semantic_role'] === 'playground_target' ? 'play' : 'other',
-      'label' => $row['name'] . '（設備ID ' . $id . ($row['management_no'] ? ' ／ ' . $row['management_no'] : '') . '）',
-      'revision' => implode('-', [$row['version'], $row['type_version'], $last[$id] ?? 0]),
-    ];
-  }
-  $allowed = masterCandidates($db, 'playground_type', $department);
-  $used = array_flip(array_filter(array_column($targets, 'playground_type_id')));
-  $playgrounds = array_intersect_key($playgrounds, $allowed + $used);
-  foreach (array_diff_key($playgrounds, $allowed) as $id => $item) {
-    $playgrounds[$id]['active'] = 0;
+  if ($equipmentEnabled) {
+    $query = $db->prepare("SELECT e.id, e.name, e.management_no, e.version, e.status, e.installed_on, e.transferred_on, e.transferred_from_equipment_id,
+        e.type_master_id, e.playground_type_id, m.name AS type_name, m.semantic_role, m.version AS type_version
+      FROM equipments e JOIN master_items m ON m.id=e.type_master_id
+      WHERE e.facility_id=? AND m.domain='park' AND m.category='equipment_type'
+      ORDER BY CASE WHEN m.semantic_role='playground_target' THEN 0 ELSE 1 END, e.id");
+    $query->execute([$park['id']]);
+    foreach ($query as $row) {
+      $id = $row['id'];
+      $targets[$id] = $row + [
+        'group' => $row['semantic_role'] === 'playground_target' ? 'play' : 'other',
+        'label' => $row['name'] . '（設備ID ' . $id . ($row['management_no'] ? ' ／ ' . $row['management_no'] : '') . '）',
+        'revision' => implode('-', [$row['version'], $row['type_version'], $last[$id] ?? 0]),
+      ];
+    }
+    $allowed = masterCandidates($db, 'playground_type', $department);
+    $used = array_flip(array_filter(array_column($targets, 'playground_type_id')));
+    $playgrounds = array_intersect_key($playgrounds, $allowed + $used);
+    foreach (array_diff_key($playgrounds, $allowed) as $id => $item) {
+      $playgrounds[$id]['active'] = 0;
+    }
   }
   $targets[0] = [
     'label' => '公園全体', 'status' => 'active', 'group' => 'park', 'playground_type_id' => null,
@@ -107,7 +105,7 @@ function inspectionCatalog(PDO $db, array $park, ?int $editor = null): array
     }
   }
   return compact('department', 'types', 'playgrounds', 'people', 'candidates', 'targets',
-    'departments', 'confirmation', 'editor');
+    'departments', 'confirmation', 'editor', 'equipmentEnabled');
 }
 
 function inspectionHistory(PDO $db, array $park, array $catalog, array $input): array
@@ -138,7 +136,7 @@ function inspectionHistory(PDO $db, array $park, array $catalog, array $input): 
   }
   $sql = "SELECT i.* FROM inspections i
     WHERE i.facility_id=? AND i.record_status='active'";
-  if (array_keys($targets) === [0]) {
+  if (!$catalog['equipmentEnabled'] || array_keys($targets) === [0]) {
     $sql .= ' AND i.equipment_id IS NULL';
   }
   $params = [$park['id']];

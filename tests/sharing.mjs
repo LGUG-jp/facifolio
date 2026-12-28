@@ -110,6 +110,19 @@ try {
   b.sql('UPDATE users SET is_admin=1 WHERE id=1')
   rename.nonce = hidden((await preview(only)).body, 'nonce')
   check((await to(page, rename)).status === 303 && b.sql('SELECT name FROM master_items WHERE id=1') === '街区公園', '明示選択時のみ同じIDで改名')
+  for (const db of [a, b]) db.sql("INSERT INTO feature_limits VALUES ('park','equipment',NULL)")
+  check((await from(page)).status === 200 && (await from(page, select)).status === 200, '設備停止中も設定の共有と書出しが可能')
+  const additional = { ...data, items: [{ ...data.items[2], key: 'park.local.extra', name: '追加タイマー', is_required: 1 }] }
+  const limited = await preview(additional)
+  check(limited.body.includes('台帳の閲覧権限がないため件数は非表示') && !limited.body.includes('閲覧範囲の未入力'),
+    '設備停止時に共有する必須項目の未入力件数を非表示')
+  const apply = { action: 'apply', csrf, nonce: hidden(limited.body, 'nonce'), take_0: 'on' }
+  check((await to(page, apply)).status === 303, '設備停止中も設定を取り込める')
+  apply.nonce = hidden((await preview({ ...data, items: [{ ...additional.items[0], name: '停止後の名称' }] })).body, 'nonce')
+  for (const db of [a, b]) db.sql("INSERT INTO feature_limits VALUES ('park','ledger',NULL)")
+  check((await from(page)).status === 403 && (await from(page, select)).status === 403
+    && (await to(page, apply)).status === 403 && b.sql("SELECT label FROM custom_field_definitions WHERE template_key='park.local.extra'") === '追加タイマー',
+    '公園停止後は設定の表示・書出し・取込確定を拒否')
   console.log(`sharing: ${count} 件検証`)
 } finally {
   await Promise.all([a.dispose(), b.dispose()])

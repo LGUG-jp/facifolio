@@ -29,6 +29,8 @@ try {
     $id=createUser($db,'retired',false); $codes['retired']=issueActivation($db,$id);
     $db->exec("INSERT INTO memberships VALUES (3,1,1)");
     $db->exec("INSERT INTO user_department_roles VALUES (3,1,'park','staff')");
+    $db->exec("UPDATE equipment_transfer_grants SET allowed=1 WHERE user_id IN (2,3)");
+    $db->exec("UPDATE inspection_confirmation_grants SET allowed=1 WHERE user_id IN (2,3)");
     $passwords=[];
     foreach ($codes as $login=>$token) activate($db,$login,$token,$passwords[$login]=newKey());
     $passwords['unused']=issueActivation($db,createUser($db,'unused',false));
@@ -72,9 +74,21 @@ try {
   check(!restrict('manager', [changes[0], { ...changes[1], department_id: 2 }])
     && sql('SELECT active FROM users WHERE id=3') === '1' && sql("SELECT count(*) FROM audit_events WHERE action='restore.disable'") === '0',
   '別管理記録の適用途中で失敗したら無効化と監査を共に取り消す')
+  check(sql('SELECT allowed FROM inspection_confirmation_grants WHERE user_id=3') === '1'
+    && sql("SELECT count(*) FROM audit_events WHERE json_extract(details,'$.cause')='restore.disable'") === '0',
+  '復元の制限を取り消すと資格と失効監査も元に戻る')
   check(restrict('manager', changes) && sql('SELECT count(*) FROM auth_sessions') === '0'
     && sql("SELECT count(*) FROM audit_events WHERE user_id=1 AND action IN ('restore.disable','restore.park.viewer')") === '2',
   '現任管理者の再認証で制限を再適用し保守セッションを終了')
+  for (const [target, cause] of [[2, 'restore.park.viewer'], [3, 'restore.disable']]) {
+    check(sql(`SELECT count(DISTINCT action) FROM audit_events WHERE user_id=1 AND target_id=${target}
+      AND action IN ('equipment.transfer_grant','inspection.confirmation_grant')
+      AND json_extract(details,'$.department_id')=1 AND json_extract(details,'$.before')=1
+      AND json_extract(details,'$.after')=0 AND json_extract(details,'$.cause')='${cause}'`) === '2'
+      && sql(`SELECT count(*) FROM equipment_transfer_grants WHERE user_id=${target}`) === '0'
+      && sql(`SELECT count(*) FROM inspection_confirmation_grants WHERE user_id=${target}`) === '0',
+    `${cause}で移設と原資料確認の失効と監査を確認`)
+  }
   host = await app.serve()
   for (const user of old) check((await user(host, 'parks')).status === 401, '旧セッションを個別に拒否')
   const fresh = client()

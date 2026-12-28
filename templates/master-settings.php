@@ -90,7 +90,7 @@ $control = static function (string $key, bool $required = true, string $hint = '
 };
 ?>
 <div class="heading">
-  <a href="/?page=parks">公園台帳へ</a>
+  <a href="/?page=domains">利用領域に戻る</a>
   <a href="/?page=sharing">設定の共有</a>
 </div>
 <?php if (!empty($v['masterSaved'])): ?><p role="status" class="success">設定を保存しました。</p><?php endif ?>
@@ -103,7 +103,7 @@ $control = static function (string $key, bool $required = true, string $hint = '
 <?php if ($parent): ?>
   <a href="/?page=master-settings&amp;kind=field&amp;id=<?= html($parent['id']) ?>">項目「<?= html($parent['label']) ?>」の編集へ</a>
 <?php endif ?>
-<?php if ($kind === 'equipment_type'): ?>
+<?php if ($kind === 'equipment_type' && !empty($v['equipmentSettings'])): ?>
   <a href="/?page=equipment-settings">設備種別の追加・編集と移設の設定へ</a>
 <?php endif ?>
 <?php if ($preview):

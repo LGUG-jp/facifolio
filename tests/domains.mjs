@@ -29,7 +29,8 @@ async function scenario(choice) {
     check(confirm.body.includes('公民館') === (choice !== 'park') && confirm.body.includes('街区公園') === (choice !== 'facility'),
       '適用対象の分類だけを確認')
     check(confirm.body.includes('初回の登録項目：名称・所管部署')
-      && confirm.body.includes('公園管理で初期有効：公園台帳、設備管理、点検（機能設定のみ）') === (choice !== 'facility')
+      && confirm.body.includes('公園管理で初期有効：公園台帳、設備管理、点検') === (choice !== 'facility')
+      && !confirm.body.includes('機能設定のみ')
       && confirm.body.includes('施設管理で初期有効：施設台帳') === (choice !== 'park'), '確定前に登録項目と選択領域の利用機能を表示')
     const submit = { key: hidden(confirm.body, 'key'), csrf: csrf(confirm) }
     const complete = await start('confirm', submit)
@@ -78,7 +79,17 @@ async function scenario(choice) {
       sql("UPDATE template_applications SET version=0 WHERE domain='common'")
       const other = isPark ? 'facility' : 'park'
       const selected = isPark ? 'facility.ftype.office' : 'park.ftype.block'
-      await change({ ...preset(other), ['add_' + Buffer.from(selected).toString('hex')]: 1 })
+      const field = 'add_' + Buffer.from(selected).toString('hex')
+      const selection = await payload({ ...preset(other), [field]: 1 })
+      sql("UPDATE template_applications SET version=1 WHERE domain='common'")
+      for (const status of [409, 422]) {
+        const response = await admin('domain-settings', status === 409 ? selection : await payload({ ...preset(other), [field]: 1, confirm: 0 }))
+        const boxes = [...response.body.matchAll(/name="(add_[a-f0-9]+)" value="1"( checked)?>/g)]
+        check(response.status === status && response.body.includes('送信時：追加') && boxes.length > 1
+          && boxes.filter(m => m[2]).map(m => m[1]).join() === field, `${status}で標準設定の追加と選択解除を維持`)
+      }
+      sql("UPDATE template_applications SET version=0 WHERE domain='common'")
+      await change({ ...preset(other), [field]: 1 })
       check(sql("SELECT template_key FROM master_items WHERE domain='" + other + "'") === selected
         && sql("SELECT count(*) FROM master_items WHERE domain='" + other + "'") === '1', '選んだ不足分だけを適用')
       await change(preset(choice))
@@ -114,17 +125,33 @@ async function scenario(choice) {
       && !(await admin('domain-settings')).body.includes('台帳 1件'), '管理資格だけでは影響件数を開示しない')
     const stale = await payload(role('facility', 'viewer'))
     await change(role('facility', 'viewer'))
-    check((await admin('domain-settings', stale)).status === 409, '設定の古い再送を拒否')
+    const roleConflict = await admin('domain-settings', stale)
+    check(roleConflict.status === 409, '設定の古い再送を拒否')
+    check(roleConflict.body.includes('現在の権限：閲覧 ／ 送信した権限：閲覧') && roleConflict.body.includes('value="兼務見直し"')
+      && roleConflict.body.includes('value="担当終了"'), '既に反映された権限と送信理由・終了条件を比較')
     const viewer = await staff(detail)
     check(viewer.body.includes(post.name) && !viewer.body.includes('facility-new') && !viewer.body.includes('facility-edit')
       && (await staff('parks&id=1')).body.includes('公園名を編集'), '公園編集・施設閲覧')
     check((await staff('facility-new', facility)).status === 403 && (await staff('facility-edit', post)).status === 403,
       '閲覧者へ降格後の登録・編集再送を拒否')
+    const department = await payload({ action: 'department', department: '移管先' })
     await change({ action: 'department', department: '移管先' })
+    for (const status of [409, 422]) {
+      const response = await admin('domain-settings', status === 409 ? department : await payload({ action: 'department', department: '移管先' }))
+      check(response.status === status && response.body.includes('現在の部署：管理課、移管先 ／ 送信した部署名：移管先')
+        && response.body.includes('name="department" value="移管先"'), `${status}で最新の部署と送信した部署名を比較`)
+    }
     await change(role('facility', 'staff', 2))
     check((await staff('facility-edit', { ...post, department_id: 2 })).status === 404
       && !(await staff('facilities&department_id=2')).body.includes(post.name), '別部署の編集権限を合成しない')
+    const stop = await payload(feature('park', 'equipment', 0))
+    const unconfirmed = await admin('domain-settings', { ...stop, confirm: 0 })
+    check(unconfirmed.status === 422 && unconfirmed.body.includes('設備管理 ／ 現在の設定：制限なし ／ 送信内容：停止')
+      && unconfirmed.body.includes('<details class="feature" open>'), '確認不足の機能を開いて停止の意図を維持')
     await change(feature('park', 'equipment', 0))
+    const stopped = await admin('domain-settings', stop)
+    check(stopped.status === 409 && stopped.body.includes('設備管理 ／ 現在の設定：停止 ／ 送信内容：停止')
+      && !stopped.body.includes('管理課 ／ 設備管理を上位設定に従って再開'), '停止済みの機能に対して解除を再送させない')
     check(!(await staff('parks&id=1')).body.includes('設備') && (await staff('equipment&mode=new&department_id=1&id=1')).status === 404,
       '設備の入口と直接操作の両方を無効化')
     await change(feature('park', 'ledger', 0))
@@ -156,14 +183,62 @@ async function scenario(choice) {
     check((await staff(year + '2')).status === 404 && !(await staff('facilities')).body.includes('移管先'), '失効した兼務先の候補・集計を拒否')
     await change(role('facility', 'none'))
     check((await staff(detail)).status === 404 && (await staff('facility-edit', post)).status === 404, '閲覧失効後の直接表示と再送拒否')
+    sql("INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at) VALUES ('park',1,'別所管','別所管',2,'2026-01-01')")
+    sql(`INSERT INTO equipments(facility_id,name,type_master_id,quantity,registration_kind,created_by,created_at)
+      SELECT 1,'ベンチ',id,1,'new',2,'2026-01-02' FROM master_items WHERE template_key='park.etype.bench'`)
+    sql(`INSERT INTO inspection_batches(created_by,department_id,facility_id,idempotency_key,request_hash,created_at)
+      SELECT 2,1,id,'batch-'||id,'fixture','2026-01-03' FROM facilities WHERE domain='park'`)
+    sql(`INSERT INTO inspections(batch_id,facility_id,equipment_id,inspection_type_id,inspector_person_id,inspector_name,inspected_on,
+        result_code,finding,action_taken,department_id_at_event,inspection_type_name,snapshot_source,created_by,created_at)
+      SELECT b.id,b.facility_id,t.eid,m.id,1,'架空 一郎','2026-01-03','normal','','',1,'日常点検','historical',2,'2026-01-03'
+      FROM inspection_batches b JOIN (SELECT NULL AS eid UNION ALL SELECT id FROM equipments) t
+        ON t.eid IS NULL OR b.facility_id=1 JOIN master_items m ON m.template_key='park.itype.daily'`)
+    sql("UPDATE facilities SET department_id=2 WHERE name='別所管'")
+    check(!(await admin('domain-settings')).body.includes('点検実績'), '設定資格だけでは点検件数を開示しない')
+    sql('INSERT INTO memberships VALUES (1,1,1) ON CONFLICT DO UPDATE SET active=1')
+    sql("INSERT INTO user_department_roles VALUES (1,1,'park','viewer')")
+    const limited = await admin('domain-settings')
+    check(limited.body.includes('点検実績 1件') && !limited.body.includes('点検実績 2件') && !limited.body.includes('設備点検'),
+      '設備停止中は現所管の公園全体の点検だけを集計')
+    await change(feature('park', 'equipment', 1))
+    const enabled = await admin('domain-settings')
+    check(enabled.body.includes('点検実績 2件') && enabled.body.includes('設備点検 1件') && !enabled.body.includes('点検実績 3件'),
+      '設備再開後も移管済みの点検は自治体合計に含めない')
+    for (const table of ['equipment_transfer_grants', 'inspection_confirmation_grants']) {
+      sql(`UPDATE ${table} SET allowed=1 WHERE user_id=2`)
+      const before = await payload(role('park', 'none'))
+      sql(`UPDATE ${table} SET revision=lower(hex(randomblob(16))) WHERE user_id=2`)
+      const conflict = await admin('domain-settings', before)
+      check(conflict.status === 409 && conflict.body.includes('value="none" selected')
+        && conflict.body.includes('value="兼務見直し"'), `${table}の版だけが変わっても解除を再確認`)
+    }
+    const preview = await admin('domain-settings')
+    check(preview.body.includes('移設権限が失効') && preview.body.includes('原資料確認資格が失効'), '編集解除前に両資格の失効を表示')
     sql("CREATE TRIGGER audit_fail BEFORE INSERT ON audit_events WHEN NEW.action='domain.role' BEGIN SELECT RAISE(ABORT,'stop'); END")
     check((await admin('domain-settings', await payload(role('park', 'none')))).status === 500
       && (await staff('parks&id=1')).status === 200, '監査に失敗した権限変更の取消')
     sql('DROP TRIGGER audit_fail')
+    sql("CREATE TRIGGER grant_fail BEFORE INSERT ON audit_events WHEN NEW.action='inspection.confirmation_grant' BEGIN SELECT RAISE(ABORT,'stop'); END")
+    check((await admin('domain-settings', await payload(role('park', 'none')))).status === 500
+      && sql('SELECT allowed FROM equipment_transfer_grants WHERE user_id=2') === '1'
+      && sql("SELECT count(*) FROM audit_events WHERE action='equipment.transfer_grant'") === '0', '資格失効の監査失敗時は権限と先行監査も戻す')
+    sql('DROP TRIGGER grant_fail')
     await change(role('park', 'none'))
+    check(sql(`SELECT count(DISTINCT action) FROM audit_events WHERE user_id=1 AND target_id=2
+      AND action IN ('equipment.transfer_grant','inspection.confirmation_grant')
+      AND json_extract(details,'$.department_id')=1 AND json_extract(details,'$.before')=1
+      AND json_extract(details,'$.after')=0 AND json_extract(details,'$.cause')='domain.role'`) === '2',
+    '役割の解除に伴う両資格の失効を対象職員・部署別に監査')
     const none = await staff('domains')
     check(none.body.includes('利用できる業務領域がありません') && !/一覧|登録|domain-settings|切り替え/.test(none.body), '権限なしは案内のみ')
     check(sql("SELECT count(*) FROM audit_events WHERE action='domain.role' AND user_id=1 AND target_id=2") === '5', '成功した割当変更だけを監査')
+    const pendingRole = await payload(role('facility', 'viewer'))
+    sql('UPDATE users SET active=0 WHERE id=2')
+    const inactive = await admin('domain-settings', pendingRole)
+    check(inactive.status === 409 && inactive.body.includes('対象職員ID</dt><dd>2</dd>')
+      && inactive.body.includes('変更後の権限</dt><dd>閲覧</dd>') && inactive.body.includes('兼務見直し')
+      && inactive.body.includes('担当終了') && !inactive.body.includes('name="user_id" value="2"'),
+    '無効になった職員への権限変更は送信内容を転記でき、再送できない')
   } finally {
     await app.dispose()
   }

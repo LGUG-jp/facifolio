@@ -3,8 +3,8 @@ declare(strict_types=1);
 
 const EQUIPMENT_RULE_LABELS = ['required' => '必須', 'optional' => '任意', 'none' => '不要'];
 const EQUIPMENT_GRANTS = [
-  'grant' => ['table' => 'equipment_transfer_grants', 'label' => '移設権限', 'event' => 'equipment.transfer_grant'],
-  'confirmation-grant' => ['table' => 'inspection_confirmation_grants', 'label' => '原資料確認資格', 'event' => 'inspection.confirmation_grant'],
+  'grant' => ['feature' => 'equipment', 'table' => 'equipment_transfer_grants', 'label' => '移設権限', 'event' => 'equipment.transfer_grant'],
+  'confirmation-grant' => ['feature' => 'inspection', 'table' => 'inspection_confirmation_grants', 'label' => '原資料確認資格', 'event' => 'inspection.confirmation_grant'],
 ];
 
 function equipmentTypes(PDO $db, bool $includeInactive = false): array
@@ -16,10 +16,24 @@ function equipmentTypes(PDO $db, bool $includeInactive = false): array
 
 function requireEquipmentAdmin(PDO $db, array $user): void
 {
-  if (!canManageDomains($user) || !featureEnabled($db, null, 'park', 'equipment')) {
+  equipmentSettingGrants($db, $user, 'grant');
+}
+
+function equipmentSettingGrants(PDO $db, array $user, ?string $action = null): array
+{
+  $available = [];
+  if (canManageDomains($user)) {
+    foreach (EQUIPMENT_GRANTS as $key => $grant) {
+      if (($action === null || $action === $key) && featureEnabled($db, null, 'park', $grant['feature'])) {
+        $available[$key] = $grant;
+      }
+    }
+  }
+  if (!$available) {
     securityLog('equipment_settings_denied', $user['id']);
     throw new HttpError(403, '設備設定を利用できません。');
   }
+  return $available;
 }
 
 function equipmentGrantTargets(PDO $db, int $actor, string $action, ?int $userId = null, ?int $departmentId = null): PDOStatement
@@ -34,10 +48,10 @@ function equipmentGrantTargets(PDO $db, int $actor, string $action, ?int $userId
     JOIN $table g ON g.user_id = r.user_id AND g.department_id = r.department_id AND g.domain = r.domain
     WHERE u.active = 1 AND u.id <> ? AND m.active = 1 AND r.domain = 'park' AND r.role = 'staff'
       AND NOT EXISTS (SELECT 1 FROM feature_limits l WHERE l.domain='park' AND l.department_id=d.id
-        AND l.feature IN ('ledger','equipment'))
+        AND l.feature IN ('ledger',?))
       AND d.parks_enabled = 1 AND d.effective_from <= ? AND (d.effective_to IS NULL OR d.effective_to > ?)";
   $today = substr(nowJst(), 0, 10);
-  $params = [$actor, $today, $today];
+  $params = [$actor, EQUIPMENT_GRANTS[$action]['feature'], $today, $today];
   if ($userId !== null) {
     $sql .= ' AND r.user_id = ? AND r.department_id = ?';
     $params[] = $userId;
@@ -70,11 +84,11 @@ function equipmentUsage(PDO $db, int $userId, ?int $typeId = null): ?array
 
 function equipmentSettings(PDO $db, array $user): array
 {
-  requireEquipmentAdmin($db, $user);
-  $types = equipmentTypes($db, true);
-  $usage = equipmentUsage($db, $user['id']);
+  $grants = equipmentSettingGrants($db, $user);
+  $types = isset($grants['grant']) ? equipmentTypes($db, true) : [];
+  $usage = isset($grants['grant']) ? equipmentUsage($db, $user['id']) : null;
   $targets = [];
-  foreach (EQUIPMENT_GRANTS as $action => $grant) {
+  foreach ($grants as $action => $grant) {
     $targets[$action] = equipmentGrantTargets($db, $user['id'], $action)->fetchAll();
   }
   return compact('types', 'usage', 'targets');
@@ -84,11 +98,11 @@ function saveEquipmentSettings(PDO $db, array $input): void
 {
   $error = transaction($db, function () use ($db, $input) {
     $user = currentUser($db);
-    requireEquipmentAdmin($db, $user);
     $actor = $user['id'];
     $confirmed = ($input['confirm'] ?? '') === '1';
     $action = $input['action'] ?? '';
     if ($action === 'rule') {
+      requireEquipmentAdmin($db, $user);
       $id = positiveId($input['type_master_id'] ?? '');
       $query = $db->prepare("SELECT transfer_rule, version FROM master_items
         WHERE id = ? AND domain = 'park' AND category = 'equipment_type' AND active = 1");
@@ -119,7 +133,7 @@ function saveEquipmentSettings(PDO $db, array $input): void
     if (!isset(EQUIPMENT_GRANTS[$action]) || !in_array($input['allow'] ?? '', ['0', '1'], true)) {
       throw new HttpError(400, '設備設定の操作を確認してください。');
     }
-    ['table' => $table, 'label' => $label, 'event' => $event] = EQUIPMENT_GRANTS[$action];
+    ['table' => $table, 'label' => $label, 'event' => $event] = equipmentSettingGrants($db, $user, $action)[$action];
     $target = positiveId($input['user_id'] ?? '');
     $department = positiveId($input['department_id'] ?? '');
     if ($actor === $target) {

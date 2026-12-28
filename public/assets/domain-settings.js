@@ -1,5 +1,6 @@
 // スクリプトを使えない場合は同じ確認欄を details の中で使う。
-for (const panel of document.querySelectorAll('details.feature')) {
+// 再確認中のフォームは送信内容の比較表示の直下に残す。
+for (const panel of document.querySelectorAll('details.feature:not([open])')) {
   const summary = panel.querySelector('summary')
   const form = panel.querySelector('form')
   const dialog = document.createElement('dialog')

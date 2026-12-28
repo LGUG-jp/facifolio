@@ -2,7 +2,7 @@
 const pendingSaves = new WeakMap()
 document.addEventListener('submit', async event => {
   const form = event.target
-  if (!form.matches('form[action="/?page=facility-edit"], form[action="/?page=edit"], form[action="/?page=equipment"]')) return
+  if (!form.matches('form[action="/?page=facility-new"], form[action="/?page=facility-edit"], form[action="/?page=edit"], form[action="/?page=equipment"], form[action="/?page=fields"], form[action="/?page=new"]')) return
   event.preventDefault()
   const button = form.querySelector('button')
   if (!button || button.disabled) return
@@ -22,7 +22,7 @@ document.addEventListener('submit', async event => {
       headers: { 'X-FaciFolio-Save': page }, signal: AbortSignal.timeout(15000),
     })
     const detail = response.headers.get('X-FaciFolio-Detail')
-    if (response.status === 204 && detail?.startsWith(page === 'facility-edit' ? '/?page=facilities&' : '/?page=parks&')) {
+    if (response.status === 204 && detail?.startsWith(page.startsWith('facility-') ? '/?page=facilities&' : '/?page=parks&')) {
       form.dataset.saved = 'true'
       location.replace(detail.includes('#') ? detail : detail + '#detail')
       return
@@ -43,6 +43,12 @@ document.addEventListener('submit', async event => {
   }
   const warning = document.querySelector('#unknown')
   if (warning) {
+    if (page === 'facility-new') {
+      const list = warning.querySelector('a')
+      const url = new URL(list.href)
+      url.searchParams.set('department_id', body.get('department_id'))
+      list.href = url
+    }
     // 直前の競合通知は「未保存」と断定しているため、結果不明の案内と併記しない。
     for (const previous of document.querySelectorAll('main > .alert:not(#unknown), .comparison, .comparison + p, form[action="/?page=facility-edit"] .choice, form[action="/?page=edit"] .choice')) {
       previous.hidden = true

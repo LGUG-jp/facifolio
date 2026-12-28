@@ -261,7 +261,7 @@ function sharingPage(PDO $db, bool $post, array $user, array &$view): void
     if ($post) {
       $user = currentUser($db);
     }
-    requireEquipmentAdmin($db, $user);
+    requireMasterAdmin($db, $user);
     $view['shareItems'] = shareItems($db);
     $view['shareSaved'] = $_SESSION['shareSaved'] ?? null;
     unset($_SESSION['shareSaved']);
@@ -289,7 +289,7 @@ function sharingPage(PDO $db, bool $post, array $user, array &$view): void
   if ($action === 'export') {
     $json = transaction($db, function () use ($db) {
       $actor = currentUser($db);
-      requireEquipmentAdmin($db, $actor);
+      requireMasterAdmin($db, $actor);
       $items = [];
       foreach (shareItems($db) as $row) {
         $key = 'include_' . hash('sha256', json_encode($row, JSON_THROW_ON_ERROR));
@@ -324,7 +324,7 @@ function sharingPage(PDO $db, bool $post, array $user, array &$view): void
   shareCheck($action === 'apply');
   $count = transaction($db, function () use ($db, $preview, &$view) {
     $actor = currentUser($db);
-    requireEquipmentAdmin($db, $actor);
+    requireMasterAdmin($db, $actor);
     $plan = $preview['plan'];
     if (sharePlan($db, array_column($plan, 'row'), $actor['id']) !== $plan) {
       audit($db, $actor['id'], 'settings.import_conflict', null, ['count' => count($plan)]);

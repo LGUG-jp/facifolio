@@ -134,7 +134,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
     try {
       return ledger($db, $page, true, $user, $view);
     } catch (Throwable $error) {
-      if ($page === 'domain-settings' && $error instanceof HttpError && $error->status === 422) {
+      if ($page === 'domain-settings' && $error instanceof HttpError && in_array($error->status, [409, 422], true)) {
         $db->beginTransaction();
         try {
           ledger($db, $page, false, currentUser($db), $view);
@@ -209,13 +209,27 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   }
   if (!$post && in_array($page, ['parks', 'domains'], true)) {
     $view['domains'] = availableDomains($db, $user['id']);
-    $view['equipmentSettings'] = canManageDomains($user) && featureEnabled($db, null, 'park', 'equipment');
+    $view['equipmentSettings'] = canManageDomains($user) && (featureEnabled($db, null, 'park', 'equipment')
+      || featureEnabled($db, null, 'park', 'inspection'));
+    $view['masterSettings'] = canManageDomains($user) && featureEnabled($db, null, 'park', 'ledger');
     if ($page === 'domains') {
       if (count($view['domains']) === 1) {
         redirectTo(reset($view['domains']));
       }
       return $page;
     }
+  }
+  if ($page === 'master-settings' || $page === 'sharing') {
+    if ($post) {
+      $user = $view['user'] = currentUser($db, true);
+    }
+    if ($page === 'master-settings') {
+      $view['equipmentSettings'] = canManageDomains($user) && featureEnabled($db, null, 'park', 'equipment');
+      masterSettingsPage($db, $post, $user, $view);
+    } else {
+      sharingPage($db, $post, $user, $view);
+    }
+    return $page;
   }
   if ($page === 'equipment-type') {
     if (!$post) {
@@ -345,13 +359,38 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       $view['input']['department_id'] = $_GET['department_id'];
     }
     $view['input'] = $post ? $_POST : $view['input'];
-    $view['fieldForm'] = parkFieldForm($db, $view['departments'], $view['input']);
+    // 登録先を切り替えても戻り先は元の閲覧範囲に固定する。任意の URL は受け取らない。
+    $origin = $post ? $_POST : $_GET;
+    $backDepartment = $origin['back_department'] ?? $origin['department_id'] ?? '';
+    $view['back'] = [];
+    if (isset($access[$backDepartment])) {
+      $view['back']['back_department'] = $backDepartment;
+      if (!empty($origin['back_id'])) $view['back']['back_id'] = positiveId($origin['back_id']);
+      $view['back']['q'] = textField($origin, 'q', '検索語', 100, false);
+      if (preg_match('/^[01][01]-[0-9]{1,9}$/D', $origin['layout'] ?? '')) {
+        $view['back']['layout'] = $origin['layout'];
+      }
+    }
+    $view['cancel'] = '/?' . http_build_query([
+      'page' => LEDGERS[$domain], 'department_id' => $view['back']['back_department'] ?? null,
+      'id' => $view['back']['back_id'] ?? null, 'q' => ($view['back']['q'] ?? '') !== '' ? $view['back']['q'] : null,
+      'layout' => $view['back']['layout'] ?? null,
+    ], '', '&', PHP_QUERY_RFC3986) . (isset($view['back']['back_id']) ? '#detail' : '#results');
+    if ($domain === 'park') {
+      $view['fieldForm'] = parkFieldForm($db, $view['departments'], $view['input']);
+    }
     $view['key'] = newKey();
     if ($post) {
       currentUser($db, true);
       $id = registerPark($db, $_POST, $domain);
       $_SESSION['registered'] = $id;
-      redirectTo(LEDGERS[$domain] . '&department_id=' . positiveId($_POST['department_id']) . '&id=' . $id);
+      $detail = LEDGERS[$domain] . '&department_id=' . positiveId($_POST['department_id']) . '&id=' . $id;
+      if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === $_GET['page']) {
+        header('X-FaciFolio-Detail: /?page=' . $detail);
+        http_response_code(204);
+        exit;
+      }
+      redirectTo($detail);
     }
     return 'new';
   }
@@ -399,6 +438,11 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       $view['equipmentRows'] = parkEquipment($db, $department, $view['selected']['id']);
       $view['canMove'] = $view['canCreate'] && canTransferEquipment($db, $user['id'], $department);
     }
+    if ($domain === 'park') {
+      loadLedgerDetails($db, $view);
+      $view['fieldHistory'] = fieldHistory($db, $department, $view['selected']['id']);
+      $view['inspectionRole'] = inspectionAccess($db, $user['id'])[$department]['role'] ?? null;
+    }
   }
   $view['saved'] = isset($_SESSION['registered']) && $_SESSION['registered'] === ($view['selected']['id'] ?? null);
   $view['updated'] = isset($_SESSION['updated']) && $_SESSION['updated'] === ($view['selected']['id'] ?? null);
@@ -414,6 +458,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     return 'parks';
   }
   $view['parks'] = $department ? listParks($db, $department, $view['q'], $domain) : [];
+  $view['missingFields'] = $department && $domain === 'park' ? missingLedgerFields($db, $department) : [];
   return 'parks';
 }
 
@@ -458,11 +503,33 @@ try {
     exit;
   }
   $page = $view['page'] ?? 'error';
-  if ($page === 'domain-settings' && !isset($view['settings']) && isset($_SESSION['csrf'], $_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])
-      && in_array($error->status, [409, 422, 500, 503], true)) {
-    $view['submitted'] = array_intersect_key(['department' => '部署名', 'reason' => '変更理由', 'end_condition' => '終了条件'], $_POST);
+  if (($_GET['page'] ?? '') === 'domain-settings' && !isset($view['settings']) && isset($_SESSION['csrf'], $_POST['csrf'])
+      && hash_equals($_SESSION['csrf'], $_POST['csrf']) && in_array($error->status, [409, 422, 500, 503], true)) {
+    // 初回の読取もできない場合は、送信値だけを表示し、現在の権限・氏名を推測しない。
+    $labels = [
+      'action' => '変更の種類', 'domain' => '領域', 'department_id' => '部署ID（0は自治体全体）',
+      'department' => '部署名', 'user_id' => '対象職員ID', 'role' => '変更後の権限', 'feature' => '対象機能',
+      'enabled' => '変更後の利用状態', 'reason' => '変更理由', 'end_condition' => '終了条件',
+    ];
+    foreach (standardTemplates('both') as $code => $template) {
+      foreach (standardGroups($code, $template) as $items) {
+        foreach ($items as $item => $name) $labels['add_' . bin2hex($item)] = '追加：' . $name;
+      }
+    }
+    $view['submitted'] = array_intersect_key($labels, $_POST);
     $view['input'] = array_intersect_key($_POST, $view['submitted']);
     $view['returnSettings'] = true;
+    if ($error->status === 503 && isset($_POST['revision'])) {
+      $view['retryPage'] = 'domain-settings';
+      $view['retry'] = array_intersect_key($_POST, $labels + ['revision' => true, 'confirm' => true]);
+    }
+    foreach ([
+      'action' => ['feature' => '機能', 'role' => '権限', 'department' => '部署追加', 'template' => '標準設定'],
+      'domain' => DOMAIN_NAMES, 'role' => ['none' => '解除', 'viewer' => '閲覧', 'staff' => '閲覧・登録・編集'],
+      'feature' => DOMAIN_FEATURES[$_POST['domain'] ?? ''] ?? [], 'enabled' => ['0' => '停止', '1' => '制限を解除'],
+    ] as $key => $names) {
+      if (isset($view['input'][$key])) $view['input'][$key] = $names[$view['input'][$key]] ?? '指定なし';
+    }
   }
   $canRetry = match ($page) {
     'setup', 'login', 'activate' => in_array($error->status, [401, 403, 422, 429, 503], true),
@@ -474,7 +541,7 @@ try {
     'master-settings' => isset($view['masterState']) && in_array($error->status, [409, 422, 500, 503], true),
     'sharing' => isset($view['shareItems']) && in_array($error->status, [409, 422, 500, 503], true),
     'equipment' => isset($view['equipment'], $view['key'], $view['mode'], $view['detail']),
-    'domain-settings' => isset($view['settings'], $view['enabled']) && $error->status === 422,
+    'domain-settings' => isset($view['settings'], $view['enabled']) && in_array($error->status, [409, 422], true),
     'equipment-settings' => isset($view['settings']),
     'equipment-type' => isset($view['typeState']) && in_array($error->status, [409, 422, 500, 503], true),
     'standard' => isset($view['types']),
@@ -532,7 +599,7 @@ try {
         masterSettingsRecovery($view);
       }
     }
-    if (in_array($error->status, [401, 503], true) && in_array($_GET['page'] ?? '', ['new', 'edit', 'facility-new', 'facility-edit'], true)
+    if (in_array($error->status, [401, 403, 503], true) && in_array($_GET['page'] ?? '', ['new', 'edit', 'facility-new', 'facility-edit'], true)
       && isset($_SESSION['csrf'], $_POST['csrf'], $_POST['name']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
       $view['submittedName'] = $_POST['name'];
       $extra = $_GET['page'] === 'new' ? fieldInputLabels($_POST) : [];
@@ -540,7 +607,7 @@ try {
       $view['input'] = array_intersect_key($_POST, $extra);
       if ($error->status === 503 && isset($_POST['department_id'], $_POST['key'])) {
         $view['retryPage'] = $_GET['page'];
-        $view['retry'] = array_intersect_key($_POST, $extra + array_flip(['name', 'department_id', 'key', 'expected_version', 'id', 'q', 'layout', 'fields_start', 'fields_end']));
+        $view['retry'] = array_intersect_key($_POST, $extra + array_flip(['name', 'department_id', 'key', 'expected_version', 'id', 'q', 'layout', 'back_department', 'back_id', 'fields_start', 'fields_end']));
       }
     }
   } elseif ($page === 'edit') {

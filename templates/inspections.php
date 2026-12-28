@@ -4,7 +4,8 @@ declare(strict_types=1);
 $park = $v['park'];
 $catalog = $v['catalog'];
 $scope = ['department_id' => $park['department_id'], 'id' => $park['id'], 'q' => $v['q'], 'layout' => $v['layout']];
-$groups = ['play' => '遊具', 'park' => '公園全体', 'other' => 'その他の設備'];
+$equipmentEnabled = $catalog['equipmentEnabled'];
+$groups = $equipmentEnabled ? ['play' => '遊具', 'park' => '公園全体', 'other' => 'その他の設備'] : ['park' => '公園全体'];
 $options = static function (array $items, string $selected = ''): void {
   foreach ($items as $value => $label) {
     ?>
@@ -36,7 +37,9 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       'type' => ['点検種別', array_column($catalog['types'], 'name', 'id')],
       'person' => ['点検者', $people],
       'status' => ['台帳の状態', ['active' => '稼働中のみ', 'retired' => '撤去済みのみ']],
-    ] as $field => [$label, $items]): ?>
+    ] as $field => [$label, $items]):
+      if (!$equipmentEnabled && in_array($field, ['group', 'target', 'playground', 'status'], true)) continue;
+      ?>
       <label class="field"><?= $label ?><select name="<?= $field ?>">
         <option value="<?= $field === 'group' ? 'all' : '' ?>">すべて</option>
         <?php $options($items, $input[$field] ?? '') ?>
@@ -55,7 +58,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
   <?php endif ?>
   <?php $targets = $records['targets']; $latest = $records['latest']; ?>
   <h2>検索条件に合う最新結果と点検率</h2>
-  <p>期間の指定がない場合は全期間で集計します。台帳の状態が「すべて」の場合は撤去済みも含め、設備は台帳の1行を1件と数えます。</p>
+  <p>期間の指定がない場合は全期間で集計します。<?php if ($equipmentEnabled): ?>台帳の状態が「すべて」の場合は撤去済みも含め、設備は台帳の1行を1件と数えます。<?php endif ?></p>
   <div class="search">
     <?php foreach ($groups as $key => $name):
       $set = array_filter($targets, fn($t) => $t['group'] === $key);
@@ -124,10 +127,10 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       </select></label>
       <?php if (!$people): ?><p>選択できる点検者がありません。管理者に登録を依頼してください。</p><?php endif ?>
     </div>
-    <small>点検当時の所管・設備種別は履歴から自動適用します。履歴がない場合は各行で根拠を選択してください。推定には履歴のない項目の最古の値を使います。</small>
+    <small>点検当時の所管<?= $equipmentEnabled ? '・設備種別' : '' ?>は履歴から自動適用します。履歴がない場合は各行で根拠を選択してください。推定には履歴のない項目の最古の値を使います。</small>
     <div class="search">
       <label>表示 <select id="filter"><?php $options($groups) ?><option value="">すべて</option></select></label>
-      <label>絞り込み <input type="search" id="narrow" placeholder="名称・管理番号・遊具種別"></label>
+      <label>絞り込み <input type="search" id="narrow" placeholder="<?= $equipmentEnabled ? '名称・管理番号・遊具種別' : '名称' ?>"></label>
       <button type="button" class="secondary" id="errors" hidden>エラー行のみ</button>
       <button type="button" class="secondary" id="show">全行を表示</button>
       <button type="button" class="secondary" id="all">表示行を選択</button>
@@ -143,7 +146,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
     <div id="targets" tabindex="0" role="region" aria-label="点検表" class="inspection-table"
          data-departments="<?= html(json_encode($catalog['departments'], JSON_THROW_ON_ERROR)) ?>">
       <table>
-        <thead><tr><th>実施した対象</th><th>種別</th><th>時間（分）</th><th>結果（必須）</th><th>指摘</th><th>対応</th><th>複製</th><th>点検当時の所管・設備種別</th></tr></thead>
+        <thead><tr><th>実施した対象</th><th>種別</th><th>時間（分）</th><th>結果（必須）</th><th>指摘</th><th>対応</th><th>複製</th><th>点検当時の所管<?= $equipmentEnabled ? '・設備種別' : '' ?></th></tr></thead>
         <tbody>
           <?php foreach ($catalog['targets'] as $id => $target):
             if ($target['status'] !== 'active') continue;
@@ -186,7 +189,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
         </tbody>
       </table>
     </div>
-    <small>1件から選択できます。遊具種別を指定すると未設定の台帳にも反映します。時間から対応までの列に表を貼り付けられます。結果は表示名で入力してください。時間↓は次の表示行に時間だけを複製します。</small>
+    <small>1件から選択できます。<?php if ($equipmentEnabled): ?>遊具種別を指定すると未設定の台帳にも反映します。<?php endif ?>時間から対応までの列に表を貼り付けられます。結果は表示名で入力してください。<?php if ($equipmentEnabled): ?>時間↓は次の表示行に時間だけを複製します。<?php endif ?></small>
     <div class="actions"><button id="preview" disabled>登録内容を確認</button></div>
   </form>
   <dialog class="sheet" id="review" aria-labelledby="review-title">

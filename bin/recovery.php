@@ -58,10 +58,15 @@ function restrictRestoredUsers(PDO $db, array $config): void
           throw new InvalidArgumentException();
         }
         if ($change->action === 'disable' && count((array) $change) === 2) {
+          $grants = parkRoleGrants($db, $id);
           $disable->execute([$id]);
           audit($db, $actor['id'], 'restore.disable', $id, []);
+          foreach ($grants as $unit) {
+            auditRevokedGrants($db, $actor['id'], $unit[$id], 'restore.disable');
+          }
         } elseif (in_array($change->action, ['park.viewer', 'facility.viewer', 'park.remove', 'facility.remove'], true) && is_int($change->department_id ?? null) && count((array) $change) === 3) {
           [$domain, $operation] = explode('.', $change->action);
+          $grants = $domain === 'park' ? parkRoleGrants($db, $id)[$change->department_id][$id] ?? [] : [];
           $restrict = $operation === 'viewer' ? $viewer : $remove;
           $restrict->execute([$id, $change->department_id, $domain]);
           $before = $operation === 'viewer' ? ($viewer->rowCount() === 1 ? 'staff' : false) : $remove->fetchColumn();
@@ -73,6 +78,7 @@ function restrictRestoredUsers(PDO $db, array $config): void
             'domain' => $domain, 'department_id' => $change->department_id,
             'before' => $before, 'after' => $operation === 'viewer' ? 'viewer' : 'none',
           ]);
+          auditRevokedGrants($db, $actor['id'], $grants, 'restore.' . $change->action);
         } else {
           throw new InvalidArgumentException();
         }

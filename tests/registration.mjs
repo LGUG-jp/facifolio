@@ -98,6 +98,12 @@ try {
   sql('DROP TRIGGER audit_error')
   const saved = await staff(host, 'new', registration)
   check(saved.status === 303 && saved.location === '/?page=parks&department_id=1&id=1', '新規登録')
+  const origin = { back_department: '1', back_id: '1', q: 'ABC', layout: '11-130' }
+  const fromList = await staff(host, 'new&department_id=1&' + new URLSearchParams(origin))
+  const correction = await staff(host, 'new', { ...origin, ...registration, name: '', key: hidden(fromList.body, 'key') })
+  check(correction.status === 422 && [fromList, correction].every(r => r.body.includes(
+    '/?page=parks&amp;department_id=1&amp;id=1&amp;q=ABC&amp;layout=11-130#detail">キャンセル')),
+  '入力エラー後も取消先に検索語・対象・一覧位置を残す')
   check((await staff(second, 'new', registration)).location === saved.location, '応答消失後の再送')
   check((await staff(host, 'new', { ...registration, name: '別の公園' })).status === 409, '異内容の再送')
   check(sql('SELECT count(*) FROM facilities') === '1' && sql("SELECT count(*) FROM audit_events WHERE action='park.create'") === '1', '台帳と監査が各1件')
@@ -105,6 +111,13 @@ try {
   check(!noAccess.body.includes(registration.name) && !noAccess.body.includes('1件'), '管理者単独に候補・件数なし')
   check((await admin(host, 'new', { ...registration, csrf: csrf(noAccess) })).status === 403, '管理者単独の登録')
   check((await admin(host, 'parks&id=1')).status === 404, '管理者単独の詳細')
+  const settings = await admin(host, 'domain-settings')
+  const role = { action: 'role', domain: 'park', department_id: '1', user_id: '2', role: 'viewer',
+    reason: '兼務の終了', end_condition: '異動時', confirm: '1', csrf: csrf(settings), revision: hidden(settings.body, 'revision') }
+  const lockedRole = await app.withLock('EXCLUSIVE', () => admin(host, 'domain-settings', role))
+  check(lockedRole.status === 503 && lockedRole.body.includes('同じ内容で再試行')
+    && Object.entries(role).every(([key, value]) => lockedRole.body.includes(`name="${key}" value="${value}"`))
+    && !lockedRole.body.includes('公園課'), '設定読取不能でも職員名や所管名を取得せず変更内容と旧版で再試行')
   check((await anonymous(host, 'parks&id=1')).status === 401, '未認証の詳細')
   await app.stop(host)
   await app.stop(second)

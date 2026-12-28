@@ -26,7 +26,7 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
         'domain' => $domain, 'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
       ], '', '&', PHP_QUERY_RFC3986)) ?>">年度別登録履歴</a>
       <a href="<?= html($baseUrl) ?>"><?= html($labelDomain) ?>一覧</a>
-      <?php if ($v['canCreate']): ?><a href="/?page=<?= html($newPage) ?>&amp;department_id=<?= html($v['departmentId']) ?>"><?= html($labelDomain) ?>の登録</a><?php endif ?>
+      <?php if ($v['canCreate']): ?><a data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>の登録</a><?php endif ?>
       <?php if ($selected): ?><a href="#detail">選択中の<?= html($labelDomain) ?>へ</a><?php endif ?>
     </details>
     <?php if (!empty($v['missingFields'])): ?>
@@ -74,6 +74,7 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
         <dt>版</dt><dd><?= html($selected['version']) ?></dd>
         <dt>所管部署</dt><dd><?= html($selected['department']) ?></dd>
         <dt>登録日時</dt><dd><time datetime="<?= html($selected['created_at']) ?>"><?= html((new DateTimeImmutable($selected['created_at']))->format('Y年n月j日 H:i:s')) ?></time></dd>
+        <?php if ($domain === 'park'): ?>
         <?php foreach (PARK_CLASSIFICATIONS as $key => [, $label]): ?>
           <?php if (isset($selected[$key])): ?>
             <dt><?= html($label) ?></dt>
@@ -81,18 +82,22 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
           <?php endif ?>
         <?php endforeach ?>
         <?php $entity = 'facility'; $row = $selected; require __DIR__ . '/fields-detail.php' ?>
+        <?php endif ?>
       </dl>
       <?php $fieldsUrl = '/?page=fields&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']); ?>
       <?php $inspectionScope = '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']) ?>
       <div class="actions">
-        <?php if ($v['inspectionRole']): ?>
+        <?php if (!empty($v['inspectionRole'])): ?>
           <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope) ?>">点検履歴</a>
         <?php endif ?>
-        <?php if ($v['inspectionRole'] === 'staff'): ?>
+        <?php if (($v['inspectionRole'] ?? null) === 'staff'): ?>
           <a class="button" href="<?= html('/?page=inspections' . $inspectionScope) ?>">点検を登録</a>
         <?php endif ?>
         <?php if ($v['canCreate']): ?>
           <a class="button" href="<?= html('/?page=' . $editPage . '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q'])) ?>"><?= html($labelDomain) ?>名を編集</a>
+          <?php if ($domain === 'park'): ?>
+          <a class="button secondary" href="<?= html($fieldsUrl) ?>">分類と追加項目を編集</a>
+          <?php endif ?>
         <?php endif ?>
         <?php if ($inResults): ?>
           <a href="#park-<?= html($selected['id']) ?>">一覧の選択行へ</a>

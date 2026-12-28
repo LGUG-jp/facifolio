@@ -14,8 +14,10 @@ function searchName(string $name): string
 
 function findPark(PDO $db, int $department, int $id, string $domain = 'park'): array
 {
-  $query = $db->prepare("SELECT f.id, f.name, f.department_id, d.name AS department, f.version, f.created_at
-    FROM facilities f JOIN departments d ON d.id = f.department_id
+  $query = $db->prepare("SELECT f.id, f.name, f.department_id, d.name AS department, f.version, f.created_at,
+      f.type_master_id, f.area_master_id, f.management_category_id,
+      c.type_name AS type_master_id_name, c.area_name AS area_master_id_name, c.management_name AS management_category_id_name
+    FROM facilities f JOIN departments d ON d.id = f.department_id LEFT JOIN park_classification c ON c.id = f.id
     WHERE f.domain = ? AND f.department_id = ? AND f.id = ?");
   $query->execute([$domain, $department, $id]);
   return $query->fetch() ?: throw new HttpError(404, '対象が見つかりません。');
@@ -53,7 +55,7 @@ function parkEquipment(PDO $db, int $department, int $id): array
 
 function registerPark(PDO $db, array $input, string $domain = 'park'): int
 {
-  return transaction($db, function () use ($db, $domain, $input) {
+  $result = transaction($db, function () use ($db, $domain, $input) {
     $userId = currentUser($db)['id'];
     $department = positiveId($input['department_id'] ?? '');
     $access = domainAccess($db, $userId, $domain);
@@ -63,7 +65,7 @@ function registerPark(PDO $db, array $input, string $domain = 'park'): int
     $name = textField($input, 'name', DOMAIN_NAMES[$domain] . '名');
     $key = saveKey($input);
     // 旧登録画面の再送には移行前のハッシュをそのまま使う。
-    $fields = array_intersect_key($input, fieldInputLabels($input));
+    $fields = $domain === 'park' ? array_intersect_key($input, fieldInputLabels($input)) : [];
     ksort($fields);
     $hash = hash('sha256', $fields ? "\0" . serialize([$name, $fields]) : $name);
     $scope = [$userId, 'create', $department, $key];
@@ -71,11 +73,24 @@ function registerPark(PDO $db, array $input, string $domain = 'park'): int
     if ($prior !== null) {
       return findPark($db, $department, $prior, $domain)['id'];
     }
-    $db->prepare("INSERT INTO facilities(domain, department_id, name, search_name, created_by, created_at)
-      VALUES (?, ?, ?, ?, ?, ?)")->execute([$domain, $department, $name, searchName($name), $userId, nowJst()]);
+    $classes = [];
+    $changes = [];
+    if ($domain === 'park') {
+      $classes = parkClassifications($db, $department, $input);
+      $changes = ledgerChanges($db, $userId, ledgerDefinitions($db, 'facility'), $classes['type_master_id'], $input);
+      if ($changes instanceof HttpError) return $changes;
+    }
+    $db->prepare("INSERT INTO facilities(domain, department_id, name, search_name, created_by, created_at,
+        type_master_id, area_master_id, management_category_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")->execute([
+        $domain, $department, $name, searchName($name), $userId, nowJst(),
+        $classes['type_master_id'] ?? null, $classes['area_master_id'] ?? null, $classes['management_category_id'] ?? null,
+      ]);
     $id = (int) $db->lastInsertId();
+    if ($changes) writeLedgerValues($db, 'facility', $id, $changes);
     recordSave($db, $scope, $hash, $id, $domain);
-    audit($db, $userId, $domain . '.create', $id, [
+    audit($db, $userId, $domain . '.create', $id, $classes + [
+      'field_ids' => array_keys($changes),
       'department_id' => $department, 'name' => $name, 'version' => 1,
     ]);
     return $id;

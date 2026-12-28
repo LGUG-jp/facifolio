@@ -39,24 +39,12 @@ function standardTemplates(string $choice): array
   $selected = ['common', ...($choice === 'both' ? array_keys(DOMAIN_NAMES) : [$choice])];
   foreach ($selected as $domain) {
     if (empty($data[$domain]['items']) || !is_int($data[$domain]['version'])
-      || ($domain === 'park' && empty($data['park']['equipment']['park.etype.playground']))) {
+      || ($domain === 'park' && (empty($data['park']['equipment']['park.etype.playground'])
+        || empty($data['park']['playground_type']) || empty($data['park']['inspection_type'])))) {
       throw new RuntimeException('標準設定が不完全です。');
     }
   }
   return array_intersect_key($data, array_flip($selected));
-}
-
-// 配布データにある分類だけを展開する。公園以外には遊具・点検の分類を追加しない。
-function standardGroups(string $domain, array $template): array
-{
-  $groups = [$template['category'] => $template['items']];
-  if (isset($template['equipment'])) {
-    $groups['equipment_type'] = $template['equipment'];
-  }
-  if ($domain === 'park') {
-    $groups += array_intersect_key($template, ['playground_type' => true, 'inspection_type' => true]);
-  }
-  return $groups;
 }
 
 // 配布データにある分類だけを展開する。公園以外には遊具・点検の分類を追加しない。
@@ -123,7 +111,6 @@ function applyTemplates(PDO $db, array $templates, string $key, ?int $actor, ?ar
   $application = $db->prepare('INSERT INTO template_applications VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(domain) DO UPDATE SET version=excluded.version, applied_at=excluded.applied_at,
       applied_by=excluded.applied_by, item_count=template_applications.item_count+excluded.item_count');
-  $master = $db->prepare('INSERT INTO master_items(domain, template_key, category, name, semantic_role) VALUES (?, ?, ?, ?, ?)');
   foreach ($templates as $domain => $template) {
     $previous = $applications[$domain] ?? null;
     $version = $template['version'];
@@ -138,28 +125,9 @@ function applyTemplates(PDO $db, array $templates, string $key, ?int $actor, ?ar
       continue;
     }
     $application->execute([$domain, $version, nowJst(), $actor ?? 'setup', count($added), $key]);
-    // 共通マスタが組み込まれた版では、分類単位で選択キーを渡し実際の追加結果を照合する。
-    if (function_exists('addStandardMasters')) {
-      $insert = 'addStandardMasters';
-      $groups = [['category' => $template['category'], 'items' => $template['items'],
-        'equipment' => $template['equipment'] ?? []]];
-      foreach (standardGroups($domain, $template) as $category => $items) {
-        if (!in_array($category, [$template['category'], 'equipment_type'], true)) {
-          $groups[] = compact('category', 'items');
-        }
-      }
-      foreach ($groups as $group) {
-        $keys = array_keys(array_intersect_key($group['items'] + ($group['equipment'] ?? []), $added));
-        if ($keys && $insert($db, $domain, $group, $keys) !== $keys) {
-          throw new HttpError(409, '追加対象が変わりました。差分を確認し直してください。');
-        }
-      }
-    } else {
-      foreach ($added as $item => $data) {
-        $role = str_starts_with($item, 'common.mgmt.') ? substr($item, strlen('common.mgmt.'))
-          : ($item === 'park.etype.playground' ? 'playground_target' : null);
-        $master->execute([$domain, $item, $data['category'], $data['name'], $role]);
-      }
+    $keys = array_keys($added);
+    if (addStandardMasters($db, $domain, $template, $keys) !== $keys) {
+      throw new HttpError(409, '追加対象が変わりました。差分を確認し直してください。');
     }
     audit($db, $actor, 'template.apply', null, [
       'domain' => $domain, 'before' => $previous, 'after' => $version, 'items' => array_keys($added),

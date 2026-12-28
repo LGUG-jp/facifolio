@@ -19,8 +19,29 @@ $submit = match ($page) {
   'confirm' => '初期設定を確定', 'activate' => 'パスワードを設定', 'login' => 'ログイン', 'new' => '登録する',
 };
 ?>
+<?php if ($page === 'new'): ?>
+  <div class="alert" role="alert" tabindex="-1" hidden id="unknown">
+    <p>保存結果がわかりません。再送前に登録状況を確認してください。</p>
+    <a href="/?page=<?= html(LEDGERS[$domain]) ?>&amp;department_id=<?= html($v['fieldForm']['department'] ?? $input['department_id'] ?? '') ?>" target="_blank" rel="noopener">別のタブで<?= html($labelDomain) ?>一覧を確認</a>
+  </div>
+  <?php if ($domain === 'park' && count($v['departments']) > 1): ?>
+    <dialog id="department-change" class="sheet" aria-labelledby="switch-title">
+      <h2 id="switch-title">所管部署の変更</h2>
+      <p>入力を破棄して変更先の候補を読み直します。</p>
+      <form method="dialog" class="actions">
+        <button class="secondary" value="cancel" autofocus>キャンセル</button>
+        <button value="switch">部署を変更</button>
+      </form>
+    </dialog>
+  <?php endif ?>
+<?php endif ?>
 <form action="/?page=<?= html($page === 'new' ? $newPage : $page) ?>" method="post" class="fields">
   <?php csrfInput() ?>
+  <?php if ($page === 'new'): ?>
+    <?php foreach ($v['back'] as $key => $value): ?>
+      <input type="hidden" name="<?= html($key) ?>" value="<?= html($value) ?>">
+    <?php endforeach ?>
+  <?php endif ?>
   <?php if ($page === 'confirm' || $page === 'new'): ?>
     <input type="hidden" name="key" value="<?= html($v['key']) ?>">
   <?php endif ?>
@@ -49,7 +70,7 @@ $submit = match ($page) {
       default => '',
     };
     $description = trim(($hint ? "hint-$name" : '') . ($invalid ? " error-$name" : ''));
-    $value = $input[$name] ?? ($name === 'department_id' ? $v['fieldForm']['department'] : '');
+    $value = $input[$name] ?? ($name === 'department_id' ? ($v['fieldForm']['department'] ?? '') : '');
     ?>
     <div class="<?= $choice ? 'choice' : 'field' ?>">
       <label for="<?= html($name) ?>"><?= html($label) ?><span class="required">必須</span></label>
@@ -91,13 +112,13 @@ $submit = match ($page) {
     </section>
   <?php endif ?>
   <?php if ($page === 'confirm'): ?><p>確定すると初期設定は閉じ、各自の初回認証情報を表示します。</p><?php endif ?>
-  <?php if ($page === 'new'): ?>
+  <?php if (isset($v['fieldForm'])): ?>
     <?php $fieldForm = $v['fieldForm']; require __DIR__ . '/fields-form.php' ?>
   <?php endif ?>
   <div class="actions">
     <?php if ($page === 'standard'): ?><a href="/?page=organization">自治体と権限へ戻る</a>
     <?php elseif ($page === 'confirm'): ?><a href="/?page=standard">標準設定へ戻る</a>
-    <?php elseif ($page === 'new'): ?><a href="/?page=<?= html($listPage) ?><?= isset($v['departments'][$input['department_id'] ?? 0]) ? '&amp;department_id=' . html($input['department_id']) : '' ?>">キャンセル</a>
+    <?php elseif ($page === 'new'): ?><a href="<?= html($v['cancel']) ?>">キャンセル</a>
     <?php elseif ($page === 'activate'): ?><a href="/?page=login">ログインへ戻る</a>
     <?php endif ?>
     <button><?= html($submit) ?></button>

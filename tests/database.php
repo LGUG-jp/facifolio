@@ -48,8 +48,18 @@ function testDatabase(string $root): void
   $legacy->exec("INSERT INTO facilities VALUES(1, 'park', 1, '改名後', '改名後', 2, 1, '2023-04-01T00:00:00+09:00');
     INSERT INTO audit_events VALUES(1, 'legacy', '2023-04-01T00:00:00+09:00', 1, 'park.create', 1,
       json_object('department_id',1,'name','旧名','version',1))");
+  $legacy->exec("CREATE TRIGGER stop_inspection BEFORE INSERT ON schema_migrations
+    WHEN NEW.version='0005_inspections.sql' BEGIN SELECT RAISE(ABORT,'stop'); END");
+  expectDbFailure(fn() => migrate($legacy), '点検の版記録失敗', PDOException::class);
+  dbCheck(!$legacy->query("SELECT 1 FROM sqlite_master WHERE name='inspections'")->fetchColumn()
+    && $legacy->query('SELECT count(*) FROM master_items')->fetchColumn() === 1, '点検移行の失敗で分類と表を取り消す');
+  $legacy->exec('DROP TRIGGER stop_inspection');
   migrate($legacy);
   migrate($legacy);
+  foreach (['playground_type', 'inspection_type'] as $category) {
+    dbCheck($legacy->query("SELECT template_key, name FROM master_items WHERE category='$category' ORDER BY id")
+      ->fetchAll(PDO::FETCH_KEY_PAIR) === parkDefaults()['park'][$category], '旧版と新規導入で点検用の標準項目が一致');
+  }
   dbCheck(parkAccess($legacy, 1)[1]['role'] === 'staff' && domainAccess($legacy, 1, 'facility') === []
     && findPark($legacy, 1, 1)['name'] === '改名後', '既存職員の権限と台帳を公園だけに維持');
   dbCheck(registrationHistory($legacy, 1, 'park', '2023')['groups'][1][0]['name'] === '旧名'

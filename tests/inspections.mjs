@@ -225,18 +225,40 @@ try {
     '履歴で根拠別に表示し参照番号をエスケープ')
   sql('UPDATE inspection_confirmation_grants SET allowed=0 WHERE user_id=1')
   check((await save(mixed)).status === 403, '保存済みでも再送時に原資料確認資格を再検証')
+  const pendingEquipment = await payload(request, [9])
+  check((await post(request, pendingEquipment)).status === 200, '設備の利用停止前に点検を確認')
+  sql("INSERT INTO feature_limits VALUES ('park','equipment',1)")
+  const parkForm = await request(entry)
+  const parkReport = await request(history)
+  check(parkForm.status === 200 && parkForm.body.includes('data-target="0"') && !parkForm.body.includes('設備名')
+    && parkReport.body.includes('公園全体　1 / 1件') && !parkReport.body.includes('すべり台')
+    && !parkReport.body.includes('移設先の点検員') && !parkReport.body.includes('摩耗')
+    && (await request(history + '&target=9')).status === 404 && (await request(history + '&playground=5')).status === 404,
+  '設備停止中は公園全体のみを表示し設備固有の候補・履歴を開示しない')
+  check((await save(pendingEquipment)).status === 404 && (await save(batch)).status === 404
+    && (await save(boundary)).status === 404, '設備を含む点検の保存・再送は公園との混在時も拒否')
+  const parkOnly = await payload(request, [0])
+  check((await post(request, parkOnly)).status === 200 && (await save(parkOnly)).status === 200
+    && (await save(parkOnly)).status === 200 && count() === priorCount + 4, '設備停止中も公園全体の点検は保存・再送できる')
+  sql("DELETE FROM feature_limits WHERE feature='equipment'")
+  const pendingPark = await payload(request, [0])
+  check((await post(request, pendingPark)).status === 200, '点検の利用停止前に公園全体の点検を確認')
+  for (const department of ['1', 'NULL']) {
+    sql(`INSERT INTO feature_limits VALUES ('park','inspection',${department})`)
+    const ledger = await request('parks' + scope)
+    check(ledger.status === 200 && !ledger.body.includes('点検を登録') && !ledger.body.includes('点検履歴')
+      && (await request(entry)).status === 404 && (await viewer(history)).status === 404
+      && (await request(history)).status === 404, `台帳の権限があっても点検停止中は登録画面・履歴を開けない ${department}`)
+    check((await post(request, pendingPark)).status === 404 && (await save(pendingPark)).status === 404
+      && (await save(parkOnly)).status === 404 && (await save(batch)).status === 404 && count() === priorCount + 4,
+    `点検停止中は確認・保存・公園と設備の再送を拒否 ${department}`)
+    sql("DELETE FROM feature_limits WHERE feature='inspection'")
+  }
   sql("UPDATE master_items SET name='変更後',active=0 WHERE id=3")
   check((await request(history + '&type=3')).body.includes('日常点検') && (await post(request, old)).status === 422,
     '改名と無効化で過去の表示を維持')
-  const access = app.php('-r', `
-    require 'src/bootstrap.php';
-    function domainAccess($db, $user, $domain, $feature) {
-      return $domain === 'park' && $feature === 'inspection' && $user === 1 ? [1=>['role'=>'viewer']] : [];
-    }
-    $db=connectDb(loadConfig());
-    echo json_encode([inspectionAccess($db,1)[1]['role'],inspectionAccess($db,2)]);
-  `)
-  check(access.trim() === '["viewer",[]]', '台帳の編集者も点検固有の閲覧・拒否に従う')
+  check((await viewer(history)).status === 200 && (await viewer(entry)).status === 403,
+    '点検再開後も閲覧者の権限は履歴の参照のみ')
   // 旧版から残る点検者 ID 1 は、同じ番号の共通人物 m1 とは別の履歴。
   sql("INSERT INTO inspection_persons(id,name) VALUES (1,'旧点検員')")
   sql("UPDATE inspections SET local_person_id=1, inspector_person_id=NULL, inspector_name='旧点検員' WHERE id=1")

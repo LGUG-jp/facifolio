@@ -4,7 +4,7 @@ declare(strict_types=1);
 const DOMAIN_NAMES = ['park' => '公園', 'facility' => '施設'];
 const LEDGERS = ['park' => 'parks', 'facility' => 'facilities'];
 const DOMAIN_FEATURES = [
-  'park' => ['ledger' => '公園台帳', 'equipment' => '設備管理', 'inspection' => '点検（機能設定のみ）'],
+  'park' => ['ledger' => '公園台帳', 'equipment' => '設備管理', 'inspection' => '点検'],
   'facility' => ['ledger' => '施設台帳'],
 ];
 
@@ -59,19 +59,32 @@ function featureImpact(PDO $db, int $userId): array
   $impact = [];
   foreach (DOMAIN_FEATURES as $domain => $features) {
     foreach ($features as $feature => $label) {
-      if ($feature === 'inspection') {
-        continue;
-      }
-      $sql = $feature === 'ledger'
-        ? 'SELECT count(*) AS 台帳, count(r.facility_id) AS 登録履歴 FROM facilities f
-           LEFT JOIN ledger_registrations r ON r.facility_id=f.id'
-        : 'SELECT count(*) AS 設備 FROM facilities f JOIN equipments e ON e.facility_id=f.id';
+      $sql = match ($feature) {
+        'ledger' => 'SELECT count(*) AS 台帳, count(r.facility_id) AS 登録履歴 FROM facilities f
+          LEFT JOIN ledger_registrations r ON r.facility_id=f.id',
+        'equipment' => 'SELECT count(*) AS 設備 FROM facilities f JOIN equipments e ON e.facility_id=f.id',
+        'inspection' => "SELECT count(*) AS 点検実績, count(i.equipment_id) AS 設備点検
+          FROM facilities f JOIN inspections i ON i.facility_id=f.id AND i.record_status='active'
+          AND (i.equipment_id IS NULL OR CAST(? AS INTEGER)=1)",
+      };
       $query = $db->prepare($sql . ' WHERE f.domain=? AND f.department_id=?');
       foreach (domainAccess($db, $userId, $domain, $feature) as $unit => $row) {
-        $query->execute([$domain, $unit]);
+        $params = [$domain, $unit];
+        if ($feature === 'inspection') {
+          array_unshift($params, (int) featureEnabled($db, $unit, $domain, 'equipment'));
+        }
+        $query->execute($params);
         foreach ($query->fetch() as $key => $count) {
-          $impact[$domain][$unit][$feature][$key] = $count;
-          $impact[$domain][0][$feature][$key] = ($impact[$domain][0][$feature][$key] ?? 0) + $count;
+          // 台帳の停止は配下の全機能、設備の停止は設備に対する点検にも及ぶ。
+          $affected = match ($key) {
+            '設備点検' => isset($impact[$domain][$unit]['equipment']) ? ['equipment'] : [],
+            '設備', '点検実績' => [$feature, 'ledger'],
+            default => [$feature],
+          };
+          foreach ($affected as $scope) {
+            $impact[$domain][$unit][$scope][$key] = $count;
+            $impact[$domain][0][$scope][$key] = ($impact[$domain][0][$scope][$key] ?? 0) + $count;
+          }
         }
       }
     }
@@ -87,6 +100,33 @@ function lastEnabledDomain(PDO $db, string $domain): bool
     }
   }
   return true;
+}
+
+// 編集権限の変更でトリガーが削除する資格を、変更前の同じトランザクションで取得する。
+function parkRoleGrants(PDO $db, ?int $target = null): array
+{
+  $grants = [];
+  foreach (EQUIPMENT_GRANTS as $action => $grant) {
+    $sql = "SELECT user_id, department_id, allowed, revision FROM {$grant['table']}";
+    $query = $db->prepare($sql . ($target === null ? '' : ' WHERE user_id=?') . ' ORDER BY department_id, user_id');
+    $query->execute($target === null ? [] : [$target]);
+    foreach ($query as $row) {
+      $grants[$row['department_id']][$row['user_id']][$action] = $row;
+    }
+  }
+  return $grants;
+}
+
+function auditRevokedGrants(PDO $db, int $actor, array $grants, string $cause): void
+{
+  foreach ($grants as $action => $grant) {
+    if ($grant['allowed']) {
+      audit($db, $actor, EQUIPMENT_GRANTS[$action]['event'], $grant['user_id'], [
+        'domain' => 'park', 'department_id' => $grant['department_id'],
+        'before' => true, 'after' => false, 'cause' => $cause,
+      ]);
+    }
+  }
 }
 
 function settingsState(PDO $db, array $user): array
@@ -121,6 +161,7 @@ function settingsState(PDO $db, array $user): array
   $templates = standardTemplates('both');
   $preview = templatePreview($db, $templates);
   $state = compact('departments', 'users', 'roles', 'limits', 'applications', 'templates', 'preview');
+  $state['grants'] = parkRoleGrants($db);
   $state['impact'] = featureImpact($db, $user['id']);
   $revision = $db->query('SELECT revision FROM settings_revision')->fetchColumn();
   $state['revision'] = hash('sha256', $revision . json_encode($state, JSON_THROW_ON_ERROR));
@@ -196,6 +237,9 @@ function changeSettings(PDO $db, array $input): void
             ->execute([$target, $department, $domain, $after]);
         }
         audit($db, $actor, 'domain.role', $target, $details + compact('before', 'after', 'reason', 'end'));
+        if ($domain === 'park' && $before === 'staff') {
+          auditRevokedGrants($db, $actor, $state['grants'][$department][$target] ?? [], 'domain.role');
+        }
       } elseif ($action === 'feature') {
         $feature = $input['feature'] ?? '';
         $before = !isset($state['limits'][$domain][$department][$feature]);

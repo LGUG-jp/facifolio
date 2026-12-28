@@ -12,17 +12,22 @@ const files = ['bin', 'public', 'src', 'templates', 'tests', 'scripts'].flatMap(
 for (const file of files) execFileSync('php', ['-l', file])
 console.log(`PHP 構文 ${files.length} 件成功`)
 execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
-for (const script of ['domain-settings', 'ledger', 'edit', 'equipment', 'equipment-type']) {
+for (const script of ['domain-settings', 'ledger', 'edit', 'equipment', 'equipment-type', 'fields', 'inspections']) {
   execFileSync(process.execPath, ['--check', `public/assets/${script}.js`], { stdio: 'inherit' })
 }
 for (const [command, script, group, minimum] of [
-  ['php', 'tests/database.php', 'database', 36],
-  [process.execPath, 'tests/registration.mjs', 'registration', 67],
-  [process.execPath, 'tests/domains.mjs', 'domains', 81],
+  ['php', 'tests/database.php', 'database', 54],
+  [process.execPath, 'tests/registration.mjs', 'registration', 69],
+  [process.execPath, 'tests/domains.mjs', 'domains', 100],
   [process.execPath, 'tests/edit.mjs', 'edit', 38],
-  [process.execPath, 'tests/equipment.mjs', 'equipment', 53],
-  [process.execPath, 'tests/equipment-types.mjs', 'equipment-types', 32],
-  [process.execPath, 'tests/recovery.mjs', 'recovery', 18],
+  [process.execPath, 'tests/equipment.mjs', 'equipment', 71],
+  [process.execPath, 'tests/equipment-types.mjs', 'equipment-types', 36],
+  [process.execPath, 'tests/master-settings.mjs', 'master-settings', 68],
+  [process.execPath, 'tests/fields.mjs', 'fields', 60],
+  [process.execPath, 'tests/sharing.mjs', 'sharing', 42],
+  [process.execPath, 'tests/inspections.mjs', 'inspections', 82],
+  [process.execPath, 'tests/inspection-table.mjs', 'inspection-table', 23],
+  [process.execPath, 'tests/recovery.mjs', 'recovery', 21],
 ]) {
   const result = execFileSync(command, [script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
   const count = result.trim().match(new RegExp(`^${group}: (\\d+) 件検証$`))?.[1]

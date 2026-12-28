@@ -138,6 +138,15 @@ try {
   sql('DROP TRIGGER audit_fail')
   check((await post(eqFields)).location?.endsWith('#equipment-1') && sql('SELECT version FROM equipments WHERE id=1') === '2'
     && sql('SELECT version FROM facilities WHERE id=3') === '6', '設備の版は公園と独立')
+  const draftEquipment = { ...eqFields, ...credentials(await request(eqEdit)), expected_version: '2', field_9: '8' }
+  sql("INSERT INTO feature_limits VALUES ('park','equipment',1)")
+  const limited = await request(detail)
+  check(limited.body.includes('広域') && !limited.body.includes('便器数') && !limited.body.includes('便所'),
+    '設備停止後も公園の履歴だけを表示')
+  check((await request(eqEdit)).status === 404 && (await request(edit)).status === 200, '設備停止中は公園の追加項目だけ編集可能')
+  check((await post(draftEquipment)).status === 404 && (await post(eqFields)).status === 404
+    && sql('SELECT version FROM equipments WHERE id=1') === '2', '設備停止後は編集中の保存も成功済みの再送も拒否')
+  sql("DELETE FROM feature_limits WHERE feature='equipment' AND department_id=1")
   sql("UPDATE equipment_transfer_grants SET allowed=1 WHERE user_id=1")
   sql("UPDATE master_items SET transfer_rule='required' WHERE id=5")
   const move = { ...credentials(await request('equipment&mode=move&equipment_id=1&' + base)), mode: 'move', id: '3', department_id: '1',
@@ -151,6 +160,11 @@ try {
     '移設先でも必須項目を検証')
   check((await request(detail)).body.includes('2基') && (await request('parks&department_id=1&id=2')).body.includes('1基')
     && (await post({ ...eqFields, key: move.key })).error === 'DELETED_CONFLICT', '移設前の値を保持し撤去済みの更新は拒否')
+  sql('UPDATE custom_field_definitions SET is_required=1 WHERE id=10')
+  check((await request(detail)).body.includes('必須項目未入力（1件）'), '移設先の未入力設備を一覧に表示')
+  sql("INSERT INTO feature_limits VALUES ('park','equipment',1)")
+  check(!(await request(detail)).body.includes('必須項目未入力'), '設備停止中は設備の未入力件数も非表示')
+  sql("DELETE FROM feature_limits WHERE feature='equipment' AND department_id=1")
   const busy = await a.withLock('IMMEDIATE', () => post(pending))
   check(busy.status === 503 && busy.body.includes('是正待ち') && hidden(busy.body, 'key') === pending.key, 'ロック時は入力と元のキーを保持')
   sql('UPDATE memberships SET active=0 WHERE user_id=2')
