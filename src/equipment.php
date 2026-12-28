@@ -27,10 +27,11 @@ function equipmentContext(PDO $db, int $userId, array $input): array
     throw new HttpError(403, 'この部署の設備を移設する権限がありません。');
   }
   // 再送時にも元の所属を確認できるよう、ここでは撤去済みを除外しない。
-  $query = $db->prepare("SELECT e.*, t.name AS type_name, t.transfer_rule, t.version AS type_version, t.active AS type_active
+  $query = $db->prepare("SELECT e.*, t.name AS type_name, t.transfer_rule, t.version AS type_version,
+      t.active AND NOT EXISTS (SELECT 1 FROM master_hidden h WHERE h.master_id = t.id AND h.department_id = ?) AS type_active
     FROM equipments e JOIN master_items t ON t.id = e.type_master_id
     WHERE e.facility_id = ? AND e.id = ? AND t.domain = 'park' AND t.category = 'equipment_type'");
-  $query->execute([$park['id'], positiveId($input['equipment_id'] ?? '')]);
+  $query->execute([$department, $park['id'], positiveId($input['equipment_id'] ?? '')]);
   $source = $query->fetch() ?: throw new HttpError(404, '対象が見つかりません。');
   return [$park, $source];
 }
@@ -61,8 +62,12 @@ function equipmentForm(PDO $db, array $user, array $input, bool $redisplay = fal
     $query->execute([$park['department_id'], $park['id']]);
     $destinations = $query->fetchAll();
   }
-  $types = $source === null ? equipmentTypes($db) : [];
-  return compact('park', 'types', 'source', 'destinations');
+  $types = masterCandidates($db, 'equipment_type', $park['department_id']);
+  if ($input['mode'] === 'incoming') {
+    $types = array_filter($types, fn($type) => in_array($type['transfer_rule'], ['optional', 'none'], true));
+  }
+  $fieldForm = fieldForm($db, 'equipment', $source ? [$source['type_master_id'] => $source['type_name']] : array_column($types, 'name', 'id'));
+  return compact('park', 'types', 'source', 'destinations', 'fieldForm');
 }
 
 function equipmentNumber(array $input, string $field, string $label): int
@@ -89,7 +94,7 @@ function equipmentDate(array $input, string $field, string $label): ?string
 
 function equipmentPayloadHash(array $input): string
 {
-  unset($input['csrf'], $input['key'], $input['layout'], $input['q'], $input['page']);
+  unset($input['csrf'], $input['key'], $input['layout'], $input['q'], $input['page'], $input['fields_start'], $input['fields_end']);
   $fields = ['id', 'department_id', 'mode', 'management_no', 'note'];
   if ($input['mode'] !== 'new') {
     $fields[] = 'transferred_on';
@@ -98,7 +103,7 @@ function equipmentPayloadHash(array $input): string
     ? ['equipment_id', 'expected_version', 'type_version', 'destination_id', 'reason', 'confirm', 'record_source']
     : ['type_master_id', 'name', 'quantity', 'installed_on']);
   foreach ($input as $key => $value) {
-    if (!in_array($key, $fields, true)) {
+    if (!in_array($key, $fields, true) && !preg_match('/\A(field|state|revision|datatype)_[1-9][0-9]*\z/', (string) $key)) {
       throw new HttpError(422, '登録方法と入力項目が一致しません。画面を開き直してください。', (string) $key);
     }
   }
@@ -111,14 +116,18 @@ function lastTransferDate(PDO $db, array $source, int $department): ?string
   if ($source['transferred_on'] !== null || $source['transferred_from_equipment_id'] === null) {
     return $source['transferred_on'];
   }
-  // 前回の日付が不明でも、参照が続く限り直前の既知の日付より前へは戻れない。
-  $dates = $db->prepare("WITH RECURSIVE history(previous, moved) AS (
-    SELECT ?, NULL
+  // 移設日自体は推定しない。たどれる旧所属での点検日も、次の所属で記録できる日付の下限になる。
+  $dates = $db->prepare("WITH RECURSIVE history(previous, moved, id) AS (
+    SELECT ?, NULL, NULL
     UNION ALL
-    SELECT e.transferred_from_equipment_id, e.transferred_on FROM equipments e
+    SELECT e.transferred_from_equipment_id, e.transferred_on, e.id FROM equipments e
       JOIN history h ON e.id = h.previous JOIN facilities f ON f.id = e.facility_id
       WHERE h.moved IS NULL AND f.domain = 'park' AND f.department_id = ?
-  ) SELECT moved FROM history WHERE moved IS NOT NULL");
+  ) SELECT max(day) FROM (
+    SELECT moved AS day FROM history
+    UNION ALL
+    SELECT i.inspected_on FROM history h JOIN inspections i ON i.equipment_id=h.id WHERE i.record_status='active'
+  )");
   $dates->execute([$source['transferred_from_equipment_id'], $department]);
   return $dates->fetchColumn() ?: null;
 }
@@ -148,10 +157,7 @@ function saveEquipment(PDO $db, array $input): int
     $from = null;
     if ($source === null) {
       $type = equipmentNumber($input, 'type_master_id', '設備種別');
-      $query = $db->prepare("SELECT transfer_rule FROM master_items
-        WHERE id = ? AND domain = 'park' AND category = 'equipment_type' AND active = 1");
-      $query->execute([$type]);
-      $master = $query->fetch() ?: throw new HttpError(422, '利用できる設備種別を選択してください。', 'type_master_id');
+      $master = masterCandidates($db, 'equipment_type', $department)[$type] ?? throw new HttpError(422, '利用できる設備種別を選択してください。', 'type_master_id');
       if ($mode === 'incoming' && !in_array($master['transfer_rule'], ['optional', 'none'], true)) {
         throw new HttpError(422, 'この種別は移設元を記録せずに移設登録できません。', 'type_master_id');
       }
@@ -190,11 +196,21 @@ function saveEquipment(PDO $db, array $input): int
       $quantity = $source['quantity'];
       $installed = $source['installed_on'];
     }
+    $changes = ledgerChanges($db, $userId, ledgerDefinitions($db, 'equipment'), $type, $input);
+    if ($changes instanceof HttpError) return $changes;
     $transferred = equipmentDate($input, 'transferred_on', '移設日');
     $previous = $transferred !== null && $source !== null ? lastTransferDate($db, $source, $department) : null;
     if ($transferred !== null && (($installed !== null && $transferred < $installed)
       || ($previous !== null && $transferred < $previous))) {
-      throw new HttpError(422, '移設日は当初設置日と前回の移設日以降にしてください。', 'transferred_on');
+      throw new HttpError(422, '移設日は当初設置日、前回の移設日、移設元の点検日以降にしてください。', 'transferred_on');
+    }
+    if ($source && $transferred !== null) {
+      $after = $db->prepare("SELECT 1 FROM inspections WHERE facility_id = ? AND equipment_id = ?
+        AND record_status = 'active' AND inspected_on > ? LIMIT 1");
+      $after->execute([$park['id'], $source['id'], $transferred]);
+      if ($after->fetchColumn()) {
+        throw new HttpError(422, 'この移設日では登録できません。日付を確認してください。', 'transferred_on');
+      }
     }
     $note = textField($input, 'note', '備考', required: false);
     $number = textField($input, 'management_no', '管理番号', required: false);
@@ -221,13 +237,15 @@ function saveEquipment(PDO $db, array $input): int
     }
     $kind = $mode === 'new' ? 'new' : 'transfer';
     $db->prepare("INSERT INTO equipments(facility_id, management_no, name, type_master_id, installed_on,
-      quantity, status, registration_kind, transferred_from_equipment_id, transferred_on, note, created_by, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)")->execute([
+      quantity, status, registration_kind, transferred_from_equipment_id, transferred_on, note, created_by, created_at, playground_type_id)
+      VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)")->execute([
         $destination, $number === '' ? null : $number, $name, $type, $installed, $quantity,
-        $kind, $from, $transferred, $note, $userId, nowJst(),
+        $kind, $from, $transferred, $note, $userId, nowJst(), $source['playground_type_id'] ?? null,
       ]);
     $id = (int) $db->lastInsertId();
+    writeLedgerValues($db, 'equipment', $id, $changes);
     audit($db, $userId, 'equipment.create', $id, [
+      'field_ids' => array_keys($changes),
       'department_id' => $department, 'facility_id' => $destination, 'type_master_id' => $type,
       'registration_kind' => $kind, 'transferred_from_equipment_id' => $from,
       'transferred_on' => $transferred, 'installed_on' => $installed, 'management_no' => $number === '' ? null : $number,

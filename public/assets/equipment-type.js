@@ -21,10 +21,10 @@ if (confirmation) {
     try {
       const response = await fetch(form.getAttribute('action'), {
         method: 'POST', body, mode: 'same-origin', redirect: 'error',
-        headers: { 'X-FaciFolio-Save': 'equipment-type' }, signal: AbortSignal.timeout(15000),
+        headers: { 'X-FaciFolio-Save': form.dataset.page || 'equipment-type' }, signal: AbortSignal.timeout(15000),
       })
       if (response.status === 204) {
-        location.replace('/?page=equipment-settings')
+        location.replace(form.dataset.success ?? '/?page=equipment-settings')
         return
       }
       if (response.status === 503 && response.headers.get('X-FaciFolio-Error') === 'DB_BUSY_RETRYABLE') {
@@ -37,7 +37,16 @@ if (confirmation) {
       }
       if (response.ok || response.headers.has('X-FaciFolio-Error')) {
         const reply = new DOMParser().parseFromString(await response.text(), 'text/html')
-        const target = reply.querySelector('main .alert, main #name')
+        const selectionError = reply.querySelector('dialog [role="alert"][autofocus]')
+        if (selectionError && form.dataset.page === 'sharing') {
+          form.removeAttribute('aria-busy')
+          for (const button of enabled) button.disabled = false
+          form.querySelector('[role="alert"][autofocus]')?.remove()
+          form.prepend(selectionError)
+          selectionError.focus()
+          return
+        }
+        const target = reply.querySelector('main .alert, main #name, main #scope_department, main #share_file')
         if (target) {
           document.title = reply.title
           document.body.replaceWith(reply.body)

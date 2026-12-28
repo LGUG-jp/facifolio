@@ -12,7 +12,9 @@ function equipmentTypeState(PDO $db, array $user, ?int $id): array
   $query->execute([$id]);
   $type = $query->fetch() ?: throw new HttpError(404, '対象が見つかりません。');
   $usage = equipmentUsage($db, $user['id'], $id);
-  return ['type' => $type, 'usage' => $usage === null ? null : ($usage[$id] ?? ['total' => 0, 'missing' => 0, 'retired' => 0])];
+  $usage = $usage === null ? null : ($usage[$id] ?? ['total' => 0, 'missing' => 0, 'retired' => 0]);
+  [$impact, $departments] = settingImpact($db, $user['id'], ['kind' => 'equipment_type', 'id' => $id], [], countLedger: false);
+  return compact('type', 'usage', 'impact', 'departments');
 }
 
 function equipmentTypeChange(PDO $db, array $state, array $input): array

@@ -10,7 +10,7 @@
     }
   },
   "park": {
-    "version": 2,
+    "version": 3,
     "category": "facility_type",
     "items": {
       "park.ftype.block": "街区公園",
@@ -26,6 +26,18 @@
       "park.etype.bench": "ベンチ・東屋",
       "park.etype.water": "水飲み・手洗い",
       "park.etype.path": "園路・広場"
+    },
+    "playground_type": {
+      "park.ptype.slide": "すべり台",
+      "park.ptype.swing": "ブランコ",
+      "park.ptype.bar": "鉄棒",
+      "park.ptype.combo": "複合遊具",
+      "park.ptype.sandbox": "砂場",
+      "park.ptype.spring": "スプリング遊具"
+    },
+    "inspection_type": {
+      "park.itype.daily": "日常点検",
+      "park.itype.periodic": "定期点検"
     }
   }
 }

@@ -53,8 +53,9 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'domain-settings'): ?><script src="/assets/domain-settings.js" defer></script><?php endif ?>
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
+  <?php if (in_array($page, ['new', 'equipment', 'fields'], true)): ?><script src="/assets/fields.js" defer></script><?php endif ?>
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
-  <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
+  <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
 <body>
   <a class="skip" href="#main">本文へ移動</a>
@@ -89,7 +90,7 @@ function renderPage(string $page, array $v): void
       </form>
     <?php endif ?>
   </header>
-  <main id="main" class="<?= $ledger ? 'ledger' : 'sheet' ?>" tabindex="-1">
+  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
     <?php if (isset($steps[$page])): ?>
       <ol class="steps" aria-label="初期設定の進行状況">
         <?php foreach ($steps as $id => $label): ?>
@@ -145,6 +146,10 @@ function renderPage(string $page, array $v): void
       </dl>
       <p>発行から<?= intdiv(AUTH_TOKEN_SECONDS, 60) ?>分以内に、本人が一度だけ使用できます。</p>
       <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
+    <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing'], true)): ?>
+      <?php require __DIR__ . '/' . $page . '.php' ?>
+    <?php elseif ($page === 'inspections' || $page === 'inspection-history'): ?>
+      <?php require __DIR__ . '/inspections.php' ?>
     <?php elseif ($page === 'equipment'): ?>
       <?php require __DIR__ . '/equipment.php' ?>
     <?php elseif ($page === 'equipment-type'): ?>

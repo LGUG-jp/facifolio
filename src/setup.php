@@ -59,6 +59,19 @@ function standardGroups(string $domain, array $template): array
   return $groups;
 }
 
+// 配布データにある分類だけを展開する。公園以外には遊具・点検の分類を追加しない。
+function standardGroups(string $domain, array $template): array
+{
+  $groups = [$template['category'] => $template['items']];
+  if (isset($template['equipment'])) {
+    $groups['equipment_type'] = $template['equipment'];
+  }
+  if ($domain === 'park') {
+    $groups += array_intersect_key($template, ['playground_type' => true, 'inspection_type' => true]);
+  }
+  return $groups;
+}
+
 function defaultLabels(array $templates): array
 {
   $labels = ['management_type' => '管理区分', 'equipment_type' => '設備種別',

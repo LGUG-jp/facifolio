@@ -1,0 +1,201 @@
+<?php
+declare(strict_types=1);
+
+$park = $v['park'];
+$catalog = $v['catalog'];
+$scope = ['department_id' => $park['department_id'], 'id' => $park['id'], 'q' => $v['q'], 'layout' => $v['layout']];
+$groups = ['play' => '遊具', 'park' => '公園全体', 'other' => 'その他の設備'];
+$options = static function (array $items, string $selected = ''): void {
+  foreach ($items as $value => $label) {
+    ?>
+    <option value="<?= html($value) ?>"<?= (string) $value === $selected ? ' selected' : '' ?>><?= html($label) ?></option>
+    <?php
+  }
+};
+$people = [];
+foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people']) as $id => $name) {
+  $people[$id] = $name . '（ID ' . $id . '）';
+}
+?>
+<div class="heading">
+  <h2><?= html($park['name']) ?>（台帳ID <?= html($park['id']) ?> ／ <?= html($park['department']) ?>）</h2>
+  <a id="back" href="/?page=<?= html($v['detail']) ?>#detail">公園詳細に戻る</a>
+</div>
+<?php if ($page === 'inspection-history'):
+  $records = $v['records'] ?? null;
+  ?>
+  <form class="search" role="search" method="get" action="/">
+    <input type="hidden" name="page" value="inspection-history">
+    <?php foreach ($scope as $field => $value): ?>
+      <input type="hidden" name="<?= $field ?>" value="<?= html($value) ?>">
+    <?php endforeach ?>
+    <?php foreach ([
+      'group' => ['区分', $groups],
+      'target' => ['対象', array_map(fn($t) => $t['label'], $catalog['targets'])],
+      'playground' => ['遊具種別', array_column($catalog['playgrounds'], 'name', 'id')],
+      'type' => ['点検種別', array_column($catalog['types'], 'name', 'id')],
+      'person' => ['点検者', $people],
+      'status' => ['台帳の状態', ['active' => '稼働中のみ', 'retired' => '撤去済みのみ']],
+    ] as $field => [$label, $items]): ?>
+      <label class="field"><?= $label ?><select name="<?= $field ?>">
+        <option value="<?= $field === 'group' ? 'all' : '' ?>">すべて</option>
+        <?php $options($items, $input[$field] ?? '') ?>
+      </select></label>
+    <?php endforeach ?>
+    <?php foreach (['from' => '開始日', 'to' => '終了日'] as $key => $label): ?>
+      <label class="field"><?= $label ?><input type="date" id="<?= $key ?>" name="<?= $key ?>" value="<?= html($input[$key] ?? '') ?>"
+        <?= $error?->field === $key ? 'aria-invalid="true" aria-describedby="period-error"' : '' ?>></label>
+    <?php endforeach ?>
+    <button>検索</button>
+    <a href="/?page=inspection-history&amp;<?= html(http_build_query($scope)) ?>">条件を解除</a>
+  </form>
+  <?php if ($records === null): ?>
+    <strong id="period-error" class="invalid"><?= html($error->getMessage()) ?></strong>
+    <?php return; ?>
+  <?php endif ?>
+  <?php $targets = $records['targets']; $latest = $records['latest']; ?>
+  <h2>検索条件に合う最新結果と点検率</h2>
+  <p>期間の指定がない場合は全期間で集計します。台帳の状態が「すべて」の場合は撤去済みも含め、設備は台帳の1行を1件と数えます。</p>
+  <div class="search">
+    <?php foreach ($groups as $key => $name):
+      $set = array_filter($targets, fn($t) => $t['group'] === $key);
+      $count = count(array_intersect_key($latest, $set));
+      ?>
+      <strong><?= $name ?>　<?= !$set ? '対象なし' : $count . ' / ' . count($set) . '件（' . round(100 * $count / count($set), 1) . '%）' ?></strong>
+    <?php endforeach ?>
+  </div>
+  <div class="inspection-table" tabindex="0" role="region" aria-label="最新結果">
+    <table>
+      <thead><tr><th>対象</th><th>種別</th><th>点検日</th><th>点検種別</th><th>最新結果</th></tr></thead>
+      <tbody>
+        <?php foreach ($targets as $id => $target): ?>
+          <tr><th scope="row"><?= html($target['label']) ?><?= $target['status'] === 'retired' ? '（撤去済み）' : '' ?></th>
+            <td><?= html($catalog['playgrounds'][$target['playground_type_id']]['name'] ?? $target['type_name'] ?? '—') ?></td>
+            <?php if (isset($latest[$id])): ?>
+              <td><?= html($latest[$id]['inspected_on']) ?></td><td><?= html($latest[$id]['inspection_type_name']) ?></td>
+              <td><?= INSPECTION_RESULTS[$latest[$id]['result_code']] ?></td>
+            <?php else: ?><td colspan="3">未点検</td><?php endif ?>
+          </tr>
+        <?php endforeach ?>
+      </tbody>
+    </table>
+  </div>
+  <h2>点検履歴（<?= count($records['history']) ?>件）</h2>
+  <?php if (!$records['history']): ?><p class="empty">条件に合う点検履歴はありません。</p><?php else: ?>
+    <div class="inspection-table" tabindex="0" role="region" aria-label="点検履歴">
+      <table>
+        <thead><tr><th>点検日</th><th>対象</th><th>当時の所管・種別</th><th>点検種別</th><th>点検者</th><th>時間（分）</th><th>結果</th><th>指摘</th><th>対応</th></tr></thead>
+        <tbody>
+          <?php foreach ($records['history'] as $item): ?>
+            <tr>
+              <td><?= html($item['inspected_on']) ?></td><th scope="row"><?= html($targets[$item['equipment_id'] ?? 0]['label']) ?></th>
+              <td><?= html($item['department_name_at_event'] ?? '不明') ?> ／ <?= html($item['type_name_at_event'] ?? '—') ?>
+                （<?= ['confirmed' => '確認済み', 'unknown' => '当時情報不明', 'estimated' => '推定', 'historical' => '履歴あり'][$item['snapshot_source']] ?>）
+                <?php if ($item['snapshot_source'] === 'confirmed'): ?>
+                  <br>参照番号 <?= html($item['confirmation_reference']) ?> ／ 確認者ID <?= html($item['confirmed_by']) ?>
+                <?php endif ?>
+              </td>
+              <td><?= html($item['inspection_type_name']) ?></td><td><?= html($item['inspector_name']) ?></td>
+              <td><?= html($item['duration_minutes'] ?? '未入力') ?></td><td><?= INSPECTION_RESULTS[$item['result_code']] ?></td>
+              <td><?= html($item['finding']) ?></td><td><?= html($item['action_taken']) ?></td>
+            </tr>
+          <?php endforeach ?>
+        </tbody>
+      </table>
+    </div>
+  <?php endif ?>
+<?php else:
+  $active = fn($items) => array_column(array_filter($items, fn($item) => $item['active']), 'name', 'id');
+  ?>
+  <noscript>点検の入力と保存には JavaScript を有効にしてください。</noscript>
+  <form id="inspection" class="fields" method="post" action="/?page=inspections" autocomplete="off">
+    <?php csrfInput() ?>
+    <input type="hidden" name="key" value="<?= newKey() ?>">
+    <?php foreach ($scope as $field => $value): ?>
+      <input type="hidden" name="<?= $field ?>" value="<?= html($value) ?>">
+    <?php endforeach ?>
+    <div class="search">
+      <label class="field">点検日（必須）<input type="date" id="inspected_on" name="inspected_on" required></label>
+      <label class="field">点検種別（必須）<select id="type" name="type" required>
+        <option value="">選択</option><?php $options($active($catalog['types'])) ?>
+      </select></label>
+      <label class="field">点検者（必須）<select name="person" id="person" required>
+        <option value="">選択</option><?php $options($people) ?>
+      </select></label>
+      <?php if (!$people): ?><p>選択できる点検者がありません。管理者に登録を依頼してください。</p><?php endif ?>
+    </div>
+    <small>点検当時の所管・設備種別は履歴から自動適用します。履歴がない場合は各行で根拠を選択してください。推定には履歴のない項目の最古の値を使います。</small>
+    <div class="search">
+      <label>表示 <select id="filter"><?php $options($groups) ?><option value="">すべて</option></select></label>
+      <label>絞り込み <input type="search" id="narrow" placeholder="名称・管理番号・遊具種別"></label>
+      <button type="button" class="secondary" id="errors" hidden>エラー行のみ</button>
+      <button type="button" class="secondary" id="show">全行を表示</button>
+      <button type="button" class="secondary" id="all">表示行を選択</button>
+      <label>一括設定 <select id="bulk"><option value="">結果を選択</option><?php $options(INSPECTION_RESULTS) ?></select></label>
+      <button type="button" id="apply" class="secondary">選択行に適用</button>
+    </div>
+    <div class="search">
+      <span role="status" id="counts"></span>
+      <label><input type="checkbox" id="include"> 非表示の選択行も次の操作に含める</label>
+      <a href="/?page=inspection-history&amp;<?= html(http_build_query($scope)) ?>" target="_blank" rel="noopener">別のタブで履歴を確認</a>
+    </div>
+    <div id="notice" hidden role="alert" tabindex="-1" class="alert"></div>
+    <div id="targets" tabindex="0" role="region" aria-label="点検表" class="inspection-table"
+         data-departments="<?= html(json_encode($catalog['departments'], JSON_THROW_ON_ERROR)) ?>">
+      <table>
+        <thead><tr><th>実施した対象</th><th>種別</th><th>時間（分）</th><th>結果（必須）</th><th>指摘</th><th>対応</th><th>複製</th><th>点検当時の所管・設備種別</th></tr></thead>
+        <tbody>
+          <?php foreach ($catalog['targets'] as $id => $target):
+            if ($target['status'] !== 'active') continue;
+            $type = $catalog['playgrounds'][$target['playground_type_id']]['name'] ?? $target['type_name'] ?? '公園全体';
+            ?>
+            <tr data-target="<?= $id ?>" data-group="<?= $target['group'] ?>" data-revision="<?= html($target['revision']) ?>" data-type="<?= html($type) ?>">
+              <th scope="row"><label><input id="select-<?= $id ?>" type="checkbox"> <span><?= html($target['label']) ?></span></label></th>
+              <td>
+                <?php if ($target['group'] === 'play' && !$target['playground_type_id']): ?>
+                  <select aria-label="遊具種別 <?= html($target['label']) ?>" id="playground-<?= $id ?>">
+                    <option value="">遊具・未設定</option><?php $options($active($catalog['playgrounds'])) ?>
+                  </select>
+                <?php else: ?><?= html($type) ?><?php endif ?>
+              </td>
+              <td><input id="minutes-<?= $id ?>" aria-label="時間（分） <?= html($target['label']) ?>" size="5" inputmode="numeric"></td>
+              <td><select id="result-<?= $id ?>" aria-label="結果 <?= html($target['label']) ?>"><option value="">選択</option><?php $options(INSPECTION_RESULTS) ?></select></td>
+              <td><input id="finding-<?= $id ?>" aria-label="指摘 <?= html($target['label']) ?>" size="14" maxlength="1000"></td>
+              <td><input id="action-<?= $id ?>" aria-label="対応 <?= html($target['label']) ?>" size="14" maxlength="1000"></td>
+              <td><button type="button" class="secondary copy" aria-label="<?= html($target['label']) ?>の時間を次の行へ複製">時間↓</button></td>
+              <td>
+                <div id="candidate-<?= $id ?>" data-history="<?= html(json_encode($target['history'] ?? [], JSON_THROW_ON_ERROR)) ?>">点検日を入力してください</div>
+                <fieldset id="evidence-<?= $id ?>" hidden>
+                  <legend>根拠（必須）</legend>
+                  <label><input type="radio" name="source-<?= $id ?>" id="unknown-<?= $id ?>" value="unknown"> 当時情報不明</label>
+                  <label><input type="radio" name="source-<?= $id ?>" id="estimated-<?= $id ?>" value="estimated"> 候補から推定</label>
+                  <?php if ($catalog['confirmation']): ?>
+                    <label><input type="radio" name="source-<?= $id ?>" id="confirmed-<?= $id ?>" value="confirmed"> 原資料で確認</label>
+                    <div id="reference-<?= $id ?>" hidden>
+                      <label class="field">当時の所管名（必須）<input id="department_name_at_event-<?= $id ?>" maxlength="100"></label>
+                      <?php if ($id): ?>
+                        <label class="field">当時の設備種別名（必須）<input id="type_name_at_event-<?= $id ?>" maxlength="100"></label>
+                      <?php endif ?>
+                      <label class="field">原資料の参照番号（必須）<input id="confirmation_reference-<?= $id ?>" maxlength="100"></label>
+                    </div>
+                  <?php endif ?>
+                </fieldset>
+              </td>
+            </tr>
+          <?php endforeach ?>
+        </tbody>
+      </table>
+    </div>
+    <small>1件から選択できます。遊具種別を指定すると未設定の台帳にも反映します。時間から対応までの列に表を貼り付けられます。結果は表示名で入力してください。時間↓は次の表示行に時間だけを複製します。</small>
+    <div class="actions"><button id="preview" disabled>登録内容を確認</button></div>
+  </form>
+  <dialog class="sheet" id="review" aria-labelledby="review-title">
+    <h2 id="review-title">登録内容の確認</h2>
+    <div id="summary" class="fields"></div>
+    <div class="actions">
+      <button class="secondary" id="revise">修正に戻る</button>
+      <button class="secondary" id="again">保存して続けて登録</button>
+      <button id="save">登録</button>
+    </div>
+  </dialog>
+<?php endif ?>

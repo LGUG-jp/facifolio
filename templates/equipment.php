@@ -43,7 +43,6 @@ if ($move) {
   $fields = ['name' => '設備名', 'type_master_id' => '設備種別', 'quantity' => '数量', 'installed_on' => '当初設置日'];
   $options['type_master_id'] = [];
   foreach ($equipment['types'] as $type) {
-    if ($incoming && !in_array($type['transfer_rule'], ['optional', 'none'], true)) continue;
     $options['type_master_id'][$type['id']] = $type['name'] . ($incoming
       ? ($type['transfer_rule'] === 'optional' ? '（移設元の記録は任意）' : '（移設元の記録は不要）') : '');
   }
@@ -134,6 +133,7 @@ if ($move) {
       <?php if ($invalid): ?><strong class="invalid" id="error-<?= html($name) ?>"><?= html($error->getMessage()) ?></strong><?php endif ?>
     </div>
   <?php endforeach ?>
+  <?php $fieldForm = $equipment['fieldForm']; require __DIR__ . '/fields-form.php' ?>
   <div class="actions">
     <details class="discard">
       <summary>公園詳細に戻る</summary>

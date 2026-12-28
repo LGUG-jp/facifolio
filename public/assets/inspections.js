@@ -1,0 +1,459 @@
+const byId = id => document.getElementById(id)
+const form = byId('inspection')
+const review = byId('review')
+const notice = byId('notice')
+const rows = [...form.querySelectorAll('tr[data-target]')]
+const cell = (row, key) => byId(key + '-' + row.dataset.target)
+const label = row => row.querySelector('span').textContent
+const columns = ['minutes', 'result', 'finding', 'action']
+const selected = row => cell(row, 'select').checked
+const evidenceFields = ['department_name_at_event', 'type_name_at_event', 'confirmation_reference']
+const sources = ['unknown', 'estimated', 'confirmed']
+const chosenSource = row => sources.find(key => cell(row, key)?.checked)
+const entered = row => chosenSource(row) || ['playground', ...columns, ...evidenceFields].some(key => cell(row, key)?.value)
+const departments = JSON.parse(byId('targets').dataset.departments)
+const visible = () => rows.filter(row => !row.hidden)
+const names = list => list.map(label).join('、')
+let dirty = false
+let busy = false
+let failed = []
+let errorRows = []
+let previousFilter = [byId('filter').value, '']
+let pending
+
+function showEvidence() {
+  const date = byId('inspected_on').value
+  const candidate = history => history.find(item => item.effective_from <= date) || history.at(-1)
+  const department = candidate(departments)
+  for (const row of rows) {
+    const output = cell(row, 'candidate')
+    const items = [department]
+    if (row.dataset.target !== '0') items.push(candidate(JSON.parse(output.dataset.history)))
+    const available = items.every(Boolean)
+    const historical = available && items.every(item => item.effective_from <= date)
+    cell(row, 'evidence').hidden = !date || historical
+    cell(row, 'estimated').disabled = !available
+    const labels = items.map((item, index) => {
+      const known = item && item.effective_from <= date
+      const input = cell(row, evidenceFields[index])
+      if (input) {
+        input.disabled = Boolean(known)
+        input.closest('label').hidden = input.disabled
+      }
+      if (!item) return '推定候補なし'
+      return (known ? '履歴を適用：' : '推定候補：') + item.name + '（' + item.effective_from + 'から）'
+    })
+    output.textContent = date ? labels.join(' ／ ') : '点検日を入力してください'
+  }
+}
+
+function evidence(row) {
+  if (cell(row, 'evidence').hidden) return {}
+  const source = chosenSource(row) || ''
+  if (source !== 'confirmed') return { source }
+  const result = { source }
+  for (const key of evidenceFields) {
+    const input = cell(row, key)
+    if (input && !input.disabled) result[key] = input.value
+  }
+  return result
+}
+
+function snapshotText(snapshot) {
+  const source = { historical: '履歴あり', estimated: '推定', confirmed: '確認済み', unknown: '当時情報不明' }
+  const parts = [source[snapshot.snapshot_source], snapshot.department_name_at_event, snapshot.type_name_at_event]
+  if (snapshot.confirmed_by) parts.push('参照番号 ' + snapshot.confirmation_reference, '確認者ID ' + snapshot.confirmed_by)
+  return parts.filter(Boolean).join(' ／ ')
+}
+
+function counts() {
+  const shown = visible().filter(selected).length
+  const hidden = rows.filter(selected).length - shown
+  byId('counts').textContent = '表示 ' + visible().length + '件 ／ 選択中 ' + shown + '件・非表示の選択 ' + hidden + '件'
+}
+
+function filter(errorsOnly = false) {
+  const group = byId('filter').value
+  const term = byId('narrow').value.trim()
+  const hide = rows.filter(row => {
+    const type = cell(row, 'playground')?.selectedOptions[0]?.textContent || row.dataset.type
+    return errorsOnly ? !errorRows.includes(row)
+      : Boolean((group && row.dataset.group !== group) || !(label(row) + ' ' + type).includes(term))
+  })
+  const changed = hide.filter(row => !row.hidden && (selected(row) || entered(row)))
+  if (changed.length && !confirm('選択・入力済みの ' + changed.length + '件が隠れます。入力を残して絞り込みますか？')) {
+    byId('filter').value = previousFilter[0]
+    byId('narrow').value = previousFilter[1]
+    return
+  }
+  previousFilter = [group, byId('narrow').value]
+  for (const row of rows) row.hidden = hide.includes(row)
+  byId('include').checked = false
+  counts()
+}
+
+function showAll() {
+  byId('filter').value = ''
+  byId('narrow').value = ''
+  filter()
+}
+
+function message(text, field, success = false) {
+  for (const input of form.querySelectorAll('[aria-invalid]')) {
+    input.removeAttribute('aria-invalid')
+    input.removeAttribute('aria-describedby')
+  }
+  const errorRow = field?.closest('tr')
+  errorRows = errorRow ? [errorRow] : []
+  byId('errors').hidden = !errorRow
+  notice.hidden = false
+  notice.className = success ? 'success' : 'alert'
+  notice.replaceChildren()
+  if (field) {
+    const link = document.createElement('a')
+    link.href = '#' + field.id
+    link.textContent = (errorRow ? label(errorRow) + '　' : '') + text
+    link.onclick = () => { if (errorRow?.hidden) showAll() }
+    notice.append(link)
+    field.setAttribute('aria-invalid', 'true')
+    field.setAttribute('aria-describedby', 'notice')
+  } else {
+    notice.textContent = text
+  }
+  notice.focus()
+}
+
+function operationRows() {
+  const include = byId('include').checked
+  byId('include').checked = false
+  const hidden = rows.filter(row => row.hidden && selected(row))
+  if (include && hidden.length && !confirm('非表示の選択 ' + hidden.length + '件も含めますか？\n' + names(hidden))) return []
+  const list = rows.filter(row => selected(row) && (include || !row.hidden))
+  if (!list.length) message('実施した対象を選択してください。', byId('targets'))
+  return list
+}
+
+function changeResults() {
+  const result = byId('bulk').value
+  if (!result) return message('設定する結果を選択してください。', byId('bulk'))
+  const list = operationRows()
+  const existing = list.filter(row => cell(row, 'result').value || cell(row, 'finding').value)
+  if (existing.length && !confirm('入力済みの行の結果を変更しますか？ 指摘と対応は残ります。\n' + names(existing))) return
+  for (const row of list) cell(row, 'result').value = result
+  if (list.length) dirty = true
+}
+
+function paste(event) {
+  const first = columns.findIndex(key => event.target.id.startsWith(key + '-'))
+  const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n$/, '')
+  if (first < 0 || !/[\t\n]/.test(text)) return
+  event.preventDefault()
+  const shown = visible()
+  const start = shown.indexOf(event.target.closest('tr'))
+  const grid = text.split('\n').map(line => line.split('\t'))
+  if (start + grid.length > shown.length || grid.some(line => first + line.length > columns.length)) {
+    return message('貼り付け範囲が表示中の行または対応欄を超えています。', event.target)
+  }
+  const changes = []
+  for (const [i, line] of grid.entries()) {
+    const row = shown[start + i]
+    for (const [j, value] of line.entries()) {
+      const key = columns[first + j]
+      const input = cell(row, key)
+      if (key === 'result' && value) {
+        const option = [...input.options].find(o => o.value && o.textContent === value)
+        if (!option) return message('結果の表示名を確認してください。', input)
+        changes.push([input, option.value])
+      } else {
+        if (key === 'minutes' && value && !/^(0|[1-9]\d*)$/.test(value)) return message('時間は0以上の整数です。', input)
+        if (value.length > 1000) return message('1000文字以内にしてください。', input)
+        changes.push([input, value])
+      }
+    }
+  }
+  const range = names(shown.slice(start, start + grid.length))
+  const overwrite = changes.filter(([input]) => input.value).length
+  if (!confirm(range + '\n' + changes.length + 'セルを貼り付けます。上書き ' + overwrite + 'セル。実施した行は別途選択してください。')) return
+  for (const [input, value] of changes) input.value = value
+  dirty = true
+}
+
+function preview(list, body, data) {
+  const summary = byId('summary')
+  summary.replaceChildren()
+  const add = text => {
+    const p = document.createElement('p')
+    p.textContent = text
+    summary.append(p)
+  }
+  const hidden = list.filter(row => row.hidden).length
+  add(data.park + '（台帳ID ' + body.get('id') + ' ／ ' + data.department + '）')
+  const id = body.get('person')
+  add(body.get('inspected_on') + ' ／ ' + data.type + ' ／ ' + data.inspector + (id ? '（ID ' + id + '）' : ''))
+  add(byId('counts').textContent)
+  add('登録 ' + list.length + '件（表示中 ' + (list.length - hidden) + '件、非表示 ' + hidden + '件）／ 未登録 ' +
+    (rows.length - list.length) + '件（うち未入力 ' + rows.filter(row => !entered(row)).length + '件）／ 既存履歴の上書き 0件')
+  const results = new Map()
+  for (const row of list) {
+    const result = cell(row, 'result').selectedOptions[0].textContent
+    results.set(result, (results.get(result) || 0) + 1)
+  }
+  add([...results].map(([name, count]) => name + ' ' + count + '件').join(' ／ '))
+  for (const row of list) {
+    const target = data.targets[row.dataset.target]
+    const minutes = cell(row, 'minutes').value
+    add((row.hidden ? '【非表示】' : '') + target.label + ' ／ ' + target.type + ' ／ 当時：' + snapshotText(target.snapshot) + ' ／ ' +
+      (minutes ? minutes + '分' : '時間未入力') + ' ／ ' + cell(row, 'result').selectedOptions[0].textContent +
+      ' ／ 指摘 ' + (cell(row, 'finding').value || 'なし') + ' ／ 対応 ' + (cell(row, 'action').value || 'なし'))
+  }
+  pending = { list, body }
+  review.showModal()
+}
+
+function noticeButton(text, action) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = text
+  button.onclick = () => action(button)
+  notice.append(' ', button)
+}
+
+function compare(row, latest) {
+  const last = latest.last
+  const lines = [
+    '入力中 → 現在の記録',
+    label(row) + ' → ' + latest.label,
+    '版 ' + row.dataset.revision + ' → ' + latest.revision,
+    '種別 ' + (cell(row, 'playground')?.selectedOptions[0]?.textContent || row.dataset.type) + ' → ' + latest.type_name,
+  ]
+  const inspector = byId('person').selectedOptions[0].textContent
+  if (last) lines.push(
+    '点検日 ' + byId('inspected_on').value + ' → ' + last.inspected_on,
+    '点検種別 ' + byId('type').selectedOptions[0].textContent + ' → ' + last.inspection_type_name,
+    '点検者 ' + inspector + ' → ' + last.inspector_name,
+    '時間（分） ' + cell(row, 'minutes').value + ' → ' + (last.duration_minutes ?? '未入力'),
+    '結果 ' + cell(row, 'result').selectedOptions[0].textContent + ' → ' + last.result,
+    '指摘 ' + cell(row, 'finding').value + ' → ' + last.finding,
+    '対応 ' + cell(row, 'action').value + ' → ' + last.action_taken,
+  )
+  return lines.join('\n') + '\n最新の記録を確認し、別の点検として再編集しますか？'
+}
+
+function failedRequest(list, data, status) {
+  failed = list
+  if (data.reason === 'IDEMPOTENCY_CONFLICT') {
+    message(data.message)
+    noticeButton('履歴を確認して別の登録を開始', () => {
+      if (!confirm('前回の結果を履歴で照合しましたか？ 入力を残して新しい操作に切り替えます。')) return
+      form.elements.key.value = data.key
+      message('入力を確認し直してください。')
+    })
+    return
+  }
+  if ([409, 422].includes(status)) form.elements.key.value = data.key
+  const errors = data.latest?.errors || []
+  const conflicts = errors.length ? errors.filter(e => e.conflict).length : status === 409 ? list.length : 0
+  const affected = errors.length || list.length
+  const prefix = [500, 503].includes(status) ? '障害識別子 ' + data.request + '　' : ''
+  message(prefix + '保存済み 0件 ／ 競合 ' + conflicts + '件 ／ エラー ' +
+    (affected - conflicts) + '件 ／ その他の未保存 ' + (list.length - affected) + '件。' + data.message +
+    ' 入力を保持しています。修正後に全件を再確認してください。', errors.length ? null : byId(data.field))
+  for (const error of errors) {
+    const row = byId('select-' + error.id).closest('tr')
+    errorRows.push(row)
+    byId('errors').hidden = false
+    const line = document.createElement('p')
+    line.textContent = label(row)
+    for (const [key, text] of Object.entries(error.issues)) {
+      const input = byId(key) || cell(row, 'select')
+      input.setAttribute('aria-invalid', 'true')
+      input.setAttribute('aria-describedby', 'notice')
+      const link = document.createElement('a')
+      link.href = '#' + input.id
+      link.textContent = text
+      link.onclick = showAll
+      line.append(' ', link)
+    }
+    notice.append(line)
+    const latest = error.current
+    if (!latest) continue
+    noticeButton('最新の内容と比較して再編集', button => {
+      if (!confirm(compare(row, latest))) return
+      row.dataset.revision = latest.revision
+      row.querySelector('span').textContent = latest.label
+      if (latest.playground_type_id && cell(row, 'playground')) {
+        const input = cell(row, 'playground')
+        row.dataset.type = latest.type_name
+        input.parentElement.textContent = row.dataset.type
+      }
+      showAll()
+      cell(row, 'select').focus()
+      button.remove()
+    })
+  }
+  if (conflicts) noticeButton('入力を破棄して再読込', () => {
+    if (!confirm('未保存の入力をすべて破棄しますか？')) return
+    dirty = false
+    location.reload()
+  })
+}
+
+function saved(list, data, again) {
+  failed = []
+  form.elements.key.value = data.key
+  for (const row of list) {
+    cell(row, 'select').checked = false
+    for (const key of columns) cell(row, key).value = ''
+    for (const key of sources) {
+      const input = cell(row, key)
+      if (input) input.checked = false
+    }
+    if (cell(row, 'reference')) {
+      cell(row, 'reference').hidden = true
+      for (const key of evidenceFields) {
+        const input = cell(row, key)
+        if (input) input.value = ''
+      }
+    }
+    const playground = cell(row, 'playground')
+    if (playground?.value) {
+      row.dataset.type = playground.selectedOptions[0].textContent
+      playground.parentElement.textContent = row.dataset.type
+    }
+    row.dataset.revision = data.revisions[row.dataset.target]
+  }
+  const remaining = rows.filter(row => selected(row) || entered(row))
+  dirty = Boolean(remaining.length)
+  if (!again && !dirty) {
+    location.assign(byId('back').href)
+    return
+  }
+  byId('person').value = data.person
+  if (!dirty) byId('type').value = ''
+  byId('bulk').value = ''
+  showAll()
+  message(data.saved + '件を登録しました。未保存 ' + remaining.length + '件。全行を表示しています。', null, true)
+}
+
+async function request(list, body, save = false, again = false) {
+  if (busy) return
+  busy = true
+  form.inert = true
+  form.setAttribute('aria-busy', 'true')
+  body.set('action', save ? 'save' : 'preview')
+  let response, data
+  try {
+    response = await fetch(form.action, { method: 'POST', body, signal: AbortSignal.timeout(30000) })
+    data = await response.json()
+    if (response.ok && (save ? data.saved : data.checked) !== list.length) throw Error()
+  } catch {
+    form.inert = false
+    message(save ? '保存結果が不明です。履歴で確認してから同じ内容を再送してください。' : '確認できませんでした。入力は残っています。')
+    if (save) {
+      noticeButton('同じ内容を再送', () => {
+        const current = payload(list)
+        current.set('action', 'save')
+        if (list.some(row => !selected(row)) || current.toString() !== body.toString()) {
+          return message('入力が変わりました。履歴を確認してから登録内容の確認に戻ってください。')
+        }
+        request(list, body, true, again)
+      })
+    }
+    return
+  } finally {
+    form.inert = false
+    form.removeAttribute('aria-busy')
+    busy = false
+  }
+  if (!response.ok) failedRequest(list, data, response.status)
+  else if (save) saved(list, data, again)
+  else preview(list, body, data)
+}
+
+byId('preview').disabled = false
+byId('inspected_on').oninput = showEvidence
+showEvidence()
+byId('filter').onchange = () => filter()
+byId('narrow').oninput = () => filter()
+byId('show').onclick = showAll
+byId('errors').onclick = () => filter(true)
+byId('all').onclick = () => {
+  for (const row of visible()) cell(row, 'select').checked = true
+  dirty = true
+  counts()
+}
+byId('apply').onclick = changeResults
+form.oninput = event => {
+  const row = event.target.closest('tr')
+  if (event.target.name || row) dirty = true
+  if (row && event.target.type === 'radio' && cell(row, 'reference')) {
+    cell(row, 'reference').hidden = !cell(row, 'confirmed').checked
+  }
+  counts()
+}
+form.onpaste = paste
+form.onclick = event => {
+  if (!event.target.matches('.copy')) return
+  const shown = visible()
+  const source = event.target.closest('tr')
+  const next = shown[shown.indexOf(source) + 1]
+  if (!next) return message('次の表示行がありません。', cell(source, 'minutes'))
+  const input = cell(next, 'minutes')
+  if (input.value && !confirm(label(next) + ' の時間を上書きしますか？')) return
+  input.value = cell(source, 'minutes').value
+  input.focus()
+  dirty = true
+}
+form.onkeydown = event => {
+  if (event.key !== 'Enter' || event.isComposing || !event.target.matches('tbody input:not([type=checkbox],[type=radio])')) return
+  if (!columns.some(key => event.target.id.startsWith(key + '-'))) return
+  event.preventDefault()
+  const inputs = visible().flatMap(row => columns.map(key => cell(row, key)))
+  inputs[inputs.indexOf(event.target) + (event.shiftKey ? -1 : 1)]?.focus()
+}
+function payload(list) {
+  const body = new URLSearchParams(new FormData(form))
+  // ラジオのグループ名は画面内だけで使い、対象外の根拠を送らない。
+  for (const row of rows) body.delete('source-' + row.dataset.target)
+  body.set('rows', JSON.stringify(list.map(row => ({
+    target: row.dataset.target, revision: row.dataset.revision,
+    ...evidence(row),
+    ...Object.fromEntries(['playground', ...columns].map(key => [key, cell(row, key)?.value || ''])),
+  }))))
+  return body
+}
+function confirmationRows() {
+  if (!failed.length) return operationRows()
+  // エラーリンクで全行を表示した後も、前回含めなかった行を勝手に追加しない。
+  const include = byId('include').checked
+  const previous = failed.filter(selected)
+  const extra = rows.filter(row => selected(row) && !failed.includes(row))
+  showAll()
+  if (previous.length !== failed.length && !confirm('前回の保存対象から外した行があります。対象を変更して確認しますか？')) return []
+  if (extra.length && (include || !previous.length)) {
+    if (!confirm('前回の対象外の選択行も登録しますか？\\n' + names(extra))) return []
+    return [...previous, ...extra]
+  }
+  if (!previous.length) message('実施した対象を選択してください。', byId('targets'))
+  return previous
+}
+
+form.onsubmit = event => {
+  event.preventDefault()
+  const list = confirmationRows()
+  if (list.length) request(list, payload(list))
+}
+byId('revise').onclick = () => review.close()
+for (const id of ['again', 'save']) {
+  byId(id).onclick = () => {
+    review.close()
+    request(pending.list, pending.body, true, id === 'again')
+  }
+}
+window.addEventListener('beforeunload', event => {
+  if (dirty || busy) {
+    event.preventDefault()
+    event.returnValue = true
+  }
+})
+filter()

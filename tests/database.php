@@ -60,6 +60,74 @@ function testDatabase(string $root): void
     && $legacy->query('SELECT allowed FROM equipment_transfer_grants WHERE user_id=1')->fetchColumn() === 0,
     '既存分類を残し職員に移設権限を付与しない');
 
+  // 引継ぎ版 0004 で改名・無効化・移設を済ませた状態から、記録直前の失敗と再実行を試す。
+  $old = new PDO('sqlite::memory:', options: [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+  $old->exec('PRAGMA foreign_keys = ON');
+  $old->exec('CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
+  foreach (['0001_auth.sql', '0002_parks.sql', '0003_equipment.sql', '0004_equipment_types.sql'] as $name) {
+    $old->exec(file_get_contents(dirname(__DIR__) . '/migrations/' . $name));
+    $old->prepare('INSERT INTO schema_migrations VALUES (?, ?)')->execute([$name, nowJst()]);
+  }
+  $old->exec("INSERT INTO app_settings VALUES (1, '架空市', 1, 1, 'test');
+    INSERT INTO template_applications VALUES ('park', 2, '2026-01-01', 'setup', 1, 'test'), ('common', 1, '2026-01-01', 'setup', 0, 'test');
+    INSERT INTO departments(name, effective_from) VALUES ('公園課','2020-01-01'), ('緑地課','2020-01-01');
+    INSERT INTO users(login, is_admin) VALUES ('staff', 0);
+    INSERT INTO master_items(id,domain,category,template_key,name,semantic_role,active,version,sort_order,transfer_rule)
+      VALUES (41,'park','equipment_type','park.etype.playground','独自名','playground_target',0,4,20,'required');
+    INSERT INTO facilities VALUES (11,'park',1,'旧公園','旧公園',7,1,'2026-01-01'), (13,'park',1,'新公園','新公園',2,1,'2026-01-01');
+    INSERT INTO equipments(id,facility_id,name,type_master_id,quantity,status,registration_kind,created_by,created_at)
+      VALUES (21,11,'設備',41,1,'retired','new',1,'2026-01-01');
+    INSERT INTO equipments(id,facility_id,name,type_master_id,quantity,registration_kind,transferred_from_equipment_id,created_by,created_at)
+      VALUES (23,13,'設備',41,1,'transfer',21,1,'2026-02-01');
+    CREATE TRIGGER fail_fields BEFORE INSERT ON schema_migrations WHEN NEW.version='0006_master_fields.sql'
+      BEGIN SELECT RAISE(ABORT,'failure'); END");
+  $prior = $old->query('SELECT * FROM equipments ORDER BY id')->fetchAll();
+  expectDbFailure(fn() => migrate($old), '台帳入りの DB で移行が途中失敗', PDOException::class);
+  dbCheck($old->query("SELECT count(*) FROM sqlite_schema WHERE name='classification_history'")->fetchColumn() === 0
+    && $old->query("SELECT count(*) FROM pragma_table_info('facilities') WHERE name='type_master_id'")->fetchColumn() === 0
+    && $old->query('SELECT count(*) FROM schema_migrations')->fetchColumn() === 4, '移行失敗で追加列・履歴・版を残さない');
+  dbCheck($old->query('SELECT * FROM equipments ORDER BY id')->fetchAll() === $prior, '失敗後も移設の両端が同じ');
+  $old->exec('DROP TRIGGER fail_fields');
+  migrate($old);
+  migrate($old);
+  $park = findPark($old, 1, 11);
+  dbCheck($park['version'] === 7 && $park['name'] === '旧公園' && $park['type_master_id'] === null, '未設定の分類は推測しない');
+  dbCheck($old->query('SELECT * FROM equipments ORDER BY id')->fetchAll() === array_map(
+    static fn(array $row) => $row + ['playground_type_id' => null], $prior)
+    && parkEquipment($old, 1, 13)[0]['origin_equipment'] === 21, '再試行後に移設元を参照');
+  dbCheck(count(fieldHistory($old, 1, 11)['equipment'][21]) === 1 && !fieldHistory($old, 2, 11),
+    '表示可能な所管の移行時スナップショットだけを一度記録');
+  $standard = parkDefaults()['park'];
+  $keys = ['park.etype.playground', 'park.etype.toilet'];
+  dbCheck(addStandardMasters($old, 'park', $standard, $keys) === ['park.etype.toilet']
+    && !addStandardMasters($old, 'park', $standard, $keys), '選択した不足分だけ追加、再適用は変更なし');
+  dbCheck($old->query("SELECT count(*) FROM master_items WHERE id=41 AND name='独自名' AND transfer_rule='required'
+    AND version=4 AND active=0 AND sort_order=20 AND semantic_role='playground_target'")->fetchColumn() === 1,
+    'テンプレート更新で独自設定を上書きしない');
+  $old->exec("INSERT INTO master_items(domain,category,template_key,name) VALUES
+      ('park','facility_type','park.local.custom','地区公園'),('park','inspection_type','park.local.check','定期');
+    INSERT INTO persons(name,kind,can_work,can_inspect) VALUES ('同名','internal',1,1),('同名','external',0,1);
+    INSERT INTO person_hidden VALUES (1,2);
+    INSERT INTO master_hidden SELECT id,2 FROM master_items WHERE category='inspection_type'");
+  expectDbFailure(fn() => transaction($old, fn() => addStandardMasters($old, 'park', $standard,
+    ['park.ftype.block','park.ftype.district'])), '別キー同名を拒否', HttpError::class);
+  dbCheck(count(masterCandidates($old, 'facility_type', 1)) === 1, '標準設定の衝突時に他の項目の追加も取消');
+  dbCheck(count(masterCandidates($old, 'inspection_type', 1)) === count(parkDefaults()['park']['inspection_type']) + 1
+    && !masterCandidates($old, 'inspection_type', 2)
+    && array_keys(personCandidates($old, 'inspector', 1)) === [1, 2] && array_keys(personCandidates($old, 'inspector', 2)) === [2]
+    && array_keys(personCandidates($old, 'worker', 1)) === [1], '点検・作業の候補を役割と部署で分離');
+  $templates = parkDefaults();
+  $templates['park']['playground_type'] = ['park.ptype.test' => '試験遊具'];
+  $templates['park']['inspection_type'] = ['park.itype.test' => '試験点検'];
+  dbCheck(!isset(standardGroups('facility', $templates['park'])['inspection_type']), '公園以外に点検分類を展開しない');
+  $labels = defaultLabels($templates);
+  dbCheck(in_array('遊具種別：試験遊具', $labels, true) && in_array('点検種別：試験点検', $labels, true)
+    && addStandardMasters($old, 'park', $templates['park'], ['park.itype.test']) === ['park.itype.test']
+    && $old->query("SELECT category FROM master_items WHERE template_key='park.itype.test'")->fetchColumn() === 'inspection_type'
+    && !$old->query("SELECT id FROM master_items WHERE template_key='park.ptype.test'")->fetchColumn(),
+    '遊具・点検の標準分類を確認し、選択したキーだけを展開');
+  dbCheck(!$old->query('PRAGMA foreign_key_check')->fetchAll(), '移行後の参照整合性');
+
   $path = createConfig($root . '/data', true);
   putenv('FACIFOLIO_CONFIG_PATH=' . $path);
   $json = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);

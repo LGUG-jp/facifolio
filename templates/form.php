@@ -49,7 +49,7 @@ $submit = match ($page) {
       default => '',
     };
     $description = trim(($hint ? "hint-$name" : '') . ($invalid ? " error-$name" : ''));
-    $value = $input[$name] ?? '';
+    $value = $input[$name] ?? ($name === 'department_id' ? $v['fieldForm']['department'] : '');
     ?>
     <div class="<?= $choice ? 'choice' : 'field' ?>">
       <label for="<?= html($name) ?>"><?= html($label) ?><span class="required">必須</span></label>
@@ -91,6 +91,9 @@ $submit = match ($page) {
     </section>
   <?php endif ?>
   <?php if ($page === 'confirm'): ?><p>確定すると初期設定は閉じ、各自の初回認証情報を表示します。</p><?php endif ?>
+  <?php if ($page === 'new'): ?>
+    <?php $fieldForm = $v['fieldForm']; require __DIR__ . '/fields-form.php' ?>
+  <?php endif ?>
   <div class="actions">
     <?php if ($page === 'standard'): ?><a href="/?page=organization">自治体と権限へ戻る</a>
     <?php elseif ($page === 'confirm'): ?><a href="/?page=standard">標準設定へ戻る</a>

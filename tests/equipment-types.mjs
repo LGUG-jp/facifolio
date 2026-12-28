@@ -55,10 +55,25 @@ try {
   }
   const old = await register()
   check((await staff('equipment', old)).status === 303, '改名前に設備登録')
+  const pendingField = await admin(page, first)
+  sql("INSERT INTO custom_field_definitions(template_key,target_entity,target_type_id,label,data_type) VALUES ('park.local.model','equipment',1,'型番','text')")
+  check((await admin(page, applyFields(pendingField))).error === 'VERSION_CONFLICT', '確認後に対象種別の項目が増えたら再確認')
+  const pendingInspection = await admin(page, first)
+  sql("INSERT INTO master_items(domain,template_key,category,name) VALUES ('park','park.itype.daily','inspection_type','日常点検')")
+  sql("INSERT INTO persons(name,kind,can_work,can_inspect) VALUES('点検員','internal',0,1)")
+  sql("INSERT INTO inspection_batches(created_by,department_id,facility_id,idempotency_key,request_hash,created_at) VALUES(2,1,1,'batch','fixture','2026-04-02')")
+  sql(`INSERT INTO inspections(batch_id,facility_id,equipment_id,type_id_at_event,inspection_type_id,inspector_person_id,inspector_name,
+      inspected_on,result_code,finding,action_taken,inspection_type_name,snapshot_source,created_by,created_at)
+    SELECT 1,1,1,1,id,1,'点検員','2026-04-01','normal','','','日常点検','historical',2,'2026-04-02'
+      FROM master_items WHERE template_key='park.itype.daily'`)
+  check((await admin(page, applyFields(pendingInspection))).error === 'VERSION_CONFLICT', '確認後に当時の種別を参照する点検が増えたら再確認')
   const rename = await admin(page, first)
+  check(rename.body.includes('関連する追加項目</dt><dd>1 件') && rename.body.includes('分類履歴</dt><dd>1 件')
+    && rename.body.includes('点検実績</dt><dd>1 件'),
+    '設定と業務履歴の件数を表示')
   check(rename.body.includes('閲覧できる所管で 1 件') && rename.body.includes('大型遊具'), '改名前に閲覧範囲の影響件数を表示')
   const noAccess = await other(page, { ...first, csrf: hidden((await other(page)).body, 'csrf') })
-  check(noAccess.body.includes('閲覧権限がないため非表示') && !noAccess.body.includes('すべり台'), '管理者だけには件数・設備名を開示しない')
+  check(!noAccess.body.includes('分類履歴') && noAccess.body.includes('閲覧権限がないため非表示') && !noAccess.body.includes('すべり台'), '管理者だけには件数・設備名を開示しない')
   check((await staff('equipment', await register())).status === 303 && (await admin(page, applyFields(rename))).status === 409,
     '確認から反映の間に設備が増えたら再確認')
   const current = applyFields(await admin(page, first))
