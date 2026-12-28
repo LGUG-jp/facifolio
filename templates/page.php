@@ -96,7 +96,7 @@ function renderPage(string $page, array $v): void
       <h1><?= html($title) ?></h1>
       <?php if ($page === 'parks' && $v['user']['is_admin']): ?>
         <a class="button secondary" href="/?page=master-settings">分類と追加項目の設定</a>
-        <a class="button secondary" href="/?page=equipment-settings">設備種別と移設の設定</a>
+        <a class="button secondary" href="/?page=equipment-settings">設備種別・移設・原資料確認の設定</a>
       <?php endif ?>
       <?php if ($ledger && $v['canCreate']): ?>
         <a class="button" href="/?page=new&amp;department_id=<?= html($v['departmentId']) ?>">公園を登録</a>
@@ -130,6 +130,8 @@ function renderPage(string $page, array $v): void
       <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
     <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing'], true)): ?>
       <?php require __DIR__ . '/' . $page . '.php' ?>
+    <?php elseif ($page === 'inspections' || $page === 'inspection-history'): ?>
+      <?php require __DIR__ . '/inspections.php' ?>
     <?php elseif ($page === 'equipment'): ?>
       <?php require __DIR__ . '/equipment.php' ?>
     <?php elseif ($page === 'equipment-type'): ?>

@@ -95,6 +95,14 @@ try {
     { target_type_id: '2' }, { value_state_mode: 'other' }, { name: '字'.repeat(61) }]) {
     check((await prepare({ ...field, ...patch })).status === 422, '項目定義の不正値 ' + Object.keys(patch)[0])
   }
+  const pendingField = commit(await prepare(field))
+  sql('UPDATE master_items SET active=0 WHERE id=1')
+  const unavailable = await admin(page, pendingField)
+  check(unavailable.status === 422 && unavailable.body.includes('<option value="1" selected>利用不可（ID 1）</option>')
+    && !unavailable.body.includes('<option value="" selected>すべての種別</option>'), '確認中に無効になった種別を保持し全種別に戻さない')
+  check((await prepare(field)).status === 422 && sql('SELECT count(*) FROM custom_field_definitions') === '0',
+    '利用不可の種別を選択したままでは再確認できない')
+  sql('UPDATE master_items SET active=1 WHERE id=1')
   await save(field)
   const required = { ...field, id: '1', expected_version: '1', is_required: '1' }
   const warning = await prepare(required)
@@ -134,6 +142,30 @@ try {
   await save({ kind: 'equipment_type', id: equipment, expected_version: '1', scope_department: '1', hidden: '1' })
   check(sql("SELECT count(*) FROM master_hidden h JOIN master_items m ON m.id=h.master_id WHERE h.department_id=1 AND m.name='外灯' AND m.version=2") === '1'
     && !(await staff('equipment&mode=new&id=1&department_id=1')).body.includes('外灯'), '設備種別の編集は分け、部署別の候補表示だけを反映')
+  await save({ kind: 'playground_type', name: 'すべり台' })
+  const playground = sql("SELECT id FROM master_items WHERE category='playground_type'")
+  sql(`INSERT INTO master_items(domain,template_key,category,name,semantic_role)
+    VALUES ('park','park.etype.play','equipment_type','遊具','playground_target')`)
+  sql(`INSERT INTO equipments(facility_id,name,type_master_id,playground_type_id,quantity,status,registration_kind,created_by,created_at)
+    SELECT id,'すべり台',(SELECT id FROM master_items WHERE name='遊具'),${playground},1,'active','new',1,'2026-01-02' FROM facilities`)
+  sql(`INSERT INTO inspection_batches(created_by,department_id,facility_id,idempotency_key,request_hash,created_at)
+    SELECT 1,1,id,'batch-'||id,'fixture','2026-01-03' FROM facilities`)
+  sql(`INSERT INTO inspections(batch_id,facility_id,inspection_type_id,inspector_person_id,inspector_name,inspected_on,
+      result_code,finding,action_taken,department_id_at_event,inspection_type_name,snapshot_source,created_by,created_at)
+    SELECT id,facility_id,${inspection},1,'架空 一郎','2026-01-03','normal','','',1,'通常点検','historical',1,'2026-01-03'
+    FROM inspection_batches`)
+  sql('UPDATE facilities SET department_id=2 WHERE id=2')
+  for (const [change, label] of [
+    [{ kind: 'inspection_type', id: inspection, expected_version: '2', name: '日常巡回' }, '点検実績'],
+    [{ ...person, id: '1', expected_version: '2', name: '架空 二郎' }, '点検実績'],
+    [{ kind: 'playground_type', id: playground, expected_version: '1', name: '滑り台' }, '登録済み設備'],
+  ]) {
+    const visible = await prepare(change)
+    check(visible.body.includes(`${label}</dt><dd>1 件`), `${change.kind} の影響件数は閲覧できる現所管のみ`)
+    const privateView = await prepare({ ...change, csrf: other }, second)
+    check(privateView.body.includes('閲覧権限がないため') && !privateView.body.includes(`${label}</dt>`),
+      `管理資格だけでは ${change.kind} の影響件数を開示しない`)
+  }
 } finally {
   await app.dispose()
 }

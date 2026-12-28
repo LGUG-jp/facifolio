@@ -69,7 +69,7 @@ function parkEquipment(PDO $db, int $department, int $id): array
 
 function registerPark(PDO $db, array $input): int
 {
-  return transaction($db, function () use ($db, $input) {
+  $result = transaction($db, function () use ($db, $input) {
     $userId = currentUser($db)['id'];
     $department = positiveId($input['department_id'] ?? '');
     $access = parkAccess($db, $userId);
@@ -88,7 +88,8 @@ function registerPark(PDO $db, array $input): int
       return findPark($db, $department, $prior)['id'];
     }
     $classes = parkClassifications($db, $department, $input);
-    $changes = ledgerChanges(ledgerDefinitions($db, 'facility'), $classes['type_master_id'], $input);
+    $changes = ledgerChanges($db, $userId, ledgerDefinitions($db, 'facility'), $classes['type_master_id'], $input);
+    if ($changes instanceof HttpError) return $changes;
     $db->prepare("INSERT INTO facilities(domain, department_id, name, search_name, created_by, created_at,
         type_master_id, area_master_id, management_category_id)
       VALUES ('park', ?, ?, ?, ?, ?, ?, ?, ?)")->execute([
@@ -103,6 +104,8 @@ function registerPark(PDO $db, array $input): int
     ]);
     return $id;
   });
+  if ($result instanceof HttpError) throw $result;
+  return $result;
 }
 
 function saveKey(array $input): string

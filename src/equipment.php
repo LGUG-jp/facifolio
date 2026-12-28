@@ -103,7 +103,7 @@ function equipmentPayloadHash(array $input): string
     ? ['equipment_id', 'expected_version', 'type_version', 'destination_id', 'reason', 'confirm', 'record_source']
     : ['type_master_id', 'name', 'quantity', 'installed_on']);
   foreach ($input as $key => $value) {
-    if (!in_array($key, $fields, true) && !preg_match('/\A(field|state|revision)_[1-9][0-9]*\z/', (string) $key)) {
+    if (!in_array($key, $fields, true) && !preg_match('/\A(field|state|revision|datatype)_[1-9][0-9]*\z/', (string) $key)) {
       throw new HttpError(422, '登録方法と入力項目が一致しません。画面を開き直してください。', (string) $key);
     }
   }
@@ -196,7 +196,8 @@ function saveEquipment(PDO $db, array $input): int
       $quantity = $source['quantity'];
       $installed = $source['installed_on'];
     }
-    $changes = ledgerChanges(ledgerDefinitions($db, 'equipment'), $type, $input);
+    $changes = ledgerChanges($db, $userId, ledgerDefinitions($db, 'equipment'), $type, $input);
+    if ($changes instanceof HttpError) return $changes;
     $transferred = equipmentDate($input, 'transferred_on', '移設日');
     $previous = $transferred !== null && $source !== null ? lastTransferDate($db, $source, $department) : null;
     if ($transferred !== null && (($installed !== null && $transferred < $installed)

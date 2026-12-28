@@ -36,10 +36,16 @@ foreach ($classes as $key => $items):
   $warning = $editing && $d['is_required'] && !$old && ($target === null || $target === $fieldForm['row']['type_master_id']);
   $invalid = $error?->field === $key;
   // 他の入力エラーが先に出たときは、入力した数値と送信時の単位の版を一緒に残す。
-  $revision = $d['version'];
   $submitted = isset($input[$key]) || isset($input["state_$id"]) || isset($input["revision_$id"]);
-  if ($submitted && !($invalid && $error->reason === 'VERSION_CONFLICT')) {
-    $revision = $input["revision_$id"] ?? '';
+  $conflicting = $invalid && $error->reason === 'VERSION_CONFLICT';
+  $revision = $submitted ? ($input["revision_$id"] ?? '') : (string) $d['version'];
+  $datatype = $input["datatype_$id"] ?? ($revision === (string) $d['version'] ? $d['data_type'] : '');
+  // 旧画面で型が不明な場合も、古い値を新しい型の選択肢IDなどに読み替えない。
+  $differentType = $submitted && $datatype !== $d['data_type'];
+  if ($conflicting) {
+    $revision = $d['version'];
+    $datatype = $d['data_type'];
+    if ($differentType) $value = '';
   }
   $hint = match ($d['data_type']) {
     'integer' => '整数', 'number' => '数値（例 12.5）', 'text' => '500文字以内',
@@ -65,12 +71,16 @@ foreach ($classes as $key => $items):
   <div data-target-type="<?= html($target ?? '') ?>">
     <div class="field">
       <input type="hidden" name="revision_<?= html($id) ?>" value="<?= html($revision) ?>">
+      <input type="hidden" name="datatype_<?= html($id) ?>" value="<?= html($datatype) ?>">
       <label for="<?= html($key) ?>"><?= html($d['label']) ?>
         <?php if ($d['is_required']): ?><span class="required">必須</span><?php endif ?>
       </label>
       <small id="hint-<?= html($key) ?>"><?= html($hint) ?> ／ 項目ID <?= html($id) ?>
         <?php if ($target): ?> ／ <?= html($fieldForm['types'][$target]) ?>用<?php endif ?>
         <?php if ($warning): ?><strong class="invalid">必須項目未入力。変更しない場合だけ空欄のまま保存できます。</strong><?php endif ?>
+        <?php if ($differentType && $conflicting): ?>
+          <strong class="invalid">送信時の値：<?= html($input[$key] ?? '') ?>。新しい型で入力し直してください。</strong>
+        <?php endif ?>
       </small>
       <?php if (count($states) > 1): ?>
         <label for="state_<?= html($id) ?>"><?= html($d['label']) ?>の状態</label>
@@ -82,6 +92,10 @@ foreach ($classes as $key => $items):
         <small>「値を入力」以外を選ぶときは、値を空にしてください。</small>
       <?php endif ?>
       <div class="field-value">
+        <?php if ($differentType && !$conflicting): ?>
+          <input type="text" readonly name="<?= html($key) ?>" id="<?= html($key) ?>" value="<?= html($value) ?>">
+          <small>送信時の値です。ほかのエラーを修正して再送後、新しい設定を確認してください。</small>
+        <?php else: ?>
         <?php if (is_array($items)): ?>
           <select
         <?php else: ?>
@@ -98,6 +112,7 @@ foreach ($classes as $key => $items):
           </select>
         <?php endif ?>
         <?php if ($d['unit'] !== ''): ?><span id="unit-<?= html($key) ?>"><?= html($d['unit']) ?></span><?php endif ?>
+        <?php endif ?>
       </div>
       <?php if ($invalid): ?><strong class="invalid" id="error-<?= html($key) ?>"><?= html($error->getMessage()) ?></strong><?php endif ?>
     </div>

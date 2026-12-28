@@ -307,7 +307,8 @@ function settingImpact(PDO $db, int $actor, array $state, array $change, bool $c
     $query->execute([$id]);
     $impact['関連する追加項目'] = $query->fetchColumn();
   }
-  $departments = array_keys(parkAccess($db, $actor));
+  $inspection = in_array($kind, ['inspection_type', 'person'], true);
+  $departments = array_keys($inspection ? inspectionAccess($db, $actor) : parkAccess($db, $actor));
   if (!$departments) {
     return [$impact, []];
   }
@@ -339,6 +340,13 @@ function settingImpact(PDO $db, int $actor, array $state, array $change, bool $c
       $impact['保存済みの値'] = $count("$from JOIN custom_field_values v ON v.$link WHERE $scope AND v.$key=?", [...$departments, $id]);
       $impact['値の履歴'] = $count("$from JOIN field_value_history h ON h.$link WHERE $scope AND h.$key=?", [...$departments, $id]);
     }
+  } elseif ($id && $inspection) {
+    $key = $kind === 'person' ? 'inspector_person_id' : 'inspection_type_id';
+    $impact['点検実績'] = $count("inspections i JOIN facilities f ON f.id=i.facility_id
+      WHERE $scope AND i.record_status='active' AND i.$key=?", [...$departments, $id]);
+  } elseif ($id && $kind === 'playground_type') {
+    $impact['登録済み設備'] = $count("equipments e JOIN facilities f ON f.id=e.facility_id
+      WHERE $scope AND e.playground_type_id=?", [...$departments, $id]);
   } elseif ($id && in_array($kind, ['facility_type', 'equipment_type', 'area', 'management_type'], true)) {
     [$key, $historyKey] = match ($kind) {
       'area' => ['area_master_id', 'area_id'],
@@ -353,6 +361,15 @@ function settingImpact(PDO $db, int $actor, array $state, array $change, bool $c
       $impact['登録済み台帳'] = $count("$from WHERE $scope AND $alias.$key=?", [...$departments, $id]);
     }
     $impact['分類履歴'] = $count("$from JOIN classification_history h ON h.$link WHERE $scope AND h.$historyKey=?", [...$departments, $id]);
+    if ($equipment) {
+      $units = array_intersect($departments, array_keys(inspectionAccess($db, $actor)));
+      if ($units) {
+        $places = implode(',', array_fill(0, count($units), '?'));
+        $impact['点検実績'] = $count("inspections i JOIN facilities f ON f.id=i.facility_id
+          WHERE f.domain='park' AND f.department_id IN ($places) AND i.type_id_at_event=? AND i.record_status='active'",
+          [...$units, $id]);
+      }
+    }
   }
   return [$impact, $departments];
 }

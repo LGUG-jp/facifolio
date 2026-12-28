@@ -19,6 +19,13 @@ const setup = app => {
 }
 const credentials = r => ({ csrf: hidden(r.body, 'csrf'), key: hidden(r.body, 'key') })
 const post = fields => request('fields', fields)
+const audited = (id, expected, version, entity) => {
+  const details = sql(`SELECT details FROM audit_events WHERE action='fields.definition_conflict' AND target_id=${id} ORDER BY rowid DESC LIMIT 1`)
+  if (!details) return false
+  const event = JSON.parse(details)
+  return event.field_id === id && event.entity === entity && event.expected_version === expected && event.version === version
+    && Object.keys(event).every(key => ['field_id', 'entity', 'expected_version', 'version'].includes(key))
+}
 try {
   setup(a)
   sql(`INSERT INTO custom_field_definitions(template_key,target_entity,target_type_id,label,data_type,unit,value_state_mode,is_required,sort_order) VALUES
@@ -50,13 +57,14 @@ try {
     const r = await request('new', { ...park, ...patch })
     check(r.status === 422 && r.body.includes('中央'), '形式・範囲の検証と入力保持 ' + Object.keys(patch)[0])
   }
-  const draft = { ...credentials(form), department_id: '1', type_master_id: '2', field_8: '12', revision_8: hidden(form.body, 'revision_8') }
+  const draft = { ...credentials(form), department_id: '1', type_master_id: '2', field_8: '12', datatype_8: 'integer', revision_8: hidden(form.body, 'revision_8') }
   sql("UPDATE custom_field_definitions SET unit='台分',version=2 WHERE id=8")
   const badName = await request('new', { ...draft, name: 'あ'.repeat(101) })
   check(badName.status === 422 && hidden(badName.body, 'revision_8') === '1' && badName.body.includes('value="12"'), '入力エラーでも送信時の単位の版と値を保持')
   const newUnit = await request('new', { ...draft, ...credentials(badName), name: '中央', revision_8: hidden(badName.body, 'revision_8') })
   check(newUnit.status === 409 && newUnit.body.includes('href="#field_8"') && newUnit.body.includes('台分')
     && hidden(newUnit.body, 'revision_8') === '2' && sql('SELECT COUNT(*) FROM facilities') === '2', '設定変更を明示してから新版を再提示')
+  check(newUnit.body.includes('value="12"') && audited(8, 1, 2, 'facility'), '公園登録で同型の値は保持し、設定競合の監査には含めない')
   const incomplete = { ...park }
   delete incomplete.fields_end
   check((await request('new', incomplete)).status === 422, '入力途中で打ち切られたフォームは保存しない')
@@ -83,6 +91,9 @@ try {
   const stale = { ...change, ...credentials(await second(edit)), field_3: '1', state_3: 'entered' }
   check((await post({ ...change, field_6: '2' })).status === 422 && (await post({ ...change, state_2: 'clear', revision_2: '1' })).status === 422,
     '別の無効選択肢と必須消去を拒否')
+  check((await post({ ...change, revision_6: '1' })).status === 409 && audited(6, 1, 2, 'facility')
+    && sql('SELECT version FROM facilities WHERE id=3') === '1' && sql('SELECT value_raw FROM custom_field_values WHERE field_id=3') === '0',
+    '追加項目編集の設定競合では監査だけを確定し、先に検証した変更も保存しない')
   check((await post(change)).status === 303 && (await post(change)).status === 303
     && sql('SELECT version FROM facilities WHERE id=3') === '2' && sql('SELECT value_state FROM custom_field_values WHERE field_id=3') === 'unknown',
     '不明を区別、変更と再送で親版は1回だけ進む')
@@ -114,6 +125,9 @@ try {
   const equipment = { ...credentials(eqForm), id: '3', department_id: '1', mode: 'new', name: '便所', quantity: '1', type_master_id: '5' }
   check(eqForm.body.includes('便器数') && (await request('equipment', equipment)).status === 422, '設備の新設でも必須を検証')
   const create = { ...equipment, field_9: '0', revision_9: '1', field_10: '007', revision_10: '1' }
+  check((await request('equipment', { ...create, revision_10: '版ではない', datatype_10: 'text' })).status === 409
+    && audited(10, null, 1, 'equipment') && sql('SELECT COUNT(*) FROM equipments') === '0',
+    '設備登録の設定競合では項目値と数値以外の送信版を監査に残さない')
   check((await request('equipment', create)).status === 303 && (await request('equipment', { ...create, field_9: '1' })).status === 409,
     '設備の再送も追加項目を照合')
   const eqEdit = edit + '&equipment_id=1'
@@ -156,6 +170,21 @@ try {
     check(result.status === 303 && (await other('parks&department_id=1&id=1')).body.includes('はい')
       && sql("SELECT label FROM custom_field_definitions WHERE id=1") === '備考' && (await request(detail)).body.includes('トイレ'),
       '別の架空自治体で同じIDの分類と項目を独立して設定・利用')
+    b.sql("INSERT INTO custom_field_definitions(template_key,target_entity,label,data_type) VALUES ('two','facility','区分','integer')")
+    const original = await other('new&department_id=1')
+    const old = { ...credentials(original), department_id: '1', name: '北', field_2: '1', revision_2: hidden(original.body, 'revision_2'),
+      datatype_2: original.body.match(/name="datatype_2" value="([^"]+)"/)?.[1] }
+    b.sql("UPDATE custom_field_definitions SET data_type='select',version=2 WHERE id=2")
+    b.sql("INSERT INTO custom_field_options(field_id,label) VALUES (2,'市内')")
+    const invalid = await other('new', { ...old, name: '' })
+    check(old.datatype_2 === 'integer' && invalid.status === 422 && invalid.body.includes('name="datatype_2" value="integer"')
+      && invalid.body.includes('name="field_2" id="field_2" value="1"') && !invalid.body.includes('市内'),
+      '他の入力エラーが先でも旧整数を選択肢として表示しない')
+    const retry = await other('new', { ...old, ...credentials(invalid) })
+    const options = retry.body.match(/name="field_2"[^>]*>([\s\S]*?)<\/select>/)?.[1]
+    check(retry.status === 409 && retry.body.includes('送信時の値：1') && hidden(retry.body, 'revision_2') === '2'
+      && retry.body.includes('name="datatype_2" value="select"') && options?.includes('value="1">市内') && !options.includes('selected'),
+      '旧整数と同じIDの選択肢は再入力するまで未選択にし、旧値は転記できる')
   } finally {
     await b.dispose()
   }

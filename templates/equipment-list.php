@@ -39,6 +39,9 @@ $equipmentUrl = '/?page=equipment&department_id=' . $v['departmentId'] . '&id=' 
       <?php endforeach ?>
       <?php $entity = 'equipment'; require __DIR__ . '/fields-detail.php' ?>
     </dl>
+    <?php if ($v['inspectionRole']): ?>
+      <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope . '&target=' . $row['id']) ?>">この設備の点検履歴</a>
+    <?php endif ?>
     <?php if (!$retired && $v['canCreate'] && (in_array(null, $v['equipmentFields'], true) || in_array($row['type_master_id'], $v['equipmentFields'], true))): ?>
       <div class="actions"><a class="button secondary" href="<?= html($fieldsUrl . '&equipment_id=' . $row['id']) ?>">設備の追加項目を編集</a></div>
     <?php endif ?>

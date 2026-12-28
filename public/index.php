@@ -210,7 +210,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $view['settings'] = equipmentSettings($db, $user);
     return $page;
   }
-  if (in_array($page, ['edit', 'equipment', 'fields'], true)) {
+  if (in_array($page, ['edit', 'equipment', 'fields', 'inspections', 'inspection-history'], true)) {
     $input = $post ? $_POST : $_GET;
     $id = positiveId($input['id'] ?? '');
     $department = positiveId($input['department_id'] ?? '');
@@ -220,6 +220,30 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $detail = static fn(int $parkId) => 'parks&department_id=' . $department . '&id=' . $parkId
       . ($q === '' ? '' : '&q=' . rawurlencode($q)) . ($view['layout'] === '' ? '' : '&layout=' . $view['layout']);
     $view['detail'] = $detail($id);
+    if ($page === 'inspections' || $page === 'inspection-history') {
+      if ($post) {
+        if ($page !== 'inspections') {
+          throw new HttpError(405, 'この操作には対応していません。');
+        }
+        currentUser($db, true);
+        $response = inspectionRequest($db, $input);
+        header('Content-Type: application/json; charset=UTF-8');
+        echo json_encode($response + ['key' => newKey()], JSON_THROW_ON_ERROR);
+        exit;
+      }
+      $access = inspectionAccess($db, $user['id']);
+      if (!isset($access[$department])) {
+        throw new HttpError(404, '対象が見つかりません。');
+      }
+      $park = $page === 'inspections' ? editablePark($db, $access, $department, $id) : findPark($db, $department, $id);
+      $view['park'] = $park;
+      $view['catalog'] = inspectionCatalog($db, $park, $page === 'inspections' ? $user['id'] : null);
+      if ($page === 'inspection-history') {
+        $view['input'] = $input;
+        $view['records'] = inspectionHistory($db, $park, $view['catalog'], $input);
+      }
+      return $page;
+    }
     if ($page === 'fields') {
       if (isset($input['equipment_id'])) {
         $view['detail'] .= '#equipment-' . positiveId($input['equipment_id']);
@@ -315,6 +339,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $view['equipmentRows'] = parkEquipment($db, $department, $view['selected']['id']);
     loadLedgerDetails($db, $view);
     $view['fieldHistory'] = fieldHistory($db, $department, $view['selected']['id']);
+    $view['inspectionRole'] = inspectionAccess($db, $user['id'])[$department]['role'] ?? null;
     $view['canMove'] = $view['canCreate'] && canTransferEquipment($db, $user['id'], $department);
   }
   $view['saved'] = isset($_SESSION['registered']) && $_SESSION['registered'] === ($view['selected']['id'] ?? null);

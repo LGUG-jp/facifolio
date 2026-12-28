@@ -226,7 +226,7 @@ function compare(row, latest) {
     '版 ' + row.dataset.revision + ' → ' + latest.revision,
     '種別 ' + (cell(row, 'playground')?.selectedOptions[0]?.textContent || row.dataset.type) + ' → ' + latest.type_name,
   ]
-  const inspector = byId('person').value ? byId('person').selectedOptions[0].textContent : byId('inspector').value
+  const inspector = byId('person').selectedOptions[0].textContent
   if (last) lines.push(
     '点検日 ' + byId('inspected_on').value + ' → ' + last.inspected_on,
     '点検種別 ' + byId('type').selectedOptions[0].textContent + ' → ' + last.inspection_type_name,
@@ -328,11 +328,7 @@ function saved(list, data, again) {
     location.assign(byId('back').href)
     return
   }
-  const person = byId('person')
-  if (!person.value) person.add(new Option(byId('inspector').value + '（ID ' + data.person + '）', data.person))
-  person.value = data.person
-  byId('inspector').value = ''
-  person.onchange()
+  byId('person').value = data.person
   if (!dirty) byId('type').value = ''
   byId('bulk').value = ''
   showAll()
@@ -377,9 +373,6 @@ async function request(list, body, save = false, again = false) {
 byId('preview').disabled = false
 byId('inspected_on').oninput = showEvidence
 showEvidence()
-byId('person').onchange = () => {
-  byId('inspector').disabled = Boolean(byId('person').value)
-}
 byId('filter').onchange = () => filter()
 byId('narrow').oninput = () => filter()
 byId('show').onclick = showAll

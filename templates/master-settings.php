@@ -75,6 +75,9 @@ $control = static function (string $key, bool $required = true, string $hint = '
       <?php if ($invalid): ?>aria-invalid="true"<?php endif ?>
       <?php if ($description): ?>aria-describedby="<?= html($description) ?>"<?php endif ?>><?php if ($key === 'options'): ?><?= html($value) ?></textarea><?php endif ?>
     <?php if (isset($choices[$key])): ?>
+        <?php if (!isset($choices[$key][$value]) && in_array($key, ['target_type_id', 'parent_id', 'department_id', 'scope_department'], true)): ?>
+          <option value="<?= html($value) ?>" selected>利用不可（ID <?= html($value) ?>）</option>
+        <?php endif ?>
         <?php foreach ($choices[$key] as $id => $name): ?>
           <option value="<?= html($id) ?>"<?= (string) $value === (string) $id ? ' selected' : '' ?>><?= html($name) ?></option>
         <?php endforeach ?>

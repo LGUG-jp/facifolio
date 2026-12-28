@@ -43,22 +43,16 @@ function inspectionCatalog(PDO $db, array $park, ?int $editor = null): array
     $people[$item['local_person_id'] ?? 'm' . $item['inspector_person_id']] = $item['inspector_name'];
     $usedTypes[$item['inspection_type_id']] = true;
   }
-  $candidates = array_filter($people, fn($id) => is_int($id), ARRAY_FILTER_USE_KEY);
-  $common = function_exists('personCandidates');
-  if ($common) {
-    $personCandidates = 'personCandidates';
-    $candidates = [];
-    foreach ($personCandidates($db, 'inspector', $department) as $id => $candidate) {
+  $candidates = [];
+  if ($editor !== null) {
+    foreach (personCandidates($db, 'inspector', $department) as $id => $candidate) {
       $candidates['m' . $id] = $candidate['name'];
     }
   }
-  if (function_exists('masterCandidates')) {
-    $masterCandidates = 'masterCandidates';
-    $allowed = $masterCandidates($db, 'inspection_type', $department);
-    $types = array_intersect_key($types, $allowed + $usedTypes);
-    foreach (array_diff_key($types, $allowed) as $id => $item) {
-      $types[$id]['active'] = 0;
-    }
+  $allowed = masterCandidates($db, 'inspection_type', $department);
+  $types = array_intersect_key($types, $allowed + $usedTypes);
+  foreach (array_diff_key($types, $allowed) as $id => $item) {
+    $types[$id]['active'] = 0;
   }
 
   // 公園全体は画面上だけ 0 と表す。設備の履歴とは別に先行登録を検出する。
@@ -81,13 +75,11 @@ function inspectionCatalog(PDO $db, array $park, ?int $editor = null): array
       'revision' => implode('-', [$row['version'], $row['type_version'], $last[$id] ?? 0]),
     ];
   }
-  if (function_exists('masterCandidates')) {
-    $allowed = $masterCandidates($db, 'playground_type', $department);
-    $used = array_flip(array_filter(array_column($targets, 'playground_type_id')));
-    $playgrounds = array_intersect_key($playgrounds, $allowed + $used);
-    foreach (array_diff_key($playgrounds, $allowed) as $id => $item) {
-      $playgrounds[$id]['active'] = 0;
-    }
+  $allowed = masterCandidates($db, 'playground_type', $department);
+  $used = array_flip(array_filter(array_column($targets, 'playground_type_id')));
+  $playgrounds = array_intersect_key($playgrounds, $allowed + $used);
+  foreach (array_diff_key($playgrounds, $allowed) as $id => $item) {
+    $playgrounds[$id]['active'] = 0;
   }
   $targets[0] = [
     'label' => '公園全体', 'status' => 'active', 'group' => 'park', 'playground_type_id' => null,
@@ -114,7 +106,7 @@ function inspectionCatalog(PDO $db, array $park, ?int $editor = null): array
       }
     }
   }
-  return compact('department', 'types', 'playgrounds', 'people', 'candidates', 'common', 'targets',
+  return compact('department', 'types', 'playgrounds', 'people', 'candidates', 'targets',
     'departments', 'confirmation', 'editor');
 }
 
@@ -263,13 +255,10 @@ function validateInspection(PDO $db, int $parkId, array $input, array $catalog, 
     throw new HttpError(422, '有効な点検種別を選択してください。', 'type');
   }
   $person = $input['person'] ?? '';
-  if ($catalog['common'] && $person === '') {
+  if ($person === '') {
     throw new HttpError(422, '点検者を選択してください。', 'person');
   }
-  $name = textField($input, 'inspector', '点検者', required: $person === '');
-  if ($person !== '') {
-    $name = $catalog['candidates'][$person] ?? throw new HttpError(404, '対象が見つかりません。');
-  }
+  $name = $catalog['candidates'][$person] ?? throw new HttpError(404, '対象が見つかりません。');
   $department = inspectionCandidate($catalog['departments'], $date);
   $values = $errors = [];
   $latest = $db->prepare("SELECT inspected_on, inspection_type_name, inspector_name, duration_minutes,
@@ -344,16 +333,11 @@ function insertInspections(PDO $db, array $park, array $targets, array $data, ar
     VALUES (?, ?, ?, ?, ?, ?)')->execute([...$scope, $park['id'], $hash, $now]);
   $batch = (int) $db->lastInsertId();
   $person = $data['person'];
-  if ($person === '') {
-    $db->prepare('INSERT INTO inspection_persons(name) VALUES (?)')->execute([$data['name']]);
-    $person = $db->lastInsertId();
-  }
   $insert = $db->prepare('INSERT INTO inspections(batch_id, facility_id, equipment_id, inspected_on, inspection_type_id,
     inspector_person_id, local_person_id, inspector_name, duration_minutes, result_code, finding, action_taken, department_id_at_event,
     department_name_at_event, type_id_at_event, type_name_at_event, inspection_type_name, snapshot_source,
     confirmation_reference, confirmed_by, created_by, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-  $common = str_starts_with($person, 'm');
   foreach ($data['values'] as $id => $row) {
     $target = $targets[$id];
     if ($row['playground'] !== '') {
@@ -368,7 +352,7 @@ function insertInspections(PDO $db, array $park, array $targets, array $data, ar
     $snapshot = $row['snapshot'];
     $insert->execute([
       $batch, $park['id'], $id ?: null, $data['date'], $data['type']['id'],
-      $common ? substr($person, 1) : null, $common ? null : $person, $data['name'], $row['minutes'],
+      substr($person, 1), null, $data['name'], $row['minutes'],
       $row['result'], $row['finding'], $row['action'], $snapshot['department_id_at_event'],
       $snapshot['department_name_at_event'], $snapshot['type_id_at_event'], $snapshot['type_name_at_event'],
       $data['type']['name'], $snapshot['snapshot_source'], $snapshot['confirmation_reference'], $snapshot['confirmed_by'], $user, $now,

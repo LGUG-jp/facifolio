@@ -17,8 +17,8 @@ function fieldInputLabels(array $input): array
     }
   }
   foreach ($input as $key => $_) {
-    if (preg_match('/\A(field|state|revision)_([1-9][0-9]*)\z/', (string) $key, $match)) {
-      $labels[$key] = '項目ID ' . $match[2] . ['field' => ' の値', 'state' => ' の状態', 'revision' => ' の版'][$match[1]];
+    if (preg_match('/\A(field|state|revision|datatype)_([1-9][0-9]*)\z/', (string) $key, $match)) {
+      $labels[$key] = '項目ID ' . $match[2] . ['field' => ' の値', 'state' => ' の状態', 'revision' => ' の版', 'datatype' => ' の型'][$match[1]];
     }
   }
   return $labels;
@@ -155,7 +155,8 @@ function validateField(array $input, array $definition, ?array $old, bool $allow
 }
 
 // 登録と変更で同じ検証を使う。未送信の既存値、旧種別の項目、無効な項目は書き換えない。
-function ledgerChanges(array $definitions, ?int $type, array $input, ?array $existing = null): array
+// 台帳への書込み前に呼び、設定競合だけは監査を確定してから呼出元で例外にする。
+function ledgerChanges(PDO $db, int $userId, array $definitions, ?int $type, array $input, ?array $existing = null): array|HttpError
 {
   // PHP の入力変数数上限で末尾が切れたフォームは、一部だけ保存しない。
   if (isset($input['fields_start']) && !isset($input['fields_end'])) {
@@ -174,15 +175,21 @@ function ledgerChanges(array $definitions, ?int $type, array $input, ?array $exi
       }
       continue;
     }
-    if (($input["revision_$id"] ?? '') !== (string) $d['version']) {
-      throw new HttpError(409, '項目の設定が変わりました。入力内容と新しい設定を確認してください。', "field_$id", reason: 'VERSION_CONFLICT');
+    $revision = $input["revision_$id"] ?? '';
+    if ($revision !== (string) $d['version'] || ($input["datatype_$id"] ?? $d['data_type']) !== $d['data_type']) {
+      audit($db, $userId, 'fields.definition_conflict', $id, [
+        'field_id' => $id, 'entity' => $d['target_entity'],
+        'expected_version' => preg_match('/\A[0-9]+\z/', $revision) ? (int) $revision : null,
+        'version' => $d['version'],
+      ]);
+      return new HttpError(409, '項目の設定が変わりました。入力内容と新しい設定を確認してください。', "field_$id", reason: 'VERSION_CONFLICT');
     }
     $new = validateField($input, $d, $old, $allowMissing);
     if ($new !== $old) $changes[$id] = $new;
   }
   foreach ($input as $key => $value) {
-    if (!preg_match('/\A(field|state|revision)_/', (string) $key)) continue;
-    if (!preg_match('/\A(field|state|revision)_([1-9][0-9]*)\z/', $key, $match)) {
+    if (!preg_match('/\A(field|state|revision|datatype)_/', (string) $key)) continue;
+    if (!preg_match('/\A(field|state|revision|datatype)_([1-9][0-9]*)\z/', $key, $match)) {
       throw new HttpError(422, '項目IDを確認してください。');
     }
     if (isset($eligible[$match[2]])) continue;
@@ -190,7 +197,7 @@ function ledgerChanges(array $definitions, ?int $type, array $input, ?array $exi
     if (isset($definitions[$match[2]])) {
       $saved = $existing['values'][$match[2]] ?? [];
       $unchanged = match ($match[1]) {
-        'revision' => true,
+        'revision', 'datatype' => true,
         'field' => $value === ($saved['value_raw'] ?? (string) ($saved['option_id'] ?? '')),
         'state' => $value === ($saved['value_state'] ?? 'entered'),
       };
@@ -258,7 +265,8 @@ function saveLedgerFields(PDO $db, array $input): void
     }
     $classes = $entity === 'facility' ? parkClassifications($db, $park['department_id'], $input, $park) : [];
     $type = $entity === 'equipment' ? $row['type_master_id'] : $classes['type_master_id'];
-    $changes = ledgerChanges($form['definitions'], $type, $input, $form);
+    $changes = ledgerChanges($db, $user['id'], $form['definitions'], $type, $input, $form);
+    if ($changes instanceof HttpError) return $changes;
     $before = array_intersect_key($row, $classes);
     if (!$changes && $classes === $before) {
       throw new HttpError(422, '変更する内容を入力してください。');

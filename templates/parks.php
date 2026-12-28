@@ -27,7 +27,7 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
       <?php if ($selected): ?><a href="#detail">選択中の公園へ</a><?php endif ?>
     </details>
     <?php if (!empty($v['missingFields'])): ?>
-      <details>
+      <details class="missing-fields">
         <summary>必須項目未入力（<?= count($v['missingFields']) ?>件）</summary>
         <?php foreach ($v['missingFields'] as $missing):
           $anchor = $missing['equipment_id'] === null ? '#detail' : '#equipment-' . $missing['equipment_id'];
@@ -80,6 +80,7 @@ $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
         <?php $entity = 'facility'; $row = $selected; require __DIR__ . '/fields-detail.php' ?>
       </dl>
       <?php $fieldsUrl = '/?page=fields&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']); ?>
+      <?php $inspectionScope = '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']) ?>
       <div class="actions">
         <?php if ($v['inspectionRole']): ?>
           <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope) ?>">点検履歴</a>

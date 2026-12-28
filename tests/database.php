@@ -94,7 +94,8 @@ function testDatabase(string $root): void
   migrate($old);
   $park = findPark($old, 1, 11);
   dbCheck($park['version'] === 7 && $park['name'] === '旧公園' && $park['type_master_id'] === null, '未設定の分類は推測しない');
-  dbCheck($old->query('SELECT * FROM equipments ORDER BY id')->fetchAll() === $prior
+  dbCheck($old->query('SELECT * FROM equipments ORDER BY id')->fetchAll() === array_map(
+    static fn(array $row) => $row + ['playground_type_id' => null], $prior)
     && parkEquipment($old, 1, 13)[0]['origin_equipment'] === 21, '再試行後に移設元を参照');
   dbCheck(count(fieldHistory($old, 1, 11)['equipment'][21]) === 1 && !fieldHistory($old, 2, 11),
     '表示可能な所管の移行時スナップショットだけを一度記録');
@@ -113,7 +114,8 @@ function testDatabase(string $root): void
   expectDbFailure(fn() => transaction($old, fn() => addStandardMasters($old, 'park', $standard,
     ['park.ftype.block','park.ftype.district'])), '別キー同名を拒否', HttpError::class);
   dbCheck(count(masterCandidates($old, 'facility_type', 1)) === 1, '標準設定の衝突時に他の項目の追加も取消');
-  dbCheck(count(masterCandidates($old, 'inspection_type', 1)) === 1 && !masterCandidates($old, 'inspection_type', 2)
+  dbCheck(count(masterCandidates($old, 'inspection_type', 1)) === count(parkDefaults()['park']['inspection_type']) + 1
+    && !masterCandidates($old, 'inspection_type', 2)
     && array_keys(personCandidates($old, 'inspector', 1)) === [1, 2] && array_keys(personCandidates($old, 'inspector', 2)) === [2]
     && array_keys(personCandidates($old, 'worker', 1)) === [1], '点検・作業の候補を役割と部署で分離');
   $templates = parkDefaults();

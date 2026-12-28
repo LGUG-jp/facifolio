@@ -12,6 +12,7 @@ const sources = [
   'src/masters.php', 'src/master-settings.php', 'src/fields.php', 'src/sharing.php',
   'templates/master-settings.php', 'templates/fields.php', 'templates/fields-form.php',
   'templates/fields-detail.php', 'templates/field-history.php', 'templates/sharing.php',
+  'migrations/0005_inspections.sql', 'public/assets/inspections.js', 'src/inspections.php', 'templates/inspections.php',
   'public/index.php', 'public/web.config', 'public/assets/app.css', 'public/assets/edit.js',
   'public/assets/ledger.js', 'public/assets/equipment.js',
   'src/auth.php', 'src/bootstrap.php', 'src/database.php', 'src/parks.php', 'src/setup.php',
