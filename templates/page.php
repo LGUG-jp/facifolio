@@ -40,6 +40,7 @@ function renderPage(string $page, array $v): void
     'repair-grants' => '修繕履歴の訂正・取消権限',
     'repairs' => $labelDomain . 'の修繕履歴',
     'inspections' => '点検を登録',
+    'inspection-coverage' => '所管の点検率と未点検一覧',
     'inspection-history' => '点検履歴',
     'work-settings' => '作業日誌の権限設定',
     'equipment-settings' => !isset($v['settings']['targets']['grant']) ? '原資料確認の設定'
@@ -118,7 +119,7 @@ function renderPage(string $page, array $v): void
       </form>
     <?php endif ?>
   </header>
-  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) || in_array($page, ['equipment-batch', 'work-history', 'repairs'], true) ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
+  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) || in_array($page, ['equipment-batch', 'work-history', 'repairs', 'inspection-coverage'], true) ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
     <?php if (isset($steps[$page])): ?>
       <ol class="steps" aria-label="初期設定の進行状況">
         <?php foreach ($steps as $id => $label): ?>
@@ -184,6 +185,8 @@ function renderPage(string $page, array $v): void
       <?php require __DIR__ . '/work-log.php' ?>
     <?php elseif ($page === 'work-history'): ?>
       <?php require __DIR__ . '/work-history.php' ?>
+    <?php elseif ($page === 'inspection-coverage'): ?>
+      <?php require __DIR__ . '/inspection-coverage.php' ?>
     <?php elseif ($page === 'inspections' || $page === 'inspection-history'): ?>
       <?php require __DIR__ . '/inspections.php' ?>
     <?php elseif ($page === 'equipment'): ?>

@@ -10,6 +10,8 @@ function check(value, reason) {
 const scope = '&department_id=1&id=1'
 const entry = 'inspections' + scope
 const history = 'inspection-history' + scope
+const coverage = 'inspection-coverage&department_id=1'
+const play = coverage + '&group=play'
 const count = () => Number(sql('SELECT count(*) FROM inspections'))
 const payload = async (actor, ids, changes = {}) => {
   const { body } = await actor(entry)
@@ -114,6 +116,33 @@ try {
   check(summary.includes('8 / 10件（80%）') && summary.includes('公園全体　1 / 1件') && summary.includes('その他の設備　1 / 1件')
     && summary.indexOf('異常なし') < summary.indexOf('要経過観察'), '最新と履歴、対象別の重複排除')
   check((await request(history + '&target=11')).body.includes('点検履歴（1件）'), '遊具以外も保持')
+  const period = '&from=2026-03-31&to=2026-03-31'
+  const dashboard = await viewer(coverage + period)
+  check((await viewer('parks&department_id=1')).body.includes('所管の点検率と未点検一覧')
+    && dashboard.status === 200 && dashboard.body.includes('公園全体の未点検（1件）')
+    && dashboard.body.includes('公園2') && dashboard.body.includes('8 / 10件') && dashboard.body.includes('80%')
+    && !dashboard.body.includes('権限外公園'), '閲覧者が所管内の公園と遊具の点検率を別に確認')
+  const drill = dashboard.body.match(/href="([^"]+)" aria-label="遊具の未点検を表示"/)[1]
+    .replaceAll('&amp;', '&').split('#')[0].split('?page=')[1]
+  const pending = (await viewer(drill)).body
+  check(drill.includes(period) && pending.includes('遊具の未点検（2件）')
+    && pending.includes('設備名9（') && pending.includes('設備名10（') && !pending.includes('設備名1（')
+    && !pending.includes('設備名12'), '件数リンクで日付を引き継ぎ未点検の2件だけを表示')
+  const targetLink = pending.match(/href="\/\?page=(inspection-history[^"]+)"/)[1].replaceAll('&amp;', '&')
+  check(targetLink.includes('target=9') && targetLink.includes(period) && (await viewer(targetLink)).body.includes('点検履歴（0件）'),
+    '明細から同じ条件で点検履歴を照合')
+  const completed = (await request(play + '&show=all')).body
+  check(completed.includes('遊具の全対象（10件）') && completed.includes('異常なし') && !completed.includes('要経過観察')
+    && completed.includes('8 / 10件'), '同日再点検は最後の結果だけを表示し分子は増やさない')
+  check((await request(coverage + '&group=other')).body.includes('その他の設備の未点検（0件）')
+    && (await request(play + '&from=2026-04-01')).body.includes('遊具の未点検（10件）'), '一般設備の点検と年度境界')
+  check((await request(play + '&status=retired')).body.includes('対象なし')
+    && !(await request(play + '&status=retired')).body.includes('0 / 0'), '撤去済み設備がない場合の分母0')
+  const invalidPeriod = await request(play + '&from=2026-04-01&to=2026-03-31')
+  check(invalidPeriod.status === 422 && invalidPeriod.body.includes('href="#to"')
+    && invalidPeriod.body.includes('value="2026-04-01"') && !invalidPeriod.body.includes('区分別の点検率'), '期間逆転時は集計を出さない')
+  check((await request('inspection-coverage&department_id=2')).status === 404
+    && (await request(play + '&show=bad')).status === 404, '他部署・不正な指定を拒否')
   const stale = await payload(request, [9, 2])
   const first = await payload(other, [2])
   check((await post(request, stale)).status === 200 && (await post(other, first)).status === 200
@@ -143,6 +172,9 @@ try {
   check((await save(old)).error === 'DELETED_CONFLICT' && count() === 12, '保存前の移設で取消')
   check((await request(history + '&target=1')).body.includes('点検履歴（2件）')
     && (await request('inspection-history&department_id=1&id=2&target=13')).body.includes('点検履歴（0件）'), '過去の所属を維持')
+  const retired = (await request(play + '&status=retired&show=all')).body
+  check(retired.includes('設備名1（設備ID 1）') && retired.includes('1 / 1件')
+    && (await request(play + '&status=active')).body.includes('遊具の未点検（3件）'), '撤去済みの履歴は旧公園で集計し移設後の新しい個体を未点検とする')
   const incoming = await payload(request, [13], { id: '2', rows: JSON.stringify([
     { target: '13', revision: '1-1-0', result: 'normal', source: 'unknown' },
   ]) })
@@ -228,6 +260,9 @@ try {
   const pendingEquipment = await payload(request, [9])
   check((await post(request, pendingEquipment)).status === 200, '設備の利用停止前に点検を確認')
   sql("INSERT INTO feature_limits VALUES ('park','equipment',1)")
+  const parkDashboard = await request(coverage)
+  check(parkDashboard.status === 200 && !parkDashboard.body.includes('遊具') && !parkDashboard.body.includes('設備')
+    && (await request(play)).status === 404, '設備停止後は集計と明細の両方から設備を除外')
   const parkForm = await request(entry)
   const parkReport = await request(history)
   check(parkForm.status === 200 && parkForm.body.includes('data-target="0"') && !parkForm.body.includes('設備名')
@@ -246,6 +281,7 @@ try {
   for (const department of ['1', 'NULL']) {
     sql(`INSERT INTO feature_limits VALUES ('park','inspection',${department})`)
     const ledger = await request('parks' + scope)
+    check(!ledger.body.includes('inspection-coverage') && (await viewer(coverage)).status === 404, '点検停止中は集計の入口も直接参照も不可')
     check(ledger.status === 200 && !ledger.body.includes('点検を登録') && !ledger.body.includes('点検履歴')
       && (await request(entry)).status === 404 && (await viewer(history)).status === 404
       && (await request(history)).status === 404, `台帳の権限があっても点検停止中は登録画面・履歴を開けない ${department}`)
@@ -279,6 +315,14 @@ try {
   sql('UPDATE facilities SET department_id=2 WHERE id=1')
   check((await request(history)).status === 404 && (await save(batch)).status === 404
     && !(await request('inspection-history&department_id=1&id=2')).body.includes('点検員甲'), '所管変更後の履歴・再送・候補を拒否')
+  check(!(await request(play)).body.includes('公園1（'), '他所管へ移った公園は集計対象外')
+  sql(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<51)
+    INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at)
+    SELECT 'park',1,'追加公園','追加公園',1,'2026-01-01' FROM n`)
+  const firstPage = (await viewer(coverage + '&show=all')).body
+  const secondPage = (await viewer(coverage + '&show=all&start=51')).body
+  check(firstPage.includes('1～50件目') && firstPage.includes('start=51') && secondPage.includes('51～52件目')
+    && secondPage.includes('start=1') && (secondPage.match(/の点検履歴/g) || []).length === 2, '同名公園も台帳ID順で50件ずつ照合')
   console.log('inspections: ' + checks + ' 件検証')
 } finally {
   await app.dispose()

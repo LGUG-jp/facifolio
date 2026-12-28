@@ -472,3 +472,71 @@ function inspectionRequest(PDO $db, array $input): array
   unset($_SESSION['inspection_previews'][$input['key']]);
   return $result;
 }
+
+// 点検履歴と同じく、現所管の台帳行を分母とする。対象ごとの最新の有効記録だけを結合する。
+function inspectionCoverage(PDO $db, array &$view, array $input): void
+{
+  $unit = positiveId($input['department_id'] ?? '');
+  $access = inspectionAccess($db, $view['user']['id']);
+  if (!isset($access[$unit])) throw new HttpError(404, '対象が見つかりません。');
+  $equipment = featureEnabled($db, $unit, 'park', 'equipment');
+  $groups = ['park' => '公園全体'];
+  if ($equipment) $groups += ['play' => '遊具', 'other' => 'その他の設備'];
+  $group = $input['group'] ?? 'park';
+  $status = $input['status'] ?? '';
+  $show = $input['show'] ?? 'missing';
+  if (!isset($groups[$group]) || !in_array($show, ['all','missing'], true)
+      || !in_array($status, $equipment ? ['', 'active', 'retired'] : [''], true)) {
+    throw new HttpError(404, '対象が見つかりません。');
+  }
+  $view['department'] = $access[$unit]['name'];
+  $view['input'] = $input;
+  $view += compact('groups', 'group', 'unit', 'status', 'show', 'equipment');
+  $from = equipmentDate($input, 'from', '開始日');
+  $to = equipmentDate($input, 'to', '終了日');
+  if ($from && $to && $from > $to) {
+    throw new HttpError(422, '終了日は開始日以降にしてください。', 'to');
+  }
+  $params = ['unit' => $unit];
+  $targets = "SELECT id AS park_id, name AS park_name, 'park' AS category,
+      NULL AS equipment_id, NULL AS equipment_name, NULL AS equipment_status FROM parks";
+  if ($equipment) {
+    $targets .= " UNION ALL SELECT p.id, p.name,
+      CASE WHEN m.semantic_role='playground_target' THEN 'play' ELSE 'other' END,
+      e.id, e.name, e.status FROM parks p JOIN equipments e ON e.facility_id=p.id
+      JOIN master_items m ON m.id=e.type_master_id AND m.domain='park' AND m.category='equipment_type'";
+    if ($status !== '') {
+      $targets .= ' WHERE e.status=:status';
+      $params['status'] = $status;
+    }
+  }
+  $period = '';
+  if ($from) {
+    $period .= ' AND i.inspected_on>=:from';
+    $params['from'] = $from;
+  }
+  if ($to) {
+    $period .= ' AND i.inspected_on<=:to';
+    $params['to'] = $to;
+  }
+  $query = $db->prepare("WITH parks AS (SELECT id,name FROM facilities WHERE department_id=:unit AND domain='park'),
+    targets AS ($targets)
+    SELECT t.*, latest.inspected_on, latest.result_code FROM targets t
+    LEFT JOIN inspections latest ON latest.id=(
+      SELECT i.id FROM inspections i WHERE i.facility_id=t.park_id AND i.equipment_id IS t.equipment_id
+        AND i.record_status='active' $period ORDER BY i.inspected_on DESC,i.id DESC LIMIT 1
+    ) ORDER BY t.park_name,t.park_id,t.equipment_id");
+  $query->execute($params);
+  $totals = $done = array_fill_keys(array_keys($groups), 0);
+  $offset = positiveId($input['start'] ?? '1') - 1;
+  $rows = [];
+  $count = 0;
+  foreach ($query as $row) {
+    $key = $row['category'];
+    ++$totals[$key];
+    if ($row['inspected_on'] !== null) ++$done[$key];
+    if ($key !== $group || ($show === 'missing' && $row['inspected_on'] !== null)) continue;
+    if (++$count > $offset && count($rows) < 50) $rows[] = $row;
+  }
+  $view += compact('totals', 'done', 'rows', 'count', 'offset', 'from', 'to');
+}
