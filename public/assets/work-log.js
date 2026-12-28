@@ -338,7 +338,9 @@ rows.addEventListener('paste', event => {
   for (const [i, line] of grid.entries()) {
     const row = rows.rows[start + i]
     const values = row ? valuesOf(row) : { facility_id: '' }
-    if (row && !values.facility_id && first !== 0) return problem((start + i + 1) + '行目の公園を選択してください。', field(row, 'facility_id'))
+    if (first !== 0 && !values.facility_id) {
+      return problem((start + i + 1) + '行目の公園を選択してください。', row ? field(row, 'facility_id') : anchor)
+    }
     for (const [j, raw] of line.entries()) {
       const key = columns[first + j]
       const error = reason => problem((start + i + 1) + '行目 ' + labels[key] + '：' + reason, row ? field(row, key) : anchor)

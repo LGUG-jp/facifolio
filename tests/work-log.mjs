@@ -355,10 +355,18 @@ try {
   for (const field of ['facility_id=301', 'person_id=14', 'work_type_id=3']) {
     check((await request(history + '&' + field)).status === 404, '履歴の権限外IDを拒否 ' + field)
   }
+  sql('UPDATE work_correction_grants SET allowed=1,facility_id=300,fiscal_year=2025 WHERE user_id=1')
+  const priorGrant = sql('SELECT revision FROM work_correction_grants WHERE user_id=1')
+  check((await other('work-settings')).body.includes('対象の台帳ID 300 ／ 2025年度'), '移管前の訂正対象を設定画面に表示')
   sql('UPDATE facilities SET department_id=2 WHERE id=300')
   check((await save(batch)).status === 404 && count() === 3, '再送で起点以外の公園も再認可')
   await totals({}, 2, 120, 0)
+  check(!(await other('work-settings')).body.includes('対象の台帳ID 300')
+    && sql(`SELECT count(*) FROM work_correction_grants WHERE user_id=1 AND allowed=0
+      AND facility_id IS NULL AND fiscal_year IS NULL AND revision<>'${priorGrant}'`) === '1',
+  '移管で訂正資格と対象範囲を解除し、移管前の設定画面を失効させる')
   sql('UPDATE facilities SET department_id=1 WHERE id=300')
+  check((await request('work-log&department_id=1&id=300&log_id=3')).status === 403, '再移管で過去の訂正資格は復活しない')
   sql("INSERT INTO feature_limits VALUES ('park','equipment',1)")
   check(!(await request(entry)).body.includes('架空器具9') && (await save(batch)).status === 404, '設備機能停止後の候補と再送')
   check(await impact(type) === '1', '設備の非表示をマスタの影響件数にも適用')

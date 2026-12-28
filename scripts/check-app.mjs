@@ -30,7 +30,7 @@ for (const [command, script, group, minimum] of [
   [process.execPath, 'tests/sharing.mjs', 'sharing', 42],
   [process.execPath, 'tests/inspections.mjs', 'inspections', 82],
   [process.execPath, 'tests/inspection-table.mjs', 'inspection-table', 23],
-  [process.execPath, 'tests/work-log.mjs', 'work-log', 153],
+  [process.execPath, 'tests/work-log.mjs', 'work-log', 156],
   [process.execPath, 'tests/recovery.mjs', 'recovery', 21],
 ]) {
   const result = execFileSync(command, [script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })

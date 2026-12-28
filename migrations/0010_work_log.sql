@@ -96,6 +96,15 @@ BEGIN
   SELECT NEW.user_id, NEW.department_id WHERE NEW.role = 'staff';
 END;
 
+-- 同じ部署に戻っても、移管前の訂正資格と設定画面を再利用させない。
+CREATE TRIGGER work_department_changed AFTER UPDATE OF department_id ON facilities
+WHEN NEW.department_id <> OLD.department_id
+BEGIN
+  UPDATE work_correction_grants
+  SET allowed = 0, facility_id = NULL, fiscal_year = NULL, revision = lower(hex(randomblob(16)))
+  WHERE facility_id = OLD.id;
+END;
+
 CREATE UNIQUE INDEX work_equipment_parent ON equipments(id, facility_id);
 CREATE TABLE work_logs (
   id INTEGER PRIMARY KEY,
