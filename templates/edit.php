@@ -9,11 +9,30 @@ $invalid = $error?->field === 'name';
   <?php if (isset($v['department'])): ?> ／ <?= html($v['department']) ?><?php endif ?>
 </p>
 <?php if ($latest): ?>
-  <section class="comparison" aria-label="<?= html($labelDomain) ?>名の比較">
-    <div><h2>保存されている<?= html($labelDomain) ?>名</h2><p><?= html($latest['name']) ?></p></div>
-    <div><h2>あなたの入力</h2><p><?= html($edit['name']) ?></p></div>
+  <?php
+  $labels = ['name' => $labelDomain . '名'] + LEDGER_ATTRIBUTES;
+  if ($domain === 'facility') {
+    $labels += ['type_master_id' => '施設種別', 'area_master_id' => '地域', 'management_category_id' => '管理区分'];
+  }
+  ?>
+  <section class="comparison" aria-label="現在の版と入力の比較">
+    <?php foreach (['保存済み' => $latest, 'あなたの入力' => $edit] as $caption => $record): ?>
+      <div><h2><?= $caption ?></h2>
+        <?php foreach ($labels as $key => $label):
+          $value = (string) ($record[$key] ?? '');
+          if ($key !== 'name' && (string) ($latest[$key] ?? '') === (string) ($edit[$key] ?? '')) continue;
+          if ($key === 'status') $value = LEDGER_STATUSES[$value] ?? $value;
+          if ($key === 'daily') $value = ['対象外', '対象'][$value] ?? $value;
+          if (isset(PARK_CLASSIFICATIONS[$key]) && $value !== '') {
+            $value = ($v['fieldForm']['choices'][$key][$value] ?? '利用できません') . '（ID ' . $value . '）';
+          }
+          ?>
+          <p><?= html($label) ?>　<?= html($value === '' ? '未入力' : $value) ?></p>
+        <?php endforeach ?>
+      </div>
+    <?php endforeach ?>
   </section>
-  <p>先に保存された内容を確認してから、<?= html($labelDomain) ?>名を修正してください。</p>
+  <p>名称と内容が異なる項目を表示しています。先に保存された内容を確認してから、入力を修正してください。</p>
 <?php endif ?>
 <div class="alert" role="alert" tabindex="-1" hidden id="unknown">
   <p>応答が届かず、保存結果がわかりません。先に<?= html($labelDomain) ?>詳細を確認してください。</p>
@@ -27,6 +46,9 @@ $invalid = $error?->field === 'name';
   <?php endforeach ?>
   <input type="hidden" name="q" value="<?= html($v['q']) ?>">
   <input type="hidden" name="layout" value="<?= html($v['layout']) ?>">
+  <?php foreach ($v['backFilters'] as $param => $value): ?>
+    <input type="hidden" name="<?= html($param) ?>" value="<?= html($value) ?>">
+  <?php endforeach ?>
   <div class="field">
     <label for="name"><?= html($labelDomain) ?>名<span class="required">必須</span></label>
     <input type="text" id="name" name="name" value="<?= html($edit['name']) ?>" required
@@ -34,10 +56,14 @@ $invalid = $error?->field === 'name';
     <small id="hint-name">100文字以内</small>
     <?php if ($invalid): ?><strong class="invalid" id="error-name"><?= html($error->getMessage()) ?></strong><?php endif ?>
   </div>
+  <?php $input = $edit; require __DIR__ . '/ledger-attributes.php' ?>
+  <?php if (isset($v['fieldForm'])): ?>
+    <?php $fieldForm = $v['fieldForm']; require __DIR__ . '/fields-form.php' ?>
+  <?php endif ?>
   <?php if ($latest): ?>
     <div class="choice">
       <input type="checkbox" id="reviewed" required>
-      <label for="reviewed">版 <?= html($latest['version']) ?> の<?= html($labelDomain) ?>名を確認し、入力した内容で置き換えます</label>
+      <label for="reviewed">版 <?= html($latest['version']) ?> の内容を確認し、入力した内容で置き換えます</label>
     </div>
   <?php endif ?>
   <div class="actions">
@@ -46,6 +72,8 @@ $invalid = $error?->field === 'name';
       <p>保存していない変更は失われます。</p>
       <a href="/?page=<?= html($v['detail']) ?>#detail">変更を破棄して最新の詳細を開く</a>
     </details>
-    <button><?= $error?->status === 503 ? '再試行' : '変更を保存' ?></button>
+    <?php if ($error?->reason !== 'DELETED_CONFLICT'): ?>
+      <button><?= $error?->status === 503 ? '再試行' : '変更を保存' ?></button>
+    <?php endif ?>
   </div>
 </form>

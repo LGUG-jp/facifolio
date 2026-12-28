@@ -321,11 +321,20 @@ function settingImpact(PDO $db, int $actor, array $state, array $change, bool $c
     || ($field['target_entity'] ?? null) === 'equipment';
   $feature = $inspection ? 'inspection' : ($equipment ? 'equipment' : 'ledger');
   $departments = array_keys(domainAccess($db, $actor, 'park', $feature));
-  if (!$departments) {
-    return [$impact, []];
+  $scopes = [];
+  if ($departments) $scopes['park'] = $departments;
+  if (in_array($kind, ['area', 'management_type'], true)) {
+    $facilities = array_keys(domainAccess($db, $actor, 'facility'));
+    if ($facilities) $scopes['facility'] = $facilities;
   }
-  $slots = implode(',', array_fill(0, count($departments), '?'));
-  $scope = "f.domain='park' AND f.department_id IN ($slots)";
+  if (!$scopes) return [$impact, []];
+  $clauses = [];
+  foreach ($scopes as $domain => $allowed) {
+    $slots = implode(',', array_fill(0, count($allowed), '?'));
+    $clauses[] = "(f.domain='$domain' AND f.department_id IN ($slots))";
+  }
+  $scope = '(' . implode(' OR ', $clauses) . ')';
+  $departments = array_merge(...array_values($scopes));
   $count = static function (string $sql, array $params) use ($db): int {
     $query = $db->prepare("SELECT count(*) FROM $sql");
     $query->execute($params);
@@ -340,7 +349,7 @@ function settingImpact(PDO $db, int $actor, array $state, array $change, bool $c
     $params = $target ? [...$departments, $target] : $departments;
     if ($kind === 'field') {
       // 必須化して是正できるのは現役の台帳だけ。保存済みの値と履歴は撤去済みも含める。
-      $editable = $equipment ? " AND e.status='active'" : '';
+      $editable = $equipment ? " AND e.status='active'" : " AND f.status<>'retired'";
       $impact['対象台帳'] = $count("$from WHERE $scope$type$editable", $params);
       $impact['うち未入力'] = $count("$from WHERE $scope$type$editable
         AND NOT EXISTS (SELECT 1 FROM custom_field_values WHERE $link AND field_id=?)", [...$params, $id]);
@@ -386,7 +395,7 @@ function settingImpact(PDO $db, int $actor, array $state, array $change, bool $c
       }
     }
   }
-  return [$impact, $departments];
+  return [$impact, isset($scopes['facility']) ? $scopes : $departments];
 }
 
 function saveMasterSetting(PDO $db, int $actor, array $state, array $change): void

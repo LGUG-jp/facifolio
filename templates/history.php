@@ -6,7 +6,7 @@ $history = $v['history'];
 <p><?= html($v['department']) ?> ／ <?= html($labelDomain) ?>管理</p>
 <form method="get" action="/" class="search">
   <input type="hidden" name="page" value="history">
-  <?php foreach ($v['back'] as $param => $value): ?>
+  <?php foreach ($v['back'] + $v['backFilters'] as $param => $value): ?>
     <input type="hidden" name="<?= html($param) ?>" value="<?= html($value) ?>">
   <?php endforeach ?>
   <input type="hidden" name="domain" value="<?= html($domain) ?>">
@@ -25,4 +25,4 @@ $history = $v['history'];
     <?php endforeach ?>
   </ul>
 <?php endforeach ?>
-<a href="/?page=<?= html($listPage . '&' . http_build_query($v['back'], '', '&', PHP_QUERY_RFC3986)) ?>">台帳に戻る</a>
+<a href="/?page=<?= html($listPage . ledgerSuffix($v['back'] + $v['filters'])) ?>">台帳に戻る</a>

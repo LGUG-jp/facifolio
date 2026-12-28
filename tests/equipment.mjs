@@ -94,6 +94,10 @@ try {
     { quantity: '-3' }, { quantity: '1.5' }, { type_master_id: '2' }, { transferred_on: '2026-02-28' }, { equipment_id: '1' }]) {
     check((await save({ ...data, ...patch })).status === 422, `不正な新設内容を拒否 ${Object.keys(patch)[0]}`)
   }
+  sql("UPDATE facilities SET status='retired' WHERE id=1")
+  check((await save(data)).error === 'DELETED_CONFLICT' && (await request(form(1, 'new'))).status === 409,
+    '入力中に公園が廃止されたら新設・再表示を停止')
+  sql("UPDATE facilities SET status='active' WHERE id=1")
   const first = await save({ ...data, continue: '1', q: '公園', layout: '01-42' })
   check(first.status === 303 && first.location === '/?page=equipment&mode=new&department_id=1&id=1'
     + '&q=' + encodeURIComponent('公園') + '&layout=01-42', '連続新設で対象公園・検索条件・一覧の位置を維持')
@@ -132,6 +136,10 @@ try {
     check((await save({ ...transfer, ...patch })).status === 422, `移設の業務検証 ${Object.keys(patch)[0]}`)
   }
   check((await save({ ...transfer, destination_id: '4' })).status === 404 && (await save({ ...transfer, id: '2' })).status === 404, '他部署と公園の取り違えを拒否')
+  sql("UPDATE facilities SET status='retired' WHERE id=2")
+  check(!(await request(form(1, 'move', 1))).body.includes('公園2') && (await save(transfer)).error === 'DELETED_CONFLICT'
+    && sql('SELECT status FROM equipments WHERE id=1') === 'active', '廃止された移設先を候補から外し旧設備を維持')
+  sql("UPDATE facilities SET status='active' WHERE id=2")
   const revoke = { ...grant, allow: '0', revision: hidden((await admin(settings)).body, 'revision') }
   check((await admin(settings, revoke)).status === 303 && (await admin(settings, grant)).status === 409, '古い許可画面の再利用を拒否')
   const denied = await save(transfer)
@@ -147,8 +155,9 @@ try {
     && sql('SELECT count(*) FROM equipments') === '2', '監査失敗時は撤去から一括取消')
   sql('DROP TRIGGER audit_failure')
   for (const lock of ['IMMEDIATE', 'EXCLUSIVE']) {
-    const busy = await app.withLock(lock, () => save(transfer))
+    const busy = await app.withLock(lock, () => save({ ...transfer, back_area: '5', back_group: 'area' }))
     check(busy.status === 503 && key(busy) === transfer.key && busy.body.includes(transfer.reason)
+      && hidden(busy.body, 'back_area') === '5' && busy.body.includes('name="back_group" value="area"')
       && (lock !== 'EXCLUSIVE' || !busy.body.includes(data.name)), `設備移設のロック超過時に入力を保持 ${lock}`)
   }
   const saved = await save(transfer)

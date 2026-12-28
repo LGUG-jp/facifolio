@@ -195,6 +195,18 @@ try {
   const fieldPreview = await prepare({ ...field, target_entity: 'equipment', name: '灯数', target_type_id: equipment })
   check(fieldPreview.body.includes('閲覧権限がないため') && !fieldPreview.body.includes('対象台帳</dt>')
     && (await admin(page, commit(fieldPreview))).status === 303, '設備の台帳件数を開示せず項目定義を保存可能')
+  sql("INSERT INTO template_applications VALUES ('facility',1,'2026-01-01','setup',1,'fixture')")
+  sql(`INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at,area_master_id)
+    VALUES ('facility',1,'会館','会館',1,'2026-01-01',2)`)
+  const region = { kind: 'area', id: '2', expected_version: '1', name: '地区' }
+  const parkOnly = await prepare(region)
+  check(parkOnly.body.includes('登録済み台帳</dt><dd>0 件'), '公園だけの閲覧者に同じ部署の施設件数を開示しない')
+  sql("INSERT INTO user_department_roles VALUES (1,1,'facility','viewer')")
+  const both = await prepare(region)
+  check(both.body.includes('登録済み台帳</dt><dd>1 件') && both.body.includes('分類履歴</dt><dd>1 件'),
+    '共通分類の影響件数に閲覧できる施設と履歴を含める')
+  sql("UPDATE facilities SET area_master_id=NULL WHERE domain='facility'")
+  check((await admin(page, commit(both))).error === 'VERSION_CONFLICT', '施設側での利用変更も確定前に照合')
   const parkPreview = commit(await prepare({ name: '公園停止前' }))
   sql("INSERT INTO feature_limits VALUES ('park','ledger',NULL)")
   check((await admin(page)).status === 403 && (await admin(page, parkPreview)).status === 403

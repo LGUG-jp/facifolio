@@ -13,6 +13,7 @@ function fieldInputLabels(array $input): array
   $labels = [];
   foreach (PARK_CLASSIFICATIONS as $key => [, $label]) {
     if (isset($input[$key])) {
+      if ($key === 'type_master_id' && ($input['domain'] ?? '') === 'facility') $label = '施設種別';
       $labels[$key] = $key === 'type_master_id' && isset($input['mode']) ? '設備種別ID' : $label . 'ID';
     }
   }
@@ -24,13 +25,15 @@ function fieldInputLabels(array $input): array
   return $labels;
 }
 
-function parkClassifications(PDO $db, int $department, array $input, array $park = []): array
+function parkClassifications(PDO $db, int $department, array $input, array $park = [], string $domain = 'park'): array
 {
   $ids = [];
   foreach (PARK_CLASSIFICATIONS as $key => [$category, $label]) {
     $old = $park[$key] ?? null;
     $value = $input[$key] ?? (string) $old;
-    if ($value !== '' && $value !== (string) $old && !isset(masterCandidates($db, $category, $department)[$value])) {
+    if ($category === 'facility_type') $label = DOMAIN_NAMES[$domain] . '種別';
+    if (!is_string($value) || ($value !== '' && $value !== (string) $old
+      && !isset(masterCandidates($db, $category, $department, $domain)[$value]))) {
       throw new HttpError(422, "この部署で利用できる{$label}を選んでください。", $key);
     }
     $ids[$key] = $value === '' ? null : (int) $value;
@@ -63,12 +66,11 @@ function fieldForm(PDO $db, string $entity, array $types, array $values = []): a
   return compact('entity', 'types', 'definitions', 'values');
 }
 
-function parkFieldForm(PDO $db, array $departments, array $input, array $park = [], array $values = []): array
+function ledgerChoices(PDO $db, string $domain, array $departments, int|string $department, array $park = []): array
 {
-  $department = $park['department_id'] ?? ($input['department_id'] ?? array_key_first($departments));
   $choices = [];
   foreach (PARK_CLASSIFICATIONS as $key => [$category]) {
-    $rows = isset($departments[$department]) ? masterCandidates($db, $category, (int) $department) : [];
+    $rows = isset($departments[$department]) ? masterCandidates($db, $category, (int) $department, $domain) : [];
     $choices[$key] = array_column($rows, 'name', 'id');
     if ($category === 'area') {
       foreach ($rows as $id => $row) {
@@ -82,6 +84,13 @@ function parkFieldForm(PDO $db, array $departments, array $input, array $park = 
       $choices[$key][$park[$key]] = $park[$key . '_name'] . '（現在の分類・新規利用不可）';
     }
   }
+  return $choices;
+}
+
+function parkFieldForm(PDO $db, array $departments, array $input, array $park = [], array $values = []): array
+{
+  $department = $park['department_id'] ?? ($input['department_id'] ?? array_key_first($departments) ?? '');
+  $choices = ledgerChoices($db, 'park', $departments, $department, $park);
   return fieldForm($db, 'facility', $choices['type_master_id'], $values) + compact('choices', 'park', 'department');
 }
 
@@ -251,7 +260,8 @@ function saveLedgerFields(PDO $db, array $input): void
         'entity' => $entity, 'reason' => 'DELETED_CONFLICT',
         'expected_version' => (int) ($input['expected_version'] ?? 0), 'version' => $row['version'],
       ]);
-      return new HttpError(409, '撤去済みの設備は変更できません。', reason: 'DELETED_CONFLICT');
+      $message = $entity === 'equipment' ? '撤去済みの設備は変更できません。' : '廃止済みの公園は変更できません。';
+      return new HttpError(409, $message, reason: 'DELETED_CONFLICT');
     }
     $version = positiveId($input['expected_version'] ?? '');
     if ($version !== $row['version']) {
@@ -315,7 +325,7 @@ function missingLedgerFields(PDO $db, int $department): array
 {
   $query = $db->prepare("WITH targets AS (
     SELECT 'facility' AS entity, id AS park_id, NULL AS equipment_id, name, type_master_id
-      FROM facilities WHERE domain = 'park' AND department_id = ?
+      FROM facilities WHERE domain = 'park' AND department_id = ? AND status <> 'retired'
     UNION ALL
     SELECT 'equipment', f.id, e.id, e.name, e.type_master_id
       FROM facilities f JOIN equipments e ON e.facility_id = f.id

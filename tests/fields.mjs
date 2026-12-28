@@ -42,7 +42,8 @@ try {
   sql("INSERT INTO custom_field_options(field_id,label,is_active) VALUES (6,'広域',1),(6,'廃止候補',0),(6,'区域',1)")
   const form = await request('new&department_id=1')
   check(form.status === 200 && form.body.includes('街区公園') && form.body.includes('直営') && !form.body.includes('便器数')
-    && form.body.indexOf('面積') < form.body.indexOf('備考') && !form.body.includes('廃止候補'), '公園の分類、順序と有効な候補')
+    && form.body.indexOf('for="field_2">面積') >= 0 && form.body.indexOf('for="field_2">面積') < form.body.indexOf('for="field_1">備考')
+    && !form.body.includes('廃止候補'), '公園の分類、順序と有効な候補')
   const park = {
     ...credentials(form), fields_start: '1', fields_end: '1', department_id: '1', name: '中央', type_master_id: '1', area_master_id: '3', management_category_id: '4',
     field_1: '南<口>', field_2: '123456789012345678.123', field_3: '0', field_4: '2024-02-29', field_5: '00:00', field_6: '1', field_7: 'false',
@@ -69,7 +70,7 @@ try {
   delete incomplete.fields_end
   check((await request('new', incomplete)).status === 422, '入力途中で打ち切られたフォームは保存しない')
   sql('INSERT INTO master_hidden VALUES (1,1)')
-  check(!(await request('new&department_id=1')).body.includes('面積') && (await request('new', park)).status === 422,
+  check(!(await request('new&department_id=1')).body.includes('name="field_2"') && (await request('new', park)).status === 422,
     '表示後に部署非表示となった種別の新規使用を拒否')
   sql('DELETE FROM master_hidden')
   check((await request('new', { ...park, revision_2: '2' })).error === 'VERSION_CONFLICT', '設定版の照合')
@@ -105,9 +106,11 @@ try {
   const clear = { ...none, ...credentials(await request(edit)), expected_version: '3', state_3: 'clear' }
   check((await post(clear)).status === 303 && sql('SELECT COUNT(*) FROM custom_field_values WHERE field_id=3') === '0'
     && sql('SELECT COUNT(*) FROM field_value_history WHERE field_id=3') === '4', '未入力は行なし、消去履歴は維持')
+  sql(`INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at,type_master_id,status)
+    VALUES ('park',1,'旧広場','旧広場',1,'2026-01-01',1,'retired')`)
   sql("UPDATE custom_field_definitions SET version=2,is_required=1 WHERE id=3")
   check((await request(edit)).body.includes('必須項目未入力') && (await request(detail)).body.includes('必須項目未入力（1件）'),
-    '既存の空欄は是正対象として表示')
+    '既存の空欄は是正対象として表示し、同じ種別でも廃止済みの公園は除く')
   const pending = { ...credentials(await request(edit)), department_id: '1', id: '3', expected_version: '4',
     field_3: '', revision_3: '2', field_1: '是正待ち', revision_1: '1' }
   check((await post(pending)).status === 303, '未入力を維持した他項目変更')

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 $park = $v['park'];
 $catalog = $v['catalog'];
-$scope = ['department_id' => $park['department_id'], 'id' => $park['id'], 'q' => $v['q'], 'layout' => $v['layout']];
+$scope = ['department_id' => $park['department_id'], 'id' => $park['id'], 'q' => $v['q'], 'layout' => $v['layout']] + $v['backFilters'];
 $equipmentEnabled = $catalog['equipmentEnabled'];
 $groups = $equipmentEnabled ? ['play' => '遊具', 'park' => '公園全体', 'other' => 'その他の設備'] : ['park' => '公園全体'];
 $options = static function (array $items, string $selected = ''): void {

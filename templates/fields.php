@@ -11,7 +11,7 @@ $blocked = ($row['status'] ?? '') === 'retired' || $error?->reason === 'IDEMPOTE
 $hidden = [
   'id' => $park['id'], 'department_id' => $park['department_id'], 'q' => $v['q'], 'layout' => $v['layout'],
   'key' => $v['key'], 'expected_version' => $conflict ? $row['version'] : ($input['expected_version'] ?? $row['version']),
-];
+] + $v['backFilters'];
 if ($equipment) $hidden['equipment_id'] = $row['id'];
 ?>
 <p><?= html($park['department']) ?> ／ <?= html($park['name']) ?>（台帳ID <?= html($park['id']) ?>）</p>

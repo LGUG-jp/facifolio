@@ -33,6 +33,12 @@ try {
   const initial = await payload([bench, lamp])
   check((await save(initial)).status === 409 && !count(), '確認を省いて確定できない')
   check((await post({ ...initial, csrf: '' })).status === 403, '確認時のCSRF対策')
+  const retiring = await payload([bench])
+  check((await post(retiring)).status === 200, '廃止前の登録内容を確認')
+  sql("UPDATE facilities SET status='retired' WHERE id=1")
+  check((await save(retiring)).error === 'DELETED_CONFLICT' && (await post(initial)).status === 409 && !count(),
+    '確認後に廃止された公園では一括確定も再確認も不可')
+  sql("UPDATE facilities SET status='active' WHERE id=1")
   for (const department_id of ['1', '2']) {
     const outside = { ...initial, department_id, id: '3' }
     const responses = [await request(`equipment-batch&department_id=${department_id}&id=3`), await post(outside), await save(outside)]

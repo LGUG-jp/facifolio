@@ -143,6 +143,37 @@ function testDatabase(string $root): void
     && $old->query("SELECT category FROM master_items WHERE template_key='park.itype.test'")->fetchColumn() === 'inspection_type'
     && !$old->query("SELECT id FROM master_items WHERE template_key='park.ptype.test'")->fetchColumn(),
     '遊具・点検の標準分類を確認し、選択したキーだけを展開');
+  dbCheck($park['management_no'] === '' && $park['area_sqm'] === '' && $park['installed_on'] === ''
+    && $park['status'] === 'active' && $park['daily'] === 0, '旧台帳に番号・面積・設置日・日常管理指定を補わない');
+  $old->exec("UPDATE facilities SET management_no='001', status='retired', area_sqm='0' WHERE id=11;
+    INSERT INTO template_applications VALUES ('facility', 1, '2026-01-01', 'setup', 1, 'test');
+    INSERT INTO master_items(domain,category,template_key,name) VALUES ('facility','facility_type','facility.local.hall','会館');
+    INSERT INTO facilities(id,domain,department_id,name,search_name,created_by,created_at,type_master_id,management_no,area_sqm)
+      VALUES (14,'facility',1,'施設','施設',1,'2026-01-01',last_insert_rowid(),'001','12345678901234567890.0100')");
+  $facility = findPark($old, 1, 14, 'facility');
+  dbCheck(findPark($old, 1, 11)['area_sqm'] === '0' && $facility['area_sqm'] === '12345678901234567890.0100',
+    '空欄とゼロを区別し面積の桁と末尾のゼロを保持');
+  dbCheck($facility['type_master_id_name'] === '会館'
+    && ledgerChoices($old, 'facility', [1 => '施設課'], 1)['type_master_id'] === [$facility['type_master_id'] => '会館'],
+    '施設種別だけを施設の候補と詳細に表示');
+  expectDbFailure(fn() => parkClassifications($old, 1, ['type_master_id' => (string) $facility['type_master_id']]),
+    '施設種別を公園に指定できない', HttpError::class);
+  $old->exec('UPDATE facilities SET type_master_id=NULL WHERE id=14');
+  dbCheck($old->query('SELECT type_name FROM classification_history WHERE facility_id=14 ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)
+    === ['会館', null], '施設も登録時と分類解除時の履歴を保持');
+  expectDbFailure(fn() => $old->exec("UPDATE facilities SET department_id=2, management_no='001' WHERE id=13"),
+    '別部署でも同領域の廃止済み管理番号を再利用できない', PDOException::class);
+  foreach (["status='unknown'", 'daily=2', "area_sqm='-1'", "area_sqm='1.2.3'", "installed_on='2025-02-29'"] as $invalid) {
+    expectDbFailure(fn() => $old->exec("UPDATE facilities SET $invalid WHERE id=13"),
+      '台帳の不正値を拒否: ' . $invalid, PDOException::class);
+  }
+  $old->exec('INSERT INTO ledger_preferences(user_id,department_id,facility_id,favorite) VALUES (1,1,11,1)');
+  expectDbFailure(fn() => $old->exec('INSERT INTO ledger_preferences VALUES (1,1,11,0,NULL)'),
+    '個人設定の二重登録を拒否', PDOException::class);
+  expectDbFailure(fn() => $old->exec('INSERT INTO ledger_preferences VALUES (1,1,13,2,NULL)'),
+    'お気に入りに真偽値以外を登録できない', PDOException::class);
+  expectDbFailure(fn() => $old->exec('INSERT INTO ledger_preferences VALUES (1,1,999,1,NULL)'),
+    '存在しない台帳の個人設定を拒否', PDOException::class);
   dbCheck(!$old->query('PRAGMA foreign_key_check')->fetchAll(), '移行後の参照整合性');
 
   $path = createConfig($root . '/data', true);

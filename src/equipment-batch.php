@@ -85,6 +85,7 @@ function processEquipmentBatch(PDO $db, array $input, array $rows, bool $save): 
     return ['saved' => $prior['saved']];
   }
 
+  requireEquipmentDestination($park);
   $proof = ['request' => $hash, 'park' => hash('sha256', serialize($park)), 'types' => []];
   $preview = $_SESSION['equipment_previews'][$key] ?? null;
   if ($save && ($preview['request'] ?? null) !== $hash) {

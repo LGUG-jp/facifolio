@@ -5,7 +5,7 @@ $equipment = $v['equipment'];
 $park = $equipment['park'];
 $types = $equipment['types'];
 $detail = '/?page=' . $v['detail'] . '#detail';
-$scope = ['department_id' => $park['department_id'], 'id' => $park['id'], 'q' => $v['q'], 'layout' => $v['layout']];
+$scope = ['department_id' => $park['department_id'], 'id' => $park['id'], 'q' => $v['q'], 'layout' => $v['layout']] + $v['backFilters'];
 $columns = [
   'name' => ['label' => '設備名', 'required' => true],
   'type_master_id' => ['label' => '設備種別', 'required' => true, 'options' => array_column($types, 'name', 'id')],

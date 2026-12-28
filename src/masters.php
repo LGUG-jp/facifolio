@@ -17,13 +17,14 @@ function masterDomain(string $category): string
 }
 
 // 呼出元が認可した所管の新規候補。過去の参照には候補の絞り込みを使わない。
-function masterCandidates(PDO $db, string $category, int $department): array
+function masterCandidates(PDO $db, string $category, int $department, string $domain = 'park'): array
 {
   $query = $db->prepare('SELECT m.* FROM master_items m
     WHERE domain = ? AND category = ? AND active = 1 AND (department_id IS NULL OR department_id = ?)
       AND NOT EXISTS (SELECT 1 FROM master_hidden h WHERE h.master_id = m.id AND h.department_id = ?)
     ORDER BY sort_order, id');
-  $query->execute([masterDomain($category), $category, $department, $department]);
+  $scope = $category === 'facility_type' && $domain === 'facility' ? 'facility' : masterDomain($category);
+  $query->execute([$scope, $category, $department, $department]);
   $rows = array_column($query->fetchAll(), null, 'id');
   if ($category === 'area') {
     foreach ($rows as $id => $row) {
