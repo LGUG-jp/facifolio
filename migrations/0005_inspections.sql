@@ -1,3 +1,31 @@
+CREATE TABLE inspection_confirmation_grants (
+  user_id INTEGER NOT NULL,
+  department_id INTEGER NOT NULL,
+  domain TEXT NOT NULL DEFAULT 'park' CHECK (domain = 'park'),
+  allowed INTEGER NOT NULL DEFAULT 0 CHECK (allowed IN (0, 1)),
+  revision TEXT NOT NULL DEFAULT (lower(hex(randomblob(16)))),
+  PRIMARY KEY (user_id, department_id, domain),
+  FOREIGN KEY (user_id, department_id, domain) REFERENCES user_department_roles ON DELETE CASCADE
+);
+
+INSERT INTO inspection_confirmation_grants(user_id, department_id)
+SELECT user_id, department_id FROM user_department_roles WHERE domain = 'park' AND role = 'staff';
+
+CREATE TRIGGER start_inspection_confirmation_scope AFTER INSERT ON user_department_roles
+WHEN NEW.domain = 'park' AND NEW.role = 'staff'
+BEGIN
+  INSERT INTO inspection_confirmation_grants(user_id, department_id) VALUES (NEW.user_id, NEW.department_id);
+END;
+
+CREATE TRIGGER change_inspection_confirmation_scope AFTER UPDATE OF role ON user_department_roles
+WHEN NEW.domain = 'park' AND NEW.role != OLD.role
+BEGIN
+  DELETE FROM inspection_confirmation_grants
+  WHERE user_id = OLD.user_id AND department_id = OLD.department_id AND domain = OLD.domain;
+  INSERT INTO inspection_confirmation_grants(user_id, department_id)
+  SELECT NEW.user_id, NEW.department_id WHERE NEW.role = 'staff';
+END;
+
 -- 導入済みの公園領域に不足する標準項目だけを追加する。既存 ID と適用記録は維持する。
 WITH defaults(key, category, label) AS (VALUES
   ('park.ptype.slide','playground_type','すべり台'),
@@ -66,3 +94,72 @@ CREATE TABLE inspections (
 );
 CREATE UNIQUE INDEX inspection_batch_target ON inspections(batch_id, ifnull(equipment_id,0));
 CREATE INDEX inspection_history ON inspections(facility_id, equipment_id, inspected_on, id);
+
+ALTER TABLE inspections ADD COLUMN confirmation_reference TEXT;
+ALTER TABLE inspections ADD COLUMN confirmed_by INTEGER REFERENCES users CHECK (
+  (snapshot_source = 'confirmed' AND confirmed_by IS NOT NULL AND confirmed_by = created_by
+    AND confirmation_reference IS NOT NULL AND length(confirmation_reference) BETWEEN 1 AND 100
+    AND department_name_at_event IS NOT NULL AND (equipment_id IS NULL OR type_name_at_event IS NOT NULL))
+  OR (snapshot_source != 'confirmed' AND confirmed_by IS NULL AND confirmation_reference IS NULL)
+);
+
+-- JST の変更日を一意にし、次の変更日を含まない期間として読む。同日の変更は最終値だけを残す。
+-- 既存台帳の登録日や設備の設置日は所管・種別を確認した日ではない。
+CREATE TABLE inspection_department_history (
+  facility_id INTEGER NOT NULL REFERENCES facilities ON DELETE CASCADE,
+  effective_from TEXT NOT NULL,
+  department_id INTEGER NOT NULL REFERENCES departments,
+  name TEXT NOT NULL,
+  PRIMARY KEY (facility_id, effective_from)
+);
+CREATE TABLE inspection_type_history (
+  equipment_id INTEGER NOT NULL REFERENCES equipments ON DELETE CASCADE,
+  effective_from TEXT NOT NULL,
+  type_id INTEGER NOT NULL REFERENCES master_items,
+  name TEXT NOT NULL,
+  PRIMARY KEY (equipment_id, effective_from)
+);
+INSERT INTO inspection_department_history
+SELECT f.id, date('now','+9 hours'), d.id, d.name FROM facilities f
+JOIN departments d ON d.id=f.department_id WHERE f.domain='park';
+INSERT INTO inspection_type_history
+SELECT e.id, date('now','+9 hours'), m.id, m.name FROM equipments e
+JOIN master_items m ON m.id=e.type_master_id WHERE m.domain='park';
+
+CREATE TRIGGER inspection_department_start AFTER INSERT ON facilities WHEN NEW.domain='park'
+BEGIN
+  INSERT INTO inspection_department_history
+  SELECT NEW.id, date('now','+9 hours'), id, name FROM departments WHERE id=NEW.department_id;
+END;
+CREATE TRIGGER inspection_department_change AFTER UPDATE OF department_id ON facilities
+WHEN NEW.domain='park' AND NEW.department_id != OLD.department_id
+BEGIN
+  INSERT INTO inspection_department_history
+  SELECT NEW.id, date('now','+9 hours'), id, name FROM departments WHERE id=NEW.department_id
+  ON CONFLICT(facility_id,effective_from) DO UPDATE SET department_id=excluded.department_id, name=excluded.name;
+END;
+CREATE TRIGGER inspection_department_rename AFTER UPDATE OF name ON departments WHEN NEW.name != OLD.name
+BEGIN
+  INSERT INTO inspection_department_history
+  SELECT id, date('now','+9 hours'), NEW.id, NEW.name FROM facilities WHERE domain='park' AND department_id=NEW.id
+  ON CONFLICT(facility_id,effective_from) DO UPDATE SET name=excluded.name;
+END;
+CREATE TRIGGER inspection_type_start AFTER INSERT ON equipments
+BEGIN
+  INSERT INTO inspection_type_history
+  SELECT NEW.id, date('now','+9 hours'), id, name FROM master_items WHERE id=NEW.type_master_id AND domain='park';
+END;
+CREATE TRIGGER inspection_type_change AFTER UPDATE OF type_master_id ON equipments
+WHEN NEW.type_master_id != OLD.type_master_id
+BEGIN
+  INSERT INTO inspection_type_history
+  SELECT NEW.id, date('now','+9 hours'), id, name FROM master_items WHERE id=NEW.type_master_id AND domain='park'
+  ON CONFLICT(equipment_id,effective_from) DO UPDATE SET type_id=excluded.type_id, name=excluded.name;
+END;
+CREATE TRIGGER inspection_type_rename AFTER UPDATE OF name ON master_items
+WHEN NEW.domain='park' AND NEW.category='equipment_type' AND NEW.name != OLD.name
+BEGIN
+  INSERT INTO inspection_type_history
+  SELECT id, date('now','+9 hours'), NEW.id, NEW.name FROM equipments WHERE type_master_id=NEW.id
+  ON CONFLICT(equipment_id,effective_from) DO UPDATE SET name=excluded.name;
+END;

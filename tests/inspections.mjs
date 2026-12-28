@@ -15,10 +15,10 @@ const payload = async (actor, ids, changes = {}) => {
   const { body } = await actor(entry)
   const rows = ids.map(id => ({
     target: String(id), revision: body.match(new RegExp('data-target="' + id + '"[^>]*data-revision="([0-9-]+)"'))?.[1],
-    result: 'normal', finding: '', action: '', minutes: '', playground: '',
+    result: 'normal', finding: '', action: '', minutes: '', playground: '', source: 'unknown',
   }))
   return { key: hidden(body, 'key'), csrf: hidden(body, 'csrf'), department_id: '1', id: '1', type: '3',
-    inspector: '点検員甲', inspected_on: '2026-03-31', rows: JSON.stringify(rows), confirmed: '1', ...changes }
+    inspector: '点検員甲', inspected_on: '2026-03-31', rows: JSON.stringify(rows), ...changes }
 }
 const post = (actor, data, action = 'preview') => actor('inspections', { ...data, action })
 const save = (data, actor = request) => post(actor, data, 'save')
@@ -98,6 +98,9 @@ try {
     '指摘・対応・点検者・時間とHTMLエスケープ')
   check((await request(history + '&playground=5&type=3&person=1')).body.includes('点検履歴（1件）'), '独立した絞り込み')
   check((await request(history + '&from=2026-04-01')).body.includes('0 / 10件（0%）'), '年度境界')
+  const reversed = await request(history + '&type=3&from=2026-04-01&to=2026-03-31')
+  check(reversed.status === 422 && reversed.body.includes('href="#to"') && reversed.body.includes('value="3" selected>日常点検')
+    && reversed.body.includes('value="2026-04-01"') && !reversed.body.includes('検索条件に合う最新結果'), '期間エラーでも絞り込みを保持')
   check((await request('inspection-history&department_id=1&id=2&group=play')).body.includes('対象なし'), '分母0')
   const staleType = JSON.parse((await post(request, {
     ...batch, key: hidden((await request(entry)).body, 'key'),
@@ -138,17 +141,88 @@ try {
   check((await save(old)).error === 'DELETED_CONFLICT' && count() === 12, '保存前の移設で取消')
   check((await request(history + '&target=1')).body.includes('点検履歴（2件）')
     && (await request('inspection-history&department_id=1&id=2&target=13')).body.includes('点検履歴（0件）'), '過去の所属を維持')
-  const incoming = await payload(request, [13], { id: '2', rows: JSON.stringify([{ target: '13', revision: '1-1-0', result: 'normal' }]) })
+  const incoming = await payload(request, [13], { id: '2', rows: JSON.stringify([
+    { target: '13', revision: '1-1-0', result: 'normal', source: 'unknown' },
+  ]) })
   check((await post(request, incoming)).status === 422 && sql('SELECT playground_type_id FROM equipments WHERE id=13') === '5',
     '移設前の点検を新公園に登録できず種別を引き継ぐ')
+  const beforeMove = { ...incoming, inspected_on: '2026-04-10', inspector: '移設先の点検員', person: '' }
+  check((await post(request, beforeMove)).status === 200 && (await save(beforeMove)).status === 200, '再移設前の点検')
   const moveAgain = await request('equipment&department_id=1&id=2&mode=move&equipment_id=13')
   const unknownDate = { ...transfer, id: '2', equipment_id: '13', destination_id: '1', transferred_on: '',
     expected_version: hidden(moveAgain.body, 'expected_version'), key: hidden(moveAgain.body, 'key') }
   check((await request('equipment', unknownDate)).status === 303, '日付不明の再移設')
   const back = await payload(request, [14])
   check((await post(request, back)).status === 422
-    && (await post(request, { ...back, inspected_on: '2026-04-01' })).status === 200,
-    '直近の移設日が不明でも、同じ所管でたどれる移設日より前に登録しない')
+    && (await post(request, { ...back, inspected_on: '2026-04-01' })).status === 422
+    && (await post(request, { ...back, inspected_on: '2026-04-10' })).status === 200,
+    '移設日不明でも旧所属での最終点検日を下限とし、当日は許可する')
+  const moveBack = await request('equipment' + scope + '&mode=move&equipment_id=14')
+  check((await request('equipment', { ...transfer, equipment_id: '14', key: hidden(moveBack.body, 'key'),
+    expected_version: hidden(moveBack.body, 'expected_version'), transferred_on: '2026-04-09' })).status === 422,
+    '移設日不明でも旧所属での点検より前には再移設しない')
+  // 架空の変更日を固定し、実行日とは独立に導入前・境界・改名後を確認する。
+  sql("UPDATE inspection_department_history SET effective_from='2026-01-01' WHERE facility_id=1")
+  sql("UPDATE inspection_type_history SET effective_from='2026-01-01' WHERE equipment_id=9")
+  sql("UPDATE departments SET name='現公園課' WHERE id=1")
+  sql("UPDATE master_items SET name='現器具' WHERE id=1")
+  sql("UPDATE inspection_department_history SET effective_from='2026-02-01' WHERE facility_id=1 AND name='現公園課'")
+  sql("UPDATE inspection_type_history SET effective_from='2026-02-01' WHERE equipment_id=9 AND name='現器具'")
+  const before = await payload(request, [9, 0], { inspected_on: '2026-01-31' })
+  const prior = JSON.parse((await post(request, before)).body).targets
+  check(prior[9].snapshot.snapshot_source === 'historical' && prior[9].snapshot.type_name_at_event === '改名した器具'
+    && prior[0].snapshot.department_name_at_event === '公園課' && !prior[0].snapshot.type_name_at_event,
+  '自動適用は変更日前日まで旧名称、公園は所管のみ')
+  const boundary = { ...before, inspected_on: '2026-02-01' }
+  const now = JSON.parse((await post(request, boundary)).body).targets
+  check(now[9].snapshot.type_name_at_event === '現器具' && now[0].snapshot.department_name_at_event === '現公園課'
+    && (await save(boundary)).status === 200, '変更当日は新しい履歴、手動の不明指定は無効')
+  const retro = await payload(request, [9, 10, 0], { inspected_on: '2025-12-31' })
+  check((await post(request, changeRow(retro, 0, { source: '' }))).status === 422
+    && (await post(request, changeRow(retro, 0, { source: 'historical' }))).status === 422,
+  '導入前は根拠の選択が必須で履歴を捏造できない')
+  const explicit = { source: 'confirmed', department_name_at_event: '旧緑地係', type_name_at_event: '旧器具',
+    confirmation_reference: '控え<01>', confirmed_by: '2' }
+  const mixed = changeRow(changeRow(retro, 0, { source: 'estimated' }), 1, explicit)
+  const priorCount = count()
+  check(!form.body.includes('原資料で確認') && (await post(request, mixed)).status === 403
+    && (await save(mixed)).status === 403 && count() === priorCount, '通常職員の原資料確認を一括でも拒否')
+  sql('UPDATE inspection_confirmation_grants SET allowed=1 WHERE user_id=1')
+  check((await request(entry)).body.includes('原資料で確認')
+    && (await post(request, changeRow(mixed, 1, { confirmation_reference: ' ' }))).status === 422
+    && (await post(request, changeRow(mixed, 1, { type_name_at_event: '' }))).status === 422
+    && (await post(request, changeRow(mixed, 1, { department_name_at_event: '' }))).status === 422,
+  '別資格でのみ表示し参照番号と当時名称を検証')
+  const partial = await payload(request, [10], { inspected_on: '2026-01-31' })
+  const unknownType = JSON.parse((await post(request, partial)).body).targets[10].snapshot
+  const confirmedType = JSON.parse((await post(request, changeRow(partial, 0, explicit))).body).targets[10].snapshot
+  check(unknownType.department_name_at_event === '公園課' && unknownType.type_name_at_event === null
+    && confirmedType.department_name_at_event === '公園課' && confirmedType.type_name_at_event === '旧器具',
+  '履歴のある所管は不明・原資料確認で上書きせず、種別だけを補う')
+  const review = JSON.parse((await post(request, mixed)).body).targets
+  check(review[9].snapshot.snapshot_source === 'estimated' && review[9].snapshot.department_name_at_event === '公園課'
+    && review[9].snapshot.type_name_at_event === '改名した器具' && review[10].snapshot.confirmed_by === 1
+    && review[0].snapshot.snapshot_source === 'unknown' && !review[0].snapshot.department_name_at_event,
+  '最古の推定候補・原資料・不明を行別に確認')
+  sql('UPDATE inspection_confirmation_grants SET allowed=0 WHERE user_id=1')
+  check((await save(mixed)).status === 403 && count() === priorCount, '確認後の資格失効で全件取消')
+  sql("UPDATE inspection_confirmation_grants SET allowed=1, revision='new' WHERE user_id=1")
+  check((await save(mixed)).status === 409 && (await post(request, mixed)).status === 200
+    && (await save(mixed)).status === 200 && (await save(mixed)).status === 200 && count() === priorCount + 3,
+  '再付与後は全件再確認、同内容の再送で重複なし')
+  check((await save(changeRow(mixed, 1, { confirmation_reference: '別資料' }))).error === 'IDEMPOTENCY_CONFLICT',
+    '根拠を変えた再送を拒否')
+  check(sql(`SELECT count(*) FROM inspections i JOIN audit_events a ON a.target_id=i.id AND a.action='inspection.create'
+    WHERE i.snapshot_source='confirmed' AND i.confirmed_by=1 AND i.created_by=1 AND i.department_id_at_event IS NULL
+      AND i.type_id_at_event IS NULL AND i.department_name_at_event='旧緑地係' AND i.type_name_at_event='旧器具'
+      AND i.confirmation_reference='控え<01>' AND json_extract(a.details,'$.confirmation_reference')=i.confirmation_reference
+      AND json_extract(a.details,'$.confirmed_by')=1 AND json_extract(a.details,'$.inspected_on')='2025-12-31'`) === '1',
+  '当時の名称と参照番号、実際の入力者・確認者、業務日を保存し監査')
+  const evidence = (await request(history)).body
+  check(['旧緑地係', '控え&lt;01&gt;', '確認者ID 1', '推定', '履歴あり', '当時情報不明'].every(text => evidence.includes(text)),
+    '履歴で根拠別に表示し参照番号をエスケープ')
+  sql('UPDATE inspection_confirmation_grants SET allowed=0 WHERE user_id=1')
+  check((await save(mixed)).status === 403, '保存済みでも再送時に原資料確認資格を再検証')
   sql("UPDATE master_items SET name='変更後',active=0 WHERE id=3")
   check((await request(history + '&type=3')).body.includes('日常点検') && (await post(request, old)).status === 422,
     '改名と無効化で過去の表示を維持')
@@ -169,7 +243,7 @@ try {
     $park=findPark($db,1,1);
     $catalog=inspectionCatalog($db,$park);
     if ($catalog['playgrounds'][5]['active'] || $catalog['types'][3]['active']) exit(1);
-    $row=['revision'=>$catalog['targets'][9]['revision'],'result'=>'observe'];
+    $row=['revision'=>$catalog['targets'][9]['revision'],'result'=>'observe','source'=>'unknown'];
     $input=['inspected_on'=>'2026-04-01','type'=>'4','person'=>'m1'];
     $data=validateInspection($db,1,$input,$catalog,[9=>$row]);
     transaction($db,fn()=>insertInspections($db,$park,$catalog['targets'],$data,[1,1,newKey()],'fixture'));

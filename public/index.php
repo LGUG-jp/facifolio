@@ -222,10 +222,10 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       }
       $park = $page === 'inspections' ? editablePark($db, $access, $department, $id) : findPark($db, $department, $id);
       $view['park'] = $park;
-      $view['catalog'] = inspectionCatalog($db, $park);
+      $view['catalog'] = inspectionCatalog($db, $park, $page === 'inspections' ? $user['id'] : null);
       if ($page === 'inspection-history') {
-        $view['records'] = inspectionHistory($db, $park, $view['catalog'], $input);
         $view['input'] = $input;
+        $view['records'] = inspectionHistory($db, $park, $view['catalog'], $input);
       }
       return $page;
     }
@@ -364,6 +364,7 @@ try {
   $canRetry = match ($page) {
     'setup', 'login', 'activate' => in_array($error->status, [401, 403, 422, 429, 503], true),
     'organization' => $error->status === 422,
+    'inspection-history' => isset($view['catalog']) && $error->status === 422 && in_array($error->field, ['from', 'to'], true),
     'edit' => isset($view['detail'], $view['submittedName'], $_POST['expected_version'], $_POST['key'])
       && in_array($error->status, [409, 422, 500, 503], true),
     'equipment' => isset($view['equipment'], $view['key'], $view['mode'], $view['detail']),
@@ -383,7 +384,8 @@ try {
         'name' => '設備名', 'management_no' => '管理番号', 'note' => '備考', 'quantity' => '数量',
         'installed_on' => '当初設置日', 'transferred_on' => '移設日', 'reason' => '理由', 'end_condition' => '終了条件',
         'type_master_id' => '設備種別ID', 'destination_id' => '移設先の台帳ID', 'transfer_rule' => '移設元の記録方法',
-        'record_source' => '移設元の記録', 'allow' => '移設権限の操作', 'user_id' => '対象職員ID',
+        'record_source' => '移設元の記録', 'user_id' => '対象職員ID',
+        'allow' => ($_POST['action'] ?? '') === 'confirmation-grant' ? '原資料確認資格の操作' : '移設権限の操作',
         'sort_order' => '表示順', 'active' => '利用状態',
       ];
       if ($_GET['page'] === 'equipment-type') {

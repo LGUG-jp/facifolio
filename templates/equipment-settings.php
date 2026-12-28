@@ -75,23 +75,30 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
     <?php endif ?>
   </details>
 <?php endforeach ?>
-<h2>職員ごとの移設権限</h2>
+<?php foreach ($settings['targets'] as $action => $targets):
+  $permission = EQUIPMENT_GRANTS[$action]['label'];
+  ?>
+<h2>職員ごとの<?= html($permission) ?></h2>
+<?php if ($action === 'grant'): ?>
 <p>表示した部署が所管する公園間での設備移設（移設元の撤去を含む）を許可または解除します。保存後すぐに反映します。</p>
+<?php else: ?>
+<p>表示した部署が所管する公園の過去の点検を登録するとき、原資料で確認した当時の情報を「確認済み」として登録する資格です。移設権限とは別に設定し、保存後すぐに反映します。</p>
+<?php endif ?>
 <p>終了条件を記入しても自動では解除されません。担当終了や期限到来時に付与責任者が解除してください。理由と終了条件は監査記録に残るため、個人名や秘密情報は記入しないでください。</p>
-<?php if (!$settings['targets']): ?><p>権限を変更できる公園担当職員はいません。</p><?php endif ?>
-<?php foreach ($settings['targets'] as $target):
+<?php if (!$targets): ?><p>権限を変更できる公園担当職員はいません。</p><?php endif ?>
+<?php foreach ($targets as $target):
   $userId = $target['user_id'];
   $department = $target['department_id'];
-  $suffix = "grant-$userId-$department";
+  $suffix = "$action-$userId-$department";
   $operation = $target['allowed'] ? '解除' : '許可';
-  $submitted = ($input['action'] ?? '') === 'grant' && ($input['user_id'] ?? '') === (string) $userId
+  $submitted = ($input['action'] ?? '') === $action && ($input['user_id'] ?? '') === (string) $userId
     && ($input['department_id'] ?? '') === (string) $department;
   ?>
   <details class="defaults"<?= $submitted ? ' open' : '' ?>>
-    <summary><?= html($target['department']) ?>（部署ID <?= html($department) ?>）／ ログイン名：<?= html($target['login']) ?> ／ <?= $target['allowed'] ? '許可済み' : '未許可' ?></summary>
+    <summary><?= html($target['department']) ?>（部署ID <?= html($department) ?>）／ ログイン名：<?= html($target['login']) ?> ／ <?= html($permission) ?>：<?= $target['allowed'] ? '許可済み' : '未許可' ?></summary>
     <form method="post" action="/?page=equipment-settings" class="fields">
       <?php csrfInput() ?>
-      <input type="hidden" name="action" value="grant">
+      <input type="hidden" name="action" value="<?= html($action) ?>">
       <input type="hidden" name="user_id" value="<?= html($userId) ?>">
       <input type="hidden" name="department_id" value="<?= html($department) ?>">
       <input type="hidden" name="allow" value="<?= $target['allowed'] ? '0' : '1' ?>">
@@ -109,7 +116,8 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
         </div>
       <?php endforeach ?>
       <?php $confirmation("confirm-$suffix", "申請者と対象職員の本人確認を行い、{$operation}の範囲と終了条件を確認しました") ?>
-      <div class="actions"><button><?= html($target['login']) ?>の移設権限を<?= html($operation) ?>する</button></div>
+      <div class="actions"><button><?= html($target['login']) ?>の<?= html($permission) ?>を<?= html($operation) ?>する</button></div>
     </form>
   </details>
+<?php endforeach ?>
 <?php endforeach ?>

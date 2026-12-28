@@ -16,7 +16,7 @@ function inspectionAccess(PDO $db, int $user): array
 }
 
 // 呼出側で同一トランザクション内の公園の現所管と権限を確認してから読む。
-function inspectionCatalog(PDO $db, array $park): array
+function inspectionCatalog(PDO $db, array $park, ?int $editor = null): array
 {
   $types = $playgrounds = [];
   foreach ($db->query("SELECT id, category, name, active, version FROM master_items
@@ -93,7 +93,29 @@ function inspectionCatalog(PDO $db, array $park): array
     'label' => '公園全体', 'status' => 'active', 'group' => 'park', 'playground_type_id' => null,
     'revision' => $park['version'] . '-' . ($last[0] ?? 0),
   ];
-  return compact('department', 'types', 'playgrounds', 'people', 'candidates', 'common', 'targets');
+  $departments = [];
+  $confirmation = null;
+  if ($editor !== null) {
+    $query = $db->prepare("SELECT revision FROM inspection_confirmation_grants
+      WHERE user_id=? AND department_id=? AND domain='park' AND allowed=1");
+    $query->execute([$editor, $department]);
+    $confirmation = $query->fetchColumn() ?: null;
+    $query = $db->prepare('SELECT effective_from, department_id AS id, name FROM inspection_department_history
+      WHERE facility_id=? ORDER BY effective_from DESC');
+    $query->execute([$park['id']]);
+    $departments = $query->fetchAll();
+    if ($equipmentEnabled) {
+      $query = $db->prepare("SELECT h.equipment_id, h.effective_from, h.type_id AS id, h.name
+        FROM equipments e JOIN inspection_type_history h ON h.equipment_id=e.id
+        WHERE e.facility_id=? AND e.status='active' ORDER BY e.id, h.effective_from DESC");
+      $query->execute([$park['id']]);
+      foreach ($query as $item) {
+        $targets[$item['equipment_id']]['history'][] = $item;
+      }
+    }
+  }
+  return compact('department', 'types', 'playgrounds', 'people', 'candidates', 'common', 'targets',
+    'departments', 'confirmation', 'editor');
 }
 
 function inspectionHistory(PDO $db, array $park, array $catalog, array $input): array
@@ -112,7 +134,7 @@ function inspectionHistory(PDO $db, array $park, array $catalog, array $input): 
   $from = equipmentDate($input, 'from', '開始日');
   $to = equipmentDate($input, 'to', '終了日');
   if ($from && $to && $from > $to) {
-    throw new HttpError(422, '終了日は開始日以降にしてください。');
+    throw new HttpError(422, '終了日は開始日以降にしてください。', 'to');
   }
   foreach ($targets as $id => $row) {
     if (($group !== 'all' && $group !== $row['group'])
@@ -179,6 +201,60 @@ function inspectionRows(array $input, array $targets): array
   return $selected;
 }
 
+// 新しい順に調べる。該当日より後の最古の値は、明示的に推定を選んだ場合に限り使う。
+function inspectionCandidate(array $history, string $date): ?array
+{
+  foreach ($history as $item) {
+    if ($item['effective_from'] <= $date) {
+      return $item;
+    }
+  }
+  return $history ? $history[array_key_last($history)] : null;
+}
+
+function inspectionSnapshot(array $catalog, int $id, array $row, string $date, ?array $department, array &$issues): array
+{
+  $type = inspectionCandidate($catalog['targets'][$id]['history'] ?? [], $date);
+  $available = $department && (!$id || $type);
+  $knownDepartment = $department && $department['effective_from'] <= $date;
+  $knownType = $type && $type['effective_from'] <= $date;
+  $historical = $knownDepartment && (!$id || $knownType);
+  $source = $historical ? 'historical' : ($row['source'] ?? '');
+  $snapshot = [
+    'snapshot_source' => $source, 'department_id_at_event' => null, 'department_name_at_event' => null,
+    'type_id_at_event' => null, 'type_name_at_event' => null, 'confirmation_reference' => null, 'confirmed_by' => null,
+  ];
+  $estimate = $source === 'estimated' && $available;
+  if ($knownDepartment || $estimate) {
+    $snapshot['department_id_at_event'] = $department['id'];
+    $snapshot['department_name_at_event'] = $department['name'];
+  }
+  if ($knownType || ($id && $estimate)) {
+    $snapshot['type_id_at_event'] = $type['id'];
+    $snapshot['type_name_at_event'] = $type['name'];
+  }
+  if ($source === 'confirmed') {
+    $snapshot['confirmed_by'] = $catalog['editor'];
+    $fields = ['confirmation_reference' => '原資料の参照番号'];
+    if (!$knownDepartment) {
+      $fields['department_name_at_event'] = '当時の所管名';
+    }
+    if ($id && !$knownType) {
+      $fields['type_name_at_event'] = '当時の設備種別名';
+    }
+    foreach ($fields as $key => $label) {
+      try {
+        $snapshot[$key] = textField($row, $key, $label);
+      } catch (HttpError $error) {
+        $issues["$key-$id"] = $error->getMessage();
+      }
+    }
+  } elseif (!$historical && !$estimate && $source !== 'unknown') {
+    $issues["unknown-$id"] = '点検当時の情報の根拠を選択してください。';
+  }
+  return $snapshot;
+}
+
 function validateInspection(PDO $db, int $parkId, array $input, array $catalog, array $rows): array
 {
   $date = equipmentDate($input, 'inspected_on', '点検日') ?? throw new HttpError(422, '点検日を入力してください。', 'inspected_on');
@@ -194,7 +270,7 @@ function validateInspection(PDO $db, int $parkId, array $input, array $catalog, 
   if ($person !== '') {
     $name = $catalog['candidates'][$person] ?? throw new HttpError(404, '対象が見つかりません。');
   }
-  $source = ($input['confirmed'] ?? '') === '1' ? 'confirmed' : 'unknown';
+  $department = inspectionCandidate($catalog['departments'], $date);
   $values = $errors = [];
   $latest = $db->prepare("SELECT inspected_on, inspection_type_name, inspector_name, duration_minutes,
     result_code, finding, action_taken FROM inspections
@@ -222,7 +298,7 @@ function validateInspection(PDO $db, int $parkId, array $input, array $catalog, 
     }
     $moved = $id ? lastTransferDate($db, $target, $catalog['department']) : null;
     if ($date < ($target['installed_on'] ?? '') || $date < ($moved ?? '')) {
-      $issues["select-$id"] ??= '設置日またはこの公園への移設日より前です。';
+      $issues["select-$id"] ??= '設置日、移設日または移設元の点検日より前です。';
     }
     $playground = $row['playground'] ?? '';
     if ($playground !== '' && ($target['group'] !== 'play' || $target['playground_type_id'] !== null
@@ -237,6 +313,7 @@ function validateInspection(PDO $db, int $parkId, array $input, array $catalog, 
       $issues["minutes-$id"] = '時間は0以上の整数（分）で入力してください。';
     }
     $values[$id] = [
+      'snapshot' => inspectionSnapshot($catalog, $id, $row, $date, $department, $issues),
       'playground' => $playground, 'result' => $row['result'] ?? '', 'minutes' => $minutes === '' ? null : (int) $minutes,
     ];
     foreach (['finding' => '指摘', 'action' => '対応'] as $key => $label) {
@@ -256,7 +333,7 @@ function validateInspection(PDO $db, int $parkId, array $input, array $catalog, 
     throw new HttpError($conflicts ? 409 : 422, '入力を確認してください。', array_key_first($errors[0]['issues']),
       $reason, ['errors' => $errors]);
   }
-  return compact('date', 'type', 'person', 'name', 'source', 'values');
+  return compact('date', 'type', 'person', 'name', 'values');
 }
 
 function insertInspections(PDO $db, array $park, array $targets, array $data, array $scope, string $hash): array
@@ -274,9 +351,9 @@ function insertInspections(PDO $db, array $park, array $targets, array $data, ar
   $insert = $db->prepare('INSERT INTO inspections(batch_id, facility_id, equipment_id, inspected_on, inspection_type_id,
     inspector_person_id, local_person_id, inspector_name, duration_minutes, result_code, finding, action_taken, department_id_at_event,
     department_name_at_event, type_id_at_event, type_name_at_event, inspection_type_name, snapshot_source,
-    created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    confirmation_reference, confirmed_by, created_by, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
   $common = str_starts_with($person, 'm');
-  $confirmed = $data['source'] === 'confirmed';
   foreach ($data['values'] as $id => $row) {
     $target = $targets[$id];
     if ($row['playground'] !== '') {
@@ -288,17 +365,18 @@ function insertInspections(PDO $db, array $park, array $targets, array $data, ar
         'after' => ['playground_type_id' => (int) $row['playground'], 'version' => $target['version'] + 1],
       ]);
     }
+    $snapshot = $row['snapshot'];
     $insert->execute([
       $batch, $park['id'], $id ?: null, $data['date'], $data['type']['id'],
       $common ? substr($person, 1) : null, $common ? null : $person, $data['name'], $row['minutes'],
-      $row['result'], $row['finding'], $row['action'], $confirmed ? $department : null,
-      $confirmed ? $park['department'] : null, $confirmed ? ($target['type_master_id'] ?? null) : null,
-      $confirmed ? ($target['type_name'] ?? null) : null, $data['type']['name'], $data['source'], $user, $now,
+      $row['result'], $row['finding'], $row['action'], $snapshot['department_id_at_event'],
+      $snapshot['department_name_at_event'], $snapshot['type_id_at_event'], $snapshot['type_name_at_event'],
+      $data['type']['name'], $snapshot['snapshot_source'], $snapshot['confirmation_reference'], $snapshot['confirmed_by'], $user, $now,
     ]);
     audit($db, $user, 'inspection.create', (int) $db->lastInsertId(), [
       'batch_id' => $batch, 'department_id' => $department, 'facility_id' => $park['id'],
-      'equipment_id' => $id ?: null, 'version' => 1,
-    ]);
+      'equipment_id' => $id ?: null, 'version' => 1, 'inspected_on' => $data['date'],
+    ] + $snapshot);
   }
   // 再送時に後続の別の登録を確認済みにしないよう、保存直後の版だけを返す。
   $targets = inspectionCatalog($db, $park)['targets'];
@@ -313,12 +391,22 @@ function processInspection(PDO $db, array $input, bool $save): array
   $user = currentUser($db)['id'];
   $department = positiveId($input['department_id'] ?? '');
   $park = editablePark($db, inspectionAccess($db, $user), $department, positiveId($input['id'] ?? ''));
-  $catalog = inspectionCatalog($db, $park);
+  $catalog = inspectionCatalog($db, $park, $user);
   $rows = inspectionRows($input, $catalog['targets']);
+  if (isset($input['confirmed'])) {
+    throw new HttpError(422, '点検表を開き直し、対象ごとに当時情報を確認してください。');
+  }
+  $confirmation = null;
+  foreach ($rows as $row) {
+    if (($row['source'] ?? '') === 'confirmed') {
+      $confirmation = $catalog['confirmation'] ?? throw new HttpError(403, '原資料を確認する資格がありません。');
+      break;
+    }
+  }
   $key = saveKey($input);
   $scope = [$user, $department, $key];
   $hash = hash('sha256', serialize([$park['id'], $scope, $rows, $input['inspected_on'] ?? '',
-    $input['type'] ?? '', $input['person'] ?? '', $input['inspector'] ?? '', $input['confirmed'] ?? '']));
+    $input['type'] ?? '', $input['person'] ?? '', $input['inspector'] ?? '']));
   $query = $db->prepare('SELECT * FROM inspection_batches WHERE created_by=? AND department_id=? AND idempotency_key=?');
   $query->execute($scope);
   if ($prior = $query->fetch()) {
@@ -352,9 +440,10 @@ function processInspection(PDO $db, array $input, bool $save): array
     $summary['targets'][$id] = [
       'label' => $target['label'],
       'type' => $catalog['playgrounds'][$playground]['name'] ?? $target['type_name'] ?? '公園全体',
+      'snapshot' => $row['snapshot'],
     ];
   }
-  $proof = hash('sha256', serialize([$hash, $data, $park, $summary]));
+  $proof = hash('sha256', serialize([$hash, $data, $park, $summary, $confirmation]));
   if (!$save) {
     $_SESSION['inspection_previews'][$key] = $proof;
     $_SESSION['inspection_previews'] = array_slice($_SESSION['inspection_previews'], -10, null, true);

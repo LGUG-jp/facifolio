@@ -111,14 +111,18 @@ function lastTransferDate(PDO $db, array $source, int $department): ?string
   if ($source['transferred_on'] !== null || $source['transferred_from_equipment_id'] === null) {
     return $source['transferred_on'];
   }
-  // 前回の日付が不明でも、参照が続く限り直前の既知の日付より前へは戻れない。
-  $dates = $db->prepare("WITH RECURSIVE history(previous, moved) AS (
-    SELECT ?, NULL
+  // 移設日自体は推定しない。たどれる旧所属での点検日も、次の所属で記録できる日付の下限になる。
+  $dates = $db->prepare("WITH RECURSIVE history(previous, moved, id) AS (
+    SELECT ?, NULL, NULL
     UNION ALL
-    SELECT e.transferred_from_equipment_id, e.transferred_on FROM equipments e
+    SELECT e.transferred_from_equipment_id, e.transferred_on, e.id FROM equipments e
       JOIN history h ON e.id = h.previous JOIN facilities f ON f.id = e.facility_id
       WHERE h.moved IS NULL AND f.domain = 'park' AND f.department_id = ?
-  ) SELECT moved FROM history WHERE moved IS NOT NULL");
+  ) SELECT max(day) FROM (
+    SELECT moved AS day FROM history
+    UNION ALL
+    SELECT i.inspected_on FROM history h JOIN inspections i ON i.equipment_id=h.id WHERE i.record_status='active'
+  )");
   $dates->execute([$source['transferred_from_equipment_id'], $department]);
   return $dates->fetchColumn() ?: null;
 }
@@ -194,7 +198,7 @@ function saveEquipment(PDO $db, array $input): int
     $previous = $transferred !== null && $source !== null ? lastTransferDate($db, $source, $department) : null;
     if ($transferred !== null && (($installed !== null && $transferred < $installed)
       || ($previous !== null && $transferred < $previous))) {
-      throw new HttpError(422, '移設日は当初設置日と前回の移設日以降にしてください。', 'transferred_on');
+      throw new HttpError(422, '移設日は当初設置日、前回の移設日、移設元の点検日以降にしてください。', 'transferred_on');
     }
     if ($source && $transferred !== null) {
       $after = $db->prepare("SELECT 1 FROM inspections WHERE facility_id = ? AND equipment_id = ?

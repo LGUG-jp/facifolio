@@ -22,9 +22,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
   <a id="back" href="/?page=<?= html($v['detail']) ?>#detail">公園詳細に戻る</a>
 </div>
 <?php if ($page === 'inspection-history'):
-  $records = $v['records'];
-  $targets = $records['targets'];
-  $latest = $records['latest'];
+  $records = $v['records'] ?? null;
   ?>
   <form class="search" role="search" method="get" action="/">
     <input type="hidden" name="page" value="inspection-history">
@@ -44,11 +42,18 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
         <?php $options($items, $input[$field] ?? '') ?>
       </select></label>
     <?php endforeach ?>
-    <label class="field">開始日<input type="date" name="from" value="<?= html($input['from'] ?? '') ?>"></label>
-    <label class="field">終了日<input type="date" name="to" value="<?= html($input['to'] ?? '') ?>"></label>
+    <?php foreach (['from' => '開始日', 'to' => '終了日'] as $key => $label): ?>
+      <label class="field"><?= $label ?><input type="date" id="<?= $key ?>" name="<?= $key ?>" value="<?= html($input[$key] ?? '') ?>"
+        <?= $error?->field === $key ? 'aria-invalid="true" aria-describedby="period-error"' : '' ?>></label>
+    <?php endforeach ?>
     <button>検索</button>
     <a href="/?page=inspection-history&amp;<?= html(http_build_query($scope)) ?>">条件を解除</a>
   </form>
+  <?php if ($records === null): ?>
+    <strong id="period-error" class="invalid"><?= html($error->getMessage()) ?></strong>
+    <?php return; ?>
+  <?php endif ?>
+  <?php $targets = $records['targets']; $latest = $records['latest']; ?>
   <h2>検索条件に合う最新結果と点検率</h2>
   <p>期間の指定がない場合は全期間で集計します。台帳の状態が「すべて」の場合は撤去済みも含め、設備は台帳の1行を1件と数えます。</p>
   <div class="search">
@@ -85,7 +90,11 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
             <tr>
               <td><?= html($item['inspected_on']) ?></td><th scope="row"><?= html($targets[$item['equipment_id'] ?? 0]['label']) ?></th>
               <td><?= html($item['department_name_at_event'] ?? '不明') ?> ／ <?= html($item['type_name_at_event'] ?? '—') ?>
-                （<?= ['confirmed' => '確認済み', 'unknown' => '当時情報不明', 'estimated' => '推定', 'historical' => '履歴あり'][$item['snapshot_source']] ?>）</td>
+                （<?= ['confirmed' => '確認済み', 'unknown' => '当時情報不明', 'estimated' => '推定', 'historical' => '履歴あり'][$item['snapshot_source']] ?>）
+                <?php if ($item['snapshot_source'] === 'confirmed'): ?>
+                  <br>参照番号 <?= html($item['confirmation_reference']) ?> ／ 確認者ID <?= html($item['confirmed_by']) ?>
+                <?php endif ?>
+              </td>
               <td><?= html($item['inspection_type_name']) ?></td><td><?= html($item['inspector_name']) ?></td>
               <td><?= html($item['duration_minutes'] ?? '未入力') ?></td><td><?= INSPECTION_RESULTS[$item['result_code']] ?></td>
               <td><?= html($item['finding']) ?></td><td><?= html($item['action_taken']) ?></td>
@@ -120,7 +129,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
         <label class="field">新しい点検者の氏名<input name="inspector" id="inspector" required maxlength="100"></label>
       <?php endif ?>
     </div>
-    <label><input type="checkbox" name="confirmed" value="1"> 点検当時も表示中の所管・設備種別だったことを確認しました（未確認なら当時情報は不明として記録）</label>
+    <small>点検当時の所管・設備種別は履歴から自動適用します。履歴がない場合は各行で根拠を選択してください。推定には履歴のない項目の最古の値を使います。</small>
     <div class="search">
       <label>表示 <select id="filter"><?php $options($groups) ?><option value="">すべて</option></select></label>
       <label>絞り込み <input type="search" id="narrow" placeholder="名称・管理番号・遊具種別"></label>
@@ -136,9 +145,10 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       <a href="/?page=inspection-history&amp;<?= html(http_build_query($scope)) ?>" target="_blank" rel="noopener">別のタブで履歴を確認</a>
     </div>
     <div id="notice" hidden role="alert" tabindex="-1" class="alert"></div>
-    <div id="targets" tabindex="0" role="region" aria-label="点検表" class="inspection-table">
+    <div id="targets" tabindex="0" role="region" aria-label="点検表" class="inspection-table"
+         data-departments="<?= html(json_encode($catalog['departments'], JSON_THROW_ON_ERROR)) ?>">
       <table>
-        <thead><tr><th>実施した対象</th><th>種別</th><th>時間（分）</th><th>結果（必須）</th><th>指摘</th><th>対応</th><th>複製</th></tr></thead>
+        <thead><tr><th>実施した対象</th><th>種別</th><th>時間（分）</th><th>結果（必須）</th><th>指摘</th><th>対応</th><th>複製</th><th>点検当時の所管・設備種別</th></tr></thead>
         <tbody>
           <?php foreach ($catalog['targets'] as $id => $target):
             if ($target['status'] !== 'active') continue;
@@ -158,6 +168,24 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
               <td><input id="finding-<?= $id ?>" aria-label="指摘 <?= html($target['label']) ?>" size="14" maxlength="1000"></td>
               <td><input id="action-<?= $id ?>" aria-label="対応 <?= html($target['label']) ?>" size="14" maxlength="1000"></td>
               <td><button type="button" class="secondary copy" aria-label="<?= html($target['label']) ?>の時間を次の行へ複製">時間↓</button></td>
+              <td>
+                <div id="candidate-<?= $id ?>" data-history="<?= html(json_encode($target['history'] ?? [], JSON_THROW_ON_ERROR)) ?>">点検日を入力してください</div>
+                <fieldset id="evidence-<?= $id ?>" hidden>
+                  <legend>根拠（必須）</legend>
+                  <label><input type="radio" name="source-<?= $id ?>" id="unknown-<?= $id ?>" value="unknown"> 当時情報不明</label>
+                  <label><input type="radio" name="source-<?= $id ?>" id="estimated-<?= $id ?>" value="estimated"> 候補から推定</label>
+                  <?php if ($catalog['confirmation']): ?>
+                    <label><input type="radio" name="source-<?= $id ?>" id="confirmed-<?= $id ?>" value="confirmed"> 原資料で確認</label>
+                    <div id="reference-<?= $id ?>" hidden>
+                      <label class="field">当時の所管名（必須）<input id="department_name_at_event-<?= $id ?>" maxlength="100"></label>
+                      <?php if ($id): ?>
+                        <label class="field">当時の設備種別名（必須）<input id="type_name_at_event-<?= $id ?>" maxlength="100"></label>
+                      <?php endif ?>
+                      <label class="field">原資料の参照番号（必須）<input id="confirmation_reference-<?= $id ?>" maxlength="100"></label>
+                    </div>
+                  <?php endif ?>
+                </fieldset>
+              </td>
             </tr>
           <?php endforeach ?>
         </tbody>

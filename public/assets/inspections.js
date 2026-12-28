@@ -7,7 +7,11 @@ const cell = (row, key) => byId(key + '-' + row.dataset.target)
 const label = row => row.querySelector('span').textContent
 const columns = ['minutes', 'result', 'finding', 'action']
 const selected = row => cell(row, 'select').checked
-const entered = row => ['playground', ...columns].some(key => cell(row, key)?.value)
+const evidenceFields = ['department_name_at_event', 'type_name_at_event', 'confirmation_reference']
+const sources = ['unknown', 'estimated', 'confirmed']
+const chosenSource = row => sources.find(key => cell(row, key)?.checked)
+const entered = row => chosenSource(row) || ['playground', ...columns, ...evidenceFields].some(key => cell(row, key)?.value)
+const departments = JSON.parse(byId('targets').dataset.departments)
 const visible = () => rows.filter(row => !row.hidden)
 const names = list => list.map(label).join('、')
 let dirty = false
@@ -16,6 +20,51 @@ let failed = []
 let errorRows = []
 let previousFilter = [byId('filter').value, '']
 let pending
+
+function showEvidence() {
+  const date = byId('inspected_on').value
+  const candidate = history => history.find(item => item.effective_from <= date) || history.at(-1)
+  const department = candidate(departments)
+  for (const row of rows) {
+    const output = cell(row, 'candidate')
+    const items = [department]
+    if (row.dataset.target !== '0') items.push(candidate(JSON.parse(output.dataset.history)))
+    const available = items.every(Boolean)
+    const historical = available && items.every(item => item.effective_from <= date)
+    cell(row, 'evidence').hidden = !date || historical
+    cell(row, 'estimated').disabled = !available
+    const labels = items.map((item, index) => {
+      const known = item && item.effective_from <= date
+      const input = cell(row, evidenceFields[index])
+      if (input) {
+        input.disabled = Boolean(known)
+        input.closest('label').hidden = input.disabled
+      }
+      if (!item) return '推定候補なし'
+      return (known ? '履歴を適用：' : '推定候補：') + item.name + '（' + item.effective_from + 'から）'
+    })
+    output.textContent = date ? labels.join(' ／ ') : '点検日を入力してください'
+  }
+}
+
+function evidence(row) {
+  if (cell(row, 'evidence').hidden) return {}
+  const source = chosenSource(row) || ''
+  if (source !== 'confirmed') return { source }
+  const result = { source }
+  for (const key of evidenceFields) {
+    const input = cell(row, key)
+    if (input && !input.disabled) result[key] = input.value
+  }
+  return result
+}
+
+function snapshotText(snapshot) {
+  const source = { historical: '履歴あり', estimated: '推定', confirmed: '確認済み', unknown: '当時情報不明' }
+  const parts = [source[snapshot.snapshot_source], snapshot.department_name_at_event, snapshot.type_name_at_event]
+  if (snapshot.confirmed_by) parts.push('参照番号 ' + snapshot.confirmation_reference, '確認者ID ' + snapshot.confirmed_by)
+  return parts.filter(Boolean).join(' ／ ')
+}
 
 function counts() {
   const shown = visible().filter(selected).length
@@ -153,7 +202,7 @@ function preview(list, body, data) {
   for (const row of list) {
     const target = data.targets[row.dataset.target]
     const minutes = cell(row, 'minutes').value
-    add((row.hidden ? '【非表示】' : '') + target.label + ' ／ ' + target.type + ' ／ ' +
+    add((row.hidden ? '【非表示】' : '') + target.label + ' ／ ' + target.type + ' ／ 当時：' + snapshotText(target.snapshot) + ' ／ ' +
       (minutes ? minutes + '分' : '時間未入力') + ' ／ ' + cell(row, 'result').selectedOptions[0].textContent +
       ' ／ 指摘 ' + (cell(row, 'finding').value || 'なし') + ' ／ 対応 ' + (cell(row, 'action').value || 'なし'))
   }
@@ -255,6 +304,17 @@ function saved(list, data, again) {
   for (const row of list) {
     cell(row, 'select').checked = false
     for (const key of columns) cell(row, key).value = ''
+    for (const key of sources) {
+      const input = cell(row, key)
+      if (input) input.checked = false
+    }
+    if (cell(row, 'reference')) {
+      cell(row, 'reference').hidden = true
+      for (const key of evidenceFields) {
+        const input = cell(row, key)
+        if (input) input.value = ''
+      }
+    }
     const playground = cell(row, 'playground')
     if (playground?.value) {
       row.dataset.type = playground.selectedOptions[0].textContent
@@ -273,10 +333,7 @@ function saved(list, data, again) {
   person.value = data.person
   byId('inspector').value = ''
   person.onchange()
-  if (!dirty) {
-    byId('type').value = ''
-    form.elements.confirmed.checked = false
-  }
+  if (!dirty) byId('type').value = ''
   byId('bulk').value = ''
   showAll()
   message(data.saved + '件を登録しました。未保存 ' + remaining.length + '件。全行を表示しています。', null, true)
@@ -318,6 +375,8 @@ async function request(list, body, save = false, again = false) {
 }
 
 byId('preview').disabled = false
+byId('inspected_on').oninput = showEvidence
+showEvidence()
 byId('person').onchange = () => {
   byId('inspector').disabled = Boolean(byId('person').value)
 }
@@ -332,7 +391,11 @@ byId('all').onclick = () => {
 }
 byId('apply').onclick = changeResults
 form.oninput = event => {
-  if (event.target.name || event.target.closest('tr')) dirty = true
+  const row = event.target.closest('tr')
+  if (event.target.name || row) dirty = true
+  if (row && event.target.type === 'radio' && cell(row, 'reference')) {
+    cell(row, 'reference').hidden = !cell(row, 'confirmed').checked
+  }
   counts()
 }
 form.onpaste = paste
@@ -349,15 +412,19 @@ form.onclick = event => {
   dirty = true
 }
 form.onkeydown = event => {
-  if (event.key !== 'Enter' || event.isComposing || !event.target.matches('tbody input:not([type=checkbox])')) return
+  if (event.key !== 'Enter' || event.isComposing || !event.target.matches('tbody input:not([type=checkbox],[type=radio])')) return
+  if (!columns.some(key => event.target.id.startsWith(key + '-'))) return
   event.preventDefault()
   const inputs = visible().flatMap(row => columns.map(key => cell(row, key)))
   inputs[inputs.indexOf(event.target) + (event.shiftKey ? -1 : 1)]?.focus()
 }
 function payload(list) {
   const body = new URLSearchParams(new FormData(form))
+  // ラジオのグループ名は画面内だけで使い、対象外の根拠を送らない。
+  for (const row of rows) body.delete('source-' + row.dataset.target)
   body.set('rows', JSON.stringify(list.map(row => ({
     target: row.dataset.target, revision: row.dataset.revision,
+    ...evidence(row),
     ...Object.fromEntries(['playground', ...columns].map(key => [key, cell(row, key)?.value || ''])),
   }))))
   return body

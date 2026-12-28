@@ -25,7 +25,7 @@ function renderPage(string $page, array $v): void
     'edit' => '公園名の編集',
     'inspections' => '点検を登録',
     'inspection-history' => '点検履歴',
-    'equipment-settings' => '設備種別と移設の設定',
+    'equipment-settings' => '設備種別・移設・原資料確認の設定',
     'equipment-type' => $v['typeState']['type'] === null ? '設備種別の追加' : '設備種別の編集',
     'equipment' => match ($v['mode']) {
       'new' => '設備の新設登録', 'incoming' => '移設元を記録しない移設登録', 'move' => '別の公園へ移設',
@@ -91,7 +91,7 @@ function renderPage(string $page, array $v): void
     <div class="heading">
       <h1><?= html($title) ?></h1>
       <?php if ($page === 'parks' && $v['user']['is_admin']): ?>
-        <a class="button secondary" href="/?page=equipment-settings">設備種別と移設の設定</a>
+        <a class="button secondary" href="/?page=equipment-settings">設備種別・移設・原資料確認の設定</a>
       <?php endif ?>
       <?php if ($ledger && $v['canCreate']): ?>
         <a class="button" href="/?page=new&amp;department_id=<?= html($v['departmentId']) ?>">公園を登録</a>
