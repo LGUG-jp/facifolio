@@ -1,0 +1,74 @@
+<?php
+declare(strict_types=1);
+
+$fieldForm = $v['fields'];
+$park = $fieldForm['park'];
+$row = $fieldForm['row'];
+$equipment = $fieldForm['entity'] === 'equipment';
+$back = '/?page=' . $v['detail'] . ($equipment ? '' : '#detail');
+$conflict = $error?->reason === 'VERSION_CONFLICT';
+$blocked = ($row['status'] ?? '') === 'retired' || $error?->reason === 'IDEMPOTENCY_CONFLICT';
+$hidden = [
+  'id' => $park['id'], 'department_id' => $park['department_id'], 'q' => $v['q'], 'layout' => $v['layout'],
+  'key' => $v['key'], 'expected_version' => $conflict ? $row['version'] : ($input['expected_version'] ?? $row['version']),
+];
+if ($equipment) $hidden['equipment_id'] = $row['id'];
+?>
+<p><?= html($park['department']) ?> ／ <?= html($park['name']) ?>（台帳ID <?= html($park['id']) ?>）</p>
+<?php if ($equipment): ?>
+  <p><?= html($row['name']) ?>（設備ID <?= html($row['id']) ?>） ／ <?= html($row['type_name']) ?></p>
+<?php else: ?>
+  <p>種別を変更しても、旧種別の項目に記録した値は詳細に残ります。</p>
+<?php endif ?>
+<?php foreach ($fieldForm['definitions'] as $id => $d): ?>
+  <?php if ($d['is_required'] && !isset($fieldForm['values'][$id]) && ($d['target_type_id'] === null || $d['target_type_id'] === $row['type_master_id'])): ?>
+    <p class="alert">必須項目に未入力があります。確認できた項目から入力してください。</p>
+    <?php break ?>
+  <?php endif ?>
+<?php endforeach ?>
+<?php if ($conflict): ?>
+  <section class="comparison" aria-label="現在の版と送信内容">
+    <div><h2>保存済み（版 <?= html($row['version']) ?>）</h2>
+      <?php foreach ($fieldForm['choices'] ?? [] as $key => $items): ?>
+        <p><?= html(PARK_CLASSIFICATIONS[$key][1]) ?>　<?= html($items[$row[$key]] ?? '未設定') ?>（ID <?= html($row[$key] ?? 'なし') ?>）</p>
+      <?php endforeach ?>
+      <?php foreach ($fieldForm['definitions'] as $id => $d):
+        $old = $fieldForm['values'][$id] ?? [];
+        ?>
+        <p><?= html($d['label']) ?>（項目ID <?= html($id) ?>）　
+          <?= html($old['value_raw'] ?? $d['options'][$old['option_id'] ?? '']['label'] ?? ['unknown' => '不明', 'none' => 'なし'][$old['value_state'] ?? ''] ?? '未入力') ?>
+        </p>
+      <?php endforeach ?>
+    </div>
+    <div><h2>あなたの入力</h2>
+      <?php foreach (fieldInputLabels($input) as $key => $label): ?>
+        <p><?= html($label) ?>　<?= html($input[$key] === '' ? '未入力' : $input[$key]) ?></p>
+      <?php endforeach ?>
+    </div>
+  </section>
+<?php endif ?>
+<div class="alert" id="unknown" role="alert" hidden tabindex="-1">
+  <p>保存結果がわかりません。再送前に反映状況を確認してください。</p>
+  <a href="<?= html($back) ?>" target="_blank" rel="noopener">別のタブで公園詳細を確認</a>
+</div>
+<form method="post" action="/?page=fields" class="fields">
+  <?php csrfInput() ?>
+  <?php foreach ($hidden as $key => $value): ?>
+    <input type="hidden" name="<?= html($key) ?>" value="<?= html($value) ?>">
+  <?php endforeach ?>
+  <?php require __DIR__ . '/fields-form.php' ?>
+  <?php if ($conflict): ?>
+    <div class="choice">
+      <input type="checkbox" id="reviewed" required>
+      <label for="reviewed">現在の版と設定を確認し、入力した内容で更新します</label>
+    </div>
+  <?php endif ?>
+  <div class="actions">
+    <details class="discard">
+      <summary>公園詳細に戻る</summary>
+      <a href="<?= html($back) ?>">編集を破棄して最新の詳細を開く</a>
+    </details>
+    <?php if ($blocked): ?><p>この内容では保存できません。</p>
+    <?php else: ?><button><?= $error?->status === 503 ? '再試行' : '変更を保存' ?></button><?php endif ?>
+  </div>
+</form>

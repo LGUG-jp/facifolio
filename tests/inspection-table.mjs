@@ -32,7 +32,7 @@ const rows = Array.from({ length: 10 }, (_, index) => {
   return row
 })
 for (const id of ['review', 'preview', 'counts', 'include', 'errors', 'narrow', 'show', 'all', 'bulk', 'apply',
-  'notice', 'person', 'inspector', 'type', 'revise', 'again', 'save']) field(id)
+  'notice', 'person', 'type', 'revise', 'again', 'save']) field(id)
 field('filter', 'play')
 field('targets').dataset = { departments: JSON.stringify([{ effective_from: '2026-03-01', name: '旧公園課' }]) }
 field('inspected_on', '2026-03-31')

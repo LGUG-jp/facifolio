@@ -22,6 +22,9 @@ function renderPage(string $page, array $v): void
     'login' => 'ログイン',
     'parks' => $v['department'] === '' ? '利用権限のご案内' : '公園台帳',
     'new' => '公園の登録',
+    'master-settings' => '分類と追加項目の設定',
+    'sharing' => '設定の共有',
+    'fields' => '台帳の分類と追加項目',
     'edit' => '公園名の編集',
     'inspections' => '点検を登録',
     'inspection-history' => '点検履歴',
@@ -47,8 +50,9 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'inspections'): ?><script src="/assets/inspections.js" defer></script><?php endif ?>
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
+  <?php if (in_array($page, ['new', 'equipment', 'fields'], true)): ?><script src="/assets/fields.js" defer></script><?php endif ?>
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
-  <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
+  <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
 <body>
   <a class="skip" href="#main">本文へ移動</a>
@@ -91,6 +95,7 @@ function renderPage(string $page, array $v): void
     <div class="heading">
       <h1><?= html($title) ?></h1>
       <?php if ($page === 'parks' && $v['user']['is_admin']): ?>
+        <a class="button secondary" href="/?page=master-settings">分類と追加項目の設定</a>
         <a class="button secondary" href="/?page=equipment-settings">設備種別・移設・原資料確認の設定</a>
       <?php endif ?>
       <?php if ($ledger && $v['canCreate']): ?>
@@ -123,6 +128,8 @@ function renderPage(string $page, array $v): void
       </dl>
       <p>発行から<?= intdiv(AUTH_TOKEN_SECONDS, 60) ?>分以内に、本人が一度だけ使用できます。</p>
       <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
+    <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing'], true)): ?>
+      <?php require __DIR__ . '/' . $page . '.php' ?>
     <?php elseif ($page === 'inspections' || $page === 'inspection-history'): ?>
       <?php require __DIR__ . '/inspections.php' ?>
     <?php elseif ($page === 'equipment'): ?>

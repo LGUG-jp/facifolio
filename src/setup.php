@@ -39,15 +39,28 @@ function parkDefaults(): array
   return $data;
 }
 
+// 配布データにある分類だけを展開する。公園以外には遊具・点検の分類を追加しない。
+function standardGroups(string $domain, array $template): array
+{
+  $groups = [$template['category'] => $template['items']];
+  if (isset($template['equipment'])) {
+    $groups['equipment_type'] = $template['equipment'];
+  }
+  if ($domain === 'park') {
+    $groups += array_intersect_key($template, ['playground_type' => true, 'inspection_type' => true]);
+  }
+  return $groups;
+}
+
 function defaultLabels(array $templates): array
 {
-  return [
-    '公園種別：' . implode('、', $templates['park']['items']),
-    '設備種別：' . implode('、', $templates['park']['equipment']),
-    '遊具種別：' . implode('、', $templates['park']['playground_type']),
-    '点検種別：' . implode('、', $templates['park']['inspection_type']),
-    '管理区分：' . implode('、', $templates['common']['items']),
-  ];
+  $labels = [];
+  foreach (['park', 'common'] as $domain) {
+    foreach (standardGroups($domain, $templates[$domain]) as $category => $items) {
+      $labels[] = MASTER_CATEGORIES[$category] . '：' . implode('、', $items);
+    }
+  }
+  return $labels;
 }
 
 function completeSetup(PDO $db, array $wizard, string $key): array
@@ -69,24 +82,14 @@ function completeSetup(PDO $db, array $wizard, string $key): array
     $db->prepare('INSERT INTO memberships(user_id, department_id) VALUES (?, ?)')->execute([$staff, $department]);
     $db->prepare("INSERT INTO user_department_roles VALUES (?, ?, 'park', 'staff')")->execute([$staff, $department]);
     $application = $db->prepare("INSERT INTO template_applications VALUES (?, ?, ?, 'setup', ?, ?)");
-    $master = $db->prepare('INSERT INTO master_items(domain, template_key, category, name, semantic_role) VALUES (?, ?, ?, ?, ?)');
+    $applied = [];
     foreach ($templates as $domain => $template) {
-      $equipment = $template['equipment'] ?? [];
-      $inspection = array_intersect_key($template, array_flip(['playground_type', 'inspection_type']));
-      $application->execute([$domain, $template['version'], nowJst(), count($template['items']) + count($equipment) + array_sum(array_map('count', $inspection)), $key]);
-      foreach ($template['items'] as $item => $name) {
-        $role = $domain === 'common' ? substr($item, strlen('common.mgmt.')) : null;
-        $master->execute([$domain, $item, $template['category'], $name, $role]);
+      $keys = array_keys(array_merge(...array_values(standardGroups($domain, $template))));
+      $application->execute([$domain, $template['version'], nowJst(), count($keys), $key]);
+      if (addStandardMasters($db, $domain, $template, $keys) !== $keys) {
+        throw new HttpError(409, '標準設定が既に存在します。初期設定の状態を確認してください。');
       }
-      foreach ($equipment as $item => $name) {
-        $role = $item === 'park.etype.playground' ? 'playground_target' : null;
-        $master->execute([$domain, $item, 'equipment_type', $name, $role]);
-      }
-      foreach ($inspection as $category => $items) {
-        foreach ($items as $item => $name) {
-          $master->execute([$domain, $item, $category, $name, null]);
-        }
-      }
+      array_push($applied, ...$keys);
     }
     $codes = [
       $values['admin'] => issueActivation($db, $admin),
@@ -94,8 +97,7 @@ function completeSetup(PDO $db, array $wizard, string $key): array
     ];
     audit($db, null, 'setup.complete', $department, [
       'actor' => 'setup', 'admin' => $admin, 'staff' => $staff, 'role' => 'staff', 'domain' => 'park',
-      'items' => array_keys($templates['common']['items'] + $templates['park']['items'] + $templates['park']['equipment']
-        + $templates['park']['playground_type'] + $templates['park']['inspection_type']),
+      'items' => $applied,
     ]);
     finishSetup($db);
     return $codes;

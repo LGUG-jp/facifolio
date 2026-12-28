@@ -37,11 +37,15 @@ $equipmentUrl = '/?page=equipment&department_id=' . $v['departmentId'] . '&id=' 
           <dd><a href="<?= html($listUrl . '&id=' . $row[$side . '_id'] . '#equipment-' . $row[$side . '_equipment']) ?>"><?= html($row[$side . '_name']) ?>（設備ID <?= html($row[$side . '_equipment']) ?>）</a></dd>
         <?php endif ?>
       <?php endforeach ?>
+      <?php $entity = 'equipment'; require __DIR__ . '/fields-detail.php' ?>
     </dl>
     <?php if ($v['inspectionRole']): ?>
       <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope . '&target=' . $row['id']) ?>">この設備の点検履歴</a>
     <?php endif ?>
-    <?php if (!$retired && $v['canMove'] && $row['active']): ?>
+    <?php if (!$retired && $v['canCreate'] && (in_array(null, $v['equipmentFields'], true) || in_array($row['type_master_id'], $v['equipmentFields'], true))): ?>
+      <div class="actions"><a class="button secondary" href="<?= html($fieldsUrl . '&equipment_id=' . $row['id']) ?>">設備の追加項目を編集</a></div>
+    <?php endif ?>
+    <?php if (!$retired && $v['canMove'] && $row['active'] && $row['visible']): ?>
       <?php if ($row['transfer_rule'] !== null): ?>
         <div class="actions"><a class="button secondary" href="<?= html($equipmentUrl . 'move&equipment_id=' . $row['id']) ?>">別の公園へ移設</a></div>
       <?php else: ?>

@@ -119,15 +119,10 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       <label class="field">点検種別（必須）<select id="type" name="type" required>
         <option value="">選択</option><?php $options($active($catalog['types'])) ?>
       </select></label>
-      <label class="field">点検者（必須）<select name="person" id="person">
-        <option value=""><?= $catalog['common'] ? '選択' : '新しい点検者を入力' ?></option><?php $options($people) ?>
+      <label class="field">点検者（必須）<select name="person" id="person" required>
+        <option value="">選択</option><?php $options($people) ?>
       </select></label>
-      <?php if ($catalog['common']): ?>
-        <input type="hidden" id="inspector">
-        <?php if (!$people): ?><p>選択できる点検者がありません。管理者に登録を依頼してください。</p><?php endif ?>
-      <?php else: ?>
-        <label class="field">新しい点検者の氏名<input name="inspector" id="inspector" required maxlength="100"></label>
-      <?php endif ?>
+      <?php if (!$people): ?><p>選択できる点検者がありません。管理者に登録を依頼してください。</p><?php endif ?>
     </div>
     <small>点検当時の所管・設備種別は履歴から自動適用します。履歴がない場合は各行で根拠を選択してください。推定には履歴のない項目の最古の値を使います。</small>
     <div class="search">

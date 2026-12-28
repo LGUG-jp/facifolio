@@ -18,7 +18,7 @@ const payload = async (actor, ids, changes = {}) => {
     result: 'normal', finding: '', action: '', minutes: '', playground: '', source: 'unknown',
   }))
   return { key: hidden(body, 'key'), csrf: hidden(body, 'csrf'), department_id: '1', id: '1', type: '3',
-    inspector: '点検員甲', inspected_on: '2026-03-31', rows: JSON.stringify(rows), ...changes }
+    person: 'm1', inspected_on: '2026-03-31', rows: JSON.stringify(rows), ...changes }
 }
 const post = (actor, data, action = 'preview') => actor('inspections', { ...data, action })
 const save = (data, actor = request) => post(actor, data, 'save')
@@ -35,6 +35,8 @@ try {
     ('park','park.itype.daily','inspection_type','日常点検',NULL,NULL),
     ('park','park.itype.periodic','inspection_type','定期点検',NULL,NULL),
     ('park','park.ptype.slide','playground_type','すべり台',NULL,NULL)`)
+  sql(`INSERT INTO persons(name,kind,can_work,can_inspect) VALUES
+    ('点検員甲','internal',1,1), ('移設先の点検員','external',0,1), ('作業のみ','internal',1,0)`)
   sql("UPDATE user_department_roles SET role='viewer' WHERE user_id=3")
   sql("INSERT INTO departments(name,effective_from) VALUES ('別課','2020-01-01')")
   sql("UPDATE facilities SET department_id=2,name='権限外公園' WHERE id=3")
@@ -96,7 +98,7 @@ try {
   check(report.includes('8 / 10件（80%）') && (report.match(/未点検/g) || []).length === 2, '8件だけを数える')
   check(report.includes('&lt;摩耗&gt;') && report.includes('確認中') && report.includes('点検員甲') && report.includes('15'),
     '指摘・対応・点検者・時間とHTMLエスケープ')
-  check((await request(history + '&playground=5&type=3&person=1')).body.includes('点検履歴（1件）'), '独立した絞り込み')
+  check((await request(history + '&playground=5&type=3&person=m1')).body.includes('点検履歴（1件）'), '独立した絞り込み')
   check((await request(history + '&from=2026-04-01')).body.includes('0 / 10件（0%）'), '年度境界')
   const reversed = await request(history + '&type=3&from=2026-04-01&to=2026-03-31')
   check(reversed.status === 422 && reversed.body.includes('href="#to"') && reversed.body.includes('value="3" selected>日常点検')
@@ -106,7 +108,7 @@ try {
     ...batch, key: hidden((await request(entry)).body, 'key'),
   })).body)
   check(staleType.latest.errors[0].current.type_name === 'すべり台', '競合時に先行登録者が設定した遊具種別を表示')
-  const second = await payload(request, [1, 0, 11], { type: '4', person: '1', inspector: '' })
+  const second = await payload(request, [1, 0, 11], { type: '4' })
   check((await post(request, second)).status === 200 && (await save(second)).status === 200 && count() === 11, '同日の複数回・公園・他設備')
   const summary = (await request(history)).body
   check(summary.includes('8 / 10件（80%）') && summary.includes('公園全体　1 / 1件') && summary.includes('その他の設備　1 / 1件')
@@ -146,7 +148,7 @@ try {
   ]) })
   check((await post(request, incoming)).status === 422 && sql('SELECT playground_type_id FROM equipments WHERE id=13') === '5',
     '移設前の点検を新公園に登録できず種別を引き継ぐ')
-  const beforeMove = { ...incoming, inspected_on: '2026-04-10', inspector: '移設先の点検員', person: '' }
+  const beforeMove = { ...incoming, inspected_on: '2026-04-10', person: 'm2' }
   check((await post(request, beforeMove)).status === 200 && (await save(beforeMove)).status === 200, '再移設前の点検')
   const moveAgain = await request('equipment&department_id=1&id=2&mode=move&equipment_id=13')
   const unknownDate = { ...transfer, id: '2', equipment_id: '13', destination_id: '1', transferred_on: '',
@@ -226,33 +228,32 @@ try {
   sql("UPDATE master_items SET name='変更後',active=0 WHERE id=3")
   check((await request(history + '&type=3')).body.includes('日常点検') && (await post(request, old)).status === 422,
     '改名と無効化で過去の表示を維持')
-  // 共通マスタの有無を独立した PHP プロセスで切り替え、候補と履歴の区別を確認する。
-  const shared = app.php('-r', `
+  const access = app.php('-r', `
     require 'src/bootstrap.php';
     function domainAccess($db, $user, $domain, $feature) {
       return $domain === 'park' && $feature === 'inspection' && $user === 1 ? [1=>['role'=>'viewer']] : [];
     }
-    function personCandidates($db, $role, $department) {
-      return $role === 'inspector' && $department === 1 ? ['1'=>['name'=>'共通の点検員']] : [];
-    }
-    function masterCandidates($db, $category, $department) {
-      return $category === 'inspection_type' && $department === 1 ? [4=>['id'=>4]] : [];
-    }
     $db=connectDb(loadConfig());
-    if (inspectionAccess($db,1)[1]['role'] !== 'viewer' || inspectionAccess($db,2)) exit(1);
-    $park=findPark($db,1,1);
-    $catalog=inspectionCatalog($db,$park);
-    if ($catalog['playgrounds'][5]['active'] || $catalog['types'][3]['active']) exit(1);
-    $row=['revision'=>$catalog['targets'][9]['revision'],'result'=>'observe','source'=>'unknown'];
-    $input=['inspected_on'=>'2026-04-01','type'=>'4','person'=>'m1'];
-    $data=validateInspection($db,1,$input,$catalog,[9=>$row]);
-    transaction($db,fn()=>insertInspections($db,$park,$catalog['targets'],$data,[1,1,newKey()],'fixture'));
-    $catalog=inspectionCatalog($db,$park);
-    echo json_encode([$catalog['candidates'],$catalog['people'],count(inspectionHistory($db,$park,$catalog,['person'=>'m1'])['history'])]);
+    echo json_encode([inspectionAccess($db,1)[1]['role'],inspectionAccess($db,2)]);
   `)
-  const [candidates, people, total] = JSON.parse(shared)
-  check(candidates.m1 === '共通の点検員' && !candidates[1] && people[1] === '点検員甲' && total === 1,
-    '共通マスタと単独版の同じ番号を混同せず、無効化した候補の履歴を維持')
+  check(access.trim() === '["viewer",[]]', '台帳の編集者も点検固有の閲覧・拒否に従う')
+  // 旧版から残る点検者 ID 1 は、同じ番号の共通人物 m1 とは別の履歴。
+  sql("INSERT INTO inspection_persons(id,name) VALUES (1,'旧点検員')")
+  sql("UPDATE inspections SET local_person_id=1, inspector_person_id=NULL, inspector_name='旧点検員' WHERE id=1")
+  const legacy = (await request(history + '&person=1')).body
+  const fresh = await payload(request, [9], { type: '4' })
+  check(legacy.includes('点検履歴（1件）') && legacy.includes('旧点検員')
+    && !(await request(entry)).body.includes('旧点検員') && (await post(request, { ...fresh, person: '1' })).status === 404,
+  '旧版の点検者を共通人物と混同せず、以前の履歴からのみ参照')
+  check((await post(request, { ...fresh, person: '', inspector: '登録不可' })).status === 422
+    && (await post(request, { ...fresh, person: 'm3' })).status === 404, '自由入力や作業専用の人物で点検を登録しない')
+  check((await post(request, fresh)).status === 200, 'マスタから点検者を選択')
+  sql('INSERT INTO person_hidden VALUES (1,1)')
+  check((await save(fresh)).status === 404 && !(await request(entry)).body.includes('点検員甲')
+    && (await request(history + '&person=m1')).body.includes('点検員甲'), '非表示後は保存を拒否し履歴だけに残す')
+  sql('INSERT INTO master_hidden VALUES (4,1),(5,1)')
+  check((await post(request, { ...fresh, person: 'm2' })).status === 422
+    && (await request(history + '&type=4&playground=5')).body.includes('定期点検'), '点検種別・遊具種別の非表示と既存履歴を区別')
   sql('UPDATE facilities SET department_id=2 WHERE id=1')
   check((await request(history)).status === 404 && (await save(batch)).status === 404
     && !(await request('inspection-history&department_id=1&id=2')).body.includes('点検員甲'), '所管変更後の履歴・再送・候補を拒否')

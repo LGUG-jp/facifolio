@@ -62,9 +62,12 @@ $stateName = static fn(int $status): string => $status ? '有効' : '無効';
         <?php if ($type !== null): ?>
           <dt>登録済み設備</dt>
           <dd><?= $usage === null ? '業務の閲覧権限がないため非表示' : html('閲覧できる所管で ' . $usage['total'] . ' 件（うち撤去済み ' . $usage['retired'] . ' 件）') ?></dd>
+          <?php foreach ($v['typeState']['impact'] as $caption => $count): ?>
+            <dt><?= html($caption) ?></dt><dd><?= html($count) ?> 件</dd>
+          <?php endforeach ?>
         <?php endif ?>
       </dl>
-      <p><?= $after['active'] ? '新規登録の候補に表示します。' : '新規登録の候補から外れ、この種別の設備は移設できなくなります。' ?>既存の設備は変更後の名称で表示し、移設元・先の参照は残します。</p>
+      <p><?= $after['active'] ? '非表示の部署を除き、新規登録の候補に表示します。' : '新規登録の候補から外れ、この種別の設備は移設できなくなります。' ?>既存の設備は変更後の名称で表示し、移設元・先の参照は残します。</p>
       <p class="alert" role="alert" id="busy" tabindex="-1" hidden>ほかの処理が続いています。少し待ってから同じ操作をもう一度行ってください。</p>
       <div class="alert" role="alert" id="unknown" tabindex="-1" hidden>
         <p>応答が届きませんでした。確定したかどうかを設備設定で確認してください。入力内容はこの画面に残っています。</p>

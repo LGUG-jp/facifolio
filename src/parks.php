@@ -28,8 +28,10 @@ function searchName(string $name): string
 
 function findPark(PDO $db, int $department, int $id): array
 {
-  $query = $db->prepare("SELECT f.id, f.name, f.department_id, d.name AS department, f.version, f.created_at
-    FROM facilities f JOIN departments d ON d.id = f.department_id
+  $query = $db->prepare("SELECT f.id, f.name, f.department_id, d.name AS department, f.version, f.created_at,
+      f.type_master_id, f.area_master_id, f.management_category_id,
+      c.type_name AS type_master_id_name, c.area_name AS area_master_id_name, c.management_name AS management_category_id_name
+    FROM facilities f JOIN departments d ON d.id = f.department_id JOIN park_classification c ON c.id = f.id
     WHERE f.domain = 'park' AND f.department_id = ? AND f.id = ?");
   $query->execute([$department, $id]);
   return $query->fetch() ?: throw new HttpError(404, '対象が見つかりません。');
@@ -48,9 +50,10 @@ function listParks(PDO $db, int $department, string $q): array
 // 親公園は findPark で照合済み。移設の両端も同じ閲覧範囲に絞り、範囲外の参照は返さない。
 function parkEquipment(PDO $db, int $department, int $id): array
 {
-  $query = $db->prepare("SELECT e.id, e.name, e.management_no, e.quantity, e.installed_on, e.note,
+  $query = $db->prepare("SELECT e.id, e.type_master_id, e.name, e.management_no, e.quantity, e.installed_on, e.note,
       e.registration_kind, e.transferred_on, e.status, e.retired_on,
       m.name AS type_name, m.active, m.transfer_rule,
+      NOT EXISTS (SELECT 1 FROM master_hidden h WHERE h.master_id = m.id AND h.department_id = ?) AS visible,
       origin.id AS origin_id, origin.name AS origin_name, old.id AS origin_equipment,
       target.id AS target_id, target.name AS target_name, next.id AS target_equipment
     FROM equipments e JOIN master_items m ON m.id = e.type_master_id
@@ -60,13 +63,13 @@ function parkEquipment(PDO $db, int $department, int $id): array
     LEFT JOIN facilities target ON target.id = next.facility_id AND target.domain = 'park' AND target.department_id = ?
     WHERE e.facility_id = ? AND m.domain = 'park' AND m.category = 'equipment_type'
     ORDER BY e.status, e.id DESC");
-  $query->execute([$department, $department, $id]);
+  $query->execute([$department, $department, $department, $id]);
   return $query->fetchAll();
 }
 
 function registerPark(PDO $db, array $input): int
 {
-  return transaction($db, function () use ($db, $input) {
+  $result = transaction($db, function () use ($db, $input) {
     $userId = currentUser($db)['id'];
     $department = positiveId($input['department_id'] ?? '');
     $access = parkAccess($db, $userId);
@@ -75,21 +78,34 @@ function registerPark(PDO $db, array $input): int
     }
     $name = textField($input, 'name', '公園名');
     $key = saveKey($input);
-    $hash = hash('sha256', $name);
+    // 旧登録画面の再送には移行前のハッシュをそのまま使う。
+    $fields = array_intersect_key($input, fieldInputLabels($input));
+    ksort($fields);
+    $hash = hash('sha256', $fields ? "\0" . serialize([$name, $fields]) : $name);
     $scope = [$userId, 'create', $department, $key];
     $prior = priorSave($db, $scope, $hash);
     if ($prior !== null) {
       return findPark($db, $department, $prior)['id'];
     }
-    $db->prepare("INSERT INTO facilities(domain, department_id, name, search_name, created_by, created_at)
-      VALUES ('park', ?, ?, ?, ?, ?)")->execute([$department, $name, searchName($name), $userId, nowJst()]);
+    $classes = parkClassifications($db, $department, $input);
+    $changes = ledgerChanges($db, $userId, ledgerDefinitions($db, 'facility'), $classes['type_master_id'], $input);
+    if ($changes instanceof HttpError) return $changes;
+    $db->prepare("INSERT INTO facilities(domain, department_id, name, search_name, created_by, created_at,
+        type_master_id, area_master_id, management_category_id)
+      VALUES ('park', ?, ?, ?, ?, ?, ?, ?, ?)")->execute([
+        $department, $name, searchName($name), $userId, nowJst(), ...array_values($classes),
+      ]);
     $id = (int) $db->lastInsertId();
+    writeLedgerValues($db, 'facility', $id, $changes);
     recordSave($db, $scope, $hash, $id);
-    audit($db, $userId, 'park.create', $id, [
+    audit($db, $userId, 'park.create', $id, $classes + [
+      'field_ids' => array_keys($changes),
       'department_id' => $department, 'name' => $name, 'version' => 1,
     ]);
     return $id;
   });
+  if ($result instanceof HttpError) throw $result;
+  return $result;
 }
 
 function saveKey(array $input): string

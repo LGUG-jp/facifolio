@@ -16,7 +16,7 @@ export function client() {
   return async (host, page, fields) => {
     const response = await fetch(`${host}/?page=${page}`, {
       method: fields ? 'POST' : 'GET', redirect: 'manual', headers: { cookie },
-      body: fields && new URLSearchParams(fields), signal: AbortSignal.timeout(8000),
+      body: fields instanceof FormData ? fields : fields && new URLSearchParams(fields), signal: AbortSignal.timeout(8000),
     })
     const next = response.headers.get('set-cookie')
     if (next) {
