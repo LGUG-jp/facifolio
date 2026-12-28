@@ -35,6 +35,8 @@ function renderPage(string $page, array $v): void
     'sharing' => '設定の共有',
     'fields' => '台帳の分類と追加項目',
     'equipment-batch' => '設備の一括登録',
+    'repair-grants' => '修繕履歴の訂正・取消権限',
+    'repairs' => $labelDomain . 'の修繕履歴',
     'inspections' => '点検を登録',
     'inspection-history' => '点検履歴',
     'equipment-settings' => !isset($v['settings']['targets']['grant']) ? '原資料確認の設定'
@@ -64,6 +66,10 @@ function renderPage(string $page, array $v): void
   <title><?= html($title) ?> | FaciFolio</title>
   <link rel="stylesheet" href="/assets/app.css">
   <?php if ($page === 'domain-settings'): ?><script src="/assets/domain-settings.js" defer></script><?php endif ?>
+  <?php if ($page === 'repairs'): ?>
+    <link rel="stylesheet" href="/assets/repairs.css">
+    <script src="/assets/repairs.js" defer></script>
+  <?php endif ?>
   <?php if ($page === 'inspections'): ?><script src="/assets/inspections.js" defer></script><?php endif ?>
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
@@ -105,7 +111,7 @@ function renderPage(string $page, array $v): void
       </form>
     <?php endif ?>
   </header>
-  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) || $page === 'equipment-batch' ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
+  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) || in_array($page, ['equipment-batch', 'repairs'], true) ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
     <?php if (isset($steps[$page])): ?>
       <ol class="steps" aria-label="初期設定の進行状況">
         <?php foreach ($steps as $id => $label): ?>
@@ -162,7 +168,7 @@ function renderPage(string $page, array $v): void
       </dl>
       <p>発行から<?= intdiv(AUTH_TOKEN_SECONDS, 60) ?>分以内に、本人が一度だけ使用できます。</p>
       <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
-    <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing'], true)): ?>
+    <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing', 'repairs', 'repair-grants'], true)): ?>
       <?php require __DIR__ . '/' . $page . '.php' ?>
     <?php elseif ($page === 'inspections' || $page === 'inspection-history'): ?>
       <?php require __DIR__ . '/inspections.php' ?>

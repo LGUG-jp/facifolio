@@ -135,6 +135,8 @@ function lastTransferDate(PDO $db, array $source, int $department): ?string
     SELECT moved AS day FROM history
     UNION ALL
     SELECT i.inspected_on FROM history h JOIN inspections i ON i.equipment_id=h.id WHERE i.record_status='active'
+    UNION ALL
+    SELECT r.repaired_on FROM history h JOIN repairs r ON r.equipment_id=h.id WHERE r.record_status='active'
   )");
   $dates->execute([$source['transferred_from_equipment_id'], $department]);
   return $dates->fetchColumn() ?: null;
@@ -256,8 +258,11 @@ function saveEquipment(PDO $db, array $input): int
     }
     if ($source && $transferred !== null) {
       $after = $db->prepare("SELECT 1 FROM inspections WHERE facility_id = ? AND equipment_id = ?
-        AND record_status = 'active' AND inspected_on > ? LIMIT 1");
-      $after->execute([$park['id'], $source['id'], $transferred]);
+        AND record_status = 'active' AND inspected_on > ?
+        UNION ALL SELECT 1 FROM repairs WHERE facility_id = ? AND equipment_id = ?
+        AND record_status = 'active' AND repaired_on > ? LIMIT 1");
+      $dates = [$park['id'], $source['id'], $transferred];
+      $after->execute([...$dates, ...$dates]);
       if ($after->fetchColumn()) {
         throw new HttpError(422, 'この移設日では登録できません。日付を確認してください。', 'transferred_on');
       }

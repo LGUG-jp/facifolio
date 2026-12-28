@@ -1,0 +1,132 @@
+// 実際の修繕画面スクリプトに架空のフォームと応答を与え、画面遷移を検証する。
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import assert from 'node:assert/strict'
+
+let checks = 0
+function check(condition, label) {
+  assert.ok(condition, label)
+  checks++
+}
+let focused
+function element() {
+  return {
+    value: '', children: [],
+    focus() { focused = this },
+    append(child) { this.children.push(child) },
+    add(child) { this.append(child) },
+    replaceChildren(...nodes) { this.children = nodes },
+    setAttribute(key, value) { this[key] = value },
+    removeAttribute(key) { delete this[key] },
+    get selectedOptions() { return this.children.filter(option => option.value === String(this.value)) },
+    querySelector: element,
+    querySelectorAll: () => [],
+    showModal() { this.open = true },
+    close() { this.open = false },
+  }
+}
+const nodes = new Map()
+function byId(id) {
+  return nodes.get(id)
+}
+const template = readFileSync('templates/repairs.php', 'utf8')
+for (const [, id] of template.matchAll(/ id="([^"]+)"/g)) nodes.set(id, Object.assign(element(), { id }))
+const facilities = [1, 2].map(id => ({
+  id, name: '中央公園', department_name: '架空課', role: 'staff', status: 'active',
+  department_id: id, confirm_years: id === 2 ? [2026] : [],
+  equipment_enabled: true, equipment: [{ id, name: '設備' + id, status: 'active' }],
+}))
+const vendors = { 1: [{ id: 1, name: '業者1' }], 2: [{ id: 2, name: '業者2' }] }
+const form = byId('editor')
+const fields = ['facility_id', 'equipment_id', 'vendor_id', 'repaired_on', 'amount_yen', 'reason', 'content', 'target_name', 'change_reason']
+const filters = Object.fromEntries(['facility_id', 'equipment_id', 'type'].map(key => [key, element()]))
+byId('filters').elements = { namedItem: name => filters[name] }
+byId('history').dataset = { repairs: JSON.stringify({ facilities, vendors, records: [] }) }
+form.elements = { key: { value: 'first' } }
+form.reset = () => {
+  for (const id of fields) byId(id).value = ''
+}
+const saved = {
+  id: 71, version: 1, facility_id: 2, facility_name: '中央公園', repaired_on: '2026-04-01',
+  equipment_id: 2, vendor_id: 2, target_name: 'ベンチ', content: '塗装', reason: '退色', amount_yen: '8000',
+  record_status: 'active', can_correct: true, can_cancel: true,
+}
+let unload, destination
+const sends = []
+const responses = []
+const context = {
+  document: { getElementById: byId, createElement: element, createDocumentFragment: element },
+  location: { search: '?page=repairs&new=1&facility_id=1', assign(url) { destination = url } },
+  Option: class { constructor(text, value) { this.textContent = text; this.value = String(value) } },
+  FormData: class extends URLSearchParams {
+    constructor(target) {
+      super()
+      if (target !== form) return
+      this.set('key', target.elements.key.value)
+      for (const id of fields) if (!byId(id).disabled) this.set(id, byId(id).value)
+    }
+  },
+  URLSearchParams, AbortSignal,
+  window: { addEventListener(name, fn) { if (name === 'beforeunload') unload = fn } },
+  confirm: () => false,
+  async fetch(url, { body }) {
+    sends.push(body.toString())
+    const [status, data] = responses.shift()
+    if (!status) throw Error('通信断')
+    return { ok: status === 200, status, json: () => data }
+  },
+}
+runInNewContext(readFileSync('public/assets/repairs.js', 'utf8'), context)
+function blocksExit() {
+  let blocked = false
+  unload({ preventDefault() { blocked = true } })
+  return blocked
+}
+function submit() {
+  return form.onsubmit({ preventDefault() {} })
+}
+check(!form.hidden && byId('facility_id').value === '1', '台帳から対象を継承')
+check(byId('facility_id').children.slice(1).every((option, i) => option.textContent.includes('台帳ID ' + (i + 1))), '同名候補を区別')
+check(!blocksExit(), '入力前は離脱可能')
+byId('equipment_id').value = '1'
+byId('vendor_id').value = '1'
+byId('facility_id').value = '2'
+byId('facility_id').onchange()
+form.oninput()
+check(!byId('equipment_id').value && !byId('vendor_id').value, '公園変更で設備と業者を解除')
+check(byId('equipment_id').children.map(o => o.value).join() === ',2', '旧候補を破棄')
+check(byId('vendor_id').children.map(o => o.value).join() === ',2', '対象部署の業者のみ表示')
+byId('repaired_on').value = '2026-03-31'
+byId('repaired_on').oninput()
+check(byId('confirm-option').hidden && byId('confirmed').disabled, '資格のない年度は原資料確認不可')
+byId('repaired_on').value = '2026-04-01'
+byId('repaired_on').oninput()
+check(!byId('confirm-option').hidden && !byId('confirmed').disabled, '資格のある年度は原資料確認可能')
+check(blocksExit(), '未保存警告')
+byId('close').onclick()
+check(!destination && blocksExit(), '破棄を中止')
+for (const id of fields) byId(id).value = String(saved[id] ?? '')
+byId('amount_yen').value = '-1'
+responses.push([422, { field: 'amount_yen', message: '費用を確認してください。', key: 'corrected' }])
+await submit()
+check(focused === byId('errors') && focused.children[0].href === '#amount_yen', 'エラー概要から項目へ戻れる')
+check(byId('amount_yen').value === '-1' && byId('content').value === '塗装', '失敗時の入力保持')
+byId('amount_yen').value = '8000'
+responses.push([200, { record: saved }])
+await submit()
+check(byId('review').open && byId('summary').children.some(cell => cell.textContent === '8,000円'), '費用を確認')
+check(byId('summary').children.some(cell => cell.textContent.includes('台帳ID 2')), '対象を確認')
+responses.push([0])
+await Promise.all([byId('again').onclick(), byId('again').onclick()])
+check(sends.length === 3 && byId('inputs').disabled && !byId('retry').hidden, '二重送信を防ぎ、通信断時は同一内容を再試行')
+responses.push([200, { record: saved, key: 'next' }])
+await byId('retry').onclick()
+check(sends[2] === sends[3], '同一キーと本文で再送')
+check(byId('repaired_on').value === saved.repaired_on && Number(byId('facility_id').value) === 2, '修繕日と公園を継承')
+check(['amount_yen', 'target_name', 'equipment_id', 'vendor_id', 'content', 'reason'].every(id => !byId(id).value), '明細は一切継承しない')
+check(!blocksExit() && !byId('inputs').disabled, '保存完了後に新規入力可能')
+responses.push([422, { field: 'target_name', message: '対象名称を入力してください。', key: 'third' }])
+await submit()
+const next = new URLSearchParams(sends.at(-1))
+check(next.get('key') === 'next' && !next.has('repair_id') && !next.has('version') && next.get('operation') === 'create', '新しいキーで別件を登録')
+console.log('repair-form: ' + checks + ' 件検証')

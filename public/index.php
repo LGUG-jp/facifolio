@@ -113,7 +113,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   // 領域は経路で決める。フォームの値で公園の操作を施設へ振り替えない。
   $facilityPages = ['facilities' => 'parks', 'facility-new' => 'new', 'facility-edit' => 'edit'];
   $view['domain'] = isset($facilityPages[$page]) ? 'facility' : 'park';
-  if ($page === 'history' && ($_GET['domain'] ?? '') === 'facility') {
+  if (in_array($page, ['history', 'repairs'], true) && ($_GET['domain'] ?? '') === 'facility') {
     $view['domain'] = 'facility';
   }
   $page = $facilityPages[$page] ?? $page;
@@ -204,6 +204,26 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
 {
   $view['user'] = $user;
   $domain = $view['domain'];
+  if ($page === 'repairs') {
+    if (!isset(DOMAIN_NAMES[$_GET['domain'] ?? ''])) throw new HttpError(404, '対象が見つかりません。');
+    if ($post) {
+      currentUser($db, true);
+      $result = repairRequest($db, $domain, $_POST);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode(['record' => $result, 'key' => newKey()], JSON_THROW_ON_ERROR);
+      exit;
+    }
+    repairPage($db, $view, $_GET);
+    return $page;
+  }
+  if ($page === 'repair-grants') {
+    if ($post) {
+      changeRepairGrant($db, $_POST);
+      redirectTo('repair-grants');
+    }
+    $view['grants'] = repairGrantState($db, $user);
+    return $page;
+  }
   if ($page === 'ledger-preference' && $post) {
     saveLedgerPreference($db, $_POST);
     http_response_code(204);
@@ -500,6 +520,9 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     return 'suggest';
   }
   $view['canCreate'] = ($access[$department]['role'] ?? '') === 'staff';
+  $repairAccess = domainAccess($db, $user['id'], $domain, 'repair');
+  $view['repairAvailable'] = (bool) $repairAccess;
+  $view['repairRole'] = $repairAccess[$department]['role'] ?? null;
   $view['selected'] = null;
   if (isset($_GET['id'])) {
     if (!$department) {
@@ -578,7 +601,7 @@ try {
     echo json_encode(['message' => $error->getMessage(), 'reason' => $reason], JSON_THROW_ON_ERROR);
     exit;
   }
-  if (in_array($_GET['page'] ?? '', ['inspections', 'equipment-batch'], true) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+  if (in_array($_GET['page'] ?? '', ['inspections', 'equipment-batch', 'repairs'], true) && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=UTF-8');
     echo json_encode([
       'message' => $error->getMessage(), 'field' => $error->field, 'reason' => $reason,

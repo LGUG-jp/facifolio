@@ -16,6 +16,8 @@ require_once __DIR__ . '/master-settings.php';
 require_once __DIR__ . '/fields.php';
 require_once __DIR__ . '/sharing.php';
 require_once __DIR__ . '/inspections.php';
+require_once __DIR__ . '/repairs.php';
+require_once __DIR__ . '/repair-grants.php';
 
 final class HttpError extends RuntimeException
 {

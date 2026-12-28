@@ -73,6 +73,11 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <a href="/?page=history&amp;<?= html(http_build_query([
         'domain' => $domain, 'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
       ] + $v['backFilters'], '', '&', PHP_QUERY_RFC3986)) ?>">年度別登録履歴</a>
+      <?php if (!empty($v['repairAvailable'])): ?>
+        <a data-register href="/?page=repairs&amp;<?= html(http_build_query([
+          'domain' => $domain, 'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
+        ] + $v['backFilters'], '', '&', PHP_QUERY_RFC3986)) ?>">修繕履歴を横断検索</a>
+      <?php endif ?>
       <a href="<?= html($baseUrl) ?>"><?= html($labelDomain) ?>一覧</a>
       <?php if ($v['canCreate']): ?><a data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>の登録</a><?php endif ?>
       <?php if ($selected): ?><a href="#detail">選択中の<?= html($labelDomain) ?>へ</a><?php endif ?>
@@ -171,6 +176,15 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           <p role="alert" class="invalid"></p>
           <p role="status"></p>
         </form>
+        <?php if (!empty($v['repairRole'])):
+          $repairUrl = '/?page=repairs&domain=' . $domain . '&facility_id=' . $selected['id']
+            . '&department_id=' . $v['departmentId'] . '&q=' . rawurlencode($v['q']) . $v['filterSuffix'];
+          ?>
+          <a class="button secondary" href="<?= html($repairUrl) ?>">修繕履歴</a>
+          <?php if ($v['repairRole'] === 'staff' && $selected['status'] !== 'retired'): ?>
+            <a class="button" href="<?= html($repairUrl . '&new=1') ?>">修繕を登録</a>
+          <?php endif ?>
+        <?php endif ?>
         <?php if (!empty($v['inspectionRole'])): ?>
           <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope) ?>">点検履歴</a>
         <?php endif ?>
