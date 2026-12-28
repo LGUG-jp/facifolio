@@ -7,8 +7,8 @@ $classes = $fieldForm['choices'] ?? [];
 <input type="hidden" name="fields_start" value="1">
 <?php
 foreach ($classes as $key => $items):
-  $label = PARK_CLASSIFICATIONS[$key][1];
-  $value = $input[$key] ?? (string) ($fieldForm['park'][$key] ?? '');
+  $label = $key === 'type_master_id' ? $labelDomain . '種別' : PARK_CLASSIFICATIONS[$key][1];
+  $value = (string) ($input[$key] ?? $fieldForm['park'][$key] ?? '');
   $invalid = $error?->field === $key;
   if (!$items && $value === '' && !$invalid) continue;
   ?>

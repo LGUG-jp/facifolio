@@ -49,16 +49,24 @@ function requireMovableEquipment(array $source): void
   }
 }
 
+function requireEquipmentDestination(array $park): void
+{
+  if ($park['status'] === 'retired') {
+    throw new HttpError(409, '廃止済みの公園には設備を登録できません。', reason: 'DELETED_CONFLICT');
+  }
+}
+
 function equipmentForm(PDO $db, array $user, array $input, bool $redisplay = false): array
 {
   [$park, $source] = equipmentContext($db, $user['id'], $input);
+  if (!$redisplay) requireEquipmentDestination($park);
   $destinations = [];
   if ($source !== null) {
     if (!$redisplay) {
       requireMovableEquipment($source);
     }
     $query = $db->prepare("SELECT id, name FROM facilities
-      WHERE domain = 'park' AND department_id = ? AND id <> ? ORDER BY search_name, id");
+      WHERE domain = 'park' AND department_id = ? AND id <> ? AND status <> 'retired' ORDER BY search_name, id");
     $query->execute([$park['department_id'], $park['id']]);
     $destinations = $query->fetchAll();
   }
@@ -187,12 +195,13 @@ function saveEquipment(PDO $db, array $input): int
     [$park, $source] = equipmentContext($db, $userId, $input);
     $department = $park['department_id'];
     $destination = $park['id'];
+    $target = $park;
     if ($source !== null) {
       $destination = equipmentNumber($input, 'destination_id', '移設先');
       if ($destination === $park['id']) {
         throw new HttpError(422, '移設元とは別の公園を選択してください。', 'destination_id');
       }
-      findPark($db, $department, $destination);
+      $target = findPark($db, $department, $destination);
     }
     $scope = [$userId, 'equipment', $department, saveKey($input)];
     $hash = equipmentPayloadHash($input);
@@ -201,6 +210,7 @@ function saveEquipment(PDO $db, array $input): int
       return $prior;
     }
 
+    requireEquipmentDestination($target);
     $mode = $input['mode'];
     $from = null;
     if ($source === null) {

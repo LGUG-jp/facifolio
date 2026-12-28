@@ -15,6 +15,7 @@ function searchName(string $name): string
 function findPark(PDO $db, int $department, int $id, string $domain = 'park'): array
 {
   $query = $db->prepare("SELECT f.id, f.name, f.department_id, d.name AS department, f.version, f.created_at,
+      f.management_no, f.reading, f.alias, f.address, f.area_sqm, f.installed_on, f.status, f.note, f.daily,
       f.type_master_id, f.area_master_id, f.management_category_id,
       c.type_name AS type_master_id_name, c.area_name AS area_master_id_name, c.management_name AS management_category_id_name
     FROM facilities f JOIN departments d ON d.id = f.department_id LEFT JOIN park_classification c ON c.id = f.id
@@ -23,14 +24,51 @@ function findPark(PDO $db, int $department, int $id, string $domain = 'park'): a
   return $query->fetch() ?: throw new HttpError(404, '対象が見つかりません。');
 }
 
-function listParks(PDO $db, int $department, string $q, string $domain = 'park'): array
+const LEDGER_DEFAULTS = [
+  'management_no' => '', 'reading' => '', 'alias' => '', 'address' => '', 'area_sqm' => '',
+  'installed_on' => '', 'status' => 'active', 'note' => '', 'daily' => '0',
+];
+
+// 再送照合では送信された項目だけを見る。旧画面からの再送は従来のハッシュと一致させる。
+function ledgerInputFields(array $input, string $domain): array
 {
-  $query = $db->prepare("SELECT f.id, f.name, d.name AS department, f.version, f.created_at
-    FROM facilities f JOIN departments d ON d.id = f.department_id
-    WHERE f.domain = ? AND f.department_id = ? AND instr(f.search_name, ?) > 0
-    ORDER BY f.search_name, f.id");
-  $query->execute([$domain, $department, searchName($q)]);
-  return $query->fetchAll();
+  $fields = array_intersect_key($input, LEDGER_DEFAULTS);
+  if ($domain === 'facility') $fields += array_intersect_key($input, PARK_CLASSIFICATIONS);
+  return $fields;
+}
+
+function ledgerAttributes(PDO $db, string $domain, array $input, array $park = []): array
+{
+  $input += $park + LEDGER_DEFAULTS;
+  $management = textField($input, 'management_no', '管理番号', required: false);
+  if ($management !== '' && $management !== ($park['management_no'] ?? '')) {
+    $query = $db->prepare("SELECT 1 FROM facilities WHERE domain = ? AND management_no <> '' AND management_no = ?");
+    $query->execute([$domain, $management]);
+    if ($query->fetchColumn()) {
+      throw new HttpError(422, 'この管理番号は使用できません。別の番号を入力してください。', 'management_no', 'BUSINESS_DUPLICATE');
+    }
+  }
+  $area = textField($input, 'area_sqm', '面積', 30, false);
+  if ($area !== '' && !preg_match('/\A[0-9]+(?:\.[0-9]+)?\z/', $area)) {
+    throw new HttpError(422, '面積は0以上の半角数字で入力してください。小数点も使えます。', 'area_sqm');
+  }
+  if (!isset(LEDGER_STATUSES[$input['status']])) {
+    throw new HttpError(422, '状態を選択してください。', 'status');
+  }
+  if (!in_array($input['daily'], ['0', '1', 0, 1], true)) {
+    throw new HttpError(422, '日常管理対象の指定を確認してください。', 'daily');
+  }
+  return [
+    'management_no' => $management,
+    'reading' => textField($input, 'reading', 'よみ', required: false),
+    'alias' => textField($input, 'alias', '別名', required: false),
+    'address' => textField($input, 'address', '所在地', 200, false),
+    'area_sqm' => $area,
+    'installed_on' => equipmentDate($input, 'installed_on', '設置日') ?? '',
+    'status' => $input['status'],
+    'note' => textField($input, 'note', '備考', 500, false),
+    'daily' => (int) $input['daily'],
+  ];
 }
 
 // 設置日と基準日は YYYY-MM-DD。2月29日の翌年は3月1日に満1年となる。
@@ -72,8 +110,8 @@ function registerPark(PDO $db, array $input, string $domain = 'park'): int
     }
     $name = textField($input, 'name', DOMAIN_NAMES[$domain] . '名');
     $key = saveKey($input);
-    // 旧登録画面の再送には移行前のハッシュをそのまま使う。
-    $fields = $domain === 'park' ? array_intersect_key($input, fieldInputLabels($input)) : [];
+    $fields = ledgerInputFields($input, $domain);
+    if ($domain === 'park') $fields += array_intersect_key($input, fieldInputLabels($input));
     ksort($fields);
     $hash = hash('sha256', $fields ? "\0" . serialize([$name, $fields]) : $name);
     $scope = [$userId, 'create', $department, $key];
@@ -81,23 +119,28 @@ function registerPark(PDO $db, array $input, string $domain = 'park'): int
     if ($prior !== null) {
       return findPark($db, $department, $prior, $domain)['id'];
     }
-    $classes = [];
+    $attributes = ledgerAttributes($db, $domain, $input);
+    $classes = parkClassifications($db, $department, $input, domain: $domain);
     $changes = [];
     if ($domain === 'park') {
-      $classes = parkClassifications($db, $department, $input);
       $changes = ledgerChanges($db, $userId, ledgerDefinitions($db, 'facility'), $classes['type_master_id'], $input);
       if ($changes instanceof HttpError) return $changes;
     }
     $db->prepare("INSERT INTO facilities(domain, department_id, name, search_name, created_by, created_at,
+        management_no, reading, alias, address, area_sqm, installed_on, status, note, daily, search_reading, search_alias, search_management_no,
         type_master_id, area_master_id, management_category_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")->execute([
-        $domain, $department, $name, searchName($name), $userId, nowJst(),
-        $classes['type_master_id'] ?? null, $classes['area_master_id'] ?? null, $classes['management_category_id'] ?? null,
+      VALUES (:domain, :department, :name, :search_name, :userId, :created_at,
+        :management_no, :reading, :alias, :address, :area_sqm, :installed_on, :status, :note, :daily, :search_reading, :search_alias, :search_management_no,
+        :type_master_id, :area_master_id, :management_category_id)")
+      ->execute($attributes + $classes + compact('domain', 'department', 'name', 'userId') + [
+        'search_name' => searchName($name), 'created_at' => nowJst(),
+        'search_management_no' => searchName($attributes['management_no']),
+        'search_reading' => searchName($attributes['reading']), 'search_alias' => searchName($attributes['alias']),
       ]);
     $id = (int) $db->lastInsertId();
     if ($changes) writeLedgerValues($db, 'facility', $id, $changes);
     recordSave($db, $scope, $hash, $id, $domain);
-    audit($db, $userId, $domain . '.create', $id, $classes + [
+    audit($db, $userId, $domain . '.create', $id, $classes + $attributes + [
       'field_ids' => array_keys($changes),
       'department_id' => $department, 'name' => $name, 'version' => 1,
     ]);
@@ -174,25 +217,59 @@ function updatePark(PDO $db, array $input, string $domain = 'park'): void
     }
     $version = (int) $expected;
     $scope = [$userId, 'update', $department, saveKey($input)];
-    $hash = hash('sha256', json_encode([$id, $version, $name], JSON_THROW_ON_ERROR));
+    $fields = ledgerInputFields($input, $domain);
+    ksort($fields);
+    $hash = hash('sha256', $fields ? serialize([$id, $version, $name, $fields])
+      : json_encode([$id, $version, $name], JSON_THROW_ON_ERROR));
     if (priorSave($db, $scope, $hash, $domain) !== null) {
       return null;
     }
-    $change = $db->prepare("UPDATE facilities SET name = ?, search_name = ?, version = version + 1
-      WHERE id = ? AND domain = ? AND department_id = ? AND version = ?");
-    $change->execute([$name, searchName($name), $id, $domain, $department, $version]);
-    if (!$change->rowCount()) {
+    // BEGIN IMMEDIATE の中で取得した版を、分類や番号の再検査より先に確認する。
+    if ($park['status'] === 'retired') {
+      audit($db, $userId, $domain . '.conflict', $id, [
+        'department_id' => $department, 'expected_version' => $version, 'version' => $park['version'],
+        'reason' => 'DELETED_CONFLICT',
+      ]);
+      return new HttpError(409, 'この' . DOMAIN_NAMES[$domain] . 'は廃止済みです。入力内容を控えてください。',
+        reason: 'DELETED_CONFLICT');
+    }
+    if ($park['version'] !== $version) {
       audit($db, $userId, $domain . '.conflict', $id, [
         'department_id' => $department, 'expected_version' => $version, 'version' => $park['version'],
       ]);
       return new HttpError(409, '別の職員が先に保存しました。あなたの変更は未保存です。',
         reason: 'VERSION_CONFLICT', latest: $park);
     }
+    $attributes = ledgerAttributes($db, $domain, $input, $park);
+    if ($domain === 'park' && $attributes['status'] === 'retired') {
+      $remaining = $db->prepare("SELECT 1 FROM equipments WHERE facility_id = ? AND status <> 'retired' LIMIT 1");
+      $remaining->execute([$id]);
+      if ($remaining->fetchColumn()) {
+        throw new HttpError(422, '公園を廃止するには、先に設備の撤去または移設を完了してください。', 'status');
+      }
+    }
+    $classes = $domain === 'facility' ? parkClassifications($db, $department, $input, $park, $domain)
+      : array_intersect_key($park, PARK_CLASSIFICATIONS);
+    $change = $db->prepare("UPDATE facilities SET name = :name, search_name = :search_name, version = version + 1,
+        management_no = :management_no, reading = :reading, alias = :alias, address = :address, area_sqm = :area_sqm,
+        installed_on = :installed_on, status = :status, note = :note, daily = :daily,
+        search_reading = :search_reading, search_alias = :search_alias, search_management_no = :search_management_no,
+        type_master_id = :type_master_id, area_master_id = :area_master_id, management_category_id = :management_category_id
+      WHERE id = :id AND domain = :domain AND department_id = :department AND version = :version");
+    $change->execute($attributes + $classes + compact('name', 'id', 'domain', 'department', 'version') + [
+      'search_name' => searchName($name),
+      'search_management_no' => searchName($attributes['management_no']),
+      'search_reading' => searchName($attributes['reading']), 'search_alias' => searchName($attributes['alias']),
+    ]);
+    if (!$change->rowCount()) {
+      throw new RuntimeException('台帳を更新できませんでした。');
+    }
     recordSave($db, $scope, $hash, $id, $domain);
+    $changed = array_diff_assoc($attributes + $classes, $park);
     audit($db, $userId, $domain . '.update', $id, [
       'department_id' => $department,
-      'before' => ['name' => $park['name'], 'version' => $version],
-      'after' => ['name' => $name, 'version' => $version + 1],
+      'before' => ['name' => $park['name'], 'version' => $version] + array_intersect_key($park, $changed),
+      'after' => ['name' => $name, 'version' => $version + 1] + $changed,
     ]);
     return null;
   });

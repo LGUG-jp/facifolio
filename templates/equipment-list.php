@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
 
-$equipmentScope = '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']);
+$equipmentScope = '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']) . $v['filterSuffix'];
 $equipmentUrl = '/?page=equipment' . $equipmentScope . '&mode=';
 $today = substr(nowJst(), 0, 10);
 ?>
 <h2>設備（<?= count($v['equipmentRows']) ?>件）</h2>
-<?php if ($v['canCreate']): ?>
+<?php if ($v['canCreate'] && $selected['status'] !== 'retired'): ?>
   <div class="actions">
     <a class="button secondary" href="<?= html($equipmentUrl . 'incoming') ?>">移設元を記録せずに登録</a>
     <a class="button secondary" href="<?= html('/?page=equipment-batch' . $equipmentScope) ?>">設備を一括登録</a>
@@ -48,7 +48,7 @@ $today = substr(nowJst(), 0, 10);
       <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope . '&target=' . $row['id']) ?>">この設備の点検履歴</a>
     <?php endif ?>
     <?php if (!$retired && $v['canCreate'] && (in_array(null, $v['equipmentFields'], true) || in_array($row['type_master_id'], $v['equipmentFields'], true))): ?>
-      <div class="actions"><a class="button secondary" href="<?= html($fieldsUrl . '&equipment_id=' . $row['id']) ?>">設備の追加項目を編集</a></div>
+      <div class="actions"><a class="button secondary" href="<?= html('/?page=fields' . $equipmentScope . '&equipment_id=' . $row['id']) ?>">設備の追加項目を編集</a></div>
     <?php endif ?>
     <?php if (!$retired && $v['canMove'] && $row['active'] && $row['visible']): ?>
       <?php if ($row['transfer_rule'] !== null): ?>

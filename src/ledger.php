@@ -1,0 +1,127 @@
+<?php
+declare(strict_types=1);
+
+const LEDGER_STATUSES = ['active' => '供用中', 'suspended' => '休止', 'retired' => '廃止'];
+const LEDGER_ATTRIBUTES = [
+  'management_no' => '管理番号', 'reading' => 'よみ', 'alias' => '別名', 'address' => '所在地',
+  'area_sqm' => '面積（m²）', 'installed_on' => '設置日', 'status' => '状態', 'daily' => '日常管理対象', 'note' => '備考',
+];
+const LEDGER_CLASSES = ['area' => 'area_master_id', 'type' => 'type_master_id', 'management' => 'management_category_id'];
+
+function ledgerFilterChoices(): array
+{
+  return ['group' => array_keys(LEDGER_CLASSES), 'daily' => ['1'], 'show' => ['recent', 'favorite'],
+    'status' => array_keys(LEDGER_STATUSES)];
+}
+
+// 点検履歴の type・group・status や台帳の編集値と復帰条件を混ぜない。
+function ledgerFilters(array $input, string $prefix = ''): array
+{
+  $filters = [];
+  foreach (LEDGER_CLASSES as $key => $_) {
+    $id = $input[$prefix . $key] ?? '';
+    if ($id !== '') $filters[$key] = positiveId($id);
+  }
+  foreach (ledgerFilterChoices() as $key => $choices) {
+    $value = $input[$prefix . $key] ?? '';
+    if ($value === '') continue;
+    if (!in_array($value, $choices, true)) throw new HttpError(422, '台帳の絞り込み条件を確認してください。');
+    $filters[$key] = $value;
+  }
+  return $filters;
+}
+
+function ledgerBackFilters(array $filters): array
+{
+  $back = [];
+  foreach ($filters as $key => $value) $back['back_' . $key] = $value;
+  return $back;
+}
+
+function ledgerLayout(array $input): string
+{
+  $layout = $input['layout'] ?? '';
+  // 左ナビ・一覧の開閉、スクロール位置、閉じたグループの ID。
+  return preg_match('/\A[01]{2}-[0-9]{1,9}(?:\.[0-9]{1,19}){0,300}\z/', $layout) ? $layout : '';
+}
+
+function ledgerSuffix(array $params): string
+{
+  return $params ? '&' . http_build_query($params, '', '&', PHP_QUERY_RFC3986) : '';
+}
+
+// 一覧と入力中の候補は同じ認可・検索条件を使う。個人設定を起点に権限を広げない。
+function listParks(PDO $db, int $user, string $domain, int $department, string $q, array $filters, array $options): array
+{
+  $where = ['f.domain = :domain', 'f.department_id = :department'];
+  $params = ['domain' => $domain, 'department' => $department];
+  foreach (LEDGER_CLASSES as $key => $column) {
+    if (!isset($filters[$key])) continue;
+    if (!isset($options[$key][$filters[$key]])) return [];
+    $where[] = "f.$column = :$key";
+    $params[$key] = $filters[$key];
+  }
+  if (isset($filters['daily'])) $where[] = 'f.daily = 1';
+  if (isset($filters['status'])) {
+    $where[] = 'f.status = :status';
+    $params['status'] = $filters['status'];
+  }
+  if ($q !== '') {
+    $where[] = '(instr(f.search_name, :q) OR instr(f.search_reading, :q) OR instr(f.search_alias, :q) OR instr(f.search_management_no, :q))';
+    $params['q'] = searchName($q);
+  }
+  $join = '';
+  $order = "f.status != 'active', f.search_name, f.id";
+  if (isset($filters['show'])) {
+    $params['user'] = $user;
+    $join = 'JOIN ledger_preferences p ON p.facility_id = f.id AND p.department_id = f.department_id AND p.user_id = :user';
+    if ($filters['show'] === 'favorite') {
+      $where[] = 'p.favorite = 1';
+    } else {
+      $where[] = 'p.recent_at IS NOT NULL';
+      $order = 'p.recent_at DESC, f.id DESC LIMIT 10';
+    }
+  }
+  $query = $db->prepare("SELECT f.id, f.name, f.management_no, f.address, f.status, f.daily, d.name AS department,
+      f.type_master_id, f.area_master_id, f.management_category_id, c.type_name AS type_master_id_name,
+      c.area_name AS area_master_id_name, c.management_name AS management_category_id_name
+    FROM facilities f JOIN departments d ON d.id = f.department_id $join
+    LEFT JOIN park_classification c ON c.id = f.id
+    WHERE " . implode(' AND ', $where) . " ORDER BY $order");
+  $query->execute($params);
+  return $query->fetchAll();
+}
+
+function ledgerFavorite(PDO $db, int $user, int $department, int $id): bool
+{
+  $query = $db->prepare('SELECT favorite FROM ledger_preferences WHERE user_id = ? AND department_id = ? AND facility_id = ?');
+  $query->execute([$user, $department, $id]);
+  return (bool) $query->fetchColumn();
+}
+
+function saveLedgerPreference(PDO $db, array $input): void
+{
+  $domain = $input['domain'] ?? '';
+  $department = positiveId($input['department_id'] ?? '');
+  $id = positiveId($input['id'] ?? '');
+  $action = $input['action'] ?? '';
+  transaction($db, function () use ($db, $domain, $department, $id, $action) {
+    $user = currentUser($db)['id'];
+    if (!isset(LEDGERS[$domain]) || !isset(domainAccess($db, $user, $domain)[$department])) {
+      throw new HttpError(404, '対象が見つかりません。');
+    }
+    findPark($db, $department, $id, $domain);
+    $scope = [$user, $department, $id];
+    if ($action === 'recent') {
+      $db->prepare("INSERT INTO ledger_preferences(user_id, department_id, facility_id, recent_at)
+        VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        ON CONFLICT(user_id, department_id, facility_id) DO UPDATE SET recent_at = excluded.recent_at")->execute($scope);
+    } elseif ($action === 'favorite' || $action === 'unfavorite') {
+      $db->prepare('INSERT INTO ledger_preferences(user_id, department_id, facility_id, favorite) VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id, department_id, facility_id) DO UPDATE SET favorite = excluded.favorite')
+        ->execute([...$scope, (int) ($action === 'favorite')]);
+    } else {
+      throw new HttpError(422, '台帳の操作を確認してください。');
+    }
+  });
+}

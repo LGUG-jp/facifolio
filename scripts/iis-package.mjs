@@ -5,6 +5,7 @@ import { dirname, join, relative } from 'node:path'
 
 // 配布対象の追加は明示的に行う。開発ファイルや実設定をディレクトリごと取り込まない。
 const sources = [
+  'migrations/0009_ledger.sql', 'src/ledger.php', 'templates/ledger-attributes.php',
   'migrations/0008_equipment_batches.sql', 'public/assets/equipment-batch.js',
   'src/equipment-batch.php', 'templates/equipment-batch.php',
   'data-templates/facility.json', 'migrations/0007_domain_setup.sql', 'src/domains.php',

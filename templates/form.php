@@ -24,7 +24,7 @@ $submit = match ($page) {
     <p>保存結果がわかりません。再送前に登録状況を確認してください。</p>
     <a href="/?page=<?= html(LEDGERS[$domain]) ?>&amp;department_id=<?= html($v['fieldForm']['department'] ?? $input['department_id'] ?? '') ?>" target="_blank" rel="noopener">別のタブで<?= html($labelDomain) ?>一覧を確認</a>
   </div>
-  <?php if ($domain === 'park' && count($v['departments']) > 1): ?>
+  <?php if (count($v['departments']) > 1): ?>
     <dialog id="department-change" class="sheet" aria-labelledby="switch-title">
       <h2 id="switch-title">所管部署の変更</h2>
       <p>入力を破棄して変更先の候補を読み直します。</p>
@@ -112,6 +112,7 @@ $submit = match ($page) {
     </section>
   <?php endif ?>
   <?php if ($page === 'confirm'): ?><p>確定すると初期設定は閉じ、各自の初回認証情報を表示します。</p><?php endif ?>
+  <?php if ($page === 'new') require __DIR__ . '/ledger-attributes.php' ?>
   <?php if (isset($v['fieldForm'])): ?>
     <?php $fieldForm = $v['fieldForm']; require __DIR__ . '/fields-form.php' ?>
   <?php endif ?>

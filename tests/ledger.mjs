@@ -1,0 +1,181 @@
+import { editFixture, hidden } from './fixture.mjs'
+
+const app = await editFixture(2, 298)
+const { sql, actors: [{ request }, { request: other }] } = app
+let checks = 0
+function check(value, reason) {
+  if (!value) throw Error(reason)
+  checks++
+}
+
+async function form(actor, page, id) {
+  const r = await actor(`${page}&department_id=1${id ? `&id=${id}` : ''}`)
+  if (r.status !== 200) throw Error(`${page}: ${r.status}`)
+  const fields = { department_id: 1, csrf: hidden(r.body, 'csrf'), key: hidden(r.body, 'key') }
+  if (id) Object.assign(fields, { id, expected_version: hidden(r.body, 'expected_version') })
+  return fields
+}
+
+async function candidates(actor, page, filters = {}) {
+  const r = await actor(`${page}&department_id=1&suggest=1&${new URLSearchParams(filters)}`)
+  if (r.status !== 200) throw Error(`${page} 候補: ${r.status}`)
+  return JSON.parse(r.body).parks
+}
+
+function only(rows, ...ids) {
+  return rows.length === ids.length && ids.every(id => rows.some(row => Number(row.id) === id))
+}
+
+function returnsTo(body, expected) {
+  return [...body.matchAll(/href="(\/\?[^"#]+)/g)].some(([, href]) => {
+    const params = new URLSearchParams(href.slice(2).replaceAll('&amp;', '&'))
+    return Object.entries(expected).every(([k, v]) => params.get(k) === String(v))
+  })
+}
+
+try {
+  sql(`INSERT INTO template_applications VALUES ('common',1,'2026-01-01','setup',3,'fixture'),
+    ('park',1,'2026-01-01','setup',2,'fixture'), ('facility',1,'2026-01-01','setup',1,'fixture')`)
+  sql(`INSERT INTO master_items(domain,template_key,category,name) VALUES
+    ('common','common.east','area','東地区'),('common','common.west','area','西地区'),
+    ('common','common.direct','management_type','直営'),('park','park.green','facility_type','緑地'),
+    ('facility','facility.office','facility_type','庁舎'),('park','park.bench','equipment_type','ベンチ')`)
+  sql("INSERT INTO user_department_roles VALUES (1,1,'facility','staff'),(2,1,'facility','staff')")
+  sql('UPDATE facilities SET area_master_id=1')
+  sql("INSERT INTO departments(name,effective_from) VALUES ('別所管','2020-01-01')")
+  const name = '中央Ａさくら'
+  for (const [domain, page, create, edit, type] of [
+    ['park', 'parks', 'new', 'edit', 4], ['facility', 'facilities', 'facility-new', 'facility-edit', 5],
+  ]) {
+    const data = { ...await form(request, create), name, type_master_id: type, area_master_id: 2,
+      management_category_id: 3, management_no: '001-A', reading: 'なかの', alias: '旧広場', address: '東町一丁目',
+      area_sqm: '0', installed_on: '2024-02-29', status: 'active', daily: 0, note: '入口<東>' }
+    for (const bad of [{ installed_on: '2023-02-29' }, { area_sqm: '-1' }, { status: 'unknown' },
+      { type_master_id: type === 4 ? 5 : 4 }]) {
+      check((await request(create, { ...data, ...bad })).status === 422, `${domain} 不正な日付・面積・状態・別領域種別を拒否 ${JSON.stringify(bad)}`)
+    }
+    const saved = await request(create, data)
+    check(saved.status === 303 && (await request(create, data)).location === saved.location
+      && (await request(create, { ...data, reading: '差し替え' })).error === 'IDEMPOTENCY_CONFLICT', `${domain} 登録と属性変更を伴う再送を区別`)
+    const id = Number(new URL(saved.location, app.actors[0].host).searchParams.get('id'))
+    const detail = `${page}&department_id=1&id=${id}`
+    const initial = await request(detail)
+    check(initial.status === 200 && [name, '001-A', 'なかの', '旧広場', '東町一丁目', '入口&lt;東&gt;', '西地区', '直営',
+      domain === 'park' ? '緑地' : '庁舎'].every(text => initial.body.includes(text))
+      && sql(`SELECT CAST(area_sqm AS TEXT) FROM facilities WHERE id=${id}`) === '0', `${domain} 詳細に原文・分類、面積0は未入力と区別`)
+    const second = { ...await form(request, create), name, management_no: '001-A', area_sqm: '' }
+    const duplicate = await request(create, second)
+    check(duplicate.status === 422 && duplicate.error === 'BUSINESS_DUPLICATE', `${domain} 同一領域の管理番号重複`)
+    const twin = await request(create, { ...second, management_no: '002-B', area_master_id: 1 })
+    check(twin.status === 303, `${domain} 同名別番号を許可`)
+    const twinId = Number(new URL(twin.location, app.actors[0].host).searchParams.get('id'))
+    check(sql(`SELECT coalesce(area_sqm,'') FROM facilities WHERE id=${twinId}`) === '', `${domain} 未入力面積は0にしない`)
+    const stale = { ...await form(other, edit, id), name: '後発', note: '別職員の入力' }
+    const change = { ...await form(request, edit, id), name, management_no: '003-C', reading: 'みどりがおか',
+      alias: '北ｶﾞｰﾃﾞﾝ', address: '西町二丁目', area_sqm: '10.25', installed_on: '2025-01-02',
+      status: 'suspended', daily: 1, note: '改修中' }
+    if (domain === 'facility') Object.assign(change, { type_master_id: type, area_master_id: 1, management_category_id: 3 })
+    const collision = await request(edit, { ...change, management_no: '002-B' })
+    check(collision.status === 422 && collision.error === 'BUSINESS_DUPLICATE', `${domain} 編集でも他の対象と重複不可`)
+    check((await request(edit, { ...change, department_id: 2 })).status === 404, `${domain} 編集で所管を差し替えない`)
+    check((await request(edit, change)).status === 303 && (await request(edit, change)).status === 303
+      && (await request(edit, { ...change, daily: 0 })).error === 'IDEMPOTENCY_CONFLICT', `${domain} 同一編集は一度だけ、日常管理の差し替えを拒否`)
+    const conflict = await other(edit, stale)
+    check(conflict.status === 409 && conflict.error === 'VERSION_CONFLICT' && conflict.body.includes(stale.note)
+      && sql(`SELECT version FROM facilities WHERE id=${id}`) === '2', `${domain} 競合時は入力保持、二重更新なし`)
+    check((await request(edit, { ...await form(request, edit, id), name })).status === 303
+      && sql(`SELECT count(*) FROM facilities WHERE id=${id} AND department_id=1 AND management_no='003-C'
+        AND reading='みどりがおか' AND alias='北ｶﾞｰﾃﾞﾝ' AND address='西町二丁目' AND area_sqm='10.25'
+        AND installed_on='2025-01-02' AND status='suspended' AND daily=1 AND note='改修中'
+        AND type_master_id=${type} AND area_master_id=${domain === 'park' ? 2 : 1} AND management_category_id=3`) === '1',
+    `${domain} 名称だけを送る旧画面でも編集後の属性・分類を保持`)
+    const matches = filters => candidates(request, page, filters)
+    const result = await request(`${page}&department_id=1&q=${encodeURIComponent('aサク')}`)
+    check(result.status === 200 && /一覧（2\s*件）/.test(result.body) && result.body.includes('003-C') && result.body.includes('002-B')
+      && returnsTo(result.body, { page, id }) && returnsTo(result.body, { page, id: twinId }), `${domain} 一覧の同名2件を管理番号で識別し別々の詳細へ進める`)
+    const twins = await matches({ q: 'aサク' })
+    check(only(twins, id, twinId) && twins.every(row => row.name === name && row.management_no === (Number(row.id) === id ? '003-C' : '002-B')),
+      `${domain} 幅・かなを吸収しても同名の原文と管理番号・IDを区別`)
+    for (const q of ['ドリガ', 'がーで', '３-c']) check(only(await matches({ q }), id), `${domain} 部分一致 ${q}`)
+    check(only(await matches({ q: '旧広場' })) && only(await matches({ q: 'なかの' })), `${domain} 編集前の検索語は残さない`)
+    const filters = { q: 'a', area: domain === 'park' ? 2 : 1, type, management: 3, daily: 1, status: 'suspended', group: 'area' }
+    check(only(await matches(filters), id) && only(await matches({ ...filters, status: 'active' }))
+      && only(await matches({ ...filters, area: filters.area === 1 ? 2 : 1 })), `${domain} 分類・検索語・状態の積集合`)
+    for (const filter of [{ type }, { management: 3 }, { daily: 1 }, { status: 'suspended' }]) {
+      check(only(await matches(filter), id), `${domain} 単独条件 ${JSON.stringify(filter)}`)
+    }
+    const back = { department_id: 1, id, ...filters, layout: '10-80' }
+    const origin = new URLSearchParams({ department_id: 1, id, layout: back.layout, q: filters.q })
+    for (const [key, value] of Object.entries(filters)) {
+      if (key !== 'q') origin.set(`back_${key}`, value)
+    }
+    sql(`INSERT INTO master_hidden VALUES (${filters.area},1)`)
+    const missing = await request(`${page}&department_id=1&area=${filters.area}`)
+    check(missing.body.includes(`value="${filters.area}" selected>利用できない条件`) && only(await matches({ area: filters.area })),
+      `${domain} 非表示に変わった絞り込みは利用不可を明示し、候補も空にする`)
+    sql('DELETE FROM master_hidden')
+    const history = await request(`history&domain=${domain}&${origin}`)
+    check(history.status === 200 && returnsTo(history.body, { page, ...back }), `${domain} 登録履歴から選択・絞り込み・配置を維持して復帰`)
+    if (domain === 'park') {
+      const rows = await matches({})
+      check(rows.length === 300 && new Set(rows.map(row => row.id)).size === 300
+        && (await matches({ area: 1 })).length === 299 && only(await matches({ area: 2 }), id), '299対1の地域偏在でも全候補を検索できる')
+      sql(`INSERT INTO equipments(facility_id,name,type_master_id,quantity,registration_kind,created_by,created_at)
+        VALUES (${id},'旧対象だけの長椅子',6,1,'new',1,'2026-01-01')`)
+      const before = await request(detail)
+      const after = await request(`${page}&department_id=1&id=${twinId}`)
+      check(before.body.includes('旧対象だけの長椅子') && after.status === 200 && !after.body.includes('旧対象だけの長椅子'), '同名公園を切り替えても旧設備を表示しない')
+    }
+    const clear = { ...await form(request, edit, id), name, area_sqm: '', installed_on: '', daily: 0, status: 'retired' }
+    const pending = { ...await form(other, edit, id), name: '失効後', note: '未保存の入力' }
+    if (domain === 'park') {
+      const rejected = await request(edit, clear)
+      check(rejected.status === 422 && rejected.body.includes('href="#status"') && only(await matches({ status: 'suspended' }), id),
+        '未撤去設備があれば公園の廃止を拒否')
+      sql(`UPDATE equipments SET status='retired' WHERE facility_id=${id}`)
+    }
+    check((await request(edit, clear)).status === 303 && only(await matches({ status: 'retired' }), id)
+      && only(await matches({ daily: 1 })) && sql(`SELECT count(*) FROM facilities WHERE id=${id}
+        AND coalesce(area_sqm,'')='' AND coalesce(installed_on,'')=''`) === '1', `${domain} 明示した空欄と0は既存値を解除し廃止後も検索可能`)
+    const deleted = await other(edit, pending)
+    check(deleted.error === 'DELETED_CONFLICT' && deleted.body.includes(pending.note) && !deleted.body.includes('変更を保存')
+      && (await request(edit, clear)).status === 303 && (await request(`${edit}&department_id=1&id=${id}`)).error === 'DELETED_CONFLICT',
+      `${domain} 廃止と競合した編集は転記だけ可能、廃止の同一再送は成功`)
+    if (domain === 'park') {
+      const denied = await request('fields', { ...pending, csrf: clear.csrf })
+      check(denied.error === 'DELETED_CONFLICT' && denied.body.includes('廃止済みの公園')
+        && !(await request(detail)).body.includes('設備を新設'), '廃止公園は分類編集と設備の新設不可')
+    }
+    sql(`UPDATE user_department_roles SET role='viewer' WHERE user_id=2 AND domain='${domain}'`)
+    check((await other(edit, pending)).status === 403, `${domain} 個別に編集資格を失った職員は保存不可`)
+    const csrf = hidden((await other(detail)).body, 'csrf')
+    const prefer = (action, target = id, token = csrf) => other('ledger-preference', { csrf: token, domain, department_id: 1, id: target, action })
+    const personal = show => candidates(other, page, { show })
+    check((await prefer('favorite', id, '')).status === 403 && only(await personal('favorite')) && only(await personal('recent')),
+      `${domain} CSRF不備と詳細GETで個人設定を変えない`)
+    check((await prefer('favorite')).status === 204 && (await prefer('recent', twinId)).status === 204
+      && only(await personal('favorite'), id) && only(await personal('recent'), twinId)
+      && only(await matches({ show: 'favorite' })) && only(await matches({ show: 'recent' })), `${domain} 閲覧者の個人設定は用途・職員別`)
+    check((await prefer('unfavorite')).status === 204 && only(await personal('favorite')) && only(await personal('recent'), twinId),
+      `${domain} お気に入り解除は最近使用に影響しない`)
+    sql(`INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at)
+      VALUES ('${domain}',2,'他部署限定名','他部署限定名',1,'2026-01-01')`)
+    const outside = sql(`SELECT id FROM facilities WHERE department_id=2 AND domain='${domain}'`)
+    const list = await other(`${page}&department_id=1&q=${encodeURIComponent('限定')}`)
+    check(list.status === 200 && /一覧（0\s*件）/.test(list.body) && !list.body.includes('他部署限定名')
+      && only(await candidates(other, page, { q: '限定' }))
+      && (await prefer('favorite', outside)).status === 404, `${domain} 他部署の件数・候補・個人設定を拒否`)
+    sql(`DELETE FROM user_department_roles WHERE user_id=2 AND domain='${domain}'`)
+    const lost = await other(edit, pending)
+    check(lost.status === 404 && lost.body.includes(pending.note) && !lost.body.includes('003-C')
+      && !lost.body.includes('name="key"'), `${domain} 閲覧失効時は送信した入力だけ転記可能`)
+    for (const suffix of ['', '&suggest=1&show=recent', `&id=${id}`]) {
+      const denied = await other(`${page}&department_id=1${suffix}`)
+      check(denied.status === 404 && !denied.body.includes(name) && !denied.body.includes('003-C'), `${domain} 閲覧失効後の一覧・候補・詳細を非開示 ${suffix}`)
+    }
+    check([403, 404].includes((await prefer('recent')).status), `${domain} 閲覧失効後は最近使用も更新不可`)
+  }
+} finally {
+  await app.dispose()
+}
+console.log(`ledger: ${checks} 件検証`)

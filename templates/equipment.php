@@ -9,7 +9,7 @@ $incoming = $v['mode'] === 'incoming';
 $hidden = [
   'department_id' => $park['department_id'], 'id' => $park['id'], 'mode' => $v['mode'],
   'key' => $v['key'], 'q' => $v['q'], 'layout' => $v['layout'],
-];
+] + $v['backFilters'];
 $fields = [];
 $options = [];
 $required = ['name', 'type_master_id', 'quantity', 'destination_id', 'record_source', 'reason', 'confirm'];
@@ -50,7 +50,9 @@ if ($move) {
     $blocked = 'この登録方法で選べる設備種別がありません。';
   }
 }
-if ($source !== null && $source['status'] === 'retired') {
+if ($park['status'] === 'retired') {
+  $blocked = '登録先は廃止済みです。入力内容を控えて公園詳細に戻ってください。';
+} elseif ($source !== null && $source['status'] === 'retired') {
   $blocked = 'すでに撤去済みのため保存できません。入力内容を控えて公園詳細に戻ってください。';
 } elseif ($source !== null && !$source['type_active']) {
   $blocked = '無効な種別の設備は移設できません。';

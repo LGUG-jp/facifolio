@@ -150,14 +150,16 @@ function route(PDO $db, string $page, bool $post, array &$view): string
         }
       }
       // 保存とは別に最新の認可で入力候補を読み直す。失効・対象消失後は再表示しない。
-      if (!in_array($page, ['equipment', 'equipment-settings', 'fields'], true)
+      if (!in_array($page, ['equipment', 'equipment-settings', 'fields', 'edit'], true)
           || ($error instanceof HttpError && !in_array($error->status, [409, 422, 503], true))) {
         throw $error;
       }
       $db->beginTransaction();
       try {
         $view['user'] = currentUser($db);
-        if ($page === 'equipment-settings') {
+        if ($page === 'edit') {
+          $view['original'] = editLedgerContext($db, $view, $_POST);
+        } elseif ($page === 'equipment-settings') {
           $view['settings'] = equipmentSettings($db, $view['user']);
         } else {
           if ($page === 'fields') {
@@ -183,10 +185,30 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   }
 }
 
+function editLedgerContext(PDO $db, array &$view, array $input): array
+{
+  $domain = $view['domain'];
+  $department = positiveId($input['department_id'] ?? '');
+  $access = domainAccess($db, $view['user']['id'], $domain);
+  $park = editablePark($db, $access, $department, positiveId($input['id'] ?? ''), $domain);
+  $view['department'] = $park['department'];
+  if ($domain === 'facility') {
+    $view['fieldForm'] = [
+      'choices' => ledgerChoices($db, $domain, $access, $department, $park), 'definitions' => [], 'park' => $park,
+    ];
+  }
+  return $park;
+}
+
 function ledger(PDO $db, string $page, bool $post, array $user, array &$view): string
 {
   $view['user'] = $user;
   $domain = $view['domain'];
+  if ($page === 'ledger-preference' && $post) {
+    saveLedgerPreference($db, $_POST);
+    http_response_code(204);
+    exit;
+  }
   if ($page === 'domain-settings') {
     if ($post) {
       currentUser($db, true);
@@ -275,9 +297,13 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $department = positiveId($input['department_id'] ?? '');
     $q = textField($input, 'q', '検索語', 100, false);
     $view['q'] = $q;
-    $view['layout'] = preg_match('/\A[01][01]-[0-9]{1,9}\z/', $input['layout'] ?? '') ? $input['layout'] : '';
+    $view['layout'] = ledgerLayout($input);
+    $filters = ledgerFilters($input, 'back_');
+    $view['backFilters'] = ledgerBackFilters($filters);
+    $input = array_diff_key($input, $view['backFilters']);
     $detail = static fn(int $parkId) => LEDGERS[$domain] . '&department_id=' . $department . '&id=' . $parkId
-      . ($q === '' ? '' : '&q=' . rawurlencode($q)) . ($view['layout'] === '' ? '' : '&layout=' . $view['layout']);
+      . ($q === '' ? '' : '&q=' . rawurlencode($q)) . ($view['layout'] === '' ? '' : '&layout=' . $view['layout'])
+      . ledgerSuffix($filters);
     $view['detail'] = $detail($id);
     if ($post && in_array($page, ['equipment-batch', 'inspections'], true)) {
       currentUser($db, true);
@@ -314,6 +340,9 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       }
       if (!$post) {
         $view['fields'] = ledgerFields($db, $user, $input);
+        if ($view['fields']['park']['status'] === 'retired') {
+          throw new HttpError(409, '廃止済みの公園は変更できません。', reason: 'DELETED_CONFLICT');
+        }
         $view['key'] = newKey();
         return $page;
       }
@@ -348,7 +377,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
         $_SESSION['equipmentContinued'] = $id;
         $next = 'equipment&mode=new&' . http_build_query([
           'department_id' => $department, 'id' => $id, 'q' => $q, 'layout' => $view['layout'],
-        ], '', '&', PHP_QUERY_RFC3986);
+        ] + $view['backFilters'], '', '&', PHP_QUERY_RFC3986);
       } else {
         $_SESSION['updated'] = $id;
       }
@@ -359,12 +388,11 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       }
       redirectTo($next);
     }
-    $park = editablePark($db, domainAccess($db, $user['id'], $domain), $department, $id, $domain);
-    $view['edit'] = [
-      'name' => $park['name'], 'id' => $id, 'department_id' => $department,
-      'expected_version' => $park['version'], 'key' => newKey(),
-    ];
-    $view['department'] = $park['department'];
+    $park = editLedgerContext($db, $view, $input);
+    if ($park['status'] === 'retired') {
+      throw new HttpError(409, '廃止済みの' . DOMAIN_NAMES[$domain] . 'は変更できません。', reason: 'DELETED_CONFLICT');
+    }
+    $view['edit'] = $park + ['expected_version' => $park['version'], 'key' => newKey()];
     return 'edit';
   }
   $access = domainAccess($db, $user['id'], $domain);
@@ -381,21 +409,28 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $origin = $post ? $_POST : $_GET;
     $backDepartment = $origin['back_department'] ?? $origin['department_id'] ?? '';
     $view['back'] = [];
+    $filters = [];
     if (isset($access[$backDepartment])) {
+      $filters = ledgerFilters($origin, 'back_');
+      $view['back'] = ledgerBackFilters($filters);
       $view['back']['back_department'] = $backDepartment;
       if (!empty($origin['back_id'])) $view['back']['back_id'] = positiveId($origin['back_id']);
       $view['back']['q'] = textField($origin, 'q', '検索語', 100, false);
-      if (preg_match('/^[01][01]-[0-9]{1,9}$/D', $origin['layout'] ?? '')) {
-        $view['back']['layout'] = $origin['layout'];
-      }
+      if (ledgerLayout($origin) !== '') $view['back']['layout'] = $origin['layout'];
     }
     $view['cancel'] = '/?' . http_build_query([
       'page' => LEDGERS[$domain], 'department_id' => $view['back']['back_department'] ?? null,
       'id' => $view['back']['back_id'] ?? null, 'q' => ($view['back']['q'] ?? '') !== '' ? $view['back']['q'] : null,
       'layout' => $view['back']['layout'] ?? null,
-    ], '', '&', PHP_QUERY_RFC3986) . (isset($view['back']['back_id']) ? '#detail' : '#results');
+    ] + $filters, '', '&', PHP_QUERY_RFC3986) . (isset($view['back']['back_id']) ? '#detail' : '#results');
     if ($domain === 'park') {
       $view['fieldForm'] = parkFieldForm($db, $view['departments'], $view['input']);
+    } else {
+      $department = $view['input']['department_id'] ?? array_key_first($view['departments']);
+      $view['fieldForm'] = [
+        'department' => $department, 'definitions' => [],
+        'choices' => ledgerChoices($db, $domain, $view['departments'], $department),
+      ];
     }
     $view['key'] = newKey();
     if ($post) {
@@ -403,6 +438,11 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       $id = registerPark($db, $_POST, $domain);
       $_SESSION['registered'] = $id;
       $detail = LEDGERS[$domain] . '&department_id=' . positiveId($_POST['department_id']) . '&id=' . $id;
+      if ($_POST['department_id'] === $backDepartment) {
+        $detail .= ledgerSuffix(array_filter([
+          'q' => $view['back']['q'] ?? '', 'layout' => $view['back']['layout'] ?? '',
+        ], fn($value) => $value !== '') + $filters);
+      }
       if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === $_GET['page']) {
         header('X-FaciFolio-Detail: /?page=' . $detail);
         http_response_code(204);
@@ -430,20 +470,34 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       throw new HttpError(404, '対象が見つかりません。');
     }
     $view['back'] = ['department_id' => $department];
+    $view['filters'] = ledgerFilters($_GET, 'back_');
+    $view['backFilters'] = ledgerBackFilters($view['filters']);
     if (isset($_GET['id'])) {
       $view['back']['id'] = findPark($db, $department, positiveId($_GET['id']), $domain)['id'];
     }
     if (isset($_GET['q'])) {
       $view['back']['q'] = textField($_GET, 'q', '検索語', 100, false);
     }
-    if (preg_match('/^[01][01]-[0-9]{1,9}$/D', $_GET['layout'] ?? '')) {
-      $view['back']['layout'] = $_GET['layout'];
-    }
+    if (ledgerLayout($_GET) !== '') $view['back']['layout'] = $_GET['layout'];
     $view['history'] = registrationHistory($db, $department, $domain, $_GET['year'] ?? '');
     return $page;
   }
   if (!$department && $view['domains']) {
     throw new HttpError(404, '対象が見つかりません。');
+  }
+  $view['filters'] = ledgerFilters($_GET);
+  $view['backFilters'] = ledgerBackFilters($view['filters']);
+  $view['filterSuffix'] = ledgerSuffix($view['backFilters']);
+  $view['options'] = [];
+  if ($department) {
+    $choices = ledgerChoices($db, $domain, $access, $department);
+    foreach (LEDGER_CLASSES as $key => $column) $view['options'][$key] = $choices[$column];
+  }
+  if (($_GET['suggest'] ?? '') === '1') {
+    if (!$department) throw new HttpError(404, '対象が見つかりません。');
+    $q = textField($_GET, 'q', '検索語', 100, false);
+    $view['parks'] = listParks($db, $user['id'], $domain, $department, $q, $view['filters'], $view['options']);
+    return 'suggest';
   }
   $view['canCreate'] = ($access[$department]['role'] ?? '') === 'staff';
   $view['selected'] = null;
@@ -452,6 +506,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       throw new HttpError(404, '対象が見つかりません。');
     }
     $view['selected'] = findPark($db, $department, positiveId($_GET['id']), $domain);
+    $view['favorite'] = ledgerFavorite($db, $user['id'], $department, $view['selected']['id']);
     if ($domain === 'park' && featureEnabled($db, $department, $domain, 'equipment')) {
       $view['equipmentRows'] = parkEquipment($db, $department, $view['selected']['id']);
       $view['canMove'] = $view['canCreate'] && canTransferEquipment($db, $user['id'], $department);
@@ -475,7 +530,8 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $view['missingFields'] = [];
     return 'parks';
   }
-  $view['parks'] = $department ? listParks($db, $department, $view['q'], $domain) : [];
+  $view['parks'] = $department
+    ? listParks($db, $user['id'], $domain, $department, $view['q'], $view['filters'], $view['options']) : [];
   $view['missingFields'] = $department && $domain === 'park' ? missingLedgerFields($db, $department) : [];
   return 'parks';
 }
@@ -497,6 +553,11 @@ try {
   }
   $db = connectDb($config);
   $page = route($db, $_GET['page'] ?? '', $_SERVER['REQUEST_METHOD'] === 'POST', $view);
+  if ($page === 'suggest') {
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode(['parks' => $view['parks']], JSON_THROW_ON_ERROR);
+    exit;
+  }
 } catch (Throwable $failure) {
   $error = match (true) {
     $failure instanceof HttpError => $failure,
@@ -512,6 +573,11 @@ try {
   header('X-FaciFolio-Error: ' . $reason);
   $view['error'] = $error;
   securityLog('request.' . $error->status . ':' . basename($failure->getFile()) . ':' . $failure->getLine(), $view['user']['id'] ?? null);
+  if (in_array($_GET['page'] ?? '', ['parks', 'facilities'], true) && ($_GET['suggest'] ?? '') === '1') {
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode(['message' => $error->getMessage(), 'reason' => $reason], JSON_THROW_ON_ERROR);
+    exit;
+  }
   if (in_array($_GET['page'] ?? '', ['inspections', 'equipment-batch'], true) && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=UTF-8');
     echo json_encode([
@@ -617,19 +683,27 @@ try {
         masterSettingsRecovery($view);
       }
     }
-    if (in_array($error->status, [401, 403, 503], true) && in_array($_GET['page'] ?? '', ['new', 'edit', 'facility-new', 'facility-edit'], true)
+    if (in_array($error->status, [401, 403, 404, 503], true) && in_array($_GET['page'] ?? '', ['new', 'edit', 'facility-new', 'facility-edit'], true)
       && isset($_SESSION['csrf'], $_POST['csrf'], $_POST['name']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
       $view['submittedName'] = $_POST['name'];
-      $extra = $_GET['page'] === 'new' ? fieldInputLabels($_POST) : [];
+      $view['domain'] = str_starts_with($_GET['page'], 'facility-') ? 'facility' : 'park';
+      $extra = LEDGER_ATTRIBUTES + fieldInputLabels(['domain' => $view['domain']] + $_POST);
       $view['submitted'] = array_intersect_key($extra, $_POST);
       $view['input'] = array_intersect_key($_POST, $extra);
+      foreach (['status' => LEDGER_STATUSES, 'daily' => ['対象外', '対象']] as $key => $labels) {
+        if (isset($view['input'][$key])) $view['input'][$key] = $labels[$view['input'][$key]] ?? $view['input'][$key];
+      }
       if ($error->status === 503 && isset($_POST['department_id'], $_POST['key'])) {
         $view['retryPage'] = $_GET['page'];
         $view['retry'] = array_intersect_key($_POST, $extra + array_flip(['name', 'department_id', 'key', 'expected_version', 'id', 'q', 'layout', 'back_department', 'back_id', 'fields_start', 'fields_end']));
       }
     }
+    if (isset($view['retry']) && in_array($view['retryPage'], ['new', 'edit', 'facility-new', 'facility-edit', 'equipment', 'fields'], true)) {
+      $view['retry'] += array_intersect_key($_POST, ledgerBackFilters(LEDGER_CLASSES + ledgerFilterChoices()));
+    }
   } elseif ($page === 'edit') {
-    $view['edit'] = array_intersect_key($_POST, array_flip(['name', 'id', 'department_id', 'expected_version', 'key']));
+    $view['edit'] = array_intersect_key($_POST, LEDGER_ATTRIBUTES + PARK_CLASSIFICATIONS
+      + array_flip(['name', 'id', 'department_id', 'expected_version', 'key'])) + ($view['original'] ?? []);
     $view['edit']['name'] ??= '';
     if ($error->latest !== null) {
       $view['edit']['expected_version'] = $error->latest['version'];

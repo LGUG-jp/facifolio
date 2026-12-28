@@ -30,7 +30,7 @@ function renderPage(string $page, array $v): void
     'domain-settings' => '領域・部署と権限の設定',
     'history' => $labelDomain . '台帳の年度別登録履歴',
     'new' => $labelDomain . 'の登録',
-    'edit' => $labelDomain . '名の編集',
+    'edit' => $labelDomain . '名・属性の編集',
     'master-settings' => '分類と追加項目の設定',
     'sharing' => '設定の共有',
     'fields' => '台帳の分類と追加項目',
@@ -53,7 +53,7 @@ function renderPage(string $page, array $v): void
     $newLink = '/?' . http_build_query([
       'page' => $newPage, 'department_id' => $v['departmentId'], 'back_department' => $v['departmentId'],
       'back_id' => $v['selected']['id'] ?? null, 'q' => $error ? '' : $v['q'],
-    ], '', '&', PHP_QUERY_RFC3986);
+    ] + $v['backFilters'], '', '&', PHP_QUERY_RFC3986);
   }
   ?>
 <!doctype html>

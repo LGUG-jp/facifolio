@@ -14,7 +14,7 @@ document.addEventListener('change', event => {
   if (event.target.id === 'type_master_id') showLedgerFields()
   const select = event.target
   const dialog = document.querySelector('#department-change')
-  if (!dialog || !select.matches('form[action="/?page=new"] #department_id')) return
+  if (!dialog || select.id !== 'department_id') return
   const next = select.value
   select.value = [...select.options].find(item => item.defaultSelected)?.value ?? ''
   if (!next || next === select.value) return
@@ -22,9 +22,8 @@ document.addEventListener('change', event => {
   dialog.addEventListener('close', () => {
     if (dialog.returnValue === 'switch') {
       const nextPage = new URL(select.form.action)
-      for (const key of ['back_department', 'back_id', 'q', 'layout']) {
-        const value = select.form.elements.namedItem(key)?.value
-        if (value) nextPage.searchParams.set(key, value)
+      for (const field of select.form.querySelectorAll('input[name^="back_"], input[name=q], input[name=layout]')) {
+        if (field.value) nextPage.searchParams.set(field.name, field.value)
       }
       nextPage.searchParams.set('department_id', next)
       location.replace(nextPage)

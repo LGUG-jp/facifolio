@@ -131,7 +131,7 @@ async function scenario(choice) {
       && roleConflict.body.includes('value="担当終了"'), '既に反映された権限と送信理由・終了条件を比較')
     const viewer = await staff(detail)
     check(viewer.body.includes(post.name) && !viewer.body.includes('facility-new') && !viewer.body.includes('facility-edit')
-      && (await staff('parks&id=1')).body.includes('公園名を編集'), '公園編集・施設閲覧')
+      && (await staff('parks&id=1')).body.includes('page=edit&amp;department_id=1&amp;id=1'), '公園編集・施設閲覧')
     check((await staff('facility-new', facility)).status === 403 && (await staff('facility-edit', post)).status === 403,
       '閲覧者へ降格後の登録・編集再送を拒否')
     const department = await payload({ action: 'department', department: '移管先' })
