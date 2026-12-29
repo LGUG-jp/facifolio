@@ -51,7 +51,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
   <nav id="ledger-menu" aria-label="<?= html($labelDomain) ?>台帳の操作">
     <h2>所管全体</h2>
     <details name="business" data-section="ledger" open>
-      <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5Q4 3 6 3H19V21H6Q4 21 4 19ZM4 18Q4 16 6 16H19M8 7H15M8 10H12"/></svg>台帳</summary>
+      <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-ledger"/></svg>台帳</summary>
       <a href="<?= html($baseUrl) ?>" aria-current="page"><?= html($labelDomain) ?>台帳</a>
       <?php if ($v['canCreate']): ?><a data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a><?php endif ?>
       <a href="/?page=history<?= html($domainScope) ?>">年度別登録履歴</a>
@@ -59,7 +59,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     </details>
     <?php if (!empty($v['inspectionRole']) || !empty($v['workRole'])): ?>
       <details name="business" data-section="work">
-        <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H6Q4 5 4 7V19Q4 21 6 21H18Q20 21 20 19V7Q20 5 18 5H16M8 3H16V7H8ZM8 14L11 17L16 11"/></svg>点検・作業</summary>
+        <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-inspection"/></svg>点検・作業</summary>
         <?php if (!empty($v['inspectionRole'])): ?>
           <a data-register href="/?page=inspection-coverage<?= html(ledgerSuffix($scope)) ?>">所管の点検率と未点検一覧</a>
         <?php endif ?>
@@ -70,7 +70,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     <?php endif ?>
     <?php if (!empty($v['repairRole']) || !empty($v['repairAvailable'])): ?>
       <details name="business" data-section="repair">
-        <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12ZM12 6V12L16 14"/></svg>修繕</summary>
+        <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-repair"/></svg>修繕</summary>
         <?php if (!empty($v['repairRole'])): ?>
           <a data-register href="/?page=repairs&amp;recent=summary<?= html($domainScope) ?>">最近の修繕</a>
         <?php endif ?>
@@ -81,7 +81,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     <?php endif ?>
     <?php if (!empty($v['utilityAvailable'])): ?>
       <details name="business" data-section="utility">
-        <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M13 2L4 14H11L10 22L20 9H13Z"/></svg>光熱費</summary>
+        <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-utility"/></svg>光熱費</summary>
         <?php if (!empty($v['utilityBatch'])): ?>
           <a data-register href="/?page=utility-batch<?= html($domainScope) ?>">月次一括入力</a>
         <?php endif ?>
@@ -90,7 +90,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     <?php endif ?>
     <?php if ($canReport || !empty($v['importAvailable']) || $v['csvAvailable']): ?>
       <details name="business" data-section="csv">
-        <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3V15M7 10L12 15L17 10M4 15V20H20V15"/></svg>CSV入出力</summary>
+        <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-csv"/></svg>CSV入出力</summary>
         <?php if ($canReport): ?>
           <a data-register href="/?page=<?= $domain ?>-report<?= html(ledgerSuffix($scope)) ?>">帳票用CSVを出力</a>
         <?php endif ?>
@@ -109,7 +109,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
   <details class="results" open>
     <summary id="results">
       <span><?= html($labelDomain) ?>一覧<?php if (!$error): ?>（<?= count($v['parks']) ?>件）<?php endif ?></span>
-      <span class="collapse-list">一覧を隠す</span><span class="expand-list">一覧を表示</span>
+      <span class="collapse-list"><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-panel"/></svg>一覧を隠す</span><span class="expand-list"><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-panel"/></svg>一覧を表示</span>
     </summary>
     <form class="ledger-search" role="search" method="get" action="/">
       <input type="hidden" name="page" value="<?= html($listPage) ?>">
@@ -125,7 +125,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         </div>
       </div>
       <button class="find">検索</button>
-      <button type="button" class="secondary" id="filter-toggle" popovertarget="ledger-filters" aria-haspopup="dialog">絞り込み<?= $filters ? ' ' . count($filters) : '' ?></button>
+      <button type="button" class="secondary" id="filter-toggle" popovertarget="ledger-filters" aria-haspopup="dialog"><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-filter"/></svg>絞り込み<?= $filters ? ' ' . count($filters) : '' ?></button>
       <dialog id="ledger-filters" class="ff-guide" popover aria-labelledby="filter-title">
         <h2 id="filter-title">絞り込み・表示設定</h2>
         <div class="fields">
