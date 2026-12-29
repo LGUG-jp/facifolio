@@ -106,10 +106,10 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     <?php endif ?>
     <p>個別の操作は、一覧で<?= html($labelDomain) ?>を選んでから詳細で行います。</p>
   </nav>
-  <details class="results" open>
+  <details class="results" id="ledger-list" open>
     <summary id="results">
       <span><?= html($labelDomain) ?>一覧<?php if (!$error): ?>（<?= count($v['parks']) ?>件）<?php endif ?></span>
-      <span class="collapse-list"><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-panel"/></svg>一覧を隠す</span><span class="expand-list"><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-panel"/></svg>一覧を表示</span>
+      <span class="collapse-list"><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-panel"/></svg>一覧を隠す</span><span class="expand-list">一覧を表示</span>
     </summary>
     <form class="ledger-search" role="search" method="get" action="/">
       <input type="hidden" name="page" value="<?= html($listPage) ?>">
@@ -205,6 +205,9 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
   </details>
   <section id="detail" tabindex="-1" aria-labelledby="detail-title">
     <div class="detail-bar">
+      <button type="button" class="secondary" id="show-list" aria-controls="ledger-list" hidden>
+        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-panel"/></svg>一覧を表示
+      </button>
       <h2 id="detail-title"><?= html($labelDomain) ?>詳細</h2>
       <?php if ($selected): ?>
         <?php if ($inResults): ?>

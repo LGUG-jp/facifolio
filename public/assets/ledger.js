@@ -13,7 +13,10 @@ const layout = params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)(
 let expanded = !layout || layout[1] === '1'
 function syncMenu() {
   nav.hidden = !compact.matches && !expanded
-  menuButton.setAttribute('aria-expanded', String(compact.matches ? drawer.open : expanded))
+  const open = compact.matches ? drawer.open : expanded
+  menuButton.setAttribute('aria-expanded', String(open))
+  menuButton.title = open ? 'メニューを閉じる' : 'メニューを開く'
+  menuButton.setAttribute('aria-label', menuButton.title)
 }
 function placeMenu() {
   if (compact.matches) {
@@ -99,6 +102,27 @@ if (layout) {
   const closed = new Set(layout[4].split('.'))
   for (const group of groups) group.open = !closed.has(group.dataset.group)
 }
+const showList = document.querySelector('#show-list')
+const summary = document.querySelector('#results')
+function syncList() {
+  showList.hidden = results.open
+  results.hidden = !results.open
+}
+syncList()
+results.addEventListener('toggle', () => {
+  const closing = !results.open && document.activeElement === summary
+  syncList()
+  if (closing) showList.focus()
+})
+function openList() {
+  results.open = true
+  syncList()
+}
+showList.onclick = () => {
+  openList()
+  summary.focus()
+}
+for (const link of document.querySelectorAll('a[href="#q"]')) link.addEventListener('click', openList)
 if (list) {
   // 開閉中の再レイアウトで発生する scroll は、利用者の最後の位置を上書きしない。
   let tracking = results.open
@@ -115,7 +139,7 @@ if (list) {
   })
   document.querySelector('#detail a[href^="#park-"]')?.addEventListener('click', event => {
     const row = document.querySelector(event.currentTarget.hash)
-    results.open = true
+    openList()
     const group = row.closest('[data-group]')
     if (group) group.open = true
     row.focus()
