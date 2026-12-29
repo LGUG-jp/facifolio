@@ -8,6 +8,8 @@
 
 ### 公園台帳を手元で試す
 
+既存の業務履歴を含む架空の環境を作る場合は、[開発用デモデータ](../scripts/demo/README.md)を参照する。
+
 PHP 8.5 系の CLI と [必須拡張](implementation-conventions.md#22-php-拡張と-https-要件の分離)を使う。
 この手順では外部に公開せず、ループバックに限定した HTTP の予備検証に限って `--local` で Cookie の Secure 属性を外す。
 通常は内部 HTTPS と Secure 属性が必要である。

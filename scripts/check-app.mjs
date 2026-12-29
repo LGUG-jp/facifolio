@@ -18,6 +18,7 @@ for (const script of ['domain-settings', 'park-csv', 'header', 'ledger', 'edit',
   execFileSync(process.execPath, ['--check', `public/assets/${script}.js`], { stdio: 'inherit' })
 }
 const groups = [
+  [process.execPath, 'tests/demo.mjs', 'demo', 28],
   ['php', 'tests/database.php', 'database', 71],
   ['php', 'tests/csv-ledger.php', 'csv-ledger', 18],
   [process.execPath, 'tests/park-csv.mjs', 'park-csv', 59],

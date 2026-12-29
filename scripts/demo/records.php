@@ -1,0 +1,129 @@
+<?php
+declare(strict_types=1);
+
+function demoRecords(PDO $db, int $scale): void
+{
+  $user = (int) $db->query("SELECT id FROM users WHERE login='demo-staff'")->fetchColumn();
+  $unit = (int) $db->query('SELECT id FROM departments')->fetchColumn();
+  $masters = $db->query('SELECT template_key,id FROM master_items WHERE template_key IS NOT NULL')->fetchAll(PDO::FETCH_KEY_PAIR);
+  $db->exec("INSERT INTO persons(name,kind,can_work,can_inspect) VALUES ('点検担当（架空）','internal',1,1)");
+  $worker = (int) $db->lastInsertId();
+  $equipment = ['すべり台' => 'playground', 'ベンチ' => 'bench', '園灯' => 'lighting', '水飲み場' => 'water'];
+  foreach (['park' => 3 * $scale, 'facility' => $scale] as $domain => $count) {
+    $park = $domain === 'park';
+    for ($i = 1; $i <= $count; $i++) {
+      $name = $park ? match ($i) {
+        1, 2 => 'みどり公園',
+        3 => '青空市みずべの自然観察と多世代交流のための中央ふれあい公園',
+        default => "青葉第{$i}公園",
+      } : "星見第{$i}公民館";
+      $attributes = ledgerAttributes($db, $domain, [
+        'management_no' => sprintf('%s-%04d', $park ? 'P' : 'F', $i),
+        'address' => ($i % 2 ? '東町' : '西町') . $i . '番地', 'daily' => '1',
+        'area_sqm' => (string) (300 + $i * 13), 'installed_on' => '2022-04-01',
+      ]);
+      $id = insertLedger($db, $user, $unit, $domain, $name, $attributes, [
+        'type_master_id' => $masters[$park ? 'park.ftype.block' : 'facility.ftype.community_center'],
+        'area_master_id' => null, 'management_category_id' => $masters['common.mgmt.direct'],
+      ], []);
+      if (!$park) continue;
+      for ($n = 0; $n < 10; $n++) {
+        $label = array_keys($equipment)[$n % count($equipment)];
+        $type = $equipment[$label];
+        insertEquipment($db, $user, $unit, $id, [
+          'name' => $label . (intdiv($n, 4) + 1), 'number' => "E-$i-$n", 'quantity' => 1,
+          'type' => $masters['park.etype.' . $type], 'installed' => '2022-04-01', 'note' => '', 'changes' => [],
+        ], 'new', playground: $type === 'playground' ? $masters['park.ptype.slide'] : null);
+      }
+    }
+  }
+
+  // 新規 DB の初期履歴だけを、最初の業務日以前から有効にする。
+  $db->exec("UPDATE departments SET effective_from='2022-04-01';
+    UPDATE inspection_department_history SET effective_from='2022-04-01';
+    UPDATE inspection_type_history SET effective_from='2022-04-01';
+    UPDATE repair_facility_history SET effective_from='2022-04-01';
+    UPDATE classification_history SET recorded_at='2022-04-01 00:00:00'");
+  foreach ($db->query('SELECT * FROM facilities ORDER BY id') as $facility) {
+    if ($facility['domain'] === 'park') demoParkHistory($db, $facility, $user, $worker, $masters);
+    demoUtilities($db, $facility, $user);
+  }
+  if ($db->query('PRAGMA foreign_key_check')->fetch()) throw new RuntimeException();
+}
+
+function demoParkHistory(PDO $db, array $park, int $user, int $worker, array $masters): void
+{
+  $person = 'm' . $worker;
+  $catalog = inspectionCatalog($db, $park, $user);
+  $name = $catalog['candidates'][$person];
+  $targets = $catalog['targets'];
+  // 公園全体と最後の遊具には点検を登録しない。
+  $play = array_filter($targets, fn($target) => $target['group'] === 'play');
+  unset($targets[0], $targets[array_key_last($play)]);
+  foreach (['2025-04-10', '2025-07-10', '2025-10-10', '2026-01-10'] as $date) {
+    $rows = [];
+    foreach ($targets as $id => $target) {
+      $repair = $id === array_key_first($play) && $date === '2026-01-10';
+      $rows[$id] = [
+        'revision' => $target['revision'], 'minutes' => '10', 'result' => $repair ? 'repair_needed' : 'normal',
+        'finding' => $repair ? '手すりのぐらつき' : '', 'action' => $repair ? '使用を制限し補修を依頼' : '',
+      ];
+    }
+    $data = validateInspection($db, $park['id'], [
+      'person' => $person, 'type' => $masters['park.itype.daily'], 'inspected_on' => $date,
+    ], $catalog, $rows);
+    $batch = insertInspections($db, $park, $targets, $data,
+      [$user, $park['department_id'], newKey()], hash('sha256', serialize($data)));
+    foreach ($batch['revisions'] as $id => $revision) {
+      $catalog['targets'][$id]['revision'] = $targets[$id]['revision'] = $revision;
+    }
+  }
+
+  for ($i = 1; $i <= 7; $i++) {
+    $values = repairValues($db, $park, true, [
+      'repaired_on' => sprintf('2025-%02d-15', $i + 3), 'target_name' => '園路',
+      'reason' => '舗装のひび割れ', 'content' => '段差を解消', 'amount_yen' => (string) (1500 * $i),
+    ], null, $user) + ['created_by' => $user, 'created_at' => nowJst(), 'version' => 1];
+    $columns = implode(',', array_keys($values));
+    $slots = implode(',', array_fill(0, count($values), '?'));
+    $db->prepare("INSERT INTO repairs ($columns) VALUES ($slots)")->execute(array_values($values));
+  }
+
+  for ($i = 1; $i <= 17; $i++) {
+    $day = sprintf('2025-05-%02d', $i);
+    writeWork($db, $user, [
+      'facility_id' => $park['id'], 'facility_name' => $park['name'],
+      'work_type_id' => $masters['common.work.cleaning'], 'work_type_name' => '清掃',
+      'work_on' => $day, 'duration_minutes' => $i === 1 ? null : 30, 'status' => 'done', 'content' => '園路の落ち葉清掃',
+    ] + workSnapshot($db, $park['id'], null, $day, [], ['user' => $user]), [$worker => $name], null, '');
+  }
+  audit($db, $user, 'demo.history', $park['id'], ['repairs' => 7, 'work_logs' => 17]);
+}
+
+function demoUtilities(PDO $db, array $facility, int $user): void
+{
+  $now = nowJst();
+  $contract = $db->prepare("INSERT INTO utility_contracts(facility_id,utility_type,manager,effective_from,created_by,created_at)
+    VALUES (?,?,'青空市','2023-04-01',?,?)");
+  $reading = $db->prepare('INSERT INTO utility_readings(contract_id,billing_ym,reading_date,version,updated_by,updated_at)
+    VALUES (?,?,?,1,?,?)');
+  foreach (['electricity', 'water'] as $type) {
+    $contract->execute([$facility['id'], $type, $user, $now]);
+    $id = (int) $db->lastInsertId();
+    for ($i = 0; $i < 36; $i++) {
+      $month = sprintf('%04d-%02d', 2023 + intdiv($i + 3, 12), ($i + 3) % 12 + 1);
+      $day = $month . '-15';
+      $reading->execute([$id, $month, $day, $user, $now]);
+      if ($month === '2025-06') continue;
+      $usage = match ($month) {
+        '2025-05' => 0, '2025-08' => 900,
+        default => 100 + $facility['id'] % 20 + $i % 12,
+      };
+      $current = ['id' => $id, 'utility_type' => $type, 'billing_ym' => $month, 'reading_date' => $day, 'manager' => '青空市'];
+      $values = utilityRecordInput(['usage_state' => 'measured', 'usage_amount' => (string) $usage,
+        'amount_yen' => (string) ($usage * ($type === 'electricity' ? 30 : 15))]);
+      insertUtilityRecord($db, $facility, $current,
+        $values + utilitySnapshot(utilityHistory($db, $facility, $day), ['source' => ''], $user), $user, $now);
+    }
+  }
+}
