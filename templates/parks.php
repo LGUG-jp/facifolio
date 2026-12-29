@@ -78,6 +78,11 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <a href="/?page=history&amp;<?= html(http_build_query([
         'domain' => $domain, 'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
       ] + $v['backFilters'], '', '&', PHP_QUERY_RFC3986)) ?>">年度別登録履歴</a>
+      <?php if (!empty($v['reportAvailable']) && !$error): ?>
+        <a data-register href="/?page=park-report<?= html(ledgerSuffix([
+          'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $v['q'],
+        ] + $v['backFilters'])) ?>">帳票用CSVを出力</a>
+      <?php endif ?>
       <?php if ($v['csvAvailable']): ?>
         <a data-register href="/?page=park-csv<?= html(ledgerSuffix([
           'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],

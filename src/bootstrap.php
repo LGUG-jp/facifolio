@@ -7,6 +7,7 @@ require_once __DIR__ . '/setup.php';
 require_once __DIR__ . '/domains.php';
 require_once __DIR__ . '/parks.php';
 require_once __DIR__ . '/park-csv.php';
+require_once __DIR__ . '/park-report.php';
 require_once __DIR__ . '/ledger.php';
 require_once __DIR__ . '/equipment.php';
 require_once __DIR__ . '/equipment-batch.php';

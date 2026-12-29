@@ -73,8 +73,7 @@ function parkCsvLiteral(string $cell, bool $extended = false): string
 {
   if (!str_starts_with($cell, "'")) return $cell;
   $raw = substr($cell, 1);
-  return preg_match("/\A[=+@'\t\r-]/", $raw) || $raw === '__CLEAR__' || ($extended && in_array($raw, ['不明','なし'], true))
-    ? $raw : $cell;
+  return parkReportText($raw, $extended) === $cell ? $raw : $cell;
 }
 
 function parkCsvChanges(PDO $db, int $user, array $form, array $row): array
