@@ -20,7 +20,7 @@ function fixture(t) {
   write('public/assets/controls.css', '.btn { color: var(--ink) }\r\n')
   let catalog = '<script>throw Error()</script>\n<style data-file="tokens.css">\n:root { --ink: blue }\n</style>'
     + '<style data-file="components.css">\n.btn { color: var(--ink) }\n/* ここまで controls.css */\n.example { display: flex }</style>'
-  for (const [dir, variants] of [['public/assets', ['dark', 'favicon']], ['prototype/design-system', ['light', 'symbol']]]) {
+  for (const [dir, variants] of [['public/assets', ['dark', 'favicon', 'light']], ['prototype/design-system', ['symbol']]]) {
     for (const variant of variants) {
       const file = `FaciFolio-A5-${variant}.svg`
       const svg = `<svg id="${variant}"/>`

@@ -100,7 +100,7 @@ function checkCatalog(styles, downloads) {
 
   for (const variant of ['dark', 'favicon', 'light', 'symbol']) {
     const file = `FaciFolio-A5-${variant}.svg`
-    const dir = ['dark', 'favicon'].includes(variant) ? 'public/assets' : 'prototype/design-system'
+    const dir = variant === 'symbol' ? 'prototype/design-system' : 'public/assets'
     const { href } = unique(downloads, file)
     const svg = readText(`${dir}/brand/${file}`)
     const url = text => `data:image/svg+xml;base64,${Buffer.from(text).toString('base64')}`

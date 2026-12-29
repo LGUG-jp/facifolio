@@ -22,7 +22,7 @@
 [共通デザインシステム](../docs/design-system/tokens-and-components.md) に A5 の使い分けと本体への適用範囲を記載しています。
 
 本体と共有する [tokens.css](../public/assets/tokens.css) と [controls.css](../public/assets/controls.css) を変更したら、見本帳の `tokens.css` 全体と `components.css` の先頭にもそれぞれ同じ内容を埋め込みます。`layout.css` は見本帳専用です。
-濃色面用ロゴと favicon は `public/assets/brand/`、明色面用ロゴとシンボルは `prototype/design-system/brand/` が原本です。
+明色面用・濃色面用のロゴと favicon は `public/assets/brand/`、シンボルは `prototype/design-system/brand/` が原本です。
 `node scripts/check.mjs prototype` で、共通 CSS と見本帳から保存できる SVG 4 点が原本と一致することを確認してください。
 
 ## 公園管理モックアップ v0.7

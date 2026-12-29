@@ -28,11 +28,11 @@ FaciFolio のブランドには **A5** を採用する。
 ### A5 のロゴと配色
 
 ロゴは先頭の F に台帳の折り目を入れ、Folio の F は横棒だけに同じ差し色を使う。
-サービス名を表示できる場所では、背景に合わせて[明色面用](../../prototype/design-system/brand/FaciFolio-A5-light.svg)か[濃色面用](../../public/assets/brand/FaciFolio-A5-dark.svg)の一体型ロゴを選ぶ。
+サービス名を表示できる場所では、背景に合わせて[明色面用](../../public/assets/brand/FaciFolio-A5-light.svg)か[濃色面用](../../public/assets/brand/FaciFolio-A5-dark.svg)の一体型ロゴを選ぶ。
 ナビゲーションを縮めたときは[シンボル](../../prototype/design-system/brand/FaciFolio-A5-symbol.svg)、ブラウザのタブには[favicon](../../public/assets/brand/FaciFolio-A5-favicon.svg)を使う。
 ロゴだけでホームへ戻るリンクには、読み上げでも行き先が分かる名前を付ける。
 
-ログイン画面では、左の濃紺の面に一体型ロゴと[公園・庁舎・体育館の街並み](../../public/assets/brand/town.svg)、右の白い面にフォームとエラーを置く。
+ログイン画面では、左の空色の面（`--ff-sky`）に明色面用ロゴと[朝の公園・庁舎・体育館](../../public/assets/brand/town.svg)、右の白い面にフォームとエラーを置く。ログイン後は濃紺のヘッダーと濃色面用ロゴに切り替える。
 街並みは装飾に限る。幅や高さが足りないときは街並みを省き、ロゴをフォームの上に置く。
 
 | 見本帳の用途 | トークン | 組み合わせとコントラスト比 |

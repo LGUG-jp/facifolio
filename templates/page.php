@@ -114,7 +114,7 @@ function renderPage(string $page, array $v): void
     <?php endif ?>
     <picture class="brand">
       <?php if ($hasAccount): ?><source media="(max-width: 44rem)" srcset="/assets/brand/FaciFolio-A5-favicon.svg" width="32" height="32"><?php endif ?>
-      <img src="/assets/brand/FaciFolio-A5-dark.svg" width="267" height="60" alt="FaciFolio">
+      <img src="/assets/brand/FaciFolio-A5-<?= $page === 'login' ? 'light' : 'dark' ?>.svg" width="267" height="60" alt="FaciFolio">
     </picture>
     <?php if ($page === 'login'): ?>
       <span class="brand-caption">公園・施設管理システム</span>
