@@ -114,7 +114,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   $facilityPages = ['facilities' => 'parks', 'facility-new' => 'new', 'facility-edit' => 'edit',
     'facility-report' => 'park-report', 'facility-csv' => 'park-csv'];
   $view['domain'] = isset($facilityPages[$page]) ? 'facility' : 'park';
-  if (in_array($page, ['history', 'repairs'], true) && ($_GET['domain'] ?? '') === 'facility') {
+  if (in_array($page, ['history', 'repairs', 'utility'], true) && ($_GET['domain'] ?? '') === 'facility') {
     $view['domain'] = 'facility';
   }
   $page = $facilityPages[$page] ?? $page;
@@ -211,6 +211,20 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   }
   if ($page === 'work-summary' && !$post) {
     workSummary($db, $view, workRestoreParams($_GET, 'q'));
+    return $page;
+  }
+  if ($page === 'utility') {
+    if (!isset(DOMAIN_NAMES[$_GET['domain'] ?? ''])) throw new HttpError(404, '対象が見つかりません。');
+    if ($post) {
+      [$contract, $target] = transaction($db, fn() => saveUtility($db, $domain, $_POST));
+      $_SESSION['utility_saved'] = ['id' => $contract, 'month' => $_POST['billing_ym']];
+      if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === 'utility') {
+        header('X-FaciFolio-Detail: /?page=' . $target, true, 204);
+        exit;
+      }
+      redirectTo($target);
+    }
+    utilityPage($db, $view, $_GET);
     return $page;
   }
   if ($page === 'repairs') {
@@ -566,6 +580,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       throw new HttpError(404, '対象が見つかりません。');
     }
     $view['selected'] = findPark($db, $department, positiveId($_GET['id']), $domain);
+    $view['utilityAvailable'] = featureEnabled($db, $department, $domain, 'utility');
     $view['favorite'] = ledgerFavorite($db, $user['id'], $department, $view['selected']['id']);
     if ($domain === 'park' && featureEnabled($db, $department, $domain, 'equipment')) {
       $view['equipmentRows'] = parkEquipment($db, $department, $view['selected']['id']);
@@ -637,7 +652,7 @@ try {
     echo json_encode(['message' => $error->getMessage(), 'reason' => $reason], JSON_THROW_ON_ERROR);
     exit;
   }
-  if (in_array($_GET['page'] ?? '', ['inspections', 'equipment-batch', 'work-log', 'repairs'], true) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+  if (in_array($_GET['page'] ?? '', ['inspections', 'equipment-batch', 'work-log', 'repairs', 'utility'], true) && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=UTF-8');
     echo json_encode([
       'message' => $error->getMessage(), 'field' => $error->field, 'reason' => $reason,

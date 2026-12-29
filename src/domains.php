@@ -4,8 +4,8 @@ declare(strict_types=1);
 const DOMAIN_NAMES = ['park' => '公園', 'facility' => '施設'];
 const LEDGERS = ['park' => 'parks', 'facility' => 'facilities'];
 const DOMAIN_FEATURES = [
-  'park' => ['ledger' => '公園台帳', 'equipment' => '設備管理', 'inspection' => '点検', 'work_log' => '作業日誌', 'repair' => '修繕履歴'],
-  'facility' => ['ledger' => '施設台帳', 'repair' => '修繕履歴'],
+  'park' => ['ledger' => '公園台帳', 'equipment' => '設備管理', 'inspection' => '点検', 'work_log' => '作業日誌', 'repair' => '修繕履歴', 'utility' => '光熱費'],
+  'facility' => ['ledger' => '施設台帳', 'repair' => '修繕履歴', 'utility' => '光熱費'],
 ];
 
 function featureEnabled(PDO $db, ?int $department, string $domain, string $feature): bool
@@ -63,6 +63,7 @@ function featureImpact(PDO $db, int $userId): array
         'ledger' => 'SELECT count(*) AS 台帳, count(r.facility_id) AS 登録履歴 FROM facilities f
           LEFT JOIN ledger_registrations r ON r.facility_id=f.id',
         'equipment' => 'SELECT count(*) AS 設備 FROM facilities f JOIN equipments e ON e.facility_id=f.id',
+        'utility' => 'SELECT count(*) AS 光熱費契約 FROM facilities f JOIN utility_contracts c ON c.facility_id=f.id',
         'work_log' => "SELECT count(*) AS 作業実績, count(w.equipment_id) AS 設備作業
           FROM facilities f JOIN work_logs w ON w.facility_id=f.id AND w.record_status='active'
           AND (w.equipment_id IS NULL OR CAST(? AS INTEGER)=1)",
@@ -84,7 +85,7 @@ function featureImpact(PDO $db, int $userId): array
           // 台帳の停止は配下の全機能、設備の停止は設備に対する点検にも及ぶ。
           $affected = match ($key) {
             '設備点検', '設備作業', '設備修繕' => isset($impact[$domain][$unit]['equipment']) ? ['equipment'] : [],
-            '設備', '点検実績', '作業実績', '修繕実績' => [$feature, 'ledger'],
+            '設備', '点検実績', '作業実績', '修繕実績', '光熱費契約' => [$feature, 'ledger'],
             default => [$feature],
           };
           foreach ($affected as $scope) {
