@@ -86,8 +86,8 @@ function ledgerBackFilters(array $filters): array
 function ledgerLayout(array $input): string
 {
   $layout = $input['layout'] ?? '';
-  // 左ナビ・一覧の開閉、スクロール位置、閉じたグループの ID。
-  return preg_match('/\A[01]{2}-[0-9]{1,9}(?:\.[0-9]{1,19}){0,300}\z/', $layout) ? $layout : '';
+  // 左ナビ・一覧の開閉、スクロール位置、閉じたグループの ID、展開中の業務分類。
+  return preg_match('/\A[01]{2}-[0-9]{1,9}(?:\.[0-9]{1,19}){0,300}(?:-(?:ledger|work|repair|utility|csv|none))?\z/', $layout) ? $layout : '';
 }
 
 function ledgerSuffix(array $params): string

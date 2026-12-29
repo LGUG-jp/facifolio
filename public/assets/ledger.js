@@ -1,10 +1,45 @@
 // 詳細への移動・往復に開閉状態と一覧位置を引き継ぐ。部署切替や再検索には渡さない。
-const nav = document.querySelector('nav details')
+const nav = document.querySelector('#ledger-menu')
+const panes = document.querySelector('.panes')
+const drawer = document.querySelector('#menu-drawer')
+const menuButton = document.querySelector('#menu-toggle')
+const compact = matchMedia('(max-width: 68rem)')
 const results = document.querySelector('.results')
 const list = results.querySelector('.result-list')
 const groups = results.querySelectorAll('[data-group]')
 const params = new URLSearchParams(location.search)
-const layout = params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)$/)
+const layout = params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)(?:-([a-z]+))?$/)
+// 収納式ではリンクから戻っても本文を覆わない。広い画面の開閉は別に保持する。
+let expanded = !layout || layout[1] === '1'
+function syncMenu() {
+  nav.hidden = !compact.matches && !expanded
+  menuButton.setAttribute('aria-expanded', String(compact.matches ? drawer.open : expanded))
+}
+function placeMenu() {
+  if (compact.matches) {
+    if (nav.contains(document.activeElement)) menuButton.focus()
+    drawer.append(nav)
+  } else if (drawer.contains(nav)) {
+    drawer.close()
+    panes.prepend(nav)
+  }
+  syncMenu()
+}
+menuButton.hidden = false
+menuButton.addEventListener('click', () => {
+  if (compact.matches) drawer.showModal()
+  else expanded = !expanded
+  syncMenu()
+  if (!compact.matches && expanded) nav.querySelector('summary').focus()
+})
+drawer.querySelector('button').addEventListener('click', () => drawer.close())
+drawer.addEventListener('close', syncMenu)
+nav.addEventListener('click', event => {
+  if (drawer.open && event.target.closest('a')) drawer.close()
+})
+compact.addEventListener('change', placeMenu)
+placeMenu()
+
 if (/^#equipment-\d+$/.test(location.hash)) {
   const equipment = document.querySelector(location.hash)
   if (equipment) equipment.open = true
@@ -15,7 +50,9 @@ if (params.get('missing') === '1') {
 }
 let position = 0
 if (layout) {
-  nav.open = layout[1] === '1'
+  if (layout[5]) {
+    for (const section of nav.querySelectorAll('details')) section.open = section.dataset.section === layout[5]
+  }
   results.open = layout[2] === '1'
   position = Number(layout[3])
   const closed = new Set(layout[4].split('.'))
@@ -40,11 +77,12 @@ if (list) {
   })
 }
 function withLayout(url) {
-  let state = `${Number(nav.open)}${Number(results.open)}-${position}`
+  let state = `${Number(expanded)}${Number(results.open)}-${position}`
   for (const group of groups) {
     if (!group.open) state += '.' + group.dataset.group
   }
-  url.searchParams.set('layout', state)
+  const section = nav.querySelector('details[open]')
+  url.searchParams.set('layout', state + '-' + (section?.dataset.section ?? 'none'))
   return url
 }
 const links = document.querySelectorAll('nav a[href^="/?page=history&"], .missing-fields a, a[data-register], #detail a.button, .equipment a[href*="#equipment-"], .result-list a, a[href$="#results"]')
