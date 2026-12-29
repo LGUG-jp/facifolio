@@ -1,6 +1,8 @@
 # UI・UX 設計（共通デザインシステム・操作パターン・入力方式）
 
-状態：設計案（[Issue #12](https://github.com/LGUG-jp/facifolio/issues/12) 基盤設計ドラフト）。代表 3 画面は Chromium で試作を確認。本番 UI は未実装。
+[Issue #12](https://github.com/LGUG-jp/facifolio/issues/12) で比較した案 D は、公園台帳の閲覧と点検入力を切り替える操作設計である。
+[A5 の見本帳 v2](../prototype/design-system/catalog.html) は、ロゴ、配色、共通部品の使い方を示す独立した試作で、本体にはまだ適用していない。
+第 1 節の比較表と測定結果は案 A〜D の試作時のもので、見本帳や本体の測定値ではない。
 デザイントークン・共通部品・アクセシビリティの詳細は [共通デザインシステム](design-system/tokens-and-components.md) を参照する。業務要求は [要求仕様](requirements.md)、認可は [認証・認可基本設計](authentication-authorization.md)（#10）、設定・テンプレートは [パラメータ基本設計](parameter-design.md)（#11）、データ構造は [データモデル](data-model.md)（#18）、競合制御は [同時編集・競合制御](concurrency-and-reliability.md)（#19）、品質観点は [品質不変条件](quality-invariants.md) を正本とする。
 
 ---
