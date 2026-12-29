@@ -32,43 +32,6 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
 ?>
 <?php if ($v['saved']): ?><p class="success" role="status"><?= html($labelDomain) ?>を登録しました。</p><?php endif ?>
 <?php if ($v['updated']): ?><p class="success" role="status">変更を受け付けました。現在の<?= html($labelDomain) ?>詳細を表示しています。</p><?php endif ?>
-<form class="search" role="search" method="get" action="/">
-  <input type="hidden" name="page" value="<?= html($listPage) ?>">
-  <input type="hidden" name="department_id" value="<?= html($v['departmentId']) ?>">
-  <label for="q"><?= html($labelDomain) ?>名・よみ・別名・管理番号 <small>100文字以内</small></label>
-  <div class="picker">
-    <input type="search" name="q" id="q" value="<?= html($v['q']) ?>" autocomplete="off"
-      role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions"
-      <?php if ($error?->field === 'q'): ?>aria-invalid="true" aria-describedby="error-q"<?php endif ?>>
-    <div class="popup" hidden>
-      <p role="status"></p>
-      <ul id="suggestions" role="listbox" aria-label="<?= html($labelDomain) ?>の候補"></ul>
-    </div>
-  </div>
-  <button class="secondary find">検索</button>
-  <?php if ($v['q'] !== '' || $filters): ?><a href="<?= html($baseUrl) ?>">条件を解除</a><?php endif ?>
-  <details class="filters"<?= $filters ? ' open' : '' ?>>
-    <summary>絞り込み・表示設定</summary>
-    <div class="search">
-      <?php foreach ($choices as $name => [$label, $options]): ?>
-        <label for="filter-<?= $name ?>"><?= html($label) ?>
-          <select name="<?= $name ?>" id="filter-<?= $name ?>">
-            <option value=""><?= $name === 'group' ? 'グループなし' : 'すべて' ?></option>
-            <?php foreach ($options as $value => $text): ?>
-              <option value="<?= html($value) ?>"<?= (string) ($filters[$name] ?? '') === (string) $value ? ' selected' : '' ?>><?= html($text) ?></option>
-            <?php endforeach ?>
-          </select>
-        </label>
-      <?php endforeach ?>
-      <div class="choice">
-        <input type="checkbox" name="daily" id="daily" value="1"<?= isset($filters['daily']) ? ' checked' : '' ?>>
-        <label for="daily">日常管理対象のみ</label>
-      </div>
-      <button class="secondary">条件を適用</button>
-    </div>
-  </details>
-  <?php if ($error?->field === 'q'): ?><strong class="invalid" id="error-q"><?= html($error->getMessage()) ?></strong><?php endif ?>
-</form>
 <?php if (!empty($v['missingFields'])): ?>
   <details class="missing-fields">
     <summary>必須項目未入力（<?= count($v['missingFields']) ?>件）</summary>
@@ -144,7 +107,62 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     <p>個別の操作は、一覧で<?= html($labelDomain) ?>を選んでから詳細で行います。</p>
   </nav>
   <details class="results" open>
-    <summary id="results"><?= html($labelDomain) ?>一覧<?php if (!$error): ?>（<?= count($v['parks']) ?>件）<?php endif ?></summary>
+    <summary id="results">
+      <span><?= html($labelDomain) ?>一覧<?php if (!$error): ?>（<?= count($v['parks']) ?>件）<?php endif ?></span>
+      <span class="collapse-list">一覧を隠す</span><span class="expand-list">一覧を表示</span>
+    </summary>
+    <form class="ledger-search" role="search" method="get" action="/">
+      <input type="hidden" name="page" value="<?= html($listPage) ?>">
+      <input type="hidden" name="department_id" value="<?= html($v['departmentId']) ?>">
+      <label for="q"><?= html($labelDomain) ?>名・よみ・別名・管理番号 <small>100文字以内</small></label>
+      <div class="picker">
+        <input type="search" name="q" id="q" value="<?= html($v['q']) ?>" autocomplete="off"
+          role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions"
+          <?php if ($error?->field === 'q'): ?>aria-invalid="true" aria-describedby="error-q"<?php endif ?>>
+        <div class="popup" hidden>
+          <p role="status"></p>
+          <ul id="suggestions" role="listbox" aria-label="<?= html($labelDomain) ?>の候補"></ul>
+        </div>
+      </div>
+      <button class="find">検索</button>
+      <button type="button" class="secondary" id="filter-toggle" popovertarget="ledger-filters" aria-haspopup="dialog">絞り込み<?= $filters ? ' ' . count($filters) : '' ?></button>
+      <dialog id="ledger-filters" class="ff-guide" popover aria-labelledby="filter-title">
+        <h2 id="filter-title">絞り込み・表示設定</h2>
+        <div class="fields">
+          <?php foreach ($choices as $name => [$label, $options]): ?>
+            <label class="field" for="filter-<?= $name ?>"><?= html($label) ?>
+              <select name="<?= $name ?>" id="filter-<?= $name ?>">
+                <option value=""><?= $name === 'group' ? 'グループなし' : 'すべて' ?></option>
+                <?php foreach ($options as $value => $text): ?>
+                  <option value="<?= html($value) ?>"<?= (string) ($filters[$name] ?? '') === (string) $value ? ' selected' : '' ?>><?= html($text) ?></option>
+                <?php endforeach ?>
+              </select>
+            </label>
+          <?php endforeach ?>
+          <div class="choice">
+            <input type="checkbox" name="daily" id="daily" value="1"<?= isset($filters['daily']) ? ' checked' : '' ?>>
+            <label for="daily">日常管理対象のみ</label>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" class="secondary" id="filter-cancel">キャンセル</button>
+          <button>条件を適用</button>
+        </div>
+      </dialog>
+      <?php if ($error?->field === 'q'): ?><strong class="invalid" id="error-q"><?= html($error->getMessage()) ?></strong><?php endif ?>
+      <?php if ($v['q'] !== '' || $filters): ?>
+        <div class="filter-chips">
+          <?php foreach ($filters as $name => $value):
+            $text = $name === 'daily' ? '日常管理対象のみ' : $choices[$name][0] . '：' . $choices[$name][1][$value];
+            $remaining = array_diff_key($filters, [$name => true]);
+            $url = $baseUrl . ledgerSuffix(($v['q'] === '' ? [] : ['q' => $v['q']]) + $remaining);
+            ?>
+            <a href="<?= html($url) ?>" aria-label="<?= html($text) ?>を解除"><?= html($text) ?><span aria-hidden="true">×</span></a>
+          <?php endforeach ?>
+          <a href="<?= html($baseUrl) ?>">条件を解除</a>
+        </div>
+      <?php endif ?>
+    </form>
     <?php if ($error): ?>
       <p class="empty">検索語を修正してから検索してください。</p>
     <?php elseif (!$v['parks']): ?>
@@ -187,18 +205,21 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
   <section id="detail" tabindex="-1" aria-labelledby="detail-title">
     <h2 id="detail-title"><?= html($labelDomain) ?>詳細</h2>
     <?php if ($selected): ?>
-      <h3><?= html($selected['name']) ?></h3>
-      <?php $inspectionScope = '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']) . $v['filterSuffix'] ?>
-      <div class="actions ledger-actions" role="group" aria-label="この<?= html($labelDomain) ?>の操作">
-        <strong>この<?= html($labelDomain) ?>の操作
+      <?php
+      $inspectionScope = '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']) . $v['filterSuffix'];
+      $tabs = ['basic' => '基本情報'];
+      if (isset($v['equipmentRows'])) $tabs['equipment'] = '設備 ' . count($v['equipmentRows']);
+      if (!empty($v['inspectionRole']) || !empty($v['workRole'])) {
+        $tabs['work'] = !empty($v['inspectionRole']) ? (!empty($v['workRole']) ? '点検・日誌' : '点検') : '日誌';
+      }
+      if (!empty($v['repairRole'])) $tabs['repair'] = '修繕';
+      if (!empty($v['utilityAvailable'])) $tabs['utility'] = '光熱費';
+      ?>
+      <div class="detail-heading">
+        <div>
+          <h3><?= html($selected['name']) ?></h3>
           <small>台帳ID <?= html($selected['id']) ?> ／ 管理番号 <?= html(($selected['management_no'] ?? '') === '' ? '未設定' : $selected['management_no']) ?></small>
-        </strong>
-        <?php if (($v['inspectionRole'] ?? null) === 'staff'): ?>
-          <a class="button" href="<?= html('/?page=inspections' . $inspectionScope) ?>">点検を登録</a>
-        <?php endif ?>
-        <?php if (($v['workRole'] ?? null) === 'staff' && $selected['status'] !== 'retired'): ?>
-          <a class="button" href="<?= html('/?page=work-log' . $inspectionScope) ?>">日誌を登録</a>
-        <?php endif ?>
+        </div>
         <form id="preference" method="post" action="/?page=ledger-preference">
           <?php csrfInput() ?>
           <input type="hidden" name="domain" value="<?= html($domain) ?>">
@@ -209,33 +230,8 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           <p role="alert" class="invalid"></p>
           <p role="status"></p>
         </form>
-        <?php if (!empty($v['workRole'])): ?>
-          <a class="button secondary" href="<?= html('/?page=work-history' . $inspectionScope) ?>">作業履歴・集計</a>
-        <?php endif ?>
-        <?php if (!empty($v['attachmentsAvailable'])): ?>
-          <a class="button secondary" href="<?= html('/?page=attachments' . $inspectionScope) ?>">写真・図面</a>
-        <?php endif ?>
-        <?php if (!empty($v['utilityAvailable'])): ?>
-          <a class="button secondary" href="<?= html('/?page=utility&domain=' . $domain . $inspectionScope) ?>">光熱費の契約</a>
-        <?php endif ?>
-        <?php if (!empty($v['repairRole'])):
-          $repairUrl = '/?page=repairs&domain=' . $domain . '&facility_id=' . $selected['id']
-            . '&department_id=' . $v['departmentId'] . '&q=' . rawurlencode($v['q']) . $v['filterSuffix'];
-          ?>
-          <a class="button secondary" href="<?= html($repairUrl) ?>">修繕履歴</a>
-          <?php if ($v['repairRole'] === 'staff' && $selected['status'] !== 'retired'): ?>
-            <a class="button" href="<?= html($repairUrl . '&new=1') ?>">修繕を登録</a>
-          <?php endif ?>
-        <?php endif ?>
-        <?php if (!empty($v['inspectionRole'])): ?>
-          <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope) ?>">点検履歴</a>
-        <?php endif ?>
-        <?php if ($v['canCreate'] && $selected['status'] !== 'retired'): ?>
-          <a class="button" href="<?= html('/?page=' . $editPage . $inspectionScope) ?>"><?= html($labelDomain) ?>名・属性を編集</a>
-          <?php if ($domain === 'park'): ?>
-          <a class="button secondary" href="<?= html('/?page=fields' . $inspectionScope) ?>">分類と追加項目を編集</a>
-          <?php endif ?>
-        <?php endif ?>
+      </div>
+      <div class="detail-links">
         <?php if ($inResults): ?>
           <a href="#park-<?= html($selected['id']) ?>">一覧の選択行へ</a>
         <?php else: ?>
@@ -243,6 +239,27 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         <?php endif ?>
         <a href="<?= html($listUrl) ?>#results">選択を解除</a>
       </div>
+      <?php if (count($tabs) > 1): ?>
+        <div class="detail-tabs" role="tablist" aria-label="この<?= html($labelDomain) ?>の操作" hidden>
+          <?php foreach ($tabs as $key => $title): ?>
+            <button type="button" class="secondary" role="tab" id="tab-<?= $key ?>" aria-controls="panel-<?= $key ?>"><?= html($title) ?></button>
+          <?php endforeach ?>
+        </div>
+      <?php endif ?>
+      <div id="panel-basic">
+      <?php if (($v['canCreate'] && $selected['status'] !== 'retired') || !empty($v['attachmentsAvailable'])): ?>
+        <div class="actions">
+          <?php if ($v['canCreate'] && $selected['status'] !== 'retired'): ?>
+            <a class="button" href="<?= html('/?page=' . $editPage . $inspectionScope) ?>"><?= html($labelDomain) ?>名・属性を編集</a>
+            <?php if ($domain === 'park'): ?>
+              <a class="button secondary" href="<?= html('/?page=fields' . $inspectionScope) ?>">分類と追加項目を編集</a>
+            <?php endif ?>
+          <?php endif ?>
+          <?php if (!empty($v['attachmentsAvailable'])): ?>
+            <a class="button secondary" href="<?= html('/?page=attachments' . $inspectionScope) ?>">写真・図面</a>
+          <?php endif ?>
+        </div>
+      <?php endif ?>
       <dl>
         <dt>台帳ID</dt><dd><code><?= html($selected['id']) ?></code></dd>
         <dt>版</dt><dd><?= html($selected['version']) ?></dd>
@@ -265,7 +282,42 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         <?php endforeach ?>
         <?php $entity = 'facility'; $row = $selected; require __DIR__ . '/fields-detail.php' ?>
       </dl>
-      <?php if (isset($v['equipmentRows'])) require __DIR__ . '/equipment-list.php' ?>
+      </div>
+      <?php if (isset($tabs['equipment'])): ?>
+        <div id="panel-equipment"><?php require __DIR__ . '/equipment-list.php' ?></div>
+      <?php endif ?>
+      <?php if (isset($tabs['work'])): ?>
+        <div id="panel-work" class="actions">
+          <?php if (($v['inspectionRole'] ?? null) === 'staff'): ?>
+            <a class="button" href="<?= html('/?page=inspections' . $inspectionScope) ?>">点検を登録</a>
+          <?php endif ?>
+          <?php if (!empty($v['inspectionRole'])): ?>
+            <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope) ?>">点検履歴</a>
+          <?php endif ?>
+          <?php if (($v['workRole'] ?? null) === 'staff' && $selected['status'] !== 'retired'): ?>
+            <a class="button" href="<?= html('/?page=work-log' . $inspectionScope) ?>">日誌を登録</a>
+          <?php endif ?>
+          <?php if (!empty($v['workRole'])): ?>
+            <a class="button secondary" href="<?= html('/?page=work-history' . $inspectionScope) ?>">作業履歴・集計</a>
+          <?php endif ?>
+        </div>
+      <?php endif ?>
+      <?php if (isset($tabs['repair'])):
+        $repairUrl = '/?page=repairs&domain=' . $domain . '&facility_id=' . $selected['id']
+          . '&department_id=' . $v['departmentId'] . '&q=' . rawurlencode($v['q']) . $v['filterSuffix'];
+        ?>
+        <div id="panel-repair" class="actions">
+          <?php if ($v['repairRole'] === 'staff' && $selected['status'] !== 'retired'): ?>
+            <a class="button" href="<?= html($repairUrl . '&new=1') ?>">修繕を登録</a>
+          <?php endif ?>
+          <a class="button secondary" href="<?= html($repairUrl) ?>">修繕履歴</a>
+        </div>
+      <?php endif ?>
+      <?php if (isset($tabs['utility'])): ?>
+        <div id="panel-utility" class="actions">
+          <a class="button secondary" href="<?= html('/?page=utility&domain=' . $domain . $inspectionScope) ?>">光熱費の契約</a>
+        </div>
+      <?php endif ?>
     <?php else: ?>
       <p class="empty"><?= html($labelDomain) ?>一覧で名称を選ぶと、詳細を表示します。</p>
     <?php endif ?>
