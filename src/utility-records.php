@@ -30,6 +30,16 @@ function utilityGrant(PDO $db, array $facility, string $date, int $user): ?strin
   return $query->fetchColumn() ?: null;
 }
 
+function requireUtilityConfirmation(PDO $db, array $facility, string $date, array $input, int $user): void
+{
+  if ($input['source'] !== 'confirmed') return;
+  $grant = utilityGrant($db, $facility, $date, $user);
+  if (!$grant) throw new HttpError(403, '光熱費の原資料確認資格が必要です。');
+  if (($input['grant_revision'] ?? '') !== $grant) {
+    throw new HttpError(409, '原資料確認資格が変わりました。入力を控えて確認し直してください。', reason: 'VERSION_CONFLICT');
+  }
+}
+
 function utilityHistory(PDO $db, array $facility, string $date): array
 {
   $snapshot = ledgerSnapshotAt($db, $facility, $date);
@@ -52,10 +62,9 @@ function utilityHistory(PDO $db, array $facility, string $date): array
   return compact('snapshot', 'missing', 'estimate', 'revision');
 }
 
-function utilitySnapshot(PDO $db, array $facility, string $date, array $input, int $user): array
+function utilitySnapshot(array $history, array $input, int $user): array
 {
-  ['snapshot' => $snapshot, 'missing' => $missing, 'estimate' => $estimate, 'revision' => $revision]
-    = utilityHistory($db, $facility, $date);
+  ['snapshot' => $snapshot, 'missing' => $missing, 'estimate' => $estimate, 'revision' => $revision] = $history;
   $source = $input['source'];
   if (!$missing && $source === '') $source = 'historical';
   if ((!$missing && $source !== 'historical') || (isset($input['estimate_revision']) && $input['estimate_revision'] !== $revision)) {
@@ -80,9 +89,9 @@ function utilitySnapshot(PDO $db, array $facility, string $date, array $input, i
   return $snapshot;
 }
 
-function insertUtilityRecord(PDO $db, array $facility, array $current, array $values, array $input, int $user, string $now): void
+function insertUtilityRecord(PDO $db, array $facility, array $current, array $values, int $user, string $now): void
 {
-  $row = $values + utilitySnapshot($db, $facility, $current['reading_date'], $input, $user) + [
+  $row = $values + [
     'facility_id' => $facility['id'], 'utility_type' => $current['utility_type'], 'contract_id' => $current['id'],
     'billing_ym' => $current['billing_ym'], 'reading_date' => $current['reading_date'], 'manager' => $current['manager'],
     'created_by' => $user, 'created_at' => $now,

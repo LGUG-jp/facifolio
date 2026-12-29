@@ -117,11 +117,12 @@ function domainRoleGrants(PDO $db, ?int $target = null): array
 {
   $grants = [];
   foreach (EQUIPMENT_GRANTS as $action => $grant) {
-    $sql = "SELECT user_id, department_id, allowed, revision FROM {$grant['table']}";
-    $query = $db->prepare($sql . ($target === null ? '' : ' WHERE user_id=?') . ' ORDER BY department_id, user_id');
-    $query->execute($target === null ? [] : [$target]);
+    $domain = $grant['domain'] ?? 'park';
+    $sql = "SELECT user_id, department_id, allowed, revision FROM {$grant['table']} WHERE domain=?";
+    $query = $db->prepare($sql . ($target === null ? '' : ' AND user_id=?') . ' ORDER BY department_id, user_id');
+    $query->execute($target === null ? [$domain] : [$domain, $target]);
     foreach ($query as $row) {
-      $grants[$grant['domain'] ?? 'park'][$row['department_id']][$row['user_id']][$action] = $row;
+      $grants[$domain][$row['department_id']][$row['user_id']][$action] = $row;
     }
   }
   return $grants;
@@ -172,6 +173,7 @@ function settingsState(PDO $db, array $user): array
   $preview = templatePreview($db, $templates);
   $state = compact('departments', 'users', 'roles', 'limits', 'applications', 'templates', 'preview');
   $state['grants'] = domainRoleGrants($db);
+  $state['utilitySettings'] = featureEnabled($db, null, 'park', 'utility') || featureEnabled($db, null, 'facility', 'utility');
   $state['impact'] = featureImpact($db, $user['id']);
   $revision = $db->query('SELECT revision FROM settings_revision')->fetchColumn();
   $state['revision'] = hash('sha256', $revision . json_encode($state, JSON_THROW_ON_ERROR));

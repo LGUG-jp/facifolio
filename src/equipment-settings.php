@@ -12,6 +12,10 @@ const EQUIPMENT_GRANTS = [
     'label' => '閲覧者の施設帳票CSV出力権限', 'event' => 'facility.report_grant'],
   'work-confirmation-grant' => ['feature' => 'work_log', 'table' => 'work_confirmation_grants', 'label' => '日誌の原資料確認資格', 'event' => 'work_log.confirmation_grant'],
   'work-batch-grant' => ['feature' => 'work_log', 'table' => 'work_batch_grants', 'label' => '日誌の一括登録資格', 'event' => 'work_log.batch_grant'],
+  'park-utility-grant' => ['feature' => 'utility', 'table' => 'utility_batch_grants',
+    'label' => '公園の光熱費の一括新規登録権限', 'event' => 'utility.batch_grant'],
+  'facility-utility-grant' => ['domain' => 'facility', 'feature' => 'utility', 'table' => 'utility_batch_grants',
+    'label' => '施設の光熱費の一括新規登録権限', 'event' => 'utility.batch_grant'],
   'work-correction-grant' => ['feature' => 'work_log', 'table' => 'work_correction_grants', 'label' => '日誌の訂正・取消資格', 'event' => 'work_log.correction_grant'],
   'grant' => ['feature' => 'equipment', 'table' => 'equipment_transfer_grants', 'label' => '移設権限', 'event' => 'equipment.transfer_grant'],
   'confirmation-grant' => ['feature' => 'inspection', 'table' => 'inspection_confirmation_grants', 'label' => '原資料確認資格', 'event' => 'inspection.confirmation_grant'],
@@ -34,6 +38,7 @@ function grantSettingsPage(string $feature): string
   return match ($feature) {
     'ledger' => 'csv-settings',
     'work_log' => 'work-settings',
+    'utility' => 'utility-settings',
     default => 'equipment-settings',
   };
 }
@@ -51,7 +56,7 @@ function equipmentSettingGrants(PDO $db, array $user, ?string $action = null, st
   }
   if (!$available) {
     securityLog('equipment_settings_denied', $user['id']);
-    throw new HttpError(403, '設備設定を利用できません。');
+    throw new HttpError(403, 'この設定を利用できません。');
   }
   return $available;
 }
@@ -172,7 +177,7 @@ function saveEquipmentSettings(PDO $db, array $input): void
     $allow = $input['allow'] === '1';
     if ((bool) $row['allowed'] === $allow || $row['revision'] !== ($input['revision'] ?? '')) {
       audit($db, $actor, $event . '_conflict', $target, [
-        'department_id' => $department, 'requested' => $allow, 'allowed' => (bool) $row['allowed'],
+        'domain' => $domain, 'department_id' => $department, 'requested' => $allow, 'allowed' => (bool) $row['allowed'],
       ]);
       return new HttpError(409, "{$label}が変わりました。現在の権限を確認して再度指定してください。", reason: 'VERSION_CONFLICT');
     }

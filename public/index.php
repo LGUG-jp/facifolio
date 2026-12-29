@@ -114,7 +114,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   $facilityPages = ['facilities' => 'parks', 'facility-new' => 'new', 'facility-edit' => 'edit',
     'facility-report' => 'park-report', 'facility-csv' => 'park-csv'];
   $view['domain'] = isset($facilityPages[$page]) ? 'facility' : 'park';
-  if (in_array($page, ['history', 'repairs', 'utility'], true) && ($_GET['domain'] ?? '') === 'facility') {
+  if (in_array($page, ['history', 'repairs', 'utility', 'utility-batch'], true) && ($_GET['domain'] ?? '') === 'facility') {
     $view['domain'] = 'facility';
   }
   $page = $facilityPages[$page] ?? $page;
@@ -165,7 +165,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
         }
       }
       // 保存とは別に最新の認可で入力候補を読み直す。失効・対象消失後は再表示しない。
-      if (!in_array($page, ['equipment', 'equipment-settings', 'work-settings', 'csv-settings', 'fields', 'edit'], true)
+      if (!in_array($page, ['equipment', 'equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'fields', 'edit'], true)
           || ($error instanceof HttpError && !in_array($error->status, [409, 422, 503], true))) {
         throw $error;
       }
@@ -174,7 +174,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
         $view['user'] = currentUser($db);
         if ($page === 'edit') {
           $view['original'] = editLedgerContext($db, $view, $_POST);
-        } elseif (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings'], true)) {
+        } elseif (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings'], true)) {
           $view['settings'] = equipmentSettings($db, $view['user'], $page);
         } else {
           if ($page === 'fields') {
@@ -252,6 +252,17 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       redirectTo($target);
     }
     attachmentPage($db, $view, $_GET);
+    return $page;
+  }
+  if ($page === 'utility-batch') {
+    if (!isset(DOMAIN_NAMES[$_GET['domain'] ?? ''])) throw new HttpError(404, '対象が見つかりません。');
+    if ($post) {
+      $result = utilityBatchRequest($db, $domain, $_POST);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode($result + ['key' => newKey()], JSON_THROW_ON_ERROR);
+      exit;
+    }
+    $view['batch'] = utilityBatchPage($db, $user['id'], $domain, $_GET);
     return $page;
   }
   if ($page === 'utility') {
@@ -373,7 +384,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     }
     return $page;
   }
-  if (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings'], true)) {
+  if (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings'], true)) {
     $view['settingsSaved'] = !empty($_SESSION['settingsSaved']);
     unset($_SESSION['settingsSaved']);
     if ($post) {
@@ -610,6 +621,8 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   if ($view['importAvailable']) $view['importLayout'] = ledgerLayout($_GET);
   $repairAccess = domainAccess($db, $user['id'], $domain, 'repair');
   $view['repairAvailable'] = (bool) $repairAccess;
+  $view['utilityBatch'] = $view['canCreate'] && featureEnabled($db, $department, $domain, 'utility')
+    && utilityBatchGrant($db, $user['id'], $domain, $department) !== null;
   $view['repairRole'] = $repairAccess[$department]['role'] ?? null;
   $view['inspectionRole'] = $domain === 'park' && $department
     ? (inspectionAccess($db, $user['id'])[$department]['role'] ?? null) : null;
@@ -692,13 +705,14 @@ try {
   if (($_GET['page'] ?? '') === 'utility' && in_array($_POST['action'] ?? '', ['record', 'reading', 'create'], true)) {
     $event .= ':utility.' . $_POST['action'] . ':' . $reason;
   }
+  if (($_GET['page'] ?? '') === 'utility-batch') $event .= ':utility.batch:' . $reason;
   securityLog($event, $view['user']['id'] ?? null);
   if (in_array($_GET['page'] ?? '', ['parks', 'facilities'], true) && ($_GET['suggest'] ?? '') === '1') {
     header('Content-Type: application/json; charset=UTF-8');
     echo json_encode(['message' => $error->getMessage(), 'reason' => $reason], JSON_THROW_ON_ERROR);
     exit;
   }
-  if (in_array($_GET['page'] ?? '', ['inspections', 'equipment-batch', 'work-log', 'repairs', 'utility', 'attachments'], true) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+  if (in_array($_GET['page'] ?? '', ['inspections', 'equipment-batch', 'work-log', 'repairs', 'utility', 'utility-batch', 'attachments'], true) && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=UTF-8');
     echo json_encode([
       'message' => $error->getMessage(), 'field' => $error->field, 'reason' => $reason,
@@ -751,7 +765,7 @@ try {
     'equipment' => isset($view['equipment'], $view['key'], $view['mode'], $view['detail']),
     'domain-settings' => isset($view['settings'], $view['enabled']) && in_array($error->status, [409, 422], true),
     'attachment-settings' => isset($view['attachmentSettings']),
-    'equipment-settings', 'work-settings', 'csv-settings' => isset($view['settings']),
+    'equipment-settings', 'work-settings', 'csv-settings', 'utility-settings' => isset($view['settings']),
     'equipment-type' => isset($view['typeState']) && in_array($error->status, [409, 422, 500, 503], true),
     'standard' => isset($view['types']),
     'confirm', 'new' => isset($view['key']) && !in_array($error->status, [401, 403, 404], true),
@@ -787,7 +801,7 @@ try {
       $view['submitted'] = array_intersect_key($labels, $view['input']);
     }
     // 初回の読取りもできない場合は、認可情報を補わず元の送信内容だけで再試行する。
-    if (in_array($_GET['page'] ?? '', ['equipment', 'equipment-settings', 'work-settings', 'csv-settings', 'equipment-type', 'fields', 'master-settings'], true)
+    if (in_array($_GET['page'] ?? '', ['equipment', 'equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'equipment-type', 'fields', 'master-settings'], true)
         && isset($_SESSION['csrf'], $_POST['csrf']) && is_string($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])
         && in_array($error->status, [401, 403, 404, 503], true)) {
       $labels = [
@@ -799,6 +813,7 @@ try {
         'sort_order' => '表示順', 'active' => '利用状態',
       ];
       if ($_GET['page'] === 'csv-settings') $labels['allow'] = EQUIPMENT_GRANTS[$_POST['action'] ?? '']['label'] ?? 'CSV権限';
+      if ($_GET['page'] === 'utility-settings') $labels['allow'] = EQUIPMENT_GRANTS[$_POST['action'] ?? '']['label'] ?? '光熱費の一括登録権限';
       if ($_GET['page'] === 'work-settings') {
         $labels['allow'] = '作業日誌の権限操作';
         $labels['facility_id'] = '公園の台帳ID';
