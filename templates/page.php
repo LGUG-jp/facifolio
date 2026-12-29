@@ -41,6 +41,8 @@ function renderPage(string $page, array $v): void
     'repairs' => $labelDomain . 'の修繕履歴',
     'inspections' => '点検を登録',
     'inspection-history' => '点検履歴',
+    'park-csv' => '公園の追加項目をCSVで更新',
+    'csv-settings' => '公園のCSV更新権限',
     'work-settings' => '作業日誌の権限設定',
     'equipment-settings' => !isset($v['settings']['targets']['grant']) ? '原資料確認の設定'
       : (isset($v['settings']['targets']['confirmation-grant']) ? '設備種別・移設・原資料確認の設定' : '設備種別・移設の設定'),
@@ -80,6 +82,7 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'inspections'): ?><script src="/assets/inspections.js" defer></script><?php endif ?>
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
+  <?php if ($page === 'park-csv'): ?><script src="/assets/park-csv.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment-batch'): ?><script src="/assets/equipment-batch.js" defer></script><?php endif ?>
   <?php if (in_array($page, ['new', 'equipment', 'fields'], true)): ?><script src="/assets/fields.js" defer></script><?php endif ?>
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
@@ -178,7 +181,7 @@ function renderPage(string $page, array $v): void
       </dl>
       <p>発行から<?= intdiv(AUTH_TOKEN_SECONDS, 60) ?>分以内に、本人が一度だけ使用できます。</p>
       <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
-    <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing', 'repairs', 'repair-grants'], true)): ?>
+    <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing', 'repairs', 'repair-grants', 'park-csv'], true)): ?>
       <?php require __DIR__ . '/' . $page . '.php' ?>
     <?php elseif ($page === 'work-log'): ?>
       <?php require __DIR__ . '/work-log.php' ?>
@@ -192,11 +195,15 @@ function renderPage(string $page, array $v): void
       <?php require __DIR__ . '/equipment-batch.php' ?>
     <?php elseif ($page === 'equipment-type'): ?>
       <?php require __DIR__ . '/equipment-type.php' ?>
-    <?php elseif ($page === 'equipment-settings' || $page === 'work-settings'): ?>
+    <?php elseif (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings'], true)): ?>
       <?php require __DIR__ . '/equipment-settings.php' ?>
     <?php elseif ($page === 'edit'): ?>
       <?php require __DIR__ . '/edit.php' ?>
     <?php elseif ($page === 'error'): ?>
+      <?php if (isset($v['submittedCsv'])): ?>
+        <label for="submitted-csv">送信したCSVです。必要な内容を控えてください。</label>
+        <textarea id="submitted-csv" rows="8" readonly><?= html($v['submittedCsv']) ?></textarea>
+      <?php endif ?>
       <?php if (!empty($v['submitted'])): ?>
         <p>送信した内容です。必要な項目を控えてください。</p>
         <dl>

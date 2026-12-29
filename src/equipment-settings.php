@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 const EQUIPMENT_RULE_LABELS = ['required' => '必須', 'optional' => '任意', 'none' => '不要'];
 const EQUIPMENT_GRANTS = [
+  'park-csv-grant' => ['feature' => 'ledger', 'table' => 'park_csv_grants', 'label' => '公園の追加項目のCSV更新権限', 'event' => 'park.csv_grant'],
   'work-confirmation-grant' => ['feature' => 'work_log', 'table' => 'work_confirmation_grants', 'label' => '日誌の原資料確認資格', 'event' => 'work_log.confirmation_grant'],
   'work-batch-grant' => ['feature' => 'work_log', 'table' => 'work_batch_grants', 'label' => '日誌の一括登録資格', 'event' => 'work_log.batch_grant'],
   'work-correction-grant' => ['feature' => 'work_log', 'table' => 'work_correction_grants', 'label' => '日誌の訂正・取消資格', 'event' => 'work_log.correction_grant'],
@@ -22,12 +23,21 @@ function requireEquipmentAdmin(PDO $db, array $user): void
   equipmentSettingGrants($db, $user, 'grant');
 }
 
-function equipmentSettingGrants(PDO $db, array $user, ?string $action = null, bool $work = false): array
+function grantSettingsPage(string $feature): string
+{
+  return match ($feature) {
+    'ledger' => 'csv-settings',
+    'work_log' => 'work-settings',
+    default => 'equipment-settings',
+  };
+}
+
+function equipmentSettingGrants(PDO $db, array $user, ?string $action = null, string $page = 'equipment-settings'): array
 {
   $available = [];
   if (canManageDomains($user)) {
     foreach (EQUIPMENT_GRANTS as $key => $grant) {
-      if ($action === null && ($grant['feature'] === 'work_log') !== $work) continue;
+      if ($action === null && grantSettingsPage($grant['feature']) !== $page) continue;
       if (($action === null || $action === $key) && featureEnabled($db, null, 'park', $grant['feature'])) {
         $available[$key] = $grant;
       }
@@ -87,9 +97,9 @@ function equipmentUsage(PDO $db, int $userId, ?int $typeId = null): ?array
   return array_column($query->fetchAll(), null, 'type_master_id');
 }
 
-function equipmentSettings(PDO $db, array $user, bool $work = false): array
+function equipmentSettings(PDO $db, array $user, string $page = 'equipment-settings'): array
 {
-  $grants = equipmentSettingGrants($db, $user, work: $work);
+  $grants = equipmentSettingGrants($db, $user, page: $page);
   $types = isset($grants['grant']) ? equipmentTypes($db, true) : [];
   $usage = isset($grants['grant']) ? equipmentUsage($db, $user['id']) : null;
   $targets = [];
