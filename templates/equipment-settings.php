@@ -26,7 +26,7 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
 ?>
 <a href="/?page=domains">利用領域に戻る</a>
 <?php if ($v['settingsSaved'] ?? false): ?>
-  <p class="success" role="status"><?= match ($page) { 'work-settings' => '作業日誌の権限', 'csv-settings' => '台帳のCSV更新・出力権限', default => '設備設定' } ?>を保存しました。</p>
+  <p class="success" role="status"><?= match ($page) { 'work-settings' => '作業日誌の権限', 'csv-settings' => '台帳のCSV新規登録・更新・出力権限', default => '設備設定' } ?>を保存しました。</p>
 <?php endif ?>
 <p>変更する項目を開いて保存します。他の欄の入力は保存されません。</p>
 <?php if (isset($settings['targets']['grant'])): ?>
