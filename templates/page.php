@@ -40,7 +40,10 @@ function renderPage(string $page, array $v): void
     'repair-grants' => '修繕履歴の訂正・取消権限',
     'repairs' => $labelDomain . 'の修繕履歴',
     'inspections' => '点検を登録',
+    'inspection-coverage' => '所管の点検率と未点検一覧',
     'inspection-history' => '点検履歴',
+    'park-csv' => '公園の追加項目をCSVで更新',
+    'csv-settings' => '公園のCSV更新権限',
     'work-settings' => '作業日誌の権限設定',
     'equipment-settings' => !isset($v['settings']['targets']['grant']) ? '原資料確認の設定'
       : (isset($v['settings']['targets']['confirmation-grant']) ? '設備種別・移設・原資料確認の設定' : '設備種別・移設の設定'),
@@ -80,6 +83,7 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'inspections'): ?><script src="/assets/inspections.js" defer></script><?php endif ?>
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
+  <?php if ($page === 'park-csv'): ?><script src="/assets/park-csv.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment-batch'): ?><script src="/assets/equipment-batch.js" defer></script><?php endif ?>
   <?php if (in_array($page, ['new', 'equipment', 'fields'], true)): ?><script src="/assets/fields.js" defer></script><?php endif ?>
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
@@ -118,7 +122,7 @@ function renderPage(string $page, array $v): void
       </form>
     <?php endif ?>
   </header>
-  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) || in_array($page, ['equipment-batch', 'work-history', 'repairs'], true) ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
+  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) || in_array($page, ['equipment-batch', 'work-history', 'repairs', 'inspection-coverage'], true) ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
     <?php if (isset($steps[$page])): ?>
       <ol class="steps" aria-label="初期設定の進行状況">
         <?php foreach ($steps as $id => $label): ?>
@@ -178,12 +182,14 @@ function renderPage(string $page, array $v): void
       </dl>
       <p>発行から<?= intdiv(AUTH_TOKEN_SECONDS, 60) ?>分以内に、本人が一度だけ使用できます。</p>
       <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
-    <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing', 'repairs', 'repair-grants'], true)): ?>
+    <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing', 'repairs', 'repair-grants', 'park-csv'], true)): ?>
       <?php require __DIR__ . '/' . $page . '.php' ?>
     <?php elseif ($page === 'work-log'): ?>
       <?php require __DIR__ . '/work-log.php' ?>
     <?php elseif ($page === 'work-history'): ?>
       <?php require __DIR__ . '/work-history.php' ?>
+    <?php elseif ($page === 'inspection-coverage'): ?>
+      <?php require __DIR__ . '/inspection-coverage.php' ?>
     <?php elseif ($page === 'inspections' || $page === 'inspection-history'): ?>
       <?php require __DIR__ . '/inspections.php' ?>
     <?php elseif ($page === 'equipment'): ?>
@@ -192,11 +198,15 @@ function renderPage(string $page, array $v): void
       <?php require __DIR__ . '/equipment-batch.php' ?>
     <?php elseif ($page === 'equipment-type'): ?>
       <?php require __DIR__ . '/equipment-type.php' ?>
-    <?php elseif ($page === 'equipment-settings' || $page === 'work-settings'): ?>
+    <?php elseif (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings'], true)): ?>
       <?php require __DIR__ . '/equipment-settings.php' ?>
     <?php elseif ($page === 'edit'): ?>
       <?php require __DIR__ . '/edit.php' ?>
     <?php elseif ($page === 'error'): ?>
+      <?php if (isset($v['submittedCsv'])): ?>
+        <label for="submitted-csv">送信したCSVです。必要な内容を控えてください。</label>
+        <textarea id="submitted-csv" rows="8" readonly><?= html($v['submittedCsv']) ?></textarea>
+      <?php endif ?>
       <?php if (!empty($v['submitted'])): ?>
         <p>送信した内容です。必要な項目を控えてください。</p>
         <dl>
