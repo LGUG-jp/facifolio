@@ -13,6 +13,7 @@ require_once __DIR__ . '/equipment-settings.php';
 require_once __DIR__ . '/equipment-types.php';
 require_once __DIR__ . '/masters.php';
 require_once __DIR__ . '/master-settings.php';
+require_once __DIR__ . '/utility-month.php';
 require_once __DIR__ . '/fields.php';
 require_once __DIR__ . '/sharing.php';
 require_once __DIR__ . '/inspections.php';

@@ -20,6 +20,7 @@ const sources = [
   'migrations/0004_equipment_types.sql', 'public/assets/equipment-type.js',
   'migrations/0006_master_fields.sql', 'public/assets/fields.js',
   'src/masters.php', 'src/master-settings.php', 'src/fields.php', 'src/sharing.php',
+  'src/utility-month.php',
   'templates/master-settings.php', 'templates/fields.php', 'templates/fields-form.php',
   'templates/fields-detail.php', 'templates/field-history.php', 'templates/sharing.php',
   'migrations/0005_inspections.sql', 'public/assets/inspections.js', 'src/inspections.php', 'templates/inspections.php',
