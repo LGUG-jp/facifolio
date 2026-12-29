@@ -207,7 +207,7 @@ async function checkAssets(host) {
   const files = [
     'tokens.css', 'controls.css', 'app.css',
     'brand/FaciFolio-A5-dark.svg', 'brand/FaciFolio-A5-favicon.svg', 'brand/town.svg',
-    'icons/ok.svg', 'icons/error.svg', 'icons/plus.svg', 'icons/search.svg',
+    'icons/ok.svg', 'icons/error.svg', 'icons/plus.svg', 'icons/search.svg', 'icons/ui.svg',
   ]
   for (const file of files) {
     const asset = await fetch(`${host}/assets/${file}`, { redirect: 'manual', signal: AbortSignal.timeout(8000) })

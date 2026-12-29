@@ -206,7 +206,7 @@ dt { color: var(--ff-secondary); background: var(--ff-mist); font-weight: bold; 
   height: var(--icon);
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -279,7 +279,9 @@ summary::marker { color: var(--ff-accent); }
 .results:not([open]) > summary { border-radius: var(--ff-panel-radius); }
 summary:hover { background: var(--ff-tint); }
 #results { display: flex; align-items: center; justify-content: space-between; }
-#results .collapse-list, #results .expand-list { color: var(--ff-accent); font-size: var(--ff-sm); }
+#results :where(.collapse-list, .expand-list) { color: var(--ff-accent); font-size: var(--ff-sm); }
+#results .menu-icon { vertical-align: middle; margin-inline-end: var(--ff-space-1); }
+.expand-list .menu-icon { transform: scaleX(-1); }
 .results[open] .expand-list, .results:not([open]) :is(.collapse-list, #results > :first-child) { display: none; }
 .results[open] { flex: 0 0 35%; }
 .ledger-search {

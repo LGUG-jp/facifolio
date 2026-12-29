@@ -107,7 +107,7 @@ function renderPage(string $page, array $v): void
   <header>
     <?php if ($ledger): ?>
       <button type="button" class="secondary" id="menu-toggle" aria-controls="ledger-menu" hidden>
-        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5H21M3 12H21M3 19H21"/></svg>メニュー
+        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-menu"/></svg>メニュー
       </button>
     <?php endif ?>
     <img class="brand" src="/assets/brand/FaciFolio-A5-dark.svg" width="267" height="60" alt="FaciFolio">
