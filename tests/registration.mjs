@@ -99,12 +99,15 @@ try {
   sql('DROP TRIGGER audit_error')
   const saved = await staff(host, 'new', registration)
   check(saved.status === 303 && saved.location === '/?page=parks&department_id=1&id=1', '新規登録')
-  const origin = { back_department: '1', back_id: '1', q: 'ABC', layout: '11-130' }
+  const origin = { back_department: '1', back_id: '1', q: 'ABC', layout: '11-130-utility-work' }
   const fromList = await staff(host, 'new&department_id=1&' + new URLSearchParams(origin))
   const correction = await staff(host, 'new', { ...origin, ...registration, name: '', key: hidden(fromList.body, 'key') })
   check(correction.status === 422 && [fromList, correction].every(r => r.body.includes(
-    '/?page=parks&amp;department_id=1&amp;id=1&amp;q=ABC&amp;layout=11-130#detail">キャンセル')),
-  '入力エラー後も取消先に検索語・対象・一覧位置を残す')
+    '/?page=parks&amp;department_id=1&amp;id=1&amp;q=ABC&amp;layout=11-130-utility-work#detail">キャンセル')),
+  '入力エラー後も取消先に検索語・対象・一覧位置・元の詳細タブを残す')
+  const replay = await staff(host, 'new', { ...registration, ...origin })
+  check(replay.location === '/?page=parks&department_id=1&id=1&q=ABC&layout=11-130-utility',
+    '登録完了先には検索語・一覧位置・業務分類を残し、元の詳細タブは持ち越さない')
   check((await staff(second, 'new', registration)).location === saved.location, '応答消失後の再送')
   check((await staff(host, 'new', { ...registration, name: '別の公園' })).status === 409, '異内容の再送')
   check(sql('SELECT count(*) FROM facilities') === '1' && sql("SELECT count(*) FROM audit_events WHERE action='park.create'") === '1', '台帳と監査が各1件')

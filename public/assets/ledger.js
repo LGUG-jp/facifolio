@@ -8,7 +8,7 @@ const results = document.querySelector('.results')
 const list = results.querySelector('.result-list')
 const groups = results.querySelectorAll('[data-group]')
 const params = new URLSearchParams(location.search)
-const layout = params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)(?:-([a-z]+))?$/)
+const layout = params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)(?:-([a-z]+)(?:-([a-z]+))?)?$/)
 // 収納式ではリンクから戻っても本文を覆わない。広い画面の開閉は別に保持する。
 let expanded = !layout || layout[1] === '1'
 function syncMenu() {
@@ -40,10 +40,51 @@ nav.addEventListener('click', event => {
 compact.addEventListener('change', placeMenu)
 placeMenu()
 
-if (/^#equipment-\d+$/.test(location.hash)) {
-  const equipment = document.querySelector(location.hash)
-  if (equipment) equipment.open = true
+const tablist = document.querySelector('.detail-tabs')
+let currentTab = ''
+if (tablist) {
+  const tabs = [...tablist.children]
+  function activate(tab) {
+    for (const item of tabs) {
+      const active = item === tab
+      item.tabIndex = active ? 0 : -1
+      item.setAttribute('aria-selected', String(active))
+      document.getElementById(item.getAttribute('aria-controls')).hidden = !active
+    }
+    currentTab = tab.id.slice(4)
+  }
+  for (const tab of tabs) {
+    const panel = document.getElementById(tab.getAttribute('aria-controls'))
+    panel.setAttribute('role', 'tabpanel')
+    panel.setAttribute('aria-labelledby', tab.id)
+    panel.tabIndex = 0
+    tab.onclick = () => activate(tab)
+  }
+  tablist.onkeydown = event => {
+    const i = tabs.indexOf(event.target)
+    const index = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[event.key]
+    if (index === undefined) return
+    event.preventDefault()
+    const tab = tabs[(index + tabs.length) % tabs.length]
+    activate(tab)
+    tab.focus()
+  }
+  activate(tabs.find(tab => tab.id === 'tab-' + layout?.[6]) || tabs[0])
+  tablist.hidden = false
 }
+function revealTarget(hash) {
+  if (/^#equipment-\d+$/.test(hash)) {
+    const equipment = document.querySelector(hash)
+    if (!equipment) return
+    document.querySelector('#tab-equipment')?.click()
+    equipment.open = true
+    equipment.scrollIntoView({ block: 'nearest' })
+  } else if (hash === '#detail' && params.get('missing') === '1') {
+    document.querySelector('#tab-basic')?.click()
+  }
+}
+revealTarget(location.hash)
+window.addEventListener('hashchange', () => revealTarget(location.hash))
 if (params.get('missing') === '1') {
   const missing = document.querySelector('.missing-fields')
   if (missing) missing.open = true
@@ -53,19 +94,24 @@ if (layout) {
   if (layout[5]) {
     for (const section of nav.querySelectorAll('details')) section.open = section.dataset.section === layout[5]
   }
-  results.open = layout[2] === '1'
+  results.open = layout[2] === '1' || location.hash === '#results' || Boolean(document.querySelector('#error-q'))
   position = Number(layout[3])
   const closed = new Set(layout[4].split('.'))
   for (const group of groups) group.open = !closed.has(group.dataset.group)
 }
 if (list) {
-  const restore = () => {
-    if (results.open) list.scrollTop = position
+  // 開閉中の再レイアウトで発生する scroll は、利用者の最後の位置を上書きしない。
+  let tracking = results.open
+  if (layout) {
+    list.classList.add('restore-position')
+    if (tracking) list.scrollTop = position
   }
-  if (layout) restore()
-  results.addEventListener('toggle', restore)
+  results.addEventListener('toggle', () => {
+    tracking = results.open
+    if (tracking) list.scrollTop = position
+  })
   list.addEventListener('scroll', () => {
-    if (results.open) position = Math.max(0, Math.round(list.scrollTop))
+    if (tracking && results.open) position = Math.max(0, Math.round(list.scrollTop))
   })
   document.querySelector('#detail a[href^="#park-"]')?.addEventListener('click', event => {
     const row = document.querySelector(event.currentTarget.hash)
@@ -76,25 +122,63 @@ if (list) {
     position = Math.max(0, Math.round(list.scrollTop))
   })
 }
-function withLayout(url) {
+function withLayout(url, keepTab = true) {
   let state = `${Number(expanded)}${Number(results.open)}-${position}`
   for (const group of groups) {
     if (!group.open) state += '.' + group.dataset.group
   }
   const section = nav.querySelector('details[open]')
-  url.searchParams.set('layout', state + '-' + (section?.dataset.section ?? 'none'))
+  state += '-' + (section?.dataset.section ?? 'none')
+  if (keepTab && currentTab && currentTab !== 'basic') state += '-' + currentTab
+  url.searchParams.set('layout', state)
   return url
 }
 const links = document.querySelectorAll('nav a[href^="/?page=history&"], .missing-fields a, a[data-register], #detail a.button, .equipment a[href*="#equipment-"], .result-list a, a[href$="#results"]')
 for (const anchor of links) {
   anchor.addEventListener('click', () => {
-    const link = withLayout(new URL(anchor.href))
-    if (anchor.closest('.missing-fields')) link.searchParams.set('missing', '1')
+    const link = withLayout(new URL(anchor.href), !anchor.closest('.result-list, .missing-fields'))
+    if (anchor.closest('.missing-fields')) {
+      link.searchParams.set('missing', '1')
+      // 同じ未入力リンクを再度選んだ場合は hashchange が発生しない。
+      if (link.href === location.href) revealTarget(link.hash)
+    }
     anchor.href = link.href
   })
 }
 
 const input = document.querySelector('#q')
+const filters = document.querySelector('#ledger-filters')
+const filterButton = document.querySelector('#filter-toggle')
+filterButton.onclick = event => {
+  if (compact.matches) {
+    event.preventDefault()
+    filters.showModal()
+  }
+}
+function cancelFilters() {
+  if (filters.open) filters.close()
+  else filters.hidePopover()
+  filterButton.focus()
+}
+document.querySelector('#filter-cancel').onclick = cancelFilters
+compact.addEventListener('change', () => {
+  if (filters.open || filters.matches(':popover-open')) cancelFilters()
+})
+// 未適用の条件が次の候補検索に混ざらないよう、閉じるときに検索語以外を戻す。
+filters.addEventListener('beforetoggle', event => {
+  if (event.newState !== 'closed') return
+  for (const select of filters.querySelectorAll('select')) {
+    select.value = select.querySelector('[selected]')?.value ?? ''
+  }
+  const daily = document.querySelector('#daily')
+  daily.checked = daily.defaultChecked
+})
+filters.addEventListener('toggle', event => {
+  if (event.newState === 'open') filters.querySelector('select').focus()
+})
+document.addEventListener('focusin', event => {
+  if (event.target !== filterButton && !filters.contains(event.target) && filters.matches(':popover-open')) filters.hidePopover()
+})
 const popup = document.querySelector('.popup')
 const message = popup.querySelector('[role=status]')
 const options = document.querySelector('#suggestions')
@@ -131,7 +215,7 @@ function choose(row) {
   url.searchParams.set('id', row.dataset.id)
   url.hash = 'detail'
   closePicker()
-  location.assign(withLayout(url))
+  location.assign(withLayout(url, false))
 }
 async function suggest(direction = 0) {
   closePicker()

@@ -560,7 +560,9 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       $detail = LEDGERS[$domain] . '&department_id=' . positiveId($_POST['department_id']) . '&id=' . $id;
       if ($_POST['department_id'] === $backDepartment) {
         $detail .= ledgerSuffix(array_filter([
-          'q' => $view['back']['q'] ?? '', 'layout' => $view['back']['layout'] ?? '',
+          'q' => $view['back']['q'] ?? '',
+          // 登録後は新しい台帳の基本情報を開く。取消時と違い、元の詳細タブは引き継がない。
+          'layout' => implode('-', array_slice(explode('-', $view['back']['layout'] ?? ''), 0, 3)),
         ], fn($value) => $value !== '') + $filters);
       }
       if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === $_GET['page']) {

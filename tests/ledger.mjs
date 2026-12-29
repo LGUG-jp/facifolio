@@ -104,7 +104,18 @@ try {
     for (const filter of [{ type }, { management: 3 }, { daily: 1 }, { status: 'suspended' }]) {
       check(only(await matches(filter), id), `${domain} 単独条件 ${JSON.stringify(filter)}`)
     }
-    const back = { department_id: 1, id, ...filters, layout: '10-80.2-utility' }
+    const filtered = await request(`${page}&department_id=1&${new URLSearchParams(filters)}`)
+    const links = [...filtered.body.matchAll(/href="(\/\?[^"]+)" aria-label="[^"]+を解除"/g)]
+    for (const key of ['area', 'daily', 'group']) {
+      const remaining = { ...filters }
+      delete remaining[key]
+      check(links.some(([, href]) => {
+        const url = new URL(href.replaceAll('&amp;', '&'), app.actors[0].host)
+        return !url.searchParams.has(key) && Object.entries({ page, department_id: 1, ...remaining })
+          .every(([k, v]) => url.searchParams.get(k) === String(v))
+      }), `${domain} ${key} の解除時も検索語とほかの適用条件を維持`)
+    }
+    const back = { department_id: 1, id, ...filters, layout: '10-80.2-utility-work' }
     const origin = new URLSearchParams({ department_id: 1, id, layout: back.layout, q: filters.q })
     for (const [key, value] of Object.entries(filters)) {
       if (key !== 'q') origin.set(`back_${key}`, value)
