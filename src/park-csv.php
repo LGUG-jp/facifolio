@@ -127,6 +127,10 @@ function parkCsvPlan(PDO $db, int $user, int $unit, array $mapping, array $rows)
       $seen[$id] = $line;
       $form = ledgerFields($db, ['id' => $user], ['id' => $row['id'], 'department_id' => (string) $unit]);
       $park = $form['park'];
+      if ($plan && $park['type_master_id'] !== $firstType) {
+        throw new HttpError(422, '公園種別が異なります。種別ごとにCSVを分けてください。', 'id');
+      }
+      $firstType = $park['type_master_id'];
       $changes = parkCsvChanges($db, $user, $form, $row);
       $missing = [];
       foreach ($form['definitions'] as $field => $d) {
@@ -260,20 +264,22 @@ function parkCsvPage(PDO $db, array $actor, bool $post, array &$view): void
   $unit = positiveId(($post ? $_POST : $_GET)['department_id'] ?? '');
   $user = $actor['id'];
   $access = parkCsvAccess($db, $user, $unit);
+  $view += parkLedgerReturn($post ? $_POST : $_GET, $unit);
   $view['csvUnit'] = $access;
   if (!$post) return;
   $action = $_POST['action'] ?? '';
   if (!in_array($action, ['columns', 'preview', 'edit', 'cancel', 'save'], true)) throw new HttpError(400, '操作を確認してください。');
   if ($action === 'cancel' || $action === 'edit') {
     unset($_SESSION['park_csv'][saveKey($_POST)]);
-    if ($action === 'cancel') redirectTo('parks&department_id=' . $unit);
+    if ($action === 'cancel') redirectTo($view['detail']);
   }
   $csv = $_POST['csv'] ?? '';
-  if (!is_string($csv) || strlen($csv) > 262144 || !mb_check_encoding($csv, 'UTF-8') || str_contains($csv, "\0")) {
+  if (!is_string($csv) || !mb_check_encoding($csv, 'UTF-8') || str_contains($csv, "\0")) {
     throw new HttpError(422, 'UTF-8のCSVを256 KiB以内で指定してください。', 'csv');
   }
   $csv = str_replace(["\r\n", "\r"], "\n", preg_replace('/\A\xEF\xBB\xBF/', '', $csv));
   $view['csv'] = $csv;
+  if (strlen($csv) > 262144) throw new HttpError(422, 'CSVを256 KiB以内に分けてください。', 'csv');
   $lines = explode("\n", preg_replace('/\n\z/', '', $csv), 52);
   $headers = parkCsvHeaders($lines[0]);
   $remember = ($_POST['remember'] ?? '') === '1';

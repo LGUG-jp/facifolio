@@ -1,7 +1,13 @@
 // ファイルの送信を無効にした配布環境でも、直接入力と同じ経路で確認する。
+const input = document.getElementById('csv')
+if (input) {
+  const checkSize = () => input.setCustomValidity(new Blob([input.value]).size > 262144
+    ? 'CSVを256 KiB以内に分けてください。' : '')
+  input.addEventListener('input', checkSize)
+  checkSize()
+}
 const picker = document.getElementById('csv-file')
 if (picker) {
-  const input = document.getElementById('csv')
   const message = document.getElementById('csv-message')
   picker.parentElement.hidden = false
   picker.addEventListener('change', async () => {

@@ -74,7 +74,9 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         'domain' => $domain, 'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
       ] + $v['backFilters'], '', '&', PHP_QUERY_RFC3986)) ?>">年度別登録履歴</a>
       <?php if ($v['csvAvailable']): ?>
-        <a href="/?page=park-csv&amp;department_id=<?= html($v['departmentId']) ?>">追加項目をCSVで更新</a>
+        <a data-register href="/?page=park-csv<?= html(ledgerSuffix([
+          'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
+        ] + $v['backFilters'])) ?>">追加項目をCSVで更新</a>
       <?php endif ?>
       <?php if (!empty($v['repairAvailable'])): ?>
         <a data-register href="/?page=repairs&amp;<?= html(http_build_query([

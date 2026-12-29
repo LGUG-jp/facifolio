@@ -27,10 +27,18 @@ async function grant(allow) {
 }
 async function localFile() {
   const picker = { parentElement: {}, addEventListener: (_, fn) => { picker.read = fn } }
-  const elements = { 'csv-file': picker, csv: { value: '' }, 'csv-message': {} }
+  const editor = { value: '', addEventListener(_, fn) { this.change = fn }, setCustomValidity(text) { this.error = text } }
+  const elements = { 'csv-file': picker, csv: editor, 'csv-message': {} }
   runInNewContext(readFileSync('public/assets/park-csv.js', 'utf8'), {
-    TextDecoder, document: { getElementById: id => elements[id] },
+    TextDecoder, Blob, document: { getElementById: id => elements[id] },
   })
+  editor.value = '公'.repeat(87381) + '12'
+  editor.change()
+  check(editor.error.includes('256 KiB') && editor.value.endsWith('12'), '容量超過を送信前に知らせ入力を保持')
+  editor.value = editor.value.slice(0, -1)
+  editor.change()
+  check(editor.error === '', '256 KiBまで修正すると送信可能')
+  editor.value = ''
   picker.files = [new Blob([new Uint8Array([255])])]
   await picker.read()
   check(elements.csv.value === '' && elements['csv-message'].textContent.includes('UTF-8'), '不正な文字コードを置換せず拒否')
@@ -78,6 +86,15 @@ try {
   }
   check((await post('preview', { csrf: '' })).status === 403, 'CSRFを拒否')
   check((await post('preview', { department_id: '2' })).status === 404, '他所管の指定を拒否')
+  const large = await post('columns', { csv: 'あ'.repeat(87382) + '末尾' })
+  check(large.status === 422 && large.body.includes('末尾</textarea>'), '直接送信の容量超過も修正可能')
+  sql(`INSERT INTO master_items(domain,template_key,category,name) VALUES
+    ('park','park.first','facility_type','街区公園'),('park','park.second','facility_type','児童公園')`)
+  sql('UPDATE facilities SET type_master_id=CASE id WHEN 101 THEN 1 ELSE 2 END WHERE department_id=1')
+  const mixed = await post('preview')
+  check(mixed.status === 422 && mixed.body.includes('3行目') && mixed.body.includes('公園種別が異なります')
+    && state() === '3,3', '共通項目だけでも公園種別の混在を拒否')
+  sql('UPDATE facilities SET type_master_id=1 WHERE department_id=1')
   const form = await post('columns', { csv: '\uFEFF' + csv.replaceAll('\n', '\r\n') })
   check(form.status === 200 && form.body.includes(column('公園名')) && form.body.includes('value="name" selected')
     && !form.body.includes('value="field_45" selected'), 'BOMとCRLFを読み、同名の追加項目を自動選択しない')

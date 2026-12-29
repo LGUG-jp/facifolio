@@ -14,14 +14,16 @@ $display = static function (?array $value, array $definition): string {
   };
 };
 ?>
-<a href="/?page=parks&amp;department_id=<?= html($unit['id']) ?>"><?= html($unit['name']) ?>の公園台帳に戻る</a>
+<a href="/?page=<?= html($v['detail']) ?>"><?= html($unit['name']) ?>の公園台帳に戻る</a>
 <?php if (isset($v['csvSaved'])): ?>
   <p class="success" role="status"><?= html($v['csvSaved']) ?>件の更新を受け付けました。</p>
-  <a href="/?page=park-csv&amp;department_id=<?= html($unit['id']) ?>">別のCSVを取り込む</a>
+  <a href="/?page=park-csv<?= html(ledgerSuffix($v['back'])) ?>">別のCSVを取り込む</a>
 <?php else: ?>
 <form class="fields" action="/?page=park-csv" method="post">
   <?php csrfInput() ?>
-  <input type="hidden" name="department_id" value="<?= html($unit['id']) ?>">
+  <?php foreach ($v['back'] as $field => $value): ?>
+    <input type="hidden" name="<?= html($field) ?>" value="<?= html($value) ?>">
+  <?php endforeach ?>
   <?php if ($preview): ?>
     <h2>更新内容の確認</h2>
     <p><?= html($unit['name']) ?>の既存の公園<?= count($v['plan']) ?>件のうち、<?= count(array_filter(array_column($v['plan'], 'changes'))) ?>件を更新します。まだ保存していません。</p>
@@ -59,7 +61,7 @@ $display = static function (?array $value, array $definition): string {
   <?php else: ?>
     <?php if ($error): ?><p>今回の入力は保存していません。<a href="/?page=parks&amp;department_id=<?= html($unit['id']) ?>" target="_blank" rel="noopener">最新の台帳を別タブで確認</a></p><?php endif ?>
     <p><?= html($unit['name']) ?>の既存の公園が対象です。台帳ID、出力時の版、管理番号、公園名の4列で照合し、追加項目だけを変更します。</p>
-    <p>UTF-8のカンマ区切りで、見出しと1～50件のデータを指定します。最大50列、256 KiBです。管理番号の先頭のゼロを残してください。</p>
+    <p>公園種別ごとに、UTF-8のカンマ区切りで見出しと1～50件のデータを指定します。最大50列、256 KiBです。管理番号の先頭のゼロを残してください。</p>
     <p>空欄は変更しません。消去は <code>__CLEAR__</code>、同じ文字列を値として入れるときは <code>'__CLEAR__</code> と入力します。選択項目は選択肢IDを使います。</p>
     <?php if (!isset($v['mapping'])): ?>
       <label hidden>CSVファイルを読み込む <input id="csv-file" type="file" accept=".csv,text/csv"></label>

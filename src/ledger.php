@@ -50,6 +50,20 @@ function ledgerSuffix(array $params): string
   return $params ? '&' . http_build_query($params, '', '&', PHP_QUERY_RFC3986) : '';
 }
 
+function parkLedgerReturn(array $input, int $department): array
+{
+  $filters = ledgerFilters($input, 'back_');
+  $back = ['department_id' => $department];
+  if (isset($input['id'])) $back['id'] = positiveId($input['id']);
+  $q = textField($input, 'q', '検索語', 100, false);
+  if ($q !== '') $back['q'] = $q;
+  if (ledgerLayout($input) !== '') $back['layout'] = $input['layout'];
+  return [
+    'back' => $back + ledgerBackFilters($filters),
+    'detail' => 'parks' . ledgerSuffix($back + $filters) . (isset($back['id']) ? '#detail' : '#results'),
+  ];
+}
+
 // 一覧と入力中の候補は同じ認可・検索条件を使う。個人設定を起点に権限を広げない。
 function listParks(PDO $db, int $user, string $domain, int $department, string $q, array $filters, array $options): array
 {
