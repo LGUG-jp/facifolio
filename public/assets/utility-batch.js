@@ -11,11 +11,12 @@ function setupBatch() {
   const columns = ['usage_state', 'usage_amount', 'amount_yen']
   const labels = ['使用量の状態', '使用量', '料金']
   const states = new Map(Array.from(byId('bulk').options, option => [option.value, option.textContent]))
-  const rows = Array.from(editor.querySelectorAll('tbody tr'), tr => {
+  function readRow(tr) {
     const fields = Object.fromEntries(Array.from(tr.querySelectorAll('[data-field]'), input => [input.dataset.field, input]))
     return { tr, fields, title: tr.querySelector('a').textContent, date: tr.querySelector('[data-reading]'),
       select: tr.querySelector('input[type=checkbox]'), overwritten: false }
-  })
+  }
+  const rows = Array.from(editor.querySelectorAll('tbody tr'), readRow)
   const editable = row => !!row.select
   const selected = row => row.select?.checked
   const visible = row => !row.tr.hidden
@@ -150,7 +151,8 @@ function setupBatch() {
     change(list, values, start, '貼り付け')
   }
 
-  for (const row of rows.filter(editable)) {
+  rows.filter(editable).forEach(bind)
+  function bind(row) {
     const { tr, fields } = row
     row.select.onchange = counts
     tr.querySelector('button').onclick = () => {
@@ -175,7 +177,7 @@ function setupBatch() {
     const item = { contract_key: data.contractKey, facility_id: data.facilityId, facility_version: data.facilityVersion,
       reading_date: date.textContent, version: data.version, estimate_revision: data.estimateRevision,
       source: fields.source?.value ?? 'historical' }
-    for (const name of columns) item[name] = fields[name].value
+    for (const name of columns) item[name] = fields[name].value.trim()
     if (item.source === 'confirmed') {
       item.grant_revision = data.grant
       for (const name of ['confirmation_reference', 'department_name_at_event', 'type_name_at_event']) {
@@ -234,6 +236,73 @@ function setupBatch() {
     counts()
   }
 
+  // 再認証と台帳の競合解決は同じ対象月・種別・職員の最新画面からだけ再開する。
+  async function freshPage() {
+    const response = await fetch(byId('latest').href, { mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(15000) })
+    if (!response.ok) throw Error()
+    const doc = new DOMParser().parseFromString(await response.text(), 'text/html')
+    const fresh = doc.getElementById('utility-batch')
+    if (!fresh || fresh.dataset.actor !== form.dataset.actor || fresh.getAttribute('action') !== form.getAttribute('action')
+      || ['department_id', 'billing_ym', 'utility_type', 'revision'].some(name => fresh.elements[name].value !== form.elements[name].value)) throw Error()
+    return fresh
+  }
+
+  function reauthenticate(pending) {
+    byId('reauth').hidden = false
+    const status = byId('resume-status')
+    status.textContent = ''
+    byId('resume').onclick = async () => {
+      if (busy) return
+      busy = true
+      try {
+        const fresh = await freshPage()
+        form.elements.csrf.value = fresh.elements.csrf.value
+        if (pending) pending.set('csrf', fresh.elements.csrf.value)
+        else form.elements.key.value = fresh.elements.key.value
+        byId('reauth').hidden = true
+        if (pending) notice.focus()
+        else byId('preview').focus()
+      } catch {
+        status.textContent = '同じ職員と登録先の権限を確認できません。入力は保持しています。'
+      } finally {
+        busy = false
+      }
+    }
+  }
+
+  async function compare(row, parent, trigger) {
+    busy = editor.inert = true
+    let fresh
+    try {
+      const page = await freshPage()
+      const tr = page.ownerDocument.querySelector(`tr[data-contract-key=\"${row.tr.dataset.contractKey}\"]`)
+      if (!tr || tr.dataset.facilityId !== row.tr.dataset.facilityId) throw Error()
+      fresh = readRow(tr)
+    } catch {
+      trigger.textContent = '最新の登録先を取得できません。再確認'
+      return
+    } finally {
+      busy = editor.inert = false
+    }
+    const describe = item => `${item.title}（台帳版 ${item.tr.dataset.facilityVersion}）／ ${item.date.textContent} ／ ` +
+      item.tr.querySelector('[data-snapshot]').textContent + ' ' + (item.tr.querySelector('[data-estimate]')?.textContent ?? '')
+    const original = record(row)
+    dialog('登録先と検針日当時の情報を比較', '使用量と料金は残ります。当時情報が不足している場合は、根拠を選び直してください。',
+      ['入力時：' + describe(row), '入力した根拠：' + history(row, original), '最新：' + describe(fresh)], '最新の登録先を採用', () => {
+        for (const name of columns) fresh.fields[name].value = row.fields[name].value
+        fresh.select.checked = row.select.checked
+        fresh.select.disabled = row.select.disabled
+        fresh.overwritten = row.overwritten
+        parent.textContent = `最新の登録先を採用しました。変更前：${history(row, original)}`
+        row.tr.replaceWith(fresh.tr)
+        Object.assign(row, fresh, { error: null, inline: null })
+        bind(row)
+        counts()
+        const field = row.fields.source ?? row.fields.usage_state
+        field.focus()
+      })
+  }
+
   function failed(list, data, status) {
     if (data.key) form.elements.key.value = data.key
     recovery(list)
@@ -271,6 +340,8 @@ function setupBatch() {
           inline.textContent = '最新の検針日と版を採用しました。入力内容を再確認してください。'
           adopt.disabled = true
         })
+      } else if (error.reason === 'VERSION_CONFLICT') {
+        const trigger = button(p, '最新の台帳・当時情報と比較', () => compare(row, p, trigger))
       } else if (/CONFLICT|DUPLICATE/.test(error.reason)) {
         p.append(' 別のタブで最新値を確認してください。')
         const exclude = button(p, '入力を残して対象から外す', () => {
@@ -315,10 +386,11 @@ function setupBatch() {
     editor.inert = true
     editor.setAttribute('aria-busy', 'true')
     const saving = body.get('action') === 'save'
+    byId('reauth').hidden = true
     message(saving ? '登録中です。' : '確認中です。', false)
     let response, data
     try {
-      response = await fetch(form.action, { method: 'POST', body, signal: AbortSignal.timeout(30000) })
+      response = await fetch(form.action, { method: 'POST', body, mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(30000) })
       data = await response.json()
     } catch {
       data = null
@@ -326,7 +398,9 @@ function setupBatch() {
       busy = false
       editor.removeAttribute('aria-busy')
     }
-    if (!data || (response.ok ? data[saving ? 'saved' : 'checked'] !== list.length : !data.message || uncertain)) {
+    const denied = response?.status === 401 || response?.status === 403
+    if (!data || (response.ok ? data[saving ? 'saved' : 'checked'] !== list.length
+      : !data.message || (uncertain && !data.latest?.unsaved))) {
       uncertain = saving
       editor.inert = uncertain
       if (saving) {
@@ -341,6 +415,7 @@ function setupBatch() {
         resend.textContent = '同じ内容で再送'
         resend.onclick = () => request(list, body)
         notice.append(resend)
+        if (denied) reauthenticate(body)
       } else {
         recovery(list)
         message('確認結果を取得できません。保存はしていません。対象を再確認してください。')
@@ -349,8 +424,10 @@ function setupBatch() {
     }
     uncertain = editor.inert = false
     notice.hidden = true
-    if (!response.ok) failed(list, data, response.status)
-    else if (saving) saved(list, data)
+    if (!response.ok) {
+      failed(list, data, response.status)
+      if (denied) reauthenticate(null)
+    } else if (saving) saved(list, data)
     else preview(list, body)
   }
 

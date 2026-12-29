@@ -104,6 +104,8 @@ try {
   check(stale.status === 409 && JSON.parse(stale.body).latest.errors[0].latest.reading_date === '2026-03-16'
     && counts() === '0:0:0:0', '検針日が変わると比較用の最新日を示して全件未保存')
   const updated = { ...next, reading_date: '2026-03-16', version: '2' }
+  const mixed = input(body, [updated, same])
+  await accepted(preview(mixed), 'checked', 2)
   const collision = input(body, [old, updated, same])
   await accepted(preview(collision), 'checked', 3)
   assert.equal((await other('utility&domain=park', { ...individual, action: 'record', version: '2', key: key(),
@@ -112,12 +114,22 @@ try {
   check(duplicate.status === 422 && duplicate.error === 'BUSINESS_DUPLICATE' && JSON.parse(duplicate.body).field === 'row_2_contract_key'
     && counts() === '1:0:1:0' && !(await open()).body.includes('data-contract-key="2"'), '個別登録を保護し、他の2件は未保存')
   check(sql("SELECT count(*) FROM audit_events WHERE action='utility.batch_conflict'") === '3', '確認の省略・対象の変更と検針日の競合を記録')
+  sql('UPDATE facilities SET version=2 WHERE id=2')
+  const multiple = await save(mixed)
+  assert.deepEqual(JSON.parse(multiple.body).latest.errors.map(e => e.reason), ['BUSINESS_DUPLICATE', 'VERSION_CONFLICT'])
+  check(multiple.status === 409 && multiple.error === 'VERSION_CONFLICT'
+    && sql("SELECT count(*) FROM audit_events WHERE action='utility.batch_conflict'") === '4', '後続の台帳版競合も要求単位で監査')
+  same.facility_version = '2'
   const corrected = input(body, [old, same])
   await accepted(preview(corrected), 'checked', 2)
   sql(`CREATE TRIGGER fail_second BEFORE INSERT ON audit_events WHEN NEW.action='utility.record' AND NEW.target_id=3
     BEGIN SELECT RAISE(ABORT,'stop'); END`)
   check((await save(corrected)).status === 500 && counts() === '1:0:1:0', '2件目の監査失敗で1件目もロールバック')
   sql('DROP TRIGGER fail_second')
+  const retried = await save(corrected)
+  const deniedRetry = JSON.parse(retried.body)
+  check(retried.status === 409 && deniedRetry.latest.unsaved && deniedRetry.key !== corrected.key && counts() === '1:0:1:0',
+    '取消確定後の再送には未保存と再確認用のキーを返す')
   const final = input(body, [old, same])
   await accepted(preview(final), 'checked', 2)
   await accepted(save(final), 'saved', 2)
@@ -155,6 +167,9 @@ try {
   sql('UPDATE facilities SET department_id=2 WHERE id=2')
   const moved = await save(final)
   check(moved.status === 404 && JSON.parse(moved.body).latest === null, '移管後は再送の件数も返さない')
+  const reduced = { ...final, rows: JSON.stringify([old]) }
+  check((await preview(reduced)).status === 404 && (await save(reduced)).status === 404,
+    '移管後に対象を減らした再確認・再送でも元の受付状態を開示しない')
   sql("UPDATE utility_batch_grants SET allowed=0 WHERE domain='park'")
   check((await save(bill)).status === 403 && (await open()).status === 403, '一括資格解除後は保存済みの受付も拒否')
   sql("UPDATE utility_batch_grants SET allowed=1,revision=lower(hex(randomblob(16))) WHERE domain='park'")

@@ -32,7 +32,8 @@ $stateOptions = static function (): void { ?>
   <p class="empty">この条件の契約はありません。</p>
 <?php else: ?>
   <noscript>一括入力には JavaScript が必要です。契約のリンクから個別に登録できます。</noscript>
-  <form id="utility-batch" method="post" action="/?page=utility-batch&amp;domain=<?= html($domain) ?>" data-unit="<?= html($unit) ?>">
+  <form id="utility-batch" method="post" action="/?page=utility-batch&amp;domain=<?= html($domain) ?>"
+      data-actor="<?= html($v['user']['id']) ?>" data-unit="<?= html($unit) ?>">
     <?php csrfInput() ?>
     <input type="hidden" name="key" value="<?= html(newKey()) ?>">
     <input type="hidden" name="revision" value="<?= html($batch['revision']) ?>">
@@ -41,8 +42,13 @@ $stateOptions = static function (): void { ?>
     <?php endforeach ?>
   </form>
   <div id="notice" tabindex="-1" role="alert" hidden></div>
+  <div id="reauth" hidden>
+    <a href="/?page=login" target="_blank" rel="noopener">別のタブで同じ職員としてログイン</a>
+    <button id="resume" class="secondary">ログイン後に権限を確認して再開</button>
+    <p role="status" id="resume-status"></p>
+  </div>
   <div class="search">
-    <a href="<?= html('/?' . http_build_query($params)) ?>" target="_blank" rel="noopener">最新の登録状況を別のタブで確認</a>
+    <a id="latest" href="<?= html('/?' . http_build_query($params)) ?>" target="_blank" rel="noopener">最新の登録状況を別のタブで確認</a>
     <a href="<?= html('/?' . http_build_query($params)) ?>">入力を破棄して再読込</a>
   </div>
   <section class="fields" id="editor" aria-label="契約別の明細">

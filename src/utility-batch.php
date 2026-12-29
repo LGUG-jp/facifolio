@@ -121,6 +121,20 @@ function utilityBatchValues(PDO $db, array $current, array $row, int $user): arr
   return utilityRecordInput($row) + utilitySnapshot($history, $row, $user);
 }
 
+function utilityBatchTargets(PDO $db, int $user, string $domain, int $unit, array $period, array $rows): array
+{
+  $contracts = utilityBatchContracts($db, $domain, $unit, $period, array_column($rows, 'contract_key'));
+  // 再送の件数や競合の最新値を返すより先に、全行の現所管と原資料確認資格を照合する。
+  foreach ($rows as $row) {
+    $current = $contracts[$row['contract_key']] ?? null;
+    if (!$current || $row['facility_id'] !== $current['facility_id']) throw new HttpError(404, '対象が見つかりません。');
+    if ($current['reading_date'] !== null) {
+      requireUtilityConfirmation($db, $current['facility'], $current['reading_date'], $row, $user);
+    }
+  }
+  return $contracts;
+}
+
 function processUtilityBatch(PDO $db, string $domain, array $input, array $rows, string $key, bool $save): array
 {
   $user = currentUser($db)['id'];
@@ -132,25 +146,20 @@ function processUtilityBatch(PDO $db, string $domain, array $input, array $rows,
   $period = utilityPeriod($input, true);
   $scope = [$user, $domain, $unit, $key];
   $hash = hash('sha256', serialize([$scope, $revision, $period, $rows]));
-  $lookup = $db->prepare('SELECT request_hash,saved FROM utility_batches
+  $lookup = $db->prepare('SELECT request_hash,saved,targets_json FROM utility_batches
     WHERE created_by=? AND domain=? AND department_id=? AND idempotency_key=?');
   $lookup->execute($scope);
-  $prior = $lookup->fetch();
-  if ($prior && (!$save || $prior['request_hash'] !== $hash)) {
-    throw new HttpError(409, '受付済みの操作です。登録内容を確認してください。', reason: 'IDEMPOTENCY_CONFLICT');
-  }
-  $contracts = utilityBatchContracts($db, $domain, $unit, $period, array_column($rows, 'contract_key'));
-  // 再送の件数や競合の最新値を返すより先に、全行の現所管と原資料確認資格を照合する。
-  foreach ($rows as $row) {
-    $current = $contracts[$row['contract_key']] ?? null;
-    if (!$current || $row['facility_id'] !== $current['facility_id']) throw new HttpError(404, '対象が見つかりません。');
-    if ($current['reading_date'] !== null) {
-      requireUtilityConfirmation($db, $current['facility'], $current['reading_date'], $row, $user);
+  if ($prior = $lookup->fetch()) {
+    [$original, $targets] = json_decode($prior['targets_json'], true, flags: JSON_THROW_ON_ERROR);
+    utilityBatchTargets($db, $user, $domain, $unit, $original, $targets);
+    if (!$save || $prior['request_hash'] !== $hash) {
+      throw new HttpError(409, '受付済みの操作です。登録内容を確認してください。', reason: 'IDEMPOTENCY_CONFLICT');
     }
+    return ['saved' => $prior['saved']];
   }
-  if ($prior) return ['saved' => $prior['saved']];
+  $contracts = utilityBatchTargets($db, $user, $domain, $unit, $period, $rows);
   if ($save && ($_SESSION['utility_previews'][$key] ?? null) !== $hash) {
-    throw new HttpError(409, '登録する全行を確認し直してください。', reason: 'VERSION_CONFLICT');
+    throw new HttpError(409, '登録する全行を確認し直してください。', reason: 'VERSION_CONFLICT', latest: ['unsaved' => true]);
   }
   $items = $errors = [];
   foreach ($rows as $index => $row) {
@@ -163,13 +172,16 @@ function processUtilityBatch(PDO $db, string $domain, array $input, array $rows,
     } catch (HttpError $error) {
       $errors[] = ['line' => $line, 'field' => $error->field, 'message' => $error->getMessage(),
         'reason' => $error->reason ?? 'VALIDATION_ERROR', 'latest' => $error->latest];
-      $first ??= $error;
+      // 先頭が入力エラーでも、別の行の版・廃止競合を要求単位で監査する。
+      if (!isset($primary) || ($primary->status !== 409 && $error->status === 409)) {
+        $primary = $error;
+        $primaryLine = $line;
+      }
     }
   }
   if ($errors) {
-    $line = $errors[0]['line'];
-    throw new HttpError($first->status, "{$line}行目：" . $first->getMessage(), "row_{$line}_" . $first->field,
-      $first->reason, compact('errors'));
+    throw new HttpError($primary->status, "{$primaryLine}行目：" . $primary->getMessage(), "row_{$primaryLine}_" . $primary->field,
+      $primary->reason, ['errors' => $errors, 'unsaved' => true]);
   }
   if (!$save) {
     $_SESSION['utility_previews'][$key] = $hash;
@@ -181,9 +193,15 @@ function processUtilityBatch(PDO $db, string $domain, array $input, array $rows,
     $current = $contracts[$id];
     insertUtilityRecord($db, $current['facility'], $current, $values, $user, $now);
   }
-  $receipt = $db->prepare('INSERT INTO utility_batches(created_by,domain,department_id,idempotency_key,request_hash,saved,created_at)
-    VALUES (?,?,?,?,?,?,?)');
-  $receipt->execute([...$scope, $hash, count($items), $now]);
+  $targets = [];
+  foreach ($rows as $row) {
+    $target = ['contract_key' => $row['contract_key'], 'facility_id' => $row['facility_id'], 'source' => $row['source']];
+    if ($row['source'] === 'confirmed') $target['grant_revision'] = $row['grant_revision'];
+    $targets[] = $target;
+  }
+  $receipt = $db->prepare('INSERT INTO utility_batches(created_by,domain,department_id,idempotency_key,request_hash,saved,created_at,targets_json)
+    VALUES (?,?,?,?,?,?,?,?)');
+  $receipt->execute([...$scope, $hash, count($items), $now, json_encode([$period, $targets], JSON_THROW_ON_ERROR)]);
   if (!$receipt->rowCount()) throw new RuntimeException('一括受付を保存できませんでした。');
   audit($db, $user, 'utility.batch_create', (int) $db->lastInsertId(), [
     'domain' => $domain, 'department_id' => $unit, 'saved' => count($items),

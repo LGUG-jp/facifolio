@@ -69,11 +69,11 @@ try {
   batchMigrationCheck($db->query('SELECT user_id,department_id,domain,allowed FROM utility_batch_grants ORDER BY domain')
     ->fetchAll(PDO::FETCH_NUM) === [[1,1,'facility',0],[1,1,'park',0]]);
   batchMigrationCheck($db->query('SELECT count(*) FROM utility_batches')->fetchColumn() === 0);
-  $insert = 'INSERT INTO utility_batches(created_by,domain,department_id,idempotency_key,request_hash,saved,created_at) VALUES ';
-  $db->exec($insert . "(1,'park',1,'key','a',2,'2026-04-01'),(1,'facility',1,'key','b',1,'2026-04-01'),
-    (1,'park',2,'key','c',1,'2026-04-01'),(2,'park',1,'key','d',1,'2026-04-01')");
+  $insert = 'INSERT INTO utility_batches(created_by,domain,department_id,idempotency_key,request_hash,saved,created_at,targets_json) VALUES ';
+  $db->exec($insert . "(1,'park',1,'key','a',2,'2026-04-01','{}'),(1,'facility',1,'key','b',1,'2026-04-01','{}'),
+    (1,'park',2,'key','c',1,'2026-04-01','{}'),(2,'park',1,'key','d',1,'2026-04-01','{}')");
   try {
-    $db->exec($insert . "(1,'park',1,'key','different',3,'2026-04-02')");
+    $db->exec($insert . "(1,'park',1,'key','different',3,'2026-04-02','{}')");
     throw new RuntimeException('同一範囲の受付キーの重複を拒否できませんでした。');
   } catch (PDOException $e) {
     batchMigrationCheck($e->getCode() === '23000' && str_contains($e->getMessage(), 'UNIQUE'));

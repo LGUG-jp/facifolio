@@ -35,6 +35,8 @@ CREATE TABLE utility_batches (
   department_id INTEGER NOT NULL REFERENCES departments,
   idempotency_key TEXT NOT NULL,
   request_hash TEXT NOT NULL,
+  -- 異なる内容での再送でも、元の受付対象を再認可してから状態を返す。
+  targets_json TEXT NOT NULL,
   saved INTEGER NOT NULL CHECK (typeof(saved) = 'integer' AND saved > 0),
   created_at TEXT NOT NULL,
   UNIQUE (created_by, domain, department_id, idempotency_key)
