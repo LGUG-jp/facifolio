@@ -355,7 +355,7 @@ PHP の組み込みサーバーを複数起動するため、ループバック�
 
 ```sh
 node scripts/check.mjs docs       # Markdown の相対リンク
-node scripts/check.mjs prototype  # v0.7 の JavaScript 構文
+node scripts/check.mjs prototype  # v0.7 と見本帳の JavaScript 構文、見本帳と共通資材の一致
 node scripts/check.mjs            # 上記の両方
 ```
 
@@ -365,6 +365,7 @@ node scripts/check.mjs            # 上記の両方
   新規ファイルも対象になるため、提出前に Git の差分と追加漏れを確認する。
 - `prototype` は HTML コメントの外にある属性のない `<script>` 要素を対象に、コードを実行せずに構文を確認する。
   コメント内にしかスクリプトがない場合は対象 0 件として失敗する。
+  [見本帳 v2](../prototype/README.md#デザインシステム見本帳-v2) では、トークンと `/* ここまで controls.css */` までの共通部品、ダウンロード用 SVG 4 点を原本と照合する。
   画面操作や `localStorage` への保存は確認できない。
 
 指定した検査の対象が 0 件、リンク切れ、構文エラー、対象外のスクリプト形式などで異常終了する。

@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 const header = "import test, { describe } from 'node:test'\n"
-const passing = header + "test('ok', () => {})\n".repeat(12)
+const passingTests = count => header + "test('ok', () => {})\n".repeat(count)
+const passing = passingTests(12)
 
 for (const [name, source, status] of [
   ['全件成功', passing, 0],
@@ -26,7 +27,7 @@ for (const [name, source, status] of [
     const cwd = mkdtempSync(join(tmpdir(), 'facifolio-runner-'))
     t.after(() => rmSync(cwd, { recursive: true, force: true }))
     copyFileSync(new URL('./run-tests.mjs', import.meta.url), join(cwd, 'run-tests.mjs'))
-    writeFileSync(join(cwd, 'check.test.mjs'), passing)
+    writeFileSync(join(cwd, 'check.test.mjs'), passingTests(19))
     writeFileSync(join(cwd, 'ci-scope.test.mjs'), passing)
     writeFileSync(join(cwd, 'run-tests.test.mjs'), passing)
     if (source !== undefined) writeFileSync(join(cwd, 'check-secrets.test.mjs'), source)
@@ -35,6 +36,6 @@ for (const [name, source, status] of [
     })
     if (result.error) throw result.error
     assert.equal(result.status, status, result.stdout + result.stderr)
-    if (status === 0) assert.match(result.stdout, /成功 48、失敗 0/)
+    if (status === 0) assert.match(result.stdout, /成功 55、失敗 0/)
   })
 }

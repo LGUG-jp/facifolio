@@ -44,12 +44,57 @@
   --ff-radius: 6px;
   --ff-panel-radius: 10px;
   --ff-row: 3rem;
-  --ff-nav: 14.5rem;
-  --ff-pad: clamp(1.5rem,3.3vw,3.75rem);
-  --ff-bar: 3.75rem;
+  --ff-control-height: 2.5rem;
 }
 </style>
 <style data-file="components.css">
+/* 本体では既存のフォーム要素に、見本帳では明示した部品だけに適用する。 */
+.ff-btn, .ff-control,
+:where(.ff-app) :is(button, .button, input:not(:where([type=checkbox], [type=radio], [type=hidden])), select, textarea) {
+  font: inherit;
+  line-height: 1.45;
+  color: var(--ff-ink);
+  background: var(--ff-paper);
+  min-height: var(--ff-control-height);
+  max-width: 100%;
+  padding: var(--ff-space-2) var(--ff-space-3);
+  border: 1px solid var(--ff-edge);
+  border-radius: var(--ff-radius);
+}
+.ff-btn, :where(.ff-app) :is(button, .button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ff-space-2);
+  padding: .375rem .875rem;
+  font-weight: bold;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ff-btn:where(:hover:not(:disabled)), :where(.ff-app) :is(button, .button):where(:hover:not(:disabled)) {
+  background: var(--ff-mist);
+}
+.ff-btn.ff-main:where(:not(:disabled)), :where(.ff-app) :is(button, .button):where(:not(.secondary, :disabled)) {
+  background: var(--ff-teal);
+  border-color: var(--ff-teal);
+  color: var(--ff-paper);
+}
+.ff-btn.ff-main:hover:not(:disabled), :where(.ff-app) :is(button, .button):where(:not(.secondary)):hover:not(:disabled) {
+  background: var(--ff-accent);
+  border-color: var(--ff-accent);
+}
+.ff-btn:disabled, :where(.ff-app) :is(button, input, select, textarea):disabled {
+  background: var(--ff-neutral-bg);
+  border-color: var(--ff-line);
+  color: var(--ff-muted);
+  cursor: not-allowed;
+}
+:where(.ff-kit, .ff-app) :is(input, textarea)::placeholder { color: var(--ff-muted); opacity: 1; }
+:where(.ff-kit, .ff-app) :is(input, select, textarea)[aria-invalid=true] {
+  border-color: var(--ff-red);
+  box-shadow: inset 0 0 0 1px var(--ff-red);
+}
+/* ここまで controls.css */
 :where(.ff-kit) * {box-sizing:border-box;min-width:0}
 .ff-kit,:where(.ff-kit) :is(h1,h2,h3,p,figure,dd,dl,fieldset) {margin:0}
 .ff-kit {font-size:var(--ff-sm);line-height:1.6;overflow-wrap:anywhere}
@@ -63,13 +108,8 @@
 :where(.ff-kit) :is(a) {color:var(--ff-accent);text-underline-offset:3px}
 :where(.ff-kit) :where(button,input,select,textarea,.ff-btn) {font:inherit;color:inherit}
 :where(.ff-kit) :is(button,.ff-btn,summary,select,label:has(input:is([type=radio],[type=checkbox]))) {cursor:pointer}
-.ff-btn {font-weight:700;display:inline-flex;justify-content:center;align-items:center;gap:var(--ff-space-2);min-height:40px;border:1px solid var(--ff-edge);border-radius:var(--ff-radius);background:var(--ff-paper);padding:6px 14px;text-decoration:none;line-height:1.45}
-.ff-btn:where(:hover:not(:disabled)) {background:var(--ff-mist)}
-.ff-btn:disabled {border-color:var(--ff-line);background:var(--ff-neutral-bg);color:var(--ff-muted);cursor:not-allowed}
 .ff-ghost {border-color:transparent;background:transparent;color:var(--ff-accent);padding-inline:9px}
 .ff-ghost:hover:not(:disabled) {background:var(--ff-tint)}
-.ff-btn.ff-main {color:var(--ff-paper);background:var(--ff-teal);border-color:var(--ff-teal)}
-.ff-btn.ff-main:hover:not(:disabled) {background:var(--ff-accent);border-color:var(--ff-accent)}
 .ff-danger {color:var(--ff-red);border-color:var(--ff-red)}
 .ff-danger:hover:not(:disabled) {background:var(--ff-danger-bg)}
 .ff-small {min-height:34px;font-size:var(--ff-label);padding:5px 10px}
@@ -106,13 +146,10 @@
 .ff-required {color:var(--ff-red);font-size:var(--ff-xs);margin-left:6px}
 :where(.ff-kit) :is(fieldset) {border:0;padding:0}
 :where(.ff-kit) :is(legend) {padding:0;margin-bottom:var(--ff-space-2)}
-.ff-control {padding:var(--ff-space-2) 11px;border:1px solid var(--ff-edge);border-radius:var(--ff-radius);background:var(--ff-paper);min-height:40px;line-height:1.45}
-:where(.ff-kit) input::placeholder {color:var(--ff-muted)}
 :where(.ff-kit) :is(input[type=radio],input[type=checkbox]) {min-height:0;width:17px;height:17px;margin:0}
 :where(.ff-kit) :is(label:has(input:is([type=checkbox],[type=radio]))) {display:inline-flex;gap:6px;align-items:center;min-height:32px}
 .ff-span2 {grid-column:1/-1}
 :where(.ff-kit) :is(textarea) {resize:vertical}
-:where(.ff-kit) :is(input[aria-invalid=true]) {border-color:var(--ff-red);box-shadow:inset 0 0 0 1px var(--ff-red)}
 .ff-err {color:var(--ff-red);font-size:var(--ff-label)}
 .ff-formfoot {display:flex;gap:10px;border-top:1px solid var(--ff-line);margin-top:var(--ff-space-5);padding-top:18px;justify-content:flex-end}
 .ff-formfoot .ff-danger {margin-right:auto}
@@ -145,6 +182,11 @@
 .ff-kit{font-family:var(--ff-font);background:var(--ff-page);color:var(--ff-ink);accent-color:var(--ff-teal)}
 </style>
 <style data-file="layout.css">
+:root {
+  --ff-nav: 14.5rem;
+  --ff-pad: clamp(1.5rem,3.3vw,3.75rem);
+  --ff-bar: 3.75rem;
+}
 .ff-sidebar {position:fixed;inset:0 auto 0 0;z-index:4;width:var(--ff-nav);background:var(--ff-paper);border-right:1px solid var(--ff-line);display:flex;flex-direction:column}
 .ff-identity {height:5.25rem;display:flex;align-items:center;padding:0 26px;flex:none}
 .ff-identity img {width:9rem;display:block}
@@ -461,7 +503,6 @@
 .ff-stat strong{font-size:1.625rem;font-variant-numeric:tabular-nums;line-height:1.4}.ff-stat span{font-weight:700}
 .ff-skeleton{display:grid;gap:var(--ff-space-4);padding-block:var(--ff-space-4)}.ff-skeleton i{background:var(--ff-line);height:1rem;width:95%;border-radius:var(--ff-radius)}.ff-skeleton i:nth-child(odd){width:64%}
 .ff-board{padding-top:var(--ff-space-4)}.ff-board .ff-notice{align-items:center;flex-wrap:wrap}.ff-board .ff-notice .ff-btn{margin-left:auto;color:var(--ff-ink)}
-.ff-kit .ff-control{max-width:100%}
 .ff-kit .ff-sidebar .ff-nav{min-height:0}.ff-nav .ff-groupname{margin-bottom:var(--ff-space-1)}
 @media(min-width:981px){
  .ff-folded{--ff-nav:4.5rem}.ff-folded .ff-navgroup{margin-block:var(--ff-space-2)}.ff-folded .ff-navgroup+.ff-navgroup{border-top:1px solid var(--ff-line);padding-top:var(--ff-space-2)}

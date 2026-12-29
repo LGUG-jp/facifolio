@@ -1,0 +1,46 @@
+/* 本体では既存のフォーム要素に、見本帳では明示した部品だけに適用する。 */
+.ff-btn, .ff-control,
+:where(.ff-app) :is(button, .button, input:not(:where([type=checkbox], [type=radio], [type=hidden])), select, textarea) {
+  font: inherit;
+  line-height: 1.45;
+  color: var(--ff-ink);
+  background: var(--ff-paper);
+  min-height: var(--ff-control-height);
+  max-width: 100%;
+  padding: var(--ff-space-2) var(--ff-space-3);
+  border: 1px solid var(--ff-edge);
+  border-radius: var(--ff-radius);
+}
+.ff-btn, :where(.ff-app) :is(button, .button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ff-space-2);
+  padding: .375rem .875rem;
+  font-weight: bold;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ff-btn:where(:hover:not(:disabled)), :where(.ff-app) :is(button, .button):where(:hover:not(:disabled)) {
+  background: var(--ff-mist);
+}
+.ff-btn.ff-main:where(:not(:disabled)), :where(.ff-app) :is(button, .button):where(:not(.secondary, :disabled)) {
+  background: var(--ff-teal);
+  border-color: var(--ff-teal);
+  color: var(--ff-paper);
+}
+.ff-btn.ff-main:hover:not(:disabled), :where(.ff-app) :is(button, .button):where(:not(.secondary)):hover:not(:disabled) {
+  background: var(--ff-accent);
+  border-color: var(--ff-accent);
+}
+.ff-btn:disabled, :where(.ff-app) :is(button, input, select, textarea):disabled {
+  background: var(--ff-neutral-bg);
+  border-color: var(--ff-line);
+  color: var(--ff-muted);
+  cursor: not-allowed;
+}
+:where(.ff-kit, .ff-app) :is(input, textarea)::placeholder { color: var(--ff-muted); opacity: 1; }
+:where(.ff-kit, .ff-app) :is(input, select, textarea)[aria-invalid=true] {
+  border-color: var(--ff-red);
+  box-shadow: inset 0 0 0 1px var(--ff-red);
+}
