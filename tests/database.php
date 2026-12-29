@@ -111,7 +111,7 @@ function testDatabase(string $root): void
   dbCheck($park['version'] === 7 && $park['name'] === '旧公園' && $park['type_master_id'] === null, '未設定の分類は推測しない');
   dbCheck($old->query('SELECT * FROM equipments ORDER BY id')->fetchAll() === array_map(
     static fn(array $row) => $row + ['playground_type_id' => null], $prior)
-    && parkEquipment($old, 1, 13)[0]['origin_equipment'] === 21, '再試行後に移設元を参照');
+    && parkEquipment($old, 1, 13, false)[0]['origin_equipment'] === 21, '再試行後に移設元を参照');
   dbCheck(count(fieldHistory($old, 1, 11)['equipment'][21]) === 1 && !fieldHistory($old, 2, 11),
     '表示可能な所管の移行時スナップショットだけを一度記録');
   $standard = parkDefaults()['park'];

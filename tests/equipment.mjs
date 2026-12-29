@@ -98,6 +98,12 @@ try {
   check((await save(data)).error === 'DELETED_CONFLICT' && (await request(form(1, 'new'))).status === 409,
     '入力中に公園が廃止されたら新設・再表示を停止')
   sql("UPDATE facilities SET status='active' WHERE id=1")
+  const repairOnly = '01-42-ledger-equipment-repair'
+  for (const page of [form(1, 'new'), 'equipment-batch&department_id=1&id=1']) {
+    const edit = await request(page + '&layout=' + repairOnly)
+    check(edit.body.includes('layout=01-42-ledger-equipment#detail" target="_blank"')
+      && edit.body.includes('layout=' + repairOnly + '#detail">'), '保存結果の照合時だけ設備を全件表示し、取消時は絞り込みを維持')
+  }
   const first = await save({ ...data, continue: '1', q: '公園', layout: '01-42' })
   check(first.status === 303 && first.location === '/?page=equipment&mode=new&department_id=1&id=1'
     + '&q=' + encodeURIComponent('公園') + '&layout=01-42', '連続新設で対象公園・検索条件・一覧の位置を維持')
@@ -105,6 +111,8 @@ try {
   check(next.status === 200 && next.body.includes('設備を登録しました') && key(next) !== data.key
     && !next.body.includes('木製ベンチ') && !next.body.includes('木-1') && !next.body.includes('2024-02-29')
     && !next.body.includes('南口'), '登録済み個体の名前・番号・設置日・備考は次の設備へ引き継がない')
+  check((await save({ ...data, layout: repairOnly })).location === '/?page=' + detail(1) + '&layout=01-42-ledger-equipment',
+    '新設した未点検の設備を隠さず公園の一覧位置を維持')
   check((await save(data)).location === '/?page=' + detail(1) && (await save(data)).status === 303
     && sql('SELECT count(*) FROM equipments') === '1', '同じ設備の再送')
   check((await save({ ...data, name: '別の設備' })).error === 'IDEMPOTENCY_CONFLICT', '異内容の再送を拒否')

@@ -94,7 +94,7 @@ if ($move) {
 <?php if ($blocked !== ''): ?><p class="alert"><?= html($blocked) ?></p><?php endif ?>
 <div class="alert" role="alert" tabindex="-1" hidden id="unknown">
   <p>応答が届かず、保存結果がわかりません。入力内容はこの画面に残っています。再送する前に反映状況を確認してください。</p>
-  <a href="/?page=<?= html($v['detail']) ?>#detail" target="_blank" rel="noopener">別のタブで公園詳細を確認</a>
+  <a href="/?page=<?= html($v['equipmentResult']) ?>#detail" target="_blank" rel="noopener">別のタブで公園詳細を確認</a>
 </div>
 <form class="fields" action="/?page=equipment" method="post">
   <?php csrfInput() ?>

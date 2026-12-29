@@ -11,4 +11,31 @@
   <symbol id="i-account" viewBox="0 0 24 24"><path d="M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM15.5 9.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0ZM5.5 19a7.5 7.5 0 0 1 13 0"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M9 12h12m-5-5 5 5-5 5"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
+  <symbol id="landscape" viewBox="0 0 132 72">
+    <path fill="#DCF4FC" d="M4 61a33 33 0 0 1 31-42 43 43 0 0 1 77 12 20 20 0 0 1 15 30Z"/>
+    <circle cx="97" cy="17" r="11" fill="#FFCD64"/>
+    <path fill="#FFF" d="M14 28q0-6 8-6a8 8 0 0 1 15 0q8 0 8 6Zm53-14q0-4 5-4a5 5 0 0 1 10 0q5 0 5 4Z"/>
+    <path fill="#9DD9C1" d="M3 58q20-31 63-11 36-24 63 11Z"/>
+    <ellipse cx="66" cy="60" rx="65" ry="8" fill="#68C9AB"/>
+    <path fill="#FFF2D8" d="M42 68q30-7 12-11h10q23 5 2 11Z"/>
+    <path fill="#007C79" d="M100 50q0-10 9-22 10 12 10 22a10 10 0 1 1-19 0Z"/>
+    <path stroke="#112F47" stroke-width="2" stroke-linecap="round" d="M110 61V44m0 10 4-5"/>
+  </symbol>
+  <symbol id="scene-park" viewBox="0 0 132 72">
+    <use href="#landscape"/>
+    <path fill="#007C79" d="M35 52C15 56 9 37 22 30 23 7 50 6 52 28 68 39 56 56 35 52Z"/>
+    <path fill="#41B99B" d="M20 45q-8-11 3-16 2-17 17-15 10 28-20 31Z"/>
+    <path stroke="#112F47" stroke-width="2.5" stroke-linecap="round" d="M36 61V29m0 15 9-10m-9 16-9-11M70 60V49m20 11V49"/>
+    <path stroke="#C66532" stroke-width="5" d="M64 46h32m-33 8h34"/>
+    <path fill="none" stroke="#005F5E" stroke-width="2" d="M56 23q5 0 7 5 2-5 7-5"/>
+  </symbol>
+  <symbol id="scene-facility" viewBox="0 0 132 72">
+    <use href="#landscape"/>
+    <path fill="#007C79" d="M21 61V32h72v29Z"/>
+    <path fill="#FFF" d="M29 61V23h58v38Z"/>
+    <path fill="#112F47" d="M24 26 57 8l35 18ZM51 61V46h14v15Z"/>
+    <circle fill="#FFCD64" cx="57" cy="19" r="4"/>
+    <path stroke="#007C79" stroke-width="8" stroke-dasharray="8 6" d="M33 36h50m-50 14h10m24 0h14"/>
+    <path stroke="#112F47" stroke-width="3" d="M18 61h79"/>
+  </symbol>
 </svg>
