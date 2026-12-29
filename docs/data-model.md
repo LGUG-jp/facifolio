@@ -46,7 +46,7 @@
 | **Facility（施設・公園）** | `id`（不変内部 ID）、`domain`（`park` / `facility`・不変）、`management_no`（任意）、`name`、`name_kana`、`aliases`、`department_id`（現所管）、`type_master_id`、`area_master_id`（任意）、`management_category_id`（任意）、`address`、`area_sqm`（任意）、`installed_on`、`status`、`retired_on`、`note`、`version` | 施設本体＋当該施設の `custom_field_values` を `facilities.version` へ集約（#19） |
 | **FacilityRelation（施設間関連）** | `id`、`source_facility_id`、`target_facility_id`、`relation_type`（例：`located_in_park`）、`note`、`created_by`、`created_at` | 不変レコード（変更は削除＋再作成）。`relation_type` ごとに方向・領域を固定（`located_in_park` は `facility → park`）。**認可・集計の自動連動は行わず、権限外の相手先リンクは非表示（存在非開示）** |
 | **Equipment（設備）** | `id`、`facility_id`、`management_no`（任意）、`name`、`type_master_id`、`playground_type_id`（任意・`park` のみ）、`installed_on`（個体の当初設置日。不明時は NULL）、`quantity`、`status`、`retired_on`、`registration_kind`（新設／移設等の登録区分）、`transferred_from_equipment_id`（任意・移設元参照）、`transferred_on`（任意・移設日。不明時は NULL）、`note`、`version` | 設備本体＋当該設備の `custom_field_values` を `equipments.version` へ集約。親施設 `version` とは独立（#19）。移設元記録の必須／任意／不要は種別設定（例：遊具は必須とする運用例）に従う。移設元は `retired` 設備のみ参照可（1 対 1・分岐や循環は禁止、複数回の鎖状追跡は可）。不明な移設元・当初設置日・移設日は推定しない |
-| **Attachment（写真・図面等）** | `id`、`facility_id`（必須）、`equipment_id`（任意）、`inspection_id`（任意）、`repair_id`（任意）、`work_log_id`（任意）、`attachment_kind`（写真／図面／資料）、`photo_stage`（任意・修繕写真の前後区分：`before`／`after` 等）、`storage_key`（推測不能・一意）、`original_filename`、`mime_type`、`size_bytes`、`created_by`、`created_at` | 初回（F-08）は公園・施設、設備・遊具、点検、修繕前後、作業日誌の写真、および図面の閲覧と個別登録を対象とする（一括移行は後続）。原則不変（登録・削除順序は #19 §6.1）。`inspection_id`、`repair_id`、`work_log_id` は同時に 1 つまで指定可。設備・履歴指定時は `facility_id`（および該当時の `equipment_id`）の一致をサーバーが検証。実体は公開領域外の `storage_path` へ保存。将来の F-11・F-12 添付も同方式で拡張可 |
+| **Attachment（写真・図面等）** | `id`、`facility_id`（必須）、`equipment_id`（任意）、`inspection_id`（任意）、`repair_id`（任意）、`work_log_id`（任意）、`attachment_kind`（写真／図面／資料）、`photo_stage`（任意・修繕写真の前後区分：`before`／`after` 等）、`storage_key`（推測不能・一意）、`original_filename`、`mime_type`、`size_bytes`、版、論理削除状態、`created_by`、`created_at` | 初回（F-08）は公園・施設、設備・遊具、点検、修繕前後、作業日誌の写真、および図面の閲覧と個別登録を対象とする（一括移行は後続）。各版の実体は不変。差替えと論理削除は[同時編集・競合制御 第 6.1 節](concurrency-and-reliability.md)に従う。`inspection_id`、`repair_id`、`work_log_id` は同時に 1 つまで指定可。設備・履歴指定時は `facility_id`（および該当時の `equipment_id`）の一致をサーバーが検証。実体は公開領域外の `storage_path` へ保存。将来の F-11・F-12 添付も同方式で拡張可 |
 | **PlanMarker（図面マーカー・後続）** | `id`、`attachment_id`（図面 ID）、`equipment_id`、`page_no`（画像は 1、PDF 対応は未確定）、`x`、`y`（実画像領域基準の正規化座標 `0..1`）、`version` | **後続対応（初回対象外）**。将来実装時に図面と設備の所属施設一致を検証。解除しても設備台帳や履歴を削除しない。図面差替時に旧マーカーが無言でずれない扱い（旧版保持・再配置等）は後続判断 |
 
 ### 2.2 業務履歴（初回対象と将来連携設計）
@@ -62,8 +62,8 @@
 | **Repair（修繕履歴・初回）** | `id`、`facility_id`、`equipment_id`（任意）、`work_order_id`（任意・F-11 連携予約）、`repaired_on`、`target_name`、`reason`、`content`、`vendor_id`（任意）、`amount_yen`（整数）、当時スナップショット、`record_status`、`created_by`、`version` | 設備未指定（園路等）の修繕を許容。F-06 簡易予算（修繕費）の実績集計元。`work_order_id` は将来の工事完了連携（再入力防止）用に設計し、初回は未使用。0011 で予約列を追加。訂正は理由と変更前後を監査し、返金は未決 |
 | **WorkOrder（工事・修繕案件・将来連携設計）** | `id`、`facility_id`、`management_no`、`title`、`priority`、`due_on`、`emergency_action`、`planned_fiscal_year`、`estimated_yen`、`quoted_yen`、`contracted_vendor_id`、`contracted_on`、`contracted_yen`、`actual_yen`、`status`（案件進捗）、当時スナップショット、`record_status`、`created_by`、`version` + 関連設備・関連指摘リンク | **実装は後続（F-11）**。予定・見積・発注・完了の金額を別属性で保持し、進捗に応じて予算上の計上区分を切り替えることで二重計上を防ぐ。完了時に `Repair` と `work_order_id` で関連付けて修繕の再入力を防ぐ（同じ金額を `work_orders.actual_yen` と `repairs.amount_yen` の双方へ加算しない）。部分払い・複数年度案件は後続判断 |
 | **MaintenanceContract（維持管理・委託・将来連携設計）** | `id`、`facility_id`、`equipment_id`（任意）、`fiscal_year`、`service_name`、`execution_type`（直営／委託／地域管理）、`vendor_id`（任意）、`frequency`、`period_from`、`period_to`、`contract_yen`、`actual_yen`、`note`、当時スナップショット、`record_status`、`created_by`、`version` | **実装は後続（F-12）**。契約額（`contract_yen`）と実績額（`actual_yen`）を分離し、契約額をそのまま執行済実績に算入しない。将来予算実績へ連携する際は修繕履歴・光熱費・委託の間で計上元を 1 つに限定して二重計上を防ぐ |
-| **UtilityContract（光熱費の契約マスタ・初回）** | `contract_key`（契約識別子）、対象施設、料金種別（電気／水道）、有効期間、管理主体 | F-05 の月別明細とは別に契約を管理する。個別入力では対象施設・料金種別・対象年月に合う契約を候補とし、契約識別子と管理主体を表示する。 |
-| **UtilityRecord（光熱費・料金・初回）** | `id`、`facility_id`、`utility_type`（電気／水道）、`contract_key`（`UtilityContract` を参照）、`billing_ym`（対象年月）、`usage_state`（実測／不明／請求なし）、`usage_amount`（単位・精度明示）、`amount_yen`（整数・NULL=未入力と 0 円を区別）、当時スナップショット、`record_status`、`created_by`、`version` | F-05 対象。保存時にサーバーで契約マスタを参照し、契約の対象施設・料金種別が明細と一致し、対象年月が有効期間に対応することを検証する。施設と月だけで上書きしない。F-06 簡易予算（電気料金・水道料金）の実績集計元。施設間配賦は後続。 |
+| **UtilityContract（光熱費の契約マスタ・初回）** | `contract_key`（契約ごとに発行する不変の内部 ID）、対象施設、料金種別（電気／水道）、有効期間、管理主体、月別の検針日 | F-05 の月別明細とは別に契約を管理する。個別入力では対象施設・料金種別・対象年月に合う契約を候補とし、契約識別子と管理主体を表示する。 |
+| **UtilityRecord（光熱費・料金・初回）** | `id`、`facility_id`、`utility_type`（電気／水道）、`contract_key`（`UtilityContract` を参照）、`billing_ym`（対象年月）、`usage_state`（実測／不明／請求なし）、`usage_amount`（単位・精度明示）、`amount_yen`（整数・NULL=未入力と 0 円を区別）、当時スナップショット、`record_status`、`created_by`、`version` | F-05 対象。保存時にサーバーで契約マスタを参照し、契約の対象施設・料金種別が明細と一致し、検針日が対象年月と契約の有効期間に含まれることを検証する。施設と月だけで上書きしない。F-06 簡易予算（電気料金・水道料金）の実績集計元。施設間配賦は後続。 |
 | **Budget（予算・初回簡易版）** | `id`、`fiscal_year`、`domain`、`department_id`、`budget_item_id`（予算科目マスタ）、`management_unit`（`lump_sum`：一括／`by_type`：公園・施設種別別）、`target_type_id`（任意：`by_type` 時は種別 ID、`lump_sum` 時は NULL）、`initial_yen`（当初予算額。0 以上の整数、NULL 不可）、`record_status`、`created_by`、`version` | F-06 簡易予算対象。同一 `(fiscal_year, domain, department_id, budget_item_id)` 内で一括管理と種別別管理を混在させない。総額は一括行または種別別行の合計から算出し、総額行を重複保持しない。対象の有効行がない場合（未登録または取消済み）は予算未設定とし、0 円として計算しない。有効行があれば当初額に有効な増減額の合計を加える。増減履歴がなければ当初額が現行予算額となる。実績は光熱費・修繕明細から自動集計し、残額・執行率・警告・照合用明細を導出。発注残・見込額・施設間配賦・委託連携は後続。種別名・部署名変更は適用期間履歴を参照（実績帰属を現行種別と当時スナップショットのどちらで取るかは未決） |
 | **BudgetRevision（予算増減履歴・初回簡易版）** | `id`、`budget_id`、`effective_on`（適用・変更日）、`delta_yen`（整数・増額は正、減額は負）、`reason`（理由・備考）、`record_status`、`created_by`、`created_at`、`version` | F-06 簡易予算対象。年度途中の増減履歴を記録し、当初額の上書きによる履歴喪失を防ぐ。確定トランザクション内で権限と参照先を検証し、有効な予算行に限り増減を登録する。当初額 0 円の行にも登録できる。予算を取り消した場合は増減履歴を保全し、当該予算とともに集計から除く。流用や一括↔種別別の年度途中切替手順、減額で現行予算額が負になるケースの可否は未決 |
 
@@ -75,7 +75,10 @@
 
 ### 光熱費の月別候補と前年同月の照合（F-05）
 
-[月別照合処理](../src/utility-month.php) は、呼び出し側が権限内に絞った契約と、保存時に契約との対応を確認した明細を受け取る。契約ごとの検針予定 `reading_dates` に対象年月の検針日があり、その日が対象月内かつ契約期間内の契約を候補にする。例えば 2 月 15 日に管理主体が変わり、同日が検針日なら、15 日を開始日とする契約が該当する。これは[基準日が未確定の間](adr/0004-domain-boundaries-and-common-data-model.md)に明示した検針日で試す条件で、月初・月末の補完はしない。
+[月別照合処理](../src/utility-month.php) は、呼び出し側が権限内に絞った契約と、保存時に契約との対応を確認した明細を受け取る。
+契約別の `reading_dates` から検針日を取り、対象年月 `billing_ym` と契約期間 `[effective_from, effective_to)` の両方に含まれる場合に候補とする。
+例えば旧契約の終了日と新契約の開始日が 2 月 15 日なら、14 日の検針は旧契約、15 日の検針は新契約に属する。
+検針日が不明な契約は確認対象として区別し、職員が日付を確認するまで月初・月末で補完しない。
 
 当月の候補に、同じ施設・料金種別・契約識別子の当月と前年同月の有効明細を対応付ける。明細がなければ未入力、明細があれば請求なし・使用量不明・実測を区別する。使用量は小数文字列で保持し、使用量が不明でも料金は残す。前年だけの契約を含む年度集計は別途扱う。個別選択の照合にはサーバー側で再抽出した候補を使う。
 
@@ -170,10 +173,10 @@ flowchart LR
 | **Equipment** | `(facility_id, management_no)`（`management_no` 非 NULL かつ `status != 'void'`） | 同種設備が複数ある場合の個体識別子。`void` は対象外。管理番号未付与時は内部 ID と名称・設置場所備考で識別 |
 | **FacilityRelation** | `(source_facility_id, target_facility_id, relation_type)` | 自己参照（`source == target`）および重複登録を禁止。`relation_type` ごとに方向・領域を固定（例：`located_in_park` は `facility → park` のみ） |
 | **Equipment（移設元）** | `transferred_from_equipment_id`（非 NULL かつ `status != 'void'`） | 1 つの撤去設備に対して移設先を 1 件に限定（重複・循環参照を禁止） |
-| **Attachment** | `storage_key` 一意 | 推測不能な保存キーを使用 |
+| **Attachment** | `storage_key` は版ごとに一意 | 添付 ID と版で実体を区別する。推測不能な保存キーを発行し、差替え前の版と論理削除済みの版も復元対象に含める |
 | **Attachment（履歴参照）** | `inspection_id`、`repair_id`、`work_log_id` は排他（最大 1 つ非 NULL） | 1 添付が複数の業務履歴レコードへ同時に紐付く曖昧な参照を防止 |
 | **PlanMarker（後続）** | `(attachment_id, equipment_id, page_no)` | 後続実装時に同一図面・同一ページ上の同一設備の重複配置を防止（複数配置が必要になった場合は仕様確認の上で変更） |
-| **UtilityRecord** | `(facility_id, utility_type, contract_key, billing_ym)`（暫定・`record_status = 'active'`） | 契約粒度の確定（#9）後に正式確定。単一契約の仮定でデータを上書きしない |
+| **UtilityRecord** | `(facility_id, utility_type, contract_key, billing_ym)`（`record_status = 'active'`） | 契約ごとに同月の有効明細は 1 件。別契約の明細を上書きしない |
 | **Budget** | `lump_sum`：`(fiscal_year, domain, department_id, budget_item_id)`（`target_type_id IS NULL` かつ `record_status = 'active'`）<br>`by_type`：`(fiscal_year, domain, department_id, budget_item_id, target_type_id)`（`target_type_id IS NOT NULL` かつ `record_status = 'active'`） | 同一 `(fiscal_year, domain, department_id, budget_item_id)` 内で `lump_sum` と `by_type` の混在を禁止する。一意性・混在の判定には 0 円を含む有効行だけを使い、取消行は含めない。SQLite の `UNIQUE` は NULL 同士を重複とみなさない。方式別の一意制約だけでは混在を防げないため、同じ組の管理方式を一つに限定する制約も設ける（物理定義は #20） |
 | **金額・数量・日付** | 金額は円の整数、使用量は単位と精度を明示、不正日付・存在しない参照先を拒否。金額の負値は原則拒否し、`BudgetRevision.delta_yen`（減額）のみ正負を許容 | 未入力・不明・なし・0 を区別。減額により現行予算額が負になるケースの可否は #9 で確認。集計ロジックは一覧・詳細・ダッシュボードで共通化する |
 
@@ -193,9 +196,9 @@ flowchart LR
 | 関連 Issue | 本書からの引き渡し・整合 | 未確定事項（追跡先） |
 |---|---|---|
 | **#4（技術検証）** | Phase 2A 最小モデル（`facilities`・`equipments`・`inspections`・`attachments`）は本書の共通台帳設計と一致 | SQLite 外部キー・部分一意インデックス・`version` 競合・300 件検索・復元整合の実測確認 |
-| **#9（要求確定）** | A 14 機能＋F-05＋F-06 簡易予算＋F-08 添付閲覧の初回対象、F-11・F-12 将来連携設計、F-18 後続、初期導入パターンを整合 | 以下の残件は[要求仕様第 5 節](requirements.md#5-動く機能での確認と残件)と #2 から引き継ぐ各機能の実装 Issue で追跡する。設備種別ごとの移設元記録ルールの既定値、遊具個体識別・点検周期・除外基準、光熱費の契約識別単位・検針月・月次基準日（#11 §2.3）・月途中に契約が変わった場合の適用判定（段階 4 の実装時に確認。配賦は後続）、予算の流用・一括↔種別別途中切替・負額予算・標準費目無効化制限・独自費目への明細割当・種別変更時の過去予算実績帰属、訂正・返金、取消履歴に紐付く添付の扱い、修繕前後写真区分の必須有無、F-11/F-12 の詳細仕様（発注残・見込額・部分払い・複数年度）、図面マーカーと一括移行、F-18 の対象業務 |
+| **#9（要求確定）** | A 14 機能＋F-05＋F-06 簡易予算＋F-08 添付閲覧の初回対象、F-11・F-12 将来連携設計、F-18 後続、初期導入パターンを整合 | 以下の残件は[要求仕様第 5 節](requirements.md#5-動く機能での確認と残件)と #2 から引き継ぐ各機能の実装 Issue で追跡する。設備種別ごとの移設元記録ルールの既定値、遊具個体識別・点検周期・除外基準、光熱費の日割り・配賦（後続）、予算の流用・一括↔種別別途中切替・負額予算・標準費目無効化制限・独自費目への明細割当・種別変更時の過去予算実績帰属、訂正・返金、取消履歴に紐付く添付の扱い、修繕前後写真区分の必須有無、F-11/F-12 の詳細仕様（発注残・見込額・部分払い・複数年度）、図面マーカーと一括移行、F-18 の対象業務 |
 | **#10（認証・認可）** | 領域・現所管の独立、設備・添付の親施設認可継承、`FacilityRelation` の認可非継承・存在非開示、移設チェーン追跡時の権限外非開示、`BUSINESS_DUPLICATE` 時の非開示、スナップショット非認可原則を整合 | 異部署・異領域を跨ぐ `FacilityRelation`・設備移設の操作権限、`retired` 後の過年度遡及入力・過年度閲覧・訂正権限、機能無効化時の履歴添付閲覧可否、設備固有の個別アクセス権の要否 |
-| **#11（パラメータ設計）** | 台帳と分類マスタの分離、標準費目を持つ `budget_item`、設備種別別の移設元記録ルール、カスタム項目 4 パターン、スナップショット＋遡及 4 区分、地域変更・設備移設の履歴方針を整合 | 地域再編に伴う過年度遡及時の地域自動特定の要否、月次業務（`billing_ym`）の適用期間基準日（#11 §2.3 引継ぎ）、標準テンプレートの `budget_item` 初期値整合 |
+| **#11（パラメータ設計）** | 台帳と分類マスタの分離、標準費目を持つ `budget_item`、設備種別別の移設元記録ルール、カスタム項目 4 パターン、スナップショット＋遡及 4 区分、地域変更・設備移設の履歴方針を整合 | 地域再編に伴う過年度遡及時の地域自動特定の要否、標準テンプレートの `budget_item` 初期値整合 |
 | **#12（UI/UX）** | 地域なし検索、公園内建物への参照リンク表示（権限内のみ）、廃止・撤去・取消状態の表示区分、簡易予算の残額・執行率・警告・明細導線、移設追跡表示、F-08 添付閲覧を引き渡し | 公園内建物の画面導線・比較表示、修繕前後写真・添付閲覧 UI、図面マーカー（後続）の差替時再配置 UI |
 | **#19（競合制御）** | 施設/設備/履歴（`BudgetRevision` 含む）の独立 `version` 更新単位、論理削除・廃止遷移（`DELETED_CONFLICT`）、業務一意制約（`BUSINESS_DUPLICATE`・非開示契約）を整合 | 業務一意制約違反時の画面案内と再編集手順、`Budget` の `lump_sum`／`by_type` 排他検証時の競合案内 |
 | **#20（実装規約・配布）** | 論理モデルと一意制約・外部キー制約の前提を引き渡し | SQLite の物理テーブル名・型・複合 FK（後続 `PlanMarker` 含む）・`Budget` の一括／種別別混在禁止制約と部分一意インデックス記法・`repairs.work_order_id` の追加時期・マイグレーション規約 |
