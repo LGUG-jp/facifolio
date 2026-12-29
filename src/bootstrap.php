@@ -7,6 +7,7 @@ require_once __DIR__ . '/setup.php';
 require_once __DIR__ . '/domains.php';
 require_once __DIR__ . '/parks.php';
 require_once __DIR__ . '/park-csv.php';
+require_once __DIR__ . '/park-report.php';
 require_once __DIR__ . '/ledger.php';
 require_once __DIR__ . '/equipment.php';
 require_once __DIR__ . '/equipment-batch.php';
@@ -63,11 +64,14 @@ function securityLog(string $event, ?int $userId = null): void
 
 function audit(PDO $db, ?int $userId, string $action, ?int $targetId, array $details): void
 {
-  $db->prepare('INSERT INTO audit_events(request_id, occurred_at, user_id, action, target_id, details)
-    VALUES (?, ?, ?, ?, ?, ?)')->execute([
-      requestId(), nowJst(), $userId, $action, $targetId,
-      json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-    ]);
+  $insert = $db->prepare('INSERT INTO audit_events(request_id, occurred_at, user_id, action, target_id, details)
+    VALUES (?, ?, ?, ?, ?, ?)');
+  $insert->execute([
+    requestId(), nowJst(), $userId, $action, $targetId,
+    json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+  ]);
+  // トリガーが挿入を無視した場合も、監査対象の変更を確定しない。
+  if ($insert->rowCount() !== 1) throw new RuntimeException('監査記録を保存できませんでした。');
 }
 
 function textField(array $data, string $key, string $label, int $max = 100, bool $required = true): string

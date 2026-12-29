@@ -43,8 +43,9 @@ function renderPage(string $page, array $v): void
     'inspections' => '点検を登録',
     'inspection-coverage' => '所管の点検率と未点検一覧',
     'inspection-history' => '点検履歴',
+    'park-report' => '公園台帳から帳票用CSVを出力',
     'park-csv' => '公園の追加項目をCSVで更新',
-    'csv-settings' => '公園のCSV更新権限',
+    'csv-settings' => '公園のCSV更新・出力権限',
     'work-settings' => '作業日誌の権限設定',
     'equipment-settings' => !isset($v['settings']['targets']['grant']) ? '原資料確認の設定'
       : (isset($v['settings']['targets']['confirmation-grant']) ? '設備種別・移設・原資料確認の設定' : '設備種別・移設の設定'),
@@ -183,7 +184,7 @@ function renderPage(string $page, array $v): void
       </dl>
       <p>発行から<?= intdiv(AUTH_TOKEN_SECONDS, 60) ?>分以内に、本人が一度だけ使用できます。</p>
       <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
-    <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing', 'repairs', 'repair-grants', 'park-csv'], true)): ?>
+    <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing', 'repairs', 'repair-grants', 'park-csv', 'park-report'], true)): ?>
       <?php require __DIR__ . '/' . $page . '.php' ?>
     <?php elseif ($page === 'work-log'): ?>
       <?php require __DIR__ . '/work-log.php' ?>

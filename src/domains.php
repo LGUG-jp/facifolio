@@ -244,7 +244,7 @@ function changeSettings(PDO $db, array $input): void
             ->execute([$target, $department, $domain, $after]);
         }
         audit($db, $actor, 'domain.role', $target, $details + compact('before', 'after', 'reason', 'end'));
-        if ($domain === 'park' && $before === 'staff') {
+        if ($domain === 'park' && $before !== 'none') {
           auditRevokedGrants($db, $actor, $state['grants'][$department][$target] ?? [], 'domain.role');
         }
       } elseif ($action === 'feature') {
