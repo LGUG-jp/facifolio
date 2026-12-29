@@ -105,6 +105,11 @@ function renderPage(string $page, array $v): void
 <body class="ff-app">
   <a class="skip" href="#main">本文へ移動</a>
   <header>
+    <?php if ($ledger): ?>
+      <button type="button" class="secondary" id="menu-toggle" aria-controls="ledger-menu" hidden>
+        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5H21M3 12H21M3 19H21"/></svg>メニュー
+      </button>
+    <?php endif ?>
     <img class="brand" src="/assets/brand/FaciFolio-A5-dark.svg" width="267" height="60" alt="FaciFolio">
     <?php if ($v['municipality'] !== ''): ?>
       <span class="municipality"><?= html($v['municipality']) ?></span>

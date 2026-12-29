@@ -104,7 +104,7 @@ try {
     for (const filter of [{ type }, { management: 3 }, { daily: 1 }, { status: 'suspended' }]) {
       check(only(await matches(filter), id), `${domain} 単独条件 ${JSON.stringify(filter)}`)
     }
-    const back = { department_id: 1, id, ...filters, layout: '10-80' }
+    const back = { department_id: 1, id, ...filters, layout: '10-80.2-utility' }
     const origin = new URLSearchParams({ department_id: 1, id, layout: back.layout, q: filters.q })
     for (const [key, value] of Object.entries(filters)) {
       if (key !== 'q') origin.set(`back_${key}`, value)
