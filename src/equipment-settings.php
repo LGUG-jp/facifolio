@@ -4,6 +4,7 @@ declare(strict_types=1);
 const EQUIPMENT_RULE_LABELS = ['required' => '必須', 'optional' => '任意', 'none' => '不要'];
 const EQUIPMENT_GRANTS = [
   'park-csv-grant' => ['feature' => 'ledger', 'table' => 'park_csv_grants', 'label' => '公園の追加項目のCSV更新権限', 'event' => 'park.csv_grant'],
+  'park-import-grant' => ['feature' => 'ledger', 'table' => 'park_import_grants', 'label' => '公園のCSV新規登録権限', 'event' => 'park.import_grant'],
   'park-report-grant' => ['feature' => 'ledger', 'table' => 'park_report_grants', 'label' => '閲覧者の公園帳票CSV出力権限', 'event' => 'park.report_grant'],
   'work-confirmation-grant' => ['feature' => 'work_log', 'table' => 'work_confirmation_grants', 'label' => '日誌の原資料確認資格', 'event' => 'work_log.confirmation_grant'],
   'work-batch-grant' => ['feature' => 'work_log', 'table' => 'work_batch_grants', 'label' => '日誌の一括登録資格', 'event' => 'work_log.batch_grant'],

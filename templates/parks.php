@@ -88,6 +88,12 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $v['q'],
         ] + $v['backFilters'])) ?>">帳票用CSVを出力</a>
       <?php endif ?>
+      <?php if (!empty($v['importAvailable'])): ?>
+        <a data-register href="/?page=park-csv&amp;create=1<?= html(ledgerSuffix([
+          'layout' => $v['importLayout'] ?: null,
+          'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
+        ] + $v['backFilters'])) ?>">公園をCSVで新規登録</a>
+      <?php endif ?>
       <?php if ($v['csvAvailable']): ?>
         <a data-register href="/?page=park-csv<?= html(ledgerSuffix([
           'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
