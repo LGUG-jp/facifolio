@@ -3,31 +3,51 @@ declare(strict_types=1);
 
 const PARK_CSV_KEYS = ['id' => '台帳ID', 'version' => '出力時の版', 'management_no' => '管理番号', 'name' => '公園名'];
 
-function parkCsvGrant(PDO $db, int $user, int $unit): ?string
+function parkCsvGrant(PDO $db, int $user, int $unit, bool $create = false): ?string
 {
-  $query = $db->prepare('SELECT revision FROM park_csv_grants WHERE user_id=? AND department_id=? AND allowed=1');
+  $table = $create ? 'park_import_grants' : 'park_csv_grants';
+  $query = $db->prepare("SELECT revision FROM $table WHERE user_id=? AND department_id=? AND allowed=1");
   $query->execute([$user, $unit]);
   return $query->fetchColumn() ?: null;
 }
 
-function parkCsvAccess(PDO $db, int $user, int $unit): array
+function parkCsvAccess(PDO $db, int $user, int $unit, bool $create): array
 {
   $department = parkAccess($db, $user)[$unit] ?? throw new HttpError(404, '対象が見つかりません。');
-  $grant = parkCsvGrant($db, $user, $unit);
+  $grant = parkCsvGrant($db, $user, $unit, $create);
   if ($department['role'] !== 'staff' || !$grant) {
-    throw new HttpError(403, 'この部署の公園をCSVで更新する権限がありません。');
+    $operation = $create ? '新規登録' : '更新';
+    throw new HttpError(403, "この部署の公園をCSVで{$operation}する権限がありません。");
   }
   return $department + ['revision' => $grant];
 }
 
-// 対象は単一行の台帳項目だけ。閉じ忘れた引用符で次の行を取り込まない。
+// 引用符内の改行を行の区切りと誤認せず、該当セルの入力エラーとして示す。
+function parkCsvRecords(string $csv): array
+{
+  $records = [];
+  $start = $offset = 0;
+  $quoted = false;
+  while (($end = strpos($csv, "\n", $offset)) !== false) {
+    if (substr_count($csv, '"', $offset, $end - $offset) % 2) $quoted = !$quoted;
+    $offset = $end + 1;
+    if ($quoted) continue;
+    $records[] = substr($csv, $start, $end - $start);
+    $start = $offset;
+    if (count($records) > 51) break;
+  }
+  if ($start < strlen($csv)) $records[] = substr($csv, $start);
+  return $records ?: [''];
+}
+
 function parkCsvLine(string $line, int $number): array
 {
   $offset = 0;
   $cells = [];
   do {
     if (count($cells) >= 50 || !preg_match('/\G(?:"(?:[^"]++|"")*+"|[^",]*+)(?:,|\z)/', $line, $match, 0, $offset)) {
-      throw new HttpError(422, "{$number}行目の引用符と列数（最大50列）を確認してください。", 'csv');
+      $column = count($cells) + 1;
+      throw new HttpError(422, "{$number}行目の{$column}列目を確認してください。セル内の改行は使えません。引用符を閉じ、50列以内にしてください。", 'csv');
     }
     $offset += strlen($match[0]);
     $more = str_ends_with($match[0], ',');
@@ -158,9 +178,10 @@ function parkCsvPlan(PDO $db, int $user, int $unit, array $mapping, array $rows)
   return $plan;
 }
 
-function parkCsvPreset(PDO $db, int $user, int $unit): array
+function parkCsvPreset(PDO $db, int $user, int $unit, bool $create): array
 {
-  $query = $db->prepare('SELECT columns_json, revision FROM park_csv_mappings WHERE user_id=? AND department_id=?');
+  $table = $create ? 'park_import_mappings' : 'park_csv_mappings';
+  $query = $db->prepare("SELECT columns_json, revision FROM $table WHERE user_id=? AND department_id=?");
   $query->execute([$user, $unit]);
   $row = $query->fetch();
   return $row ? [json_decode($row['columns_json'], true, flags: JSON_THROW_ON_ERROR), $row['revision']] : [[], ''];
@@ -169,19 +190,29 @@ function parkCsvPreset(PDO $db, int $user, int $unit): array
 function parkCsvPreview(PDO $db, array $access, array $request): array
 {
   ['user' => $user, 'unit' => $unit, 'mapping' => $mapping, 'rows' => $rows] = $request;
+  $create = isset($request['create']);
+  $fixed = $create ? PARK_IMPORT_KEYS : PARK_CSV_KEYS;
   $definitions = parkFieldForm($db, [$unit => $access], ['department_id' => $unit])['definitions'];
   $schema = [];
   foreach ($mapping as $header => $key) {
-    if (isset(PARK_CSV_KEYS[$key])) continue;
+    if (isset($fixed[$key])) continue;
     if (!preg_match('/\Afield_([1-9][0-9]*)\z/', $key, $match) || !isset($definitions[$match[1]])) {
       throw new HttpError(422, "「{$header}」の取込先を確認してください。", 'columns');
     }
     $schema[$key] = $definitions[$match[1]];
   }
-  if (!$schema || array_diff(array_keys(PARK_CSV_KEYS), $mapping) || count(array_unique($mapping)) !== count($mapping)) {
-    throw new HttpError(422, '照合用の4列と追加項目を、重複しないように指定してください。', 'columns');
+  $duplicate = count(array_unique($mapping)) !== count($mapping);
+  if ($create) {
+    if ($duplicate || !in_array('name', $mapping, true)) {
+      throw new HttpError(422, '公園名を含め、取込先を重複しないように指定してください。', 'columns');
+    }
+    $plan = parkImportPlan($db, $user, $unit, $mapping, $rows, $definitions);
+  } else {
+    if (!$schema || array_diff(array_keys(PARK_CSV_KEYS), $mapping) || $duplicate) {
+      throw new HttpError(422, '照合用の4列と追加項目を、重複しないように指定してください。', 'columns');
+    }
+    $plan = parkCsvPlan($db, $user, $unit, $mapping, $rows);
   }
-  $plan = parkCsvPlan($db, $user, $unit, $mapping, $rows);
   $proof = hash('sha256', serialize([$request, $access, $schema, $plan]));
   return compact('plan', 'proof');
 }
@@ -194,15 +225,22 @@ function saveParkCsv(PDO $db, array $request, string $key): int
     $hash = hash('sha256', serialize($request));
     $scope = [$user, $unit, $key];
     try {
-      $access = parkCsvAccess($db, $user, $unit);
-      $query = $db->prepare('SELECT request_hash,updated FROM park_csv_updates
-        WHERE created_by=? AND department_id=? AND idempotency_key=?');
+      $create = isset($request['create']);
+      $access = parkCsvAccess($db, $user, $unit, $create);
+      $receipt = $create ? 'ids_json FROM park_imports' : 'updated FROM park_csv_updates';
+      $query = $db->prepare("SELECT request_hash,$receipt
+        WHERE created_by=? AND department_id=? AND idempotency_key=?");
       $query->execute($scope);
       if ($prior = $query->fetch()) {
         if ($prior['request_hash'] !== $hash) {
           throw new HttpError(409, '受付済みの操作です。台帳を確認してください。', reason: 'IDEMPOTENCY_CONFLICT');
         }
         // 保存で版は進んでいる。再送時は全対象の現在の所管と操作権限だけを再照合する。
+        if ($create) {
+          $ids = json_decode($prior['ids_json'], true, flags: JSON_THROW_ON_ERROR);
+          foreach ($ids as $id) findPark($db, $unit, $id);
+          return count($ids);
+        }
         $index = array_search('id', array_values($mapping), true);
         foreach ($rows as $row) editablePark($db, [$unit => $access], $unit, positiveId($row[$index]));
         return $prior['updated'];
@@ -211,7 +249,7 @@ function saveParkCsv(PDO $db, array $request, string $key): int
       if (!$preview || $preview['hash'] !== $hash) {
         throw new HttpError(409, '入力と列の対応をもう一度確認してください。', reason: 'VERSION_CONFLICT');
       }
-      if ($remember && $request['revision'] !== parkCsvPreset($db, $user, $unit)[1]) {
+      if ($remember && $request['revision'] !== parkCsvPreset($db, $user, $unit, $create)[1]) {
         throw new HttpError(409, '保存済みの列対応が変わりました。列を読み直してください。', reason: 'VERSION_CONFLICT');
       }
       ['plan' => $plan, 'proof' => $proof] = parkCsvPreview($db, $access, $request);
@@ -223,6 +261,24 @@ function saveParkCsv(PDO $db, array $request, string $key): int
       return $error;
     }
 
+    if ($remember) {
+      $table = $create ? 'park_import_mappings' : 'park_csv_mappings';
+      $db->prepare("INSERT INTO $table(user_id,department_id,columns_json,revision) VALUES (?,?,?,?)
+        ON CONFLICT(user_id,department_id) DO UPDATE SET columns_json=excluded.columns_json,revision=excluded.revision")
+        ->execute([$user, $unit, json_encode($mapping, JSON_THROW_ON_ERROR), newKey()]);
+    }
+    if ($create) {
+      $ids = [];
+      foreach ($plan as $item) {
+        $ids[] = insertLedger($db, $user, $unit, 'park', $item['name'], $item['attributes'], $item['classes'], $item['changes']);
+      }
+      $db->prepare('INSERT INTO park_imports(created_by,department_id,idempotency_key,request_hash,ids_json,created_at)
+        VALUES (?,?,?,?,?,?)')->execute([...$scope, $hash, json_encode($ids, JSON_THROW_ON_ERROR), nowJst()]);
+      audit($db, $user, 'park.csv_create', (int) $db->lastInsertId(), [
+        'department_id' => $unit, 'rows' => count($ids), 'mapping_saved' => $remember,
+      ]);
+      return count($ids);
+    }
     $updated = 0;
     $update = $db->prepare("UPDATE facilities SET version=version+1
       WHERE domain='park' AND department_id=? AND id=? AND version=? AND status<>'retired'");
@@ -239,11 +295,6 @@ function saveParkCsv(PDO $db, array $request, string $key): int
         'field_ids' => array_keys($item['changes']), 'source' => 'csv',
       ]);
       ++$updated;
-    }
-    if ($remember) {
-      $db->prepare('INSERT INTO park_csv_mappings(user_id,department_id,columns_json,revision) VALUES (?,?,?,?)
-        ON CONFLICT(user_id,department_id) DO UPDATE SET columns_json=excluded.columns_json,revision=excluded.revision')
-        ->execute([$user, $unit, json_encode($mapping, JSON_THROW_ON_ERROR), newKey()]);
     }
     $db->prepare('INSERT INTO park_csv_updates(created_by,department_id,idempotency_key,request_hash,updated,created_at)
       VALUES (?,?,?,?,?,?)')->execute([...$scope, $hash, $updated, nowJst()]);
@@ -265,10 +316,17 @@ function normalizeParkCsv(string $csv): string
 function parkCsvPage(PDO $db, array $actor, bool $post, array &$view): void
 {
   if ($post) $actor = currentUser($db, true);
-  $unit = positiveId(($post ? $_POST : $_GET)['department_id'] ?? '');
+  $input = $post ? $_POST : $_GET;
+  $unit = positiveId($input['department_id'] ?? '');
+  if (($input['domain'] ?? 'park') !== 'park' || (isset($input['create']) && $input['create'] !== '1')) {
+    throw new HttpError(400, '公園の取込方法を確認してください。');
+  }
+  $create = isset($input['create']);
   $user = $actor['id'];
-  $access = parkCsvAccess($db, $user, $unit);
-  $view += parkLedgerReturn($post ? $_POST : $_GET, $unit);
+  $access = parkCsvAccess($db, $user, $unit, $create);
+  $view += parkLedgerReturn($input, $unit);
+  $view['csvCreate'] = $create;
+  if ($create) $view['back']['create'] = '1';
   $view['csvUnit'] = $access;
   if (!$post) return;
   $action = $_POST['action'] ?? '';
@@ -284,7 +342,7 @@ function parkCsvPage(PDO $db, array $actor, bool $post, array &$view): void
   $csv = normalizeParkCsv($csv);
   $view['csv'] = $csv;
   if (strlen($csv) > 262144) throw new HttpError(422, 'CSVを256 KiB以内に分けてください。', 'csv');
-  $lines = explode("\n", preg_replace('/\n\z/', '', $csv), 52);
+  $lines = $create ? parkCsvRecords($csv) : explode("\n", preg_replace('/\n\z/', '', $csv), 52);
   $headers = parkCsvHeaders($lines[0]);
   $remember = ($_POST['remember'] ?? '') === '1';
   $mapping = [];
@@ -293,8 +351,19 @@ function parkCsvPage(PDO $db, array $actor, bool $post, array &$view): void
   }
   $revision = $_POST['revision'] ?? '';
   try {
+    if ($create) {
+      foreach ($headers as $header) {
+        $normalized = strtolower(mb_convert_kana($header, 'as'));
+        if (in_array($normalized, ['id', 'version', 'department', 'department_id', 'domain', '台帳id', '公園id',
+            '出力時の版', '版', '領域', '業務領域', '利用領域', '部署', '部署id', '所管', '所管id', '所管部署', '所管部署id'], true)) {
+          throw new HttpError(422, "「{$header}」は新規登録用の列ではありません。所管ごとに新規行だけを指定してください。", 'csv');
+        }
+      }
+    }
     $rows = parkCsvRows($lines, count($headers));
     $request = compact('user', 'unit', 'mapping', 'rows', 'remember', 'revision');
+    // 既存更新の受付済みハッシュは変えない。
+    if ($create) $request['create'] = true;
     if ($action === 'save') {
       $view['csvSaved'] = saveParkCsv($db, $request, saveKey($_POST));
       return;
@@ -306,13 +375,21 @@ function parkCsvPage(PDO $db, array $actor, bool $post, array &$view): void
   }
   $db->beginTransaction();
   try {
-    $access = parkCsvAccess($db, currentUser($db)['id'], $unit);
+    $access = parkCsvAccess($db, currentUser($db)['id'], $unit, $create);
     $view['csvUnit'] = $access;
-    [$preset, $currentRevision] = parkCsvPreset($db, $user, $unit);
+    [$preset, $currentRevision] = parkCsvPreset($db, $user, $unit, $create);
     if ($action === 'columns') {
+      $changed = $create && isset($_POST['revision']) && $revision !== $currentRevision;
+      if ($changed) {
+        $remember = false;
+        $view['mappingReloaded'] = true;
+      }
       $revision = $currentRevision;
-      $defaults = array_flip(PARK_CSV_KEYS);
-      foreach ($headers as $label) $mapping[$label] = $preset[$label] ?? $defaults[$label] ?? '';
+      $defaults = array_flip($create ? PARK_IMPORT_KEYS : PARK_CSV_KEYS);
+      foreach ($headers as $label) {
+        if ($create && !$changed && isset($_POST['column_' . hash('sha256', $label)])) continue;
+        $mapping[$label] = $preset[$label] ?? $defaults[$label] ?? '';
+      }
     }
     $definitions = parkFieldForm($db, [$unit => $access], ['department_id' => $unit])['definitions'];
     $view += compact('mapping', 'definitions', 'remember', 'revision');
