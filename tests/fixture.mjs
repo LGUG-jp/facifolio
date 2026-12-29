@@ -16,7 +16,8 @@ export function client() {
   return async (host, page, fields) => {
     const response = await fetch(`${host}/?page=${page}`, {
       method: fields ? 'POST' : 'GET', redirect: 'manual', headers: { cookie },
-      body: fields instanceof FormData ? fields : fields && new URLSearchParams(fields), signal: AbortSignal.timeout(8000),
+      body: fields instanceof FormData ? fields : fields && new URLSearchParams(fields),
+      signal: AbortSignal.timeout(fields instanceof FormData && fields.has('file') ? 120000 : 8000),
     })
     const next = response.headers.get('set-cookie')
     if (next) {
@@ -24,7 +25,9 @@ export function client() {
       cookie = next.split(';')[0]
     }
     return {
-      status: response.status, body: await response.text(), location: response.headers.get('location'),
+      status: response.status, headers: response.headers, location: response.headers.get('location'),
+      body: response.headers.get('content-disposition') && /^(image\/|application\/pdf)/.test(response.headers.get('content-type'))
+        ? Buffer.from(await response.arrayBuffer()) : await response.text(),
       error: response.headers.get('x-facifolio-error'),
     }
   }
@@ -41,7 +44,8 @@ export function fixture() {
   const sql = query => php('-r', `require 'src/bootstrap.php'; $config=loadConfig(); $db=connectDb($config);
     $result=$db->query($argv[1]); if ($result->columnCount()) echo $result->fetchColumn();`, '--', query)
   async function serve() {
-    const server = spawn('php', ['-S', '127.0.0.1:0', '-t', 'public'], { env, stdio: ['ignore', 'ignore', 'pipe'] })
+    const server = spawn('php', ['-d', 'upload_max_filesize=32M', '-d', 'post_max_size=36M',
+      '-S', '127.0.0.1:0', '-t', 'public'], { env, stdio: ['ignore', 'ignore', 'pipe'] })
     const message = await new Promise((resolve, reject) => {
       server.once('error', reject)
       server.once('exit', () => reject(Error('PHP 起動失敗')))

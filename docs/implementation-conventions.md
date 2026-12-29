@@ -28,8 +28,9 @@
 
 ### 2.2 PHP 拡張と HTTPS 要件の分離
 
-- **必須拡張（最小構成）**：`pdo_sqlite`（必須）、`mbstring`、`fileinfo`（添付ファイル実体 MIME 検証）、`session`、`ctype`、`filter`、`hash`、`random`、`json`（PHP 標準組込）。
-- **任意・用途限定拡張**：`gd`（画像サムネイル等が必要になった場合のみ検討）、`zip`（将来エクスポート用途で必要時のみ）。
+- **必須拡張（最小構成）**：`pdo_sqlite`、`mbstring`、`fileinfo`（添付ファイル実体 MIME 検証）、`gd`（JPEG・PNG の読込みと縮小画像の PNG 出力）、`session`、`ctype`、`filter`、`hash`、`random`、`json`。
+- **添付の受信設定**：PHP は `file_uploads = On`、`upload_max_filesize = 32M`、`post_max_size = 36M` とする。IIS の `maxAllowedContentLength` と Apache の `LimitRequestBody` はともに 41,943,040 バイト（40 MiB）とする。図面 30,000,000 バイトにフォームの情報を加えても受信できるようにし、[種類別の容量上限](parameter-design.md)はアプリで判定する。
+- **任意・用途限定拡張**：`zip`（将来エクスポート用途で必要時のみ）。
 - **`openssl` 拡張の扱い**：**必要性が生じるまで必須化・有効化しない**。セッション署名やトークン生成は PHP 標準の `random` / `hash`（`random_bytes`, `hash_hmac` 等）で実装する。**HTTPS による通信保護（TLS 終端）は IIS や庁内リバースプロキシ等のインフラ層要件として扱い、PHP の `openssl` 拡張要件とは明確に分離する。**
 
 ### 2.3 依存の最小化とビルド規約

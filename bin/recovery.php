@@ -60,6 +60,7 @@ function restrictRestoredUsers(PDO $db, array $config): void
         if ($change->action === 'disable' && count((array) $change) === 2) {
           $grants = domainRoleGrants($db, $id);
           auditRepairRevocations($db, $actor['id'], $id, 'restore.disable');
+          auditAttachmentRevocations($db, $actor['id'], $id, 'restore.disable');
           $disable->execute([$id]);
           audit($db, $actor['id'], 'restore.disable', $id, []);
           foreach ($grants as $units) {
@@ -72,6 +73,7 @@ function restrictRestoredUsers(PDO $db, array $config): void
           $grants = domainRoleGrants($db, $id)[$domain][$change->department_id][$id] ?? [];
           $restrict = $operation === 'viewer' ? $viewer : $remove;
           auditRepairRevocations($db, $actor['id'], $id, 'restore.' . $change->action, $change->department_id, $domain);
+          auditAttachmentRevocations($db, $actor['id'], $id, 'restore.' . $change->action, $change->department_id, $domain);
           $restrict->execute([$id, $change->department_id, $domain]);
           $before = $operation === 'viewer' ? ($viewer->rowCount() === 1 ? 'staff' : false) : $remove->fetchColumn();
           $restrict->closeCursor();
