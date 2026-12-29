@@ -7,7 +7,7 @@ import { dirname, join, relative } from 'node:path'
 const sources = [
   'migrations/0012_park_csv.sql', 'src/park-csv.php', 'templates/park-csv.php', 'public/assets/park-csv.js',
   'migrations/0010_work_log.sql', 'src/work-log.php', 'src/work-history.php',
-  'templates/work-log.php', 'templates/work-history.php', 'public/assets/work-log.css',
+  'templates/work-log.php', 'templates/work-history.php', 'templates/work-summary.php', 'public/assets/work-log.css',
   'public/assets/work-log.js', 'public/assets/work-history.js',
   'migrations/0011_repairs.sql', 'src/repairs.php', 'src/repair-grants.php', 'templates/repair-grants.php',
   'templates/repairs.php', 'public/assets/repairs.js', 'public/assets/repairs.css',

@@ -75,6 +75,11 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
         ] + $v['backFilters'])) ?>">所管の点検率と未点検一覧</a>
       <?php endif ?>
+      <?php if (!empty($v['workRole'])): ?>
+        <a data-register href="/?page=work-summary<?= html(ledgerSuffix([
+          'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
+        ] + $v['backFilters'])) ?>">所管の作業日誌集計</a>
+      <?php endif ?>
       <a href="/?page=history&amp;<?= html(http_build_query([
         'domain' => $domain, 'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
       ] + $v['backFilters'], '', '&', PHP_QUERY_RFC3986)) ?>">年度別登録履歴</a>

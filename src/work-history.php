@@ -3,13 +3,44 @@ declare(strict_types=1);
 
 const WORK_FILTERS = ['year', 'from', 'to', 'facility_id', 'work_type_id', 'person_id', 'status', 'content'];
 
-function workHistory(PDO $db, array $park, array $input, string $role): array
+function workSummary(PDO $db, array &$view, array $input): void
+{
+  $unit = positiveId($input['department_id'] ?? '');
+  $access = domainAccess($db, $view['user']['id'], 'park', 'work_log');
+  if (!isset($access[$unit])) throw new HttpError(404, '対象が見つかりません。');
+  $allowed = [
+    'page', 'department_id', 'id', 'q', 'layout', ...WORK_FILTERS,
+    ...array_keys(ledgerBackFilters(LEDGER_CLASSES + ledgerFilterChoices())),
+  ];
+  if (array_diff(array_keys($input), $allowed)) throw new HttpError(422, '日誌の集計条件を確認してください。');
+  $return = parkLedgerReturn($input, $unit);
+  if (isset($return['back']['id'])) findPark($db, $unit, $return['back']['id']);
+  $filters = array_intersect_key($input, array_flip(WORK_FILTERS)) + array_fill_keys(WORK_FILTERS, '');
+  $view['department'] = $access[$unit]['name'];
+  $view['departments'] = array_column($access, 'name', 'id');
+  $view['departmentId'] = $unit;
+  $view['role'] = $access[$unit]['role'];
+  $view['input'] = $input;
+  $view += $return;
+  $view['summary'] = workReport($db, $unit, $filters, null, false);
+  $view['error'] = $view['summary']['error'] ?? null;
+}
+
+function workSummaryReturn(array $scope, string $summary): string
+{
+  parse_str($summary, $parsed);
+  $filters = array_intersect_key(array_filter($parsed, 'is_string'), array_flip(WORK_FILTERS));
+  $filters = array_filter($filters, static fn($value) => $value !== '');
+  $query = ['page' => 'work-summary'] + array_filter($scope, static fn($value) => $value !== '' && $value !== null) + $filters;
+  return '/?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+}
+
+function workHistory(PDO $db, ?array $park, int $department, array $input, string $role): array
 {
   $export = $_SERVER['REQUEST_METHOD'] === 'POST';
-  $allowed = ['page', 'department_id', 'id', 'q', 'layout', 'closed', 'scroll', ...WORK_FILTERS];
+  $allowed = ['page', 'department_id', 'id', 'q', 'layout', 'closed', 'scroll', 'summary', ...WORK_FILTERS];
   if ($export) array_push($allowed, 'csrf', 'csv');
   if (array_diff(array_keys($input), $allowed)) throw new HttpError(422, '日誌の検索条件を確認してください。');
-  $department = $park['department_id'];
   $filters = array_intersect_key($input, array_flip(WORK_FILTERS)) + array_fill_keys(WORK_FILTERS, '');
   if (!$export) {
     return workReport($db, $department, $filters, $role === 'staff' ? currentUser($db)['id'] : null, false);
@@ -22,7 +53,7 @@ function workHistory(PDO $db, array $park, array $input, string $role): array
     if ((domainAccess($db, $user, 'park', 'work_log')[$department]['role'] ?? null) !== 'staff') {
       throw new HttpError(403, '日誌を出力する権限がありません。');
     }
-    findPark($db, $department, $park['id']);
+    if ($park !== null) findPark($db, $department, $park['id']);
     $report = workReport($db, $department, $filters, null, true);
     audit($db, $user, 'work_log.export', $department, [
       'domain' => 'park', 'department_id' => $department, 'purpose' => '作業実績の照合', 'format' => $format,

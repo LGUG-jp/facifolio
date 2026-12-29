@@ -16,8 +16,12 @@ if (is_string($history)) {
   parse_str($history, $filters);
   $origin = $filters['origin_id'] ?? null;
   $returnScope = $scope;
-  if (is_string($origin) && preg_match('/\A[1-9][0-9]{0,18}\z/', $origin)) $returnScope['id'] = $origin;
-  $keys = ['year', 'from', 'to', 'facility_id', 'work_type_id', 'person_id', 'status', 'content', 'scroll', 'closed'];
+  if (is_string($origin) && preg_match('/\A[1-9][0-9]{0,18}\z/', $origin)) {
+    $returnScope['id'] = $origin;
+  } elseif ($origin === '' && isset($filters['summary']) && is_string($filters['summary'])) {
+    unset($returnScope['id']);
+  }
+  $keys = ['year', 'from', 'to', 'facility_id', 'work_type_id', 'person_id', 'status', 'content', 'scroll', 'closed', 'summary'];
   $back = '/?page=work-history&' . http_build_query($returnScope + array_intersect_key(array_filter($filters, 'is_string'), array_flip($keys)));
 }
 $equipmentEnabled = $catalog['equipmentEnabled'];
