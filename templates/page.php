@@ -102,7 +102,7 @@ function renderPage(string $page, array $v): void
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
   <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv', 'utility', 'attachments'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
-<body class="ff-app">
+<body class="ff-app<?= $page === 'login' ? ' sign-in' : '' ?>">
   <a class="skip" href="#main">本文へ移動</a>
   <header>
     <?php if ($ledger): ?>
@@ -111,6 +111,9 @@ function renderPage(string $page, array $v): void
       </button>
     <?php endif ?>
     <img class="brand" src="/assets/brand/FaciFolio-A5-dark.svg" width="267" height="60" alt="FaciFolio">
+    <?php if ($page === 'login'): ?>
+      <span class="brand-caption">公園・施設管理システム</span>
+    <?php endif ?>
     <?php if ($v['municipality'] !== ''): ?>
       <span class="municipality"><?= html($v['municipality']) ?></span>
     <?php endif ?>
@@ -142,7 +145,7 @@ function renderPage(string $page, array $v): void
   </header>
   <main id="main" class="<?= match (true) {
     $ledger => 'ledger',
-    $page === 'login' => 'sheet login',
+    $page === 'login' => 'login',
     isset($v['catalog']), in_array($page, ['equipment-batch', 'utility-batch', 'utility-summary', 'work-history', 'work-summary', 'repairs', 'inspection-coverage'], true) => 'sheet inspections',
     default => 'sheet',
   } ?>" tabindex="-1">
