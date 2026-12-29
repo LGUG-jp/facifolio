@@ -111,6 +111,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
   $active = fn($items) => array_column(array_filter($items, fn($item) => $item['active']), 'name', 'id');
   ?>
   <noscript>点検の入力と保存には JavaScript を有効にしてください。</noscript>
+  <div id="progress" class="ff-progress" role="status"></div>
   <form id="inspection" class="fields" method="post" action="/?page=inspections" autocomplete="off">
     <?php csrfInput() ?>
     <input type="hidden" name="key" value="<?= newKey() ?>">
@@ -134,14 +135,19 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       <button type="button" class="secondary" id="errors" hidden>エラー行のみ</button>
       <button type="button" class="secondary" id="show">全行を表示</button>
       <button type="button" class="secondary" id="all">表示行を選択</button>
-      <label>一括設定 <select id="bulk"><option value="">結果を選択</option><?php $options(INSPECTION_RESULTS) ?></select></label>
-      <button type="button" id="apply" class="secondary">選択行に適用</button>
-    </div>
-    <div class="search">
-      <span role="status" id="counts"></span>
-      <label><input type="checkbox" id="include"> 非表示の選択行も次の操作に含める</label>
+      <button type="button" class="secondary" id="help" popovertarget="guide" aria-haspopup="dialog">入力のヒント</button>
+      <dialog id="guide" class="ff-guide" popover aria-labelledby="guide-title">
+        <div class="heading">
+          <h2 id="guide-title">点検表の入力</h2>
+          <button type="button" class="secondary" id="dismiss" autofocus>閉じる</button>
+        </div>
+        <p>実施した行を選びます。一括設定と初回の登録は、表示中の選択行が対象です。隠れた行も含める場合は、操作のたびに対象を確認してください。</p>
+        <p>全件が未保存になった場合は、エラー行だけを表示して修正しても、元の登録対象を全件再表示して確認します。</p>
+        <p>時間から対応までの列に表を貼り付けられます。結果は表示名で入力してください。<?php if ($equipmentEnabled): ?>「時間↓」は次の表示行に時間だけを複製します。<?php endif ?></p>
+      </dialog>
       <a href="/?page=inspection-history&amp;<?= html(http_build_query($scope)) ?>" target="_blank" rel="noopener">別のタブで履歴を確認</a>
     </div>
+    <?php if ($equipmentEnabled): ?><small>遊具種別を指定すると未設定の台帳にも反映します。</small><?php endif ?>
     <div id="notice" hidden role="alert" tabindex="-1" class="alert"></div>
     <div id="targets" tabindex="0" role="region" aria-label="点検表" class="inspection-table"
          data-departments="<?= html(json_encode($catalog['departments'], JSON_THROW_ON_ERROR)) ?>">
@@ -189,14 +195,29 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
         </tbody>
       </table>
     </div>
-    <small>1件から選択できます。<?php if ($equipmentEnabled): ?>遊具種別を指定すると未設定の台帳にも反映します。<?php endif ?>時間から対応までの列に表を貼り付けられます。結果は表示名で入力してください。<?php if ($equipmentEnabled): ?>時間↓は次の表示行に時間だけを複製します。<?php endif ?></small>
-    <div class="actions"><button id="preview" disabled>登録内容を確認</button></div>
+    <div class="ff-selection-bar" role="group" aria-label="点検の一括操作">
+      <div>
+        <strong role="status" id="counts"></strong>
+        <label id="include-label" hidden><input type="checkbox" id="include"> <span id="include-text"></span></label>
+      </div>
+      <label>一括設定 <select id="bulk"><option value="">結果を選択</option><?php $options(INSPECTION_RESULTS) ?></select></label>
+      <button type="button" id="apply" class="secondary">選択行に適用</button>
+      <button type="submit" id="preview" disabled>登録内容を確認</button>
+    </div>
   </form>
-  <dialog class="sheet" id="review" aria-labelledby="review-title">
+  <dialog class="sheet ff-confirm" id="confirm-selection" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <div class="ff-details" id="confirm-details" tabindex="0"></div>
+    <form method="dialog" class="actions">
+      <button class="secondary" value="cancel" autofocus>キャンセル</button>
+      <button id="proceed" value="proceed"></button>
+    </form>
+  </dialog>
+  <dialog class="sheet ff-confirm" id="review" aria-labelledby="review-title">
     <h2 id="review-title">登録内容の確認</h2>
-    <div id="summary" class="fields"></div>
+    <div id="summary" class="fields ff-details" tabindex="0" role="region" aria-label="登録対象と内訳"></div>
     <div class="actions">
-      <button class="secondary" id="revise">修正に戻る</button>
+      <button class="secondary" id="revise" autofocus>修正に戻る</button>
       <button class="secondary" id="again">保存して続けて登録</button>
       <button id="save">登録</button>
     </div>

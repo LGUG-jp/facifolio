@@ -319,6 +319,83 @@ summary:hover { background: var(--ff-tint); }
 .inspection-table .copy { min-width: 4rem; }
 .inspections [aria-invalid=true] { outline: var(--ring) solid var(--ff-red); }
 .inspections dialog .actions { margin-top: var(--ff-space-4); }
+/* 確認の対象が多いときも、取消と確定を一覧の外に残す。 */
+.ff-confirm:modal {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: calc(100dvh - 2 * var(--gutter));
+}
+.ff-details {
+  overflow: auto;
+  white-space: pre-line;
+  padding: var(--ff-space-3);
+  background: var(--ff-mist);
+  border-radius: var(--ff-radius);
+}
+.ff-details p + p { border-top: var(--line); padding-top: var(--ff-space-2); }
+.ff-guide {
+  width: min(24rem, 92vw);
+  padding: var(--ff-space-4);
+  border: 1px solid var(--ff-edge);
+  border-radius: var(--ff-panel-radius);
+  color: var(--ff-ink);
+  background: var(--ff-paper);
+  box-shadow: 0 var(--ff-space-1) var(--ff-space-4) color-mix(in srgb, var(--ff-ink) 18%, transparent);
+}
+.ff-guide p { margin-top: var(--ff-space-3); }
+.ff-guide:popover-open { display: block; }
+@supports (position-area: bottom) {
+  .ff-guide:popover-open {
+    inset: auto;
+    margin: var(--ff-space-2);
+    position-area: bottom;
+    position-try-fallbacks: flip-block;
+    max-height: 100%;
+  }
+}
+.ff-guide:modal {
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+}
+.ff-guide:modal::backdrop { background: color-mix(in srgb, var(--ff-ink) 50%, transparent); }
+.ff-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-3);
+  padding: var(--ff-space-3);
+  border: var(--line);
+  border-radius: var(--ff-panel-radius);
+  background: var(--ff-mist);
+}
+.ff-selection-bar > div { margin-inline-end: auto; display: grid; gap: var(--ff-space-1); }
+.ff-selection-bar:has(:enabled[type=submit]) {
+  background: var(--ff-tint);
+  border-color: var(--ff-accent);
+}
+@media (min-width: 62rem) and (min-height: 40rem) {
+  .ff-selection-bar:has(:enabled[type=submit]) {
+    position: sticky;
+    bottom: var(--ff-space-2);
+    box-shadow: 0 var(--ff-space-1) var(--ff-space-4) color-mix(in srgb, var(--ff-ink) 18%, transparent);
+  }
+  :root:has(.ff-selection-bar :enabled[type=submit]) { scroll-padding-bottom: 7rem; }
+}
+.ff-progress {
+  position: fixed;
+  z-index: 2;
+  inset: var(--ff-space-3) var(--gutter) auto;
+  margin: auto;
+  width: fit-content;
+}
+.ff-progress:not(:empty) {
+  padding: var(--ff-space-3) var(--ff-space-5);
+  background: var(--ff-ink);
+  color: var(--ff-paper);
+  border-radius: var(--ff-radius);
+}
 .batch-table { max-height: 55dvh; scroll-padding-block: var(--ff-space-2); }
 .batch-table tbody th { min-width: 2rem; }
 .batch-table td[data-target], #confirmed td { min-width: 9rem; max-width: 18rem; }
