@@ -179,8 +179,8 @@ main, .fields, .field { display: grid; gap: var(--ff-space-4); }
   min-height: 100dvh;
   background: var(--ff-paper);
 }
-.sign-in header { justify-content: center; padding-block: var(--ff-space-5); }
-.brand-caption { color: var(--ff-mint); letter-spacing: .08em; }
+.sign-in header { justify-content: center; padding-block: var(--ff-space-5); background: var(--ff-sky); }
+.brand-caption { color: var(--ff-accent); font-weight: bold; letter-spacing: .12em; }
 .login {
   place-self: center;
   width: min(25rem, 100% - 2 * var(--gutter));
@@ -196,7 +196,7 @@ main, .fields, .field { display: grid; gap: var(--ff-space-4); }
 .login > p { text-align: center; border-top: var(--line); padding-top: var(--ff-space-4); }
 .login > p a { display: inline-flex; align-items: center; min-height: var(--ff-control-height); }
 @media (width > 68rem) and (min-height: 36rem) {
-  .sign-in { grid-template: auto / 52% 1fr; }
+  .sign-in { grid-template: auto / min(52%, 100dvh) 1fr; }
   .sign-in header {
     flex-flow: column;
     padding: var(--ff-space-6) 0 0;
@@ -207,8 +207,8 @@ main, .fields, .field { display: grid; gap: var(--ff-space-4); }
   .sign-in header::after {
     content: "";
     width: 100%;
-    height: min(32.5vw, 62dvh);
-    background: url(brand/town.svg) bottom center / 100% 100% no-repeat;
+    aspect-ratio: 8 / 5;
+    background: url(brand/town.svg) bottom center / cover no-repeat;
   }
 }
 dialog.sheet { position: static; margin: auto; width: 100%; color: var(--ff-ink); }

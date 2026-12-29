@@ -37,7 +37,7 @@ const sources = [
   'migrations/0005_inspections.sql', 'public/assets/inspections.js', 'src/inspections.php', 'templates/inspections.php',
   'public/index.php', 'public/web.config', 'public/assets/app.css', 'public/assets/edit.js',
   'public/assets/tokens.css', 'public/assets/controls.css',
-  'public/assets/brand/FaciFolio-A5-dark.svg', 'public/assets/brand/FaciFolio-A5-favicon.svg',
+  'public/assets/brand/FaciFolio-A5-dark.svg', 'public/assets/brand/FaciFolio-A5-light.svg', 'public/assets/brand/FaciFolio-A5-favicon.svg',
   'public/assets/brand/town.svg',
   'public/assets/icons/ok.svg', 'public/assets/icons/error.svg', 'public/assets/icons/plus.svg', 'public/assets/icons/search.svg',
   'public/assets/icons/ui.svg',

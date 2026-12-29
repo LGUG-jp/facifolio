@@ -1,75 +1,123 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
-  <title>公園の遊歩道から見た時計塔のある庁舎と体育館</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600">
+  <title>朝の公園から、時計塔のある庁舎とアーチ屋根の体育館を望む</title>
   <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#DCF4FC"/><stop offset=".48" stop-color="#C7EEFB"/><stop offset="1" stop-color="#FFF8D8"/>
+    </linearGradient>
     <g id="tree">
-      <path fill="currentColor" d="M0 0C-31 0-42-28-31-60S-15-110 0-110 23-87 32-59 31 0 0 0Z"/>
-      <path fill="none" stroke="#112F47" stroke-width="4" stroke-linecap="round" d="M0 24V-70M0-37l-14-15M0-22l16-17"/>
+      <path fill="currentColor" d="M-52-59C-52-85-41-91-37-109-27-151 17-163 35-118 46-90 59-65 46-42 28-8-52-11-52-59Z"/>
+      <path fill="#005F5E" opacity=".22" d="M-14-142Q-32-110-15-79T44-41C19-6-58-15-52-66q1-13 15-43 5-23 23-33Z"/>
+      <path d="M0 0v-96m0 44-23-25M0-67l19-25" fill="none" stroke="#205764" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="M15-125q15 6 14 22-14-5-14-22m14 41q4-11 13-11 0 9-13 11" fill="#FFF8B7" opacity=".58"/>
     </g>
-    <g id="pine">
-      <path fill="currentColor" d="M0-100-26-38h12L-36 0h72L14-38h12Z"/>
-      <path stroke="#112F47" stroke-width="4" d="M0-45v64"/>
+    <g id="poplar">
+      <path d="M0-156C-18-156-38-67-24-39-13-17 19-23 25-47 32-74 15-156 0-156Z" fill="currentColor"/>
+      <path d="M0-156Q-15-65 17-33C-35-5-38-95 0-156" fill="#005F5E" opacity=".28"/>
+      <path d="M0 0v-95m0 38 12-21M0-70l-9-14" stroke="#205764" stroke-width="4" fill="none" stroke-linecap="round"/>
+    </g>
+    <path id="hedge" d="M0 0q1-28 31-27c6-43 69-42 78 0q38-6 42 27Z" fill="currentColor"/>
+    <path id="cloud" d="M0 0q10-19 31-16c4-29 40-41 59-20 12-9 28-5 33 9q31-5 43 15 18-2 25 12Z" fill="#FFF"/>
+    <g id="windows">
+      <path fill="#5DA6B0" d="M0 0h96v24H0Z"/>
+      <path fill="#8ECED1" d="M6 24 30 0h21L27 24Zm37 0L67 0h10L53 24Z"/>
+      <path stroke="#FEFAEB" stroke-width="5" d="M24 0v24M48 0v24M72 0v24"/>
+      <path fill="#215066" opacity=".4" d="M0 0h96v5H0Z"/>
+    </g>
+    <g id="flowers" fill="currentColor">
+      <circle r="5"/><circle cx="15" cy="7" r="3"/><circle cx="25" cy="-4" r="4"/><circle cx="45" cy="2" r="3"/>
     </g>
     <g id="lamp">
-      <path fill="none" stroke="#112F47" stroke-width="5" d="M0 0v-101q0-17 17-17h8"/>
-      <circle cx="25" cy="-108" r="10" fill="#FFE4A3"/>
-      <path fill="#112F47" d="M11-111q14-21 28 0Z"/>
+      <path d="M0 0v-119q0-12 12-12h16" fill="none" stroke="#205764" stroke-width="5"/>
+      <path fill="#FFF5C5" d="M13-125h27l-6 19H19Z"/>
+      <path fill="#205764" d="M9-124q16-23 34 0zm10 17h15v4H19ZM-5-22H5V0H-5Z"/>
     </g>
-    <path id="windows" d="M0 0h13v17H0zm26 0h13v17H26zm26 0h13v17H52z"/>
-    <path id="shrub" fill="currentColor" d="M0 0a21 21 0 0 1 30-23 30 30 0 0 1 55 5A20 20 0 0 1 114 0Z"/>
   </defs>
-  <!-- 夕空と稜線 -->
-  <circle fill="#FFE4A3" cx="586" cy="101" r="45"/>
-  <g fill="none" stroke="#8DDBDB" stroke-linecap="round" stroke-width="3">
-    <path d="M74 112h50m14 0h89m-125-14h65m342 28h113m14 0h23m-43-13h79"/>
-    <path d="M259 52q10 0 15 10 5-10 15-10m13-18q8 0 12 8 4-8 12-8m112 56q8 0 12 8 4-8 12-8"/>
+  <!-- 朝の空、雲の切れ間と遠景 -->
+  <path fill="url(#sky)" d="M0 0h960v358H0Z"/>
+  <g fill="#FFCD62">
+    <circle cx="730" cy="106" r="79" fill="#FFF7CF" opacity=".65"/>
+    <circle cx="730" cy="106" r="59" fill="#FFECA5"/>
+    <circle cx="730" cy="106" r="47"/>
   </g>
-  <path fill="#22536B" d="M0 136q43-8 95 25 70 39 155 14t175 6q52 18 94 0t70-8q42 16 99-11t112-26v159H0Z"/>
-  <path fill="#21767F" d="M0 181q55-20 146 10t189 17 161 7q34 10 128-11t176-15v110H0Z"/>
-  <path fill="#449794" d="M0 215h74v-25h40v21h31v-41h42v50h22v-20h33v64h167v-56h36v-36h34v18h31v55h136v-22h33v-56h46v30h46v24h29v82H0Z"/>
-  <!-- 庁舎 -->
-  <path fill="#A3E4DA" d="M165 194h263v108H165z"/>
-  <path fill="#112F47" d="M157 187h279v10H157z"/>
-  <g fill="#22536B">
-    <use href="#windows" x="181" y="210"/><use href="#windows" x="181" y="241"/>
-    <use href="#windows" x="347" y="210"/><use href="#windows" x="347" y="241"/>
+  <use href="#cloud" transform="translate(50 118) scale(1.2)"/>
+  <use href="#cloud" transform="translate(696 153) scale(1.28)"/>
+  <use href="#cloud" transform="translate(409 175) scale(.65)"/>
+  <path stroke="#FFF" stroke-width="6" stroke-linecap="round" d="M179 134h112m-187 0h51m502 33h154m40 0h38M382 185h47"/>
+  <path stroke="#36798D" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M278 72q13 0 19 12 4-14 20-17m10-25q9-1 14 7 4-10 13-11m163 45q10-3 19 7 5-12 18-14"/>
+  <path fill="#B0DFE4" d="M0 201q60-33 142 7t131 20q68-28 119-18t111-4q97-32 144-3t123 7q117-51 190-35v189H0Z"/>
+  <path fill="#87CFC8" d="M0 227q88-50 197 13t224 4q58-31 143-4t148 2q94-34 133-24t115 2v152H0Z"/>
+  <path fill="#E9F9EC" d="M65 294v-50h47v-20h25v34h20v-46h38v49h30v-23h21v91h197v-71h36v-33h42v45h22v-64h32v46h42v74h170v-86h27v-24h42v34h31v101H65Z"/>
+  <path fill="#74BDAB" d="M163 225h26v5h-26zm0 14h26v5h-26zm325-3h23v6h-23zm0 13h23v6h-23zm61-33h20v5h-20zm0 13h20v5h-20zm0 13h20v5h-20zm273-13h26v5h-26z"/>
+  <use href="#hedge" x="29" y="329" color="#69BD9E"/><use href="#hedge" x="463" y="328" color="#64BFA5"/>
+  <!-- 庁舎。右上から差す日光と、庇が窓に落とす影 -->
+  <path fill="#B6DAD6" d="M165 236l26-12h290v133H165Z"/>
+  <path fill="#FFF9E9" d="M190 226h291v131H190Z"/>
+  <path fill="#B6DAD6" d="M190 229h291v9H190zm0 43h291v7H190zm0 42h291v6H190Z"/>
+  <path fill="#227D7D" d="M157 229l32-14h299v12H189l-32 13zM181 266h306v7H181Zm0 42h306v7H181Z"/>
+  <use href="#windows" x="201" y="235"/><use href="#windows" x="201" y="279"/>
+  <use href="#windows" x="373" y="235"/><use href="#windows" x="373" y="279"/>
+  <path fill="#4C8F9B" d="M204 321h263v31H204Z"/>
+  <path fill="#C8E5D9" d="M280 195h99v162h-99Z"/>
+  <path fill="#FFF9E9" d="M294 188h85v169h-85Z"/>
+  <path fill="#F3C77C" d="M316 139h42v62h-42Z"/>
+  <path fill="#227D7D" d="M308 142l29-26 29 26Zm-39 61 68-38 55 38v8H269Z"/>
+  <path fill="#F8FEF5" d="M292 202l45-30 42 30Z"/>
+  <circle cx="337" cy="157" r="13" fill="#FFF" stroke="#235C68" stroke-width="3"/>
+  <path d="M337 148v9l8 3" fill="none" stroke="#235C68" stroke-width="3" stroke-linecap="round"/>
+  <path fill="#418397" d="M306 224h12v60h-12zm25 0h12v60h-12zm25 0h12v60h-12zm-45 80h50v50h-50z"/>
+  <path fill="#9DDBDB" d="M317 313h17v40h-17zm22 0h17v40h-17z"/>
+  <path fill="#1A7776" d="M285 295h102v11H285z"/>
+  <path fill="#DAB888" d="M293 348h85v6h-85zm-7 8h99v5h-99z"/>
+  <!-- 体育館のアーチとハイサイドライト -->
+  <path fill="#86C9C6" d="M529 278q116-122 242-51l51 57v80H529Z"/>
+  <path fill="#FCF9EE" d="M572 283q129-150 260 0v81H572Z"/>
+  <path fill="#55B5B3" d="M510 275q96-142 251-55-103-42-204 72Z"/>
+  <path fill="none" stroke="#277B83" stroke-width="13" d="M557 292q136-168 289 0"/>
+  <path fill="#8CD3D9" d="M598 275q100-105 208 0z"/>
+  <path fill="#DAF4EC" d="M636 275l47-51 30 1-45 50zm46 0 43-49 12 5-39 44Z"/>
+  <path fill="none" stroke="#FCF9EE" stroke-width="6" d="M637 242v36m42-60v60m43-60v60m44-38v38"/>
+  <path fill="#458998" d="M581 293h239v56H581Z"/>
+  <path stroke="#F9F6E9" stroke-width="7" d="M607 293v56m31-56v56m32-56v56m32-56v56m32-56v56m31-56v56m31-56v56"/>
+  <path fill="#F3BE71" d="M562 286h277v10H562Z"/>
+  <!-- 芝生とカーブする園路 -->
+  <path fill="#C6E58B" d="M0 314q188 8 297 48h88q111-60 269-22t306-20v280H0Z"/>
+  <path fill="#99D98A" d="M0 354q78 35 193 25t253 63l-124 76L0 497Zm960-23q-194 55-350 31-84-14-138 3 120 5 200 55l288 10Z"/>
+  <path fill="#FFF2D2" d="M303 361h76c-74 37 241 9 241 94 0 59-195 65-142 145H216c18-100 318-106 318-150 0-45-344-29-231-89Z"/>
+  <path fill="#F1D6AC" d="M303 361h28c-128 55 232 45 220 93-20-46-363-32-248-93ZM399 600q-5-45 73-79-54 30-41 79Z"/>
+  <path fill="#75C892" d="M0 408q160 5 349 69-110 32-185 123H0Zm960-7q-134 20-232-4 15 61-50 90T542 600h418Z"/>
+  <use href="#poplar" transform="translate(217 355) scale(.84)" color="#58B58B"/>
+  <use href="#tree" transform="translate(466 349) scale(.73)" color="#82CA68"/>
+  <use href="#poplar" transform="translate(515 350) scale(.94)" color="#2FA287"/>
+  <use href="#hedge" x="57" y="365" color="#369C79"/>
+  <use href="#hedge" x="789" y="359" color="#58B58B"/>
+  <path fill="#51AB83" d="M0 375q61-4 187 27l-170 6zM705 388q113-36 255-19v12z"/>
+  <use href="#tree" transform="translate(156 390) scale(1.25)" color="#9AD45C"/>
+  <use href="#tree" transform="translate(51 406) scale(2.1)" color="#28A288"/>
+  <use href="#poplar" transform="translate(848 368) scale(1.37)" color="#8BCC68"/>
+  <use href="#tree" transform="translate(939 386) scale(1.9)" color="#2CAE89"/>
+  <use href="#lamp" transform="translate(253 398) scale(.7)"/>
+  <use href="#lamp" transform="translate(659 427) scale(.9)"/>
+  <!-- 木のベンチと自転車 -->
+  <ellipse cx="782" cy="493" rx="133" ry="12" fill="#439E7C"/>
+  <path stroke="#205764" stroke-width="8" d="M735 412v82m107-82v82"/>
+  <path stroke="#DB8C49" stroke-width="13" d="M716 419h145m-145 20h145m-155 26h155"/>
+  <path stroke="#FFCF81" stroke-width="4" d="M716 413h145m-145 20h145m-155 26h155"/>
+  <path stroke="#205764" stroke-width="7" d="M703 475h160m-142 0v22m105-22v22"/>
+  <ellipse cx="197" cy="485" rx="99" ry="8" fill="#439E7C"/>
+  <g fill="none" stroke="#225365" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="174" cy="457" r="28"/><circle cx="258" cy="457" r="28"/>
+    <path stroke="#F67F46" stroke-width="6" d="M174 457l27-39 11 39h-38m38 0 31-37h-41m56 37-20-51"/>
+    <path d="M237 406h14l3 6m-53 6-4-10m-11 0h20m6 49 6 11h7"/>
+    <circle cx="212" cy="457" r="6" fill="#FFF3CC"/>
   </g>
-  <path fill="#FFE4A3" d="M207 210h13v17h-13zm-26 31h13v17h-13zm192 0h13v17h-13z"/>
-  <path fill="#F1F6F9" d="M253 174h87v127h-87z"/>
-  <path fill="#72C9BE" d="M275 119h43v50h-43z"/>
-  <path fill="#007C79" d="M244 172l52-28 53 28v7H244zm26-51 26-20 27 20z"/>
-  <circle cx="296" cy="137" r="13" fill="#F1F6F9"/>
-  <path stroke="#112F47" stroke-width="2.5" fill="none" d="M296 128v9l6 4"/>
-  <path fill="#22536B" d="M266 191h13v45h-13zm24 0h13v45h-13zm24 0h13v45h-13zm-42 63h49v47h-49z"/>
-  <path fill="#FFE4A3" d="M279 261h15v39h-15zm20 0h15v39h-15z"/>
-  <path fill="#007C79" d="M259 247h74v10h-74z"/>
-  <!-- アーチ屋根の体育館 -->
-  <path fill="#C1EFE4" d="M466 235q92-93 210-35l35 40v70H466Z"/>
-  <path fill="#4DE0C5" d="M457 234q77-108 221-36l36 39q-112-59-257 6Z"/>
-  <path fill="#F1F6F9" d="M460 238q127-143 251 0v60H460Z"/>
-  <path stroke="#112F47" stroke-width="9" fill="none" d="M451 243q134-158 269 0"/>
-  <path fill="#22536B" d="M478 234q107-104 214 0zM473 247h224v30H473z"/>
-  <path stroke="#A3E4DA" stroke-width="4" d="M521 202v34m42-55v55m44-55v55m43-34v34m-160 11v30m31-30v30m32-30v30m32-30v30m32-30v30m32-30v30m32-30v30"/>
-  <path fill="#FFE4A3" d="M555 247h28v30h-28zm32 0h28v30h-28z"/>
-  <!-- 園路と植栽 -->
-  <path fill="#5FCDB2" d="M0 272q182-10 275 25h64q105-35 250-10t211-12v225H0Z"/>
-  <path fill="#DDF5F0" d="M279 297h36c-65 33 208 20 208 80 0 43-193 66-145 123H201c0-91 247-91 247-126 0-36-252-36-169-77Z"/>
-  <path fill="#219B89" d="M0 345q145 13 244 52Q115 437 101 500H0zm800-35q-88 28-213 30 63 72-103 120l-34 40h350Z"/>
-  <use href="#pine" x="202" y="279" color="#007C79"/>
-  <use href="#tree" transform="translate(395 284) scale(.74)" color="#4DE0C5"/>
-  <use href="#pine" transform="translate(435 287) scale(.82)" color="#005F5E"/>
-  <use href="#shrub" x="100" y="309" color="#219B89"/>
-  <use href="#shrub" x="651" y="299" color="#007C79"/>
-  <use href="#tree" transform="translate(142 317) scale(1.4)" color="#4DE0C5"/>
-  <use href="#tree" transform="translate(43 327) scale(2.1)" color="#007C79"/>
-  <use href="#tree" transform="translate(752 310) scale(1.75)" color="#005F5E"/>
-  <use href="#lamp" transform="translate(248 335) scale(.68)"/>
-  <use href="#lamp" x="561" y="374"/>
-  <ellipse cx="657" cy="417" rx="100" ry="9" fill="#007C79"/>
-  <path stroke="#112F47" stroke-width="7" d="M609 351v65m91-65v65"/>
-  <path stroke="#FFE4A3" stroke-width="11" d="M593 351h123m-123 16h123m-135 22h133"/>
-  <path stroke="#112F47" stroke-width="6" d="M581 397h133m-116 0v22m93-22v22"/>
-  <use href="#shrub" transform="translate(-23 425) scale(1.8)" color="#005F5E"/>
-  <use href="#shrub" transform="translate(705 397) scale(1.5)" color="#007C79"/>
-  <path fill="#112F47" d="M0 405q58-7 90 31 63-24 115 64H0zm800 10q-39-10-81 27-33-9-58 15-77-1-111 43h250Z"/>
-  <path stroke="#A3E4DA" stroke-width="4" stroke-linecap="round" d="M192 353h26m8 0h9m81 18h32m-18 10h38m124 32h25m-11-10h30M182 419h19m-61-51h14m452-51h38m13 0h7"/>
+  <g fill="none" stroke="#E5F6AD" stroke-width="5" stroke-linecap="round">
+    <path d="M273 434h34m12 0h11m-16 19h67m240-84h36m36 12h49m-183 20h21m-5 113h53m19 0h14M81 411h22"/>
+  </g>
+  <use href="#hedge" transform="translate(-112 511) scale(1.85)" color="#299378"/>
+  <use href="#hedge" transform="translate(853 502) scale(1.4)" color="#3C9F72"/>
+  <path fill="#117D70" d="M0 465q54-4 92 37 61-24 113 30 62-8 78 68H0Zm960 14q-56-6-93 39-46-10-80 21-94-17-144 61h317Z"/>
+  <path fill="#075F60" d="M0 538q43-21 93 21 48-11 81 41H0Zm960-8q-63-8-102 39-54-7-86 31h188Z"/>
+  <use href="#flowers" x="49" y="513" color="#FFF9DE"/><use href="#flowers" x="141" y="536" color="#FFCD62"/>
+  <use href="#flowers" x="210" y="573" color="#FFF9DE"/><use href="#flowers" x="753" y="564" color="#FFE48D"/>
+  <use href="#flowers" x="882" y="528" color="#FFF9DE"/>
 </svg>

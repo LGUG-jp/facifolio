@@ -10,6 +10,7 @@
   --ff-paper: #FFFFFF;
   --ff-page: #F7F9FB;
   --ff-mist: #F1F6F9;
+  --ff-sky: #DCF4FC;
   --ff-tint: #DDF5F0;
   --ff-line: #D6E1E6;
   --ff-edge: #708694;
@@ -729,7 +730,7 @@ let timer;
 function notice(message){clearTimeout(timer);$('#toast').textContent=message;timer=setTimeout(()=>$('#toast').textContent='',2300)}
 const groups=[
  ["ブランド", [["ink", "見出し・本文・濃色面", "paper"], ["teal", "主要ボタンの背景", "paper"], ["mint", "濃色面のロゴ・強調", "ink"]]],
- ["面と境界", [["paper", "表・入力面", "ink"], ["page", "ページ背景", "ink"], ["mist", "表見出し・補助面", "secondary"], ["tint", "選択面・表紙", "accent"], ["line", "装飾罫線のみ", "paper"], ["edge", "操作できる枠", "paper"]]],
+ ["面と境界", [["paper", "表・入力面", "ink"], ["page", "ページ背景", "ink"], ["mist", "表見出し・補助面", "secondary"], ["sky", "ログインの空", "accent"], ["tint", "選択面・表紙", "accent"], ["line", "装飾罫線のみ", "paper"], ["edge", "操作できる枠", "paper"]]],
  ["文字・リンク", [["secondary", "ラベル・未選択ナビ", "mist"], ["muted", "補足・入力例", "mist"], ["accent", "リンク・選択文字・フォーカス", "tint"]]],
  ["光熱費のグラフ", [["power-usage", "電気使用量（kWh）", "mist"], ["power-cost", "電気料金（円）", "mist"], ["water-usage", "水道使用量（m³）", "mist"], ["water-cost", "水道料金（円）", "mist"]]],
  ["状態の文字と背景", [["green", "完了・供用中", "success-bg"], ["success-bg", "完了の背景", "green"], ["amber", "注意・未保存", "warning-bg"], ["warning-bg", "注意の背景", "amber"], ["red", "要修繕・エラー", "danger-bg"], ["danger-bg", "エラーの背景", "red"], ["blue", "案内", "info-bg"], ["info-bg", "案内の背景", "blue"], ["neutral", "未点検・対象外", "neutral-bg"], ["neutral-bg", "対象外の背景", "neutral"]]]
