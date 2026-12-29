@@ -211,6 +211,9 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         <?php if (($v['workRole'] ?? null) === 'staff' && $selected['status'] !== 'retired'): ?>
           <a class="button" href="<?= html('/?page=work-log' . $inspectionScope) ?>">日誌を登録</a>
         <?php endif ?>
+        <?php if (!empty($v['utilityAvailable'])): ?>
+          <a class="button secondary" href="<?= html('/?page=utility&domain=' . $domain . $inspectionScope) ?>">光熱費の契約</a>
+        <?php endif ?>
         <?php if (!empty($v['repairRole'])):
           $repairUrl = '/?page=repairs&domain=' . $domain . '&facility_id=' . $selected['id']
             . '&department_id=' . $v['departmentId'] . '&q=' . rawurlencode($v['q']) . $v['filterSuffix'];

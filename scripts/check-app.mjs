@@ -45,6 +45,8 @@ const groups = [
   [process.execPath, 'tests/work-summary.mjs', 'work-summary', 100],
   ['php', 'tests/repair-migration.php', 'repair-migration', 8],
   ['php', 'tests/utility-month.php', 'utility-month', 27],
+  ['php', 'tests/utility-migration.php', 'utility-migration', 30],
+  [process.execPath, 'tests/utility-contracts.mjs', 'utility-contracts', 44],
   [process.execPath, 'tests/repair-grants.mjs', 'repair-grants', 19],
   [process.execPath, 'tests/repairs.mjs', 'repairs', 86],
   [process.execPath, 'tests/recent-repairs.mjs', 'recent-repairs', 35],
