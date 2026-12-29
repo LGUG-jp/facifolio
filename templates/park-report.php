@@ -15,7 +15,7 @@ $labels = $report['labels'];
     <input type="hidden" name="<?= html($key) ?>" value="<?= html($value) ?>">
   <?php endforeach ?>
   <input type="hidden" name="revision" value="<?= html($input ? ($input['revision'] ?? 'invalid') : $report['revision']) ?>">
-  <fieldset class="fields">
+  <fieldset class="fields" id="report-scope">
     <legend>出力範囲</legend>
     <label class="choice"><input type="radio" name="scope" value="all"<?= !$selectedOnly ? ' checked' : '' ?>>一覧の絞り込み結果すべて（<?= count($report['parks']) ?>件）</label>
     <label class="choice"><input type="radio" name="scope" value="selected"<?= $selectedOnly ? ' checked' : '' ?>>下で選んだ<?= html($labelDomain) ?>のみ</label>

@@ -88,7 +88,9 @@ function ledgerReportRows(array $parks, array $input, string $label): array
     $selected[positiveId(substr($field, 4))] = true;
   }
   $available = array_column($parks, null, 'id');
-  if (array_diff_key($selected, $available)) throw new HttpError(403, "一覧にない{$label}は出力できません。");
+  if (array_diff_key($selected, $available)) {
+    throw new HttpError(403, "一覧にない{$label}が選ばれています。現在の一覧で対象を確認し直してください。", 'report-scope');
+  }
   // 列だけの保存では行選択を必須にしない。選択済みの行は保存前にも照合する。
   if (($input['action'] ?? '') === 'save') return $selected;
   if ($selected && ($input['scope'] ?? '') === 'all') {

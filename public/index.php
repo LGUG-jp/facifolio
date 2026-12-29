@@ -691,7 +691,8 @@ try {
       && in_array($error->status, [409, 422, 500, 503], true),
     'fields' => isset($view['fields'], $view['key'], $view['detail']),
     'master-settings' => isset($view['masterState']) && in_array($error->status, [409, 422, 500, 503], true),
-    'park-report' => isset($view['report']) && in_array($error->status, [409, 422, 500, 503], true),
+    'park-report' => isset($view['report']) && (in_array($error->status, [409, 422, 500, 503], true)
+      || ($error->status === 403 && $error->field === 'report-scope')),
     'park-csv' => isset($view['csvUnit']) && ($error->field === 'csv' || in_array($error->status, [409, 422], true)),
     'sharing' => isset($view['shareItems']) && in_array($error->status, [409, 422, 500, 503], true),
     'equipment' => isset($view['equipment'], $view['key'], $view['mode'], $view['detail']),

@@ -58,7 +58,15 @@ try {
     check((await post(selected)).body === first, '選択した管理番号0012だけを出力')
   }
   await compare()
-  check((await post({ ...selected, action: 'save', row_104: '1' })).status === 403, '列保存でも別所管の行を拒否')
+  const outside = await post({ ...selected, action: 'save', row_104: '1' })
+  check(outside.status === 403 && !outside.body.includes('name="row_104"'), '列保存でも別所管の行を拒否')
+  sql("UPDATE facilities SET name='南',search_name='南' WHERE id=102")
+  const changed = await post({ ...selected, action: 'save', row_102: '1' })
+  check(changed.status === 403 && changed.body.includes('現在の一覧で対象を確認')
+    && changed.body.includes('name="row_101" value="1" checked') && !changed.body.includes('name="row_102"')
+    && changed.body.includes('name="order_field_21" value="2"') && changed.body.includes('@案内,&quot;欄&quot;')
+    && changed.body.includes('value="架空帳票"'), '保存時に絞込から外れた行を除いて入力を保持')
+  sql("UPDATE facilities SET name='中央',search_name='中央' WHERE id=102")
   check((await post({ heading_field_21: '改行\n見出し' })).status === 422, '単一行の列名では改行を拒否')
   const saved = await post({ ...selected, action: 'save' })
   check(saved.status === 303 && saved.location.startsWith('/?page=facility-report&'), '施設の設定保存')
@@ -99,8 +107,9 @@ try {
   const viewerForm = (await viewer(viewerSaved.location.slice('/?page='.length))).body
   check(viewerForm.includes('value="all" checked') && viewerForm.includes('すべて（2件）')
     && viewerForm.includes('name="order_field_21" value="2"'), '全件を選んで保存した場合も範囲と列順を保持')
-  check((await grant('0')).status === 303 && (await viewerPost('export')).status === 403
-    && (await viewerPost('save')).status === 403, '許可失効後は保存も出力も拒否')
+  check((await grant('0')).status === 303 && (await viewerPost('export')).status === 403, '許可失効後は出力を拒否')
+  const revoked = await viewerPost('save')
+  check(revoked.status === 403 && !revoked.body.includes('name="row_101"'), '許可失効後は列保存も一覧の再表示も拒否')
   check((await grant('1')).status === 303, '施設閲覧者に再許可')
   const settings = (await admin('domain-settings')).body
   const change = await admin('domain-settings', { csrf: hidden(settings, 'csrf'), revision: hidden(settings, 'revision'),
