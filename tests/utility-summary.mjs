@@ -119,6 +119,11 @@ try {
   const selected = await summary({ ...back, year: '2025', layout: '10-42', category: 'id:11' })
   values(selected, '2025', '9223372036854775808', '1.00000000000000000001')
   values(selected, '2024', '55', '3.25')
+  const yearError = await viewer(page({ year: '9999', category: 'id:11', month: '4' }))
+  const retained = yearError.body.match(/<select name="category"[^>]*>[\s\S]*?<option value="([^"]+)" selected>/)?.[1]
+  check(yearError.status === 422 && retained === 'id:11' && !/旧広場|新広場|data-metric=/.test(yearError.body),
+    '年度が不正な場合は種別キーを保持し名称や集計結果は開示しない')
+  values(await summary({ year: '2025', category: retained, month: '4' }), '2025', '9223372036854775808', '1.00000000000000000001')
   const april = link(selected, { page: 'utility-summary', year: '2025', category: 'id:11', month: '4' }, '#details')
   const details = await viewer(april)
   check(details.status === 200 && ['前年限定', '管理組合&lt;東&gt;', '管理組合西', '移管前の課', '旧広場', '新広場',
@@ -160,7 +165,9 @@ try {
   sql("UPDATE utility_records SET record_status='void' WHERE contract_id=3")
   values(await summary({ category: 'id:11' }), '2025-04', '9223372036854775807', '0.99999999999999999999')
   sql('UPDATE facilities SET department_id=2 WHERE id=1')
-  const afterMove = await summary({ month: '4' })
+  const afterMove = await summary({ ...back, layout: '10-42', month: '4' })
+  const results = link(afterMove, { page: 'parks', department_id: '1', q: '公園1', status: 'active', layout: '10-42' }, '#results')
+  check(!new URLSearchParams(results).has('id') && (await viewer(results)).status === 200, '移管後は選択を外して元の検索条件と位置の一覧に戻る')
   check(!/前年限定|管理組合|新広場/.test(afterMove), '移管後の再集計では元の台帳の明細と種別候補を開示しない')
   values(afterMove, '2025', '7', '3.5')
   for (const filter of [{ category: 'id:13' }, { category: 'id:14' }, { month: '13' }, { year: '9999' }, { utility_type: 'gas' }]) {

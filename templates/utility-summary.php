@@ -9,6 +9,10 @@ $months = ['' => '表示しない'];
 foreach (UTILITY_FISCAL_MONTHS as $month) {
   $months[$month] = $month . '月';
 }
+// 集計前のエラーでは送信済みのキーだけを保つ。名称は再集計で閲覧範囲を照合してから表示する。
+if ($error && $error->field !== 'category' && preg_match('/\A(?:id:[1-9][0-9]{0,18}|unknown|confirmed|unset|unread)\z/', $s['category'])) {
+  $s['categories'][$s['category']] = '選択済みの種別（再集計時に確認）';
+}
 $choices = [
   'utility_type' => ['料金種別', UTILITY_TYPES],
   'category' => [$labelDomain . '種別', $s['categories']],

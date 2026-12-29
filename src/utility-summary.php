@@ -86,6 +86,12 @@ function utilitySummary(PDO $db, array &$view, array $input): void
   $unit = positiveId($input['department_id'] ?? '');
   $department = domainAccess($db, $view['user']['id'], $domain, 'utility')[$unit]['name']
     ?? throw new HttpError(404, '対象が見つかりません。');
+  // 台帳の選択は集計条件ではない。移管後は選択だけを外し、元の一覧に戻す。
+  if (isset($input['id'])) {
+    $exists = $db->prepare('SELECT 1 FROM facilities WHERE id=? AND department_id=? AND domain=?');
+    $exists->execute([positiveId($input['id']), $unit, $domain]);
+    if (!$exists->fetchColumn()) unset($input['id']);
+  }
   $return = parkLedgerReturn($input, $unit, $domain);
   $year = $input['year'] ?? (string) repairYear(nowJst());
   $type = $input['utility_type'] ?? 'electricity';
