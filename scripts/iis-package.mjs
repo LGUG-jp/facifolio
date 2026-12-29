@@ -41,7 +41,7 @@ const sources = [
   'public/assets/brand/town.svg',
   'public/assets/icons/ok.svg', 'public/assets/icons/error.svg', 'public/assets/icons/plus.svg', 'public/assets/icons/search.svg',
   'public/assets/icons/ui.svg',
-  'public/assets/ledger.js', 'public/assets/equipment.js',
+  'public/assets/header.js', 'public/assets/ledger.js', 'public/assets/equipment.js',
   'src/auth.php', 'src/bootstrap.php', 'src/database.php', 'src/parks.php', 'src/setup.php',
   'src/equipment.php', 'src/equipment-settings.php', 'src/equipment-types.php',
   'templates/edit.php', 'templates/form.php', 'templates/page.php', 'templates/parks.php',

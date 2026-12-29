@@ -14,7 +14,7 @@ const files = ['bin', 'public', 'src', 'templates', 'tests', 'scripts'].flatMap(
 execFileSync('php', ['-l', ...files], { stdio: ['ignore', 'ignore', 'inherit'] })
 console.log(`PHP 構文 ${files.length} 件成功`)
 execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
-for (const script of ['domain-settings', 'park-csv', 'ledger', 'edit', 'equipment', 'equipment-batch', 'utility-batch', 'equipment-type', 'fields', 'inspections', 'work-log', 'work-history', 'repairs']) {
+for (const script of ['domain-settings', 'park-csv', 'header', 'ledger', 'edit', 'equipment', 'equipment-batch', 'utility-batch', 'equipment-type', 'fields', 'inspections', 'work-log', 'work-history', 'repairs']) {
   execFileSync(process.execPath, ['--check', `public/assets/${script}.js`], { stdio: 'inherit' })
 }
 const groups = [

@@ -294,7 +294,6 @@ document.addEventListener('pointerdown', event => {
   if (!popup.hidden && !event.target.closest('.picker')) closePicker()
 })
 input.form.addEventListener('submit', closePicker)
-document.querySelector('.scope')?.addEventListener('change', closePicker)
 window.addEventListener('pagehide', closePicker)
 
 const preference = document.querySelector('#preference')

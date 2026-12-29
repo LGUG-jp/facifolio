@@ -63,6 +63,7 @@ function renderPage(string $page, array $v): void
     default => '初期設定：' . $steps[$page],
   };
   $ledger = $page === 'parks' && $v['department'] !== '';
+  $hasAccount = $page !== 'error' && $v['user'] !== null;
   $error = $v['error'];
   $input = $v['input'];
   if ($ledger && $v['canCreate']) {
@@ -92,6 +93,7 @@ function renderPage(string $page, array $v): void
     <script src="/assets/repairs.js" defer></script>
   <?php endif ?>
   <?php if ($page === 'inspections'): ?><script src="/assets/inspections.js" defer></script><?php endif ?>
+  <?php if ($hasAccount): ?><script src="/assets/header.js" defer></script><?php endif ?>
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
   <?php if ($page === 'park-csv'): ?><script src="/assets/park-csv.js" defer></script><?php endif ?>
@@ -104,13 +106,16 @@ function renderPage(string $page, array $v): void
 </head>
 <body class="ff-app<?= $page === 'login' ? ' sign-in' : '' ?>">
   <a class="skip" href="#main">本文へ移動</a>
-  <header>
+  <header<?= $hasAccount ? ' class="app-bar"' : '' ?>>
     <?php if ($ledger): ?>
-      <button type="button" class="secondary" id="menu-toggle" aria-controls="ledger-menu" hidden>
-        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-menu"/></svg>メニュー
+      <button type="button" class="secondary" id="menu-toggle" aria-label="メニュー" aria-controls="ledger-menu" hidden>
+        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-menu"/></svg><span>メニュー</span>
       </button>
     <?php endif ?>
-    <img class="brand" src="/assets/brand/FaciFolio-A5-dark.svg" width="267" height="60" alt="FaciFolio">
+    <picture class="brand">
+      <?php if ($hasAccount): ?><source media="(max-width: 44rem)" srcset="/assets/brand/FaciFolio-A5-favicon.svg" width="32" height="32"><?php endif ?>
+      <img src="/assets/brand/FaciFolio-A5-dark.svg" width="267" height="60" alt="FaciFolio">
+    </picture>
     <?php if ($page === 'login'): ?>
       <span class="brand-caption">公園・施設管理システム</span>
     <?php endif ?>
@@ -118,28 +123,52 @@ function renderPage(string $page, array $v): void
       <span class="municipality"><?= html($v['municipality']) ?></span>
     <?php endif ?>
     <?php if ($ledger): ?>
-      <span class="current-scope"><?= html($v['department']) ?> ／ <?= html($labelDomain) ?></span>
-      <?php foreach (array_diff_key($v['domains'], [$domain => true]) as $other => $url): ?>
-        <a class="button secondary" href="/?page=<?= html($url) ?>"><?= html(DOMAIN_NAMES[$other]) ?>管理に切り替え</a>
-      <?php endforeach ?>
-    <?php endif ?>
-    <?php if ($ledger && count($v['departments']) > 1): ?>
-      <form class="scope" method="get" action="/">
-        <input type="hidden" name="page" value="<?= html($listPage) ?>">
-        <label for="department_id">所管部署</label>
-        <select id="department_id" name="department_id">
-          <?php foreach ($v['departments'] as $id => $name): ?>
-            <option value="<?= html($id) ?>"<?= $id === $v['departmentId'] ? ' selected' : '' ?>><?= html($name) ?></option>
+      <?php $otherDomains = array_diff_key($v['domains'], [$domain => true]); ?>
+      <?php $canSwitch = $otherDomains || count($v['departments']) > 1; ?>
+      <?php if ($canSwitch): ?><button type="button" class="secondary bar-trigger" id="scope-toggle" popovertarget="scope-options"><?php endif ?>
+      <span class="current-scope">
+        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-<?= html($domain) ?>"/></svg>
+        <span class="bar-label"><?= html($v['department']) ?></span>
+        <span class="domain-name"><?= html($labelDomain) ?></span>
+      </span>
+      <?php if ($canSwitch): ?>
+        </button>
+        <div id="scope-options" class="ff-guide bar-panel" popover>
+          <small>現在の所管・領域</small>
+          <strong><?= html($v['department']) ?> ／ <?= html($labelDomain) ?>管理</strong>
+          <?php if (count($v['departments']) > 1): ?>
+            <h2>部署を切り替え</h2>
+            <?php foreach ($v['departments'] as $id => $name): ?>
+              <?php if ($id !== $v['departmentId']): ?>
+                <a href="/?page=<?= html($listPage) ?>&amp;department_id=<?= html($id) ?>"><?= html($name) ?></a>
+              <?php endif ?>
+            <?php endforeach ?>
+          <?php endif ?>
+          <?php foreach ($otherDomains as $other => $url): ?>
+            <h2>領域を切り替え</h2>
+            <a href="/?page=<?= html($url) ?>">
+              <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-<?= html($other) ?>"/></svg>
+              <?= html(DOMAIN_NAMES[$other]) ?>管理に切り替え
+            </a>
           <?php endforeach ?>
-        </select>
-        <button class="secondary">部署を切り替え</button>
-      </form>
+        </div>
+      <?php endif ?>
     <?php endif ?>
-    <?php if ($page !== 'error' && $v['user'] !== null): ?>
-      <form class="account" action="/?page=logout" method="post">
+    <?php if ($hasAccount): ?>
+      <button type="button" class="secondary bar-trigger" id="account-toggle" popovertarget="account-options"
+        aria-label="アカウント：<?= html($v['user']['login']) ?>">
+        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-account"/></svg>
+        <span class="bar-label"><?= html($v['user']['login']) ?></span>
+      </button>
+      <form id="account-options" class="account ff-guide bar-panel" popover action="/?page=logout" method="post">
         <?php csrfInput() ?>
-        <span><?= html($v['user']['login']) ?></span>
-        <button class="secondary">ログアウト</button>
+        <small>ログイン中</small>
+        <strong><?= html($v['user']['login']) ?></strong>
+        <?php if ($v['municipality'] !== ''): ?><p><?= html($v['municipality']) ?></p><?php endif ?>
+        <?php if ($ledger): ?><p><?= html($v['department']) ?> ／ <?= html($labelDomain) ?>管理</p><?php endif ?>
+        <button class="secondary">
+          <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-logout"/></svg>ログアウト
+        </button>
       </form>
     <?php endif ?>
   </header>
