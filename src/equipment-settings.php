@@ -6,6 +6,8 @@ const EQUIPMENT_GRANTS = [
   'park-csv-grant' => ['feature' => 'ledger', 'table' => 'park_csv_grants', 'label' => '公園の追加項目のCSV更新権限', 'event' => 'park.csv_grant'],
   'park-import-grant' => ['feature' => 'ledger', 'table' => 'park_import_grants', 'label' => '公園のCSV新規登録権限', 'event' => 'park.import_grant'],
   'park-report-grant' => ['feature' => 'ledger', 'table' => 'park_report_grants', 'label' => '閲覧者の公園帳票CSV出力権限', 'event' => 'park.report_grant'],
+  'facility-import-grant' => ['domain' => 'facility', 'feature' => 'ledger', 'table' => 'facility_import_grants',
+    'label' => '施設のCSV新規登録権限', 'event' => 'facility.import_grant'],
   'facility-report-grant' => ['domain' => 'facility', 'feature' => 'ledger', 'table' => 'facility_report_grants',
     'label' => '閲覧者の施設帳票CSV出力権限', 'event' => 'facility.report_grant'],
   'work-confirmation-grant' => ['feature' => 'work_log', 'table' => 'work_confirmation_grants', 'label' => '日誌の原資料確認資格', 'event' => 'work_log.confirmation_grant'],
