@@ -239,6 +239,7 @@ function setupBatch() {
   // 再認証と台帳の競合解決は同じ対象月・種別・職員の最新画面からだけ再開する。
   async function freshPage() {
     const response = await fetch(byId('latest').href, { mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(15000) })
+    if (response.status === 401) return null
     if (!response.ok) throw Error()
     const doc = new DOMParser().parseFromString(await response.text(), 'text/html')
     const fresh = doc.getElementById('utility-batch')
@@ -247,7 +248,7 @@ function setupBatch() {
     return fresh
   }
 
-  function reauthenticate(pending) {
+  function reauthenticate(pending, resumeAt = byId('preview')) {
     byId('reauth').hidden = false
     const status = byId('resume-status')
     status.textContent = ''
@@ -256,12 +257,19 @@ function setupBatch() {
       busy = true
       try {
         const fresh = await freshPage()
-        form.elements.csrf.value = fresh.elements.csrf.value
-        if (pending) pending.set('csrf', fresh.elements.csrf.value)
+        if (!fresh) {
+          status.textContent = '別のタブで同じ職員としてログインしてください。'
+          return
+        }
+        // 元の画面からも新しいセッションをログアウトできるようにする。
+        const token = fresh.elements.csrf.value
+        form.elements.csrf.value = token
+        document.querySelector('header form.account').elements.csrf.value = token
+        if (pending) pending.set('csrf', token)
         else form.elements.key.value = fresh.elements.key.value
         byId('reauth').hidden = true
         if (pending) notice.focus()
-        else byId('preview').focus()
+        else resumeAt.focus()
       } catch {
         status.textContent = '同じ職員と登録先の権限を確認できません。入力は保持しています。'
       } finally {
@@ -275,7 +283,13 @@ function setupBatch() {
     let fresh
     try {
       const page = await freshPage()
-      const tr = page.ownerDocument.querySelector(`tr[data-contract-key=\"${row.tr.dataset.contractKey}\"]`)
+      if (!page) {
+        reauthenticate(null, trigger)
+        byId('resume-status').textContent = 'セッションが切れました。再ログイン後にもう一度比較してください。'
+        byId('reauth').querySelector('a').focus()
+        return
+      }
+      const tr = page.ownerDocument.querySelector(`tr[data-contract-key="${row.tr.dataset.contractKey}"]`)
       if (!tr || tr.dataset.facilityId !== row.tr.dataset.facilityId) throw Error()
       fresh = readRow(tr)
     } catch {
