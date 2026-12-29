@@ -119,41 +119,9 @@ function repairText(array $input, string $field, string $label, int $max): strin
   return mb_trim($value);
 }
 
-function repairAmount(array $input): string
-{
-  $value = textField($input, 'amount_yen', '費用');
-  if (str_starts_with($value, '-')) {
-    throw new HttpError(422, '費用に負の金額は指定できません。', 'amount_yen');
-  }
-  if (!preg_match('/\A[0-9]+\z/', $value)) {
-    throw new HttpError(422, '費用は円単位の整数で入力してください。', 'amount_yen');
-  }
-  $amount = ltrim($value, '0') ?: '0';
-  if ((string) (int) $amount !== $amount) {
-    throw new HttpError(422, '費用が保存できる範囲を超えています。', 'amount_yen');
-  }
-  return $amount;
-}
-
 function repairSnapshot(PDO $db, array $facility, ?array $equipment, string $date, ?array $before, array $input, int $user): array
 {
-  $query = $db->prepare('SELECT * FROM repair_facility_history WHERE facility_id=? AND effective_from<=?
-    ORDER BY effective_from DESC LIMIT 1');
-  $query->execute([$facility['id'], $date]);
-  $event = $query->fetch();
-  $department = $event;
-  if (!$event && $facility['domain'] === 'park') {
-    $query = $db->prepare('SELECT department_id,name AS department_name FROM inspection_department_history
-      WHERE facility_id=? AND effective_from<=? ORDER BY effective_from DESC LIMIT 1');
-    $query->execute([$facility['id'], $date]);
-    $department = $query->fetch();
-  }
-  if (!$event) {
-    $query = $db->prepare("SELECT type_id,type_name FROM classification_history WHERE facility_id=?
-      AND date(recorded_at,'+9 hours')<=? ORDER BY recorded_at DESC,id DESC LIMIT 1");
-    $query->execute([$facility['id'], $date]);
-    $event = $query->fetch();
-  }
+  $snapshot = ledgerSnapshotAt($db, $facility, $date);
   $type = null;
   if ($equipment) {
     $query = $db->prepare('SELECT type_id,name FROM inspection_type_history WHERE equipment_id=? AND effective_from<=?
@@ -161,13 +129,7 @@ function repairSnapshot(PDO $db, array $facility, ?array $equipment, string $dat
     $query->execute([$equipment['id'], $date]);
     $type = $query->fetch();
   }
-  $snapshot = [
-    'facility_name' => $event['facility_name'] ?? $facility['name'],
-    'department_id_at_event' => $department['department_id'] ?? null,
-    'department_name_at_event' => $department['department_name'] ?? null,
-    'type_id_at_event' => $event['type_id'] ?? null, 'type_name_at_event' => $event['type_name'] ?? null,
-    // 所管・設備種別の履歴が欠けていても、履歴上の「種別未設定」は不明と区別する。
-    'type_unset_at_event' => (int) ($event !== false && $event['type_id'] === null),
+  $snapshot += [
     'equipment_name' => $equipment['name'] ?? null,
     'equipment_type_id_at_event' => $type['type_id'] ?? null, 'equipment_type_name_at_event' => $type['name'] ?? null,
   ];
@@ -202,18 +164,7 @@ function repairSnapshot(PDO $db, array $facility, ?array $equipment, string $dat
       $snapshot[$field] = textField($input, $field, $label);
     }
   } else {
-    $first = $db->prepare('SELECT * FROM repair_facility_history WHERE facility_id=? ORDER BY effective_from LIMIT 1');
-    $first->execute([$facility['id']]);
-    $oldest = $first->fetch();
-    if ($facility['domain'] === 'park') {
-      $first = $db->prepare('SELECT department_id,name AS department_name FROM inspection_department_history
-        WHERE facility_id=? ORDER BY effective_from LIMIT 1');
-      $first->execute([$facility['id']]);
-      $oldest = ($first->fetch() ?: []) + $oldest;
-    }
-    $first = $db->prepare('SELECT type_id,type_name FROM classification_history WHERE facility_id=? ORDER BY recorded_at,id LIMIT 1');
-    $first->execute([$facility['id']]);
-    $oldest = ($first->fetch() ?: []) + $oldest;
+    $oldest = oldestLedgerSnapshot($db, $facility);
     if ($equipment) {
       $first = $db->prepare('SELECT type_id AS equipment_type_id,name AS equipment_type_name FROM inspection_type_history
         WHERE equipment_id=? ORDER BY effective_from LIMIT 1');
@@ -260,7 +211,7 @@ function repairValues(PDO $db, array $facility, bool $enabled, array $input, ?ar
   }
   return [
     'facility_id' => $facility['id'], 'equipment_id' => $equipment['id'] ?? null, 'repaired_on' => $date,
-    'vendor_id' => $vendor, 'vendor_name' => $name, 'amount_yen' => repairAmount($input),
+    'vendor_id' => $vendor, 'vendor_name' => $name, 'amount_yen' => yenField($input, '費用'),
     'target_name' => textField($input, 'target_name', '対象名称'),
     'reason' => repairText($input, 'reason', '理由', 500), 'content' => repairText($input, 'content', '修繕内容', 1000),
     'record_status' => 'active',

@@ -6,6 +6,10 @@ $facility = $utility['facility'];
 $params = $utility['params'];
 $month = $params['billing_ym'];
 $type = UTILITY_TYPES[$params['utility_type']];
+$unit = $params['utility_type'] === 'electricity' ? 'kWh' : 'm³';
+$sources = ['historical' => '当時の履歴', 'confirmed' => '原資料確認', 'unknown' => '所管または種別が不明', 'estimated' => '最古の履歴から推定'];
+$describe = static fn(array $snapshot): string => ($snapshot['department_name_at_event'] ?? '所管不明') . ' ／ '
+  . ($snapshot['type_unset_at_event'] ? '種別未設定' : ($snapshot['type_name_at_event'] ?? '種別不明'));
 $write = $utility['role'] === 'staff' && $facility['status'] !== 'retired';
 $path = '/?page=utility&domain=' . $domain;
 $search = $path . ledgerSuffix($params);
@@ -35,17 +39,73 @@ $hidden = static function (array $fields): void {
 </template>
 <?php foreach ($utility['contracts'] as $id => $row): ?>
   <section class="defaults" id="contract-<?= html($id) ?>">
-    <?php if ($utility['saved'] === $id): ?><p class="success" role="status">契約 ID <?= html($id) ?> を保存しました。</p><?php endif ?>
+    <?php if ($utility['saved'] === $id): ?><p class="success" role="status">契約 ID <?= html($id) ?><?= $utility['recordSaved'] ? ' の明細' : '' ?> を保存しました。</p><?php endif ?>
     <h3>契約 ID <?= html($id) ?> ／ 管理主体：<?= html($row['manager']) ?></h3>
     <p>開始日 <?= html($row['effective_from']) ?> ／ <?= $row['effective_to'] ? '終了日 ' . html($row['effective_to']) . '（当日を含まない）' : '終了日なし' ?></p>
-    <p>検針日：<?= html($row['reading_date'] ?? '要確認') ?></p>
+    <p>検針日：<span data-reading><?= html($row['reading_date'] ?? '要確認') ?></span></p>
+    <?php if ($row['usage_state'] !== null): ?>
+      <p>登録済み：<?= html(UTILITY_STATES[$row['usage_state']]) ?>
+        <?php if ($row['usage_amount'] !== null): ?><?= html($row['usage_amount'] . ' ' . $unit) ?><?php endif ?>
+        <?php if ($row['usage_state'] !== 'no_bill'): ?> ／ 料金：<?= $row['amount_yen'] === null ? '未入力' : html($row['amount_yen']) . ' 円' ?><?php endif ?>
+      </p>
+      <p>検針日当時：<?= html($describe($row)) ?>（<?= html($sources[$row['snapshot_source']]) ?>）</p>
+    <?php elseif ($row['reading_date'] !== null): ?><p>明細：未入力</p><?php endif ?>
     <?php if (($utility['selected']['contract_key'] ?? null) === $row['contract_key']): ?>
       <p class="success" role="status">選択中：<?= html($facility['name']) ?> ／ <?= html($type) ?> ／ <?= html($month) ?> ／ 契約 ID <?= html($id) ?> ／ <?= html($row['manager']) ?></p>
-      <a href="<?= html($search) ?>">選択を解除</a>
+      <?php if ($write && $row['usage_state'] === null): ?>
+        <?php $history = $utility['history'] ?>
+        <form method="post" action="<?= html($path) ?>" class="fields" data-utility data-billing>
+          <?php csrfInput(); $hidden($params + ['action' => 'record', 'key' => newKey(), 'contract_key' => $id]) ?>
+          <div class="alert" role="alert" tabindex="-1" hidden></div>
+          <div data-history>
+          <?php $hidden(['version' => $row['version'], 'reading_date' => $row['reading_date'], 'estimate_revision' => $history['revision']]) ?>
+          <p>検針日当時：<?= html($describe($history['snapshot'])) ?></p>
+          <?php if ($history['missing']): ?>
+            <fieldset class="fields">
+              <legend>当時情報が不足しています。根拠を選んでください（必須）</legend>
+              <label><input type="radio" name="source" value="unknown" required> 当時情報不明</label>
+              <?php if ($history['estimate']): ?>
+                <label><input type="radio" name="source" value="estimated"> 最古の履歴から推定：<?= html($describe($history['estimate'] + $history['snapshot'])) ?></label>
+              <?php endif ?>
+              <?php if ($utility['grant']): ?>
+                <?php $hidden(['grant_revision' => $utility['grant']]) ?>
+                <label><input type="radio" name="source" value="confirmed"> 原資料確認（以下の項目が必須）</label>
+                <label class="field">参照番号<input type="text" name="confirmation_reference" id="confirmation_reference"></label>
+                <?php foreach ($history['missing'] as $key => $label): ?>
+                  <label class="field"><?= html($label) ?><input type="text" name="<?= html($key) ?>_name_at_event" id="<?= html($key) ?>_name_at_event"></label>
+                <?php endforeach ?>
+              <?php else: ?>
+                <p>原資料確認にはこの台帳・年度の光熱費の確認資格が必要です。</p>
+              <?php endif ?>
+            </fieldset>
+          <?php else: ?>
+            <?php $hidden(['source' => 'historical']) ?>
+          <?php endif ?>
+          </div>
+          <label class="field">使用量の状態（必須）
+            <select name="usage_state" id="usage_state" required>
+              <option value="">選択してください</option>
+              <?php foreach (UTILITY_STATES as $code => $label): ?>
+                <option value="<?= html($code) ?>"><?= html($label) ?></option>
+              <?php endforeach ?>
+            </select>
+          </label>
+          <label class="field">使用量（<?= html($unit) ?>、実測時のみ必須、小数可）
+            <input type="text" inputmode="decimal" id="usage_amount" name="usage_amount">
+          </label>
+          <label class="field">料金（円、整数。未入力は空欄）
+            <input type="text" inputmode="numeric" id="amount_yen" name="amount_yen">
+          </label>
+          <p>請求なしの場合は両方を空欄にします。実測がゼロの場合は 0 と入力してください。</p>
+          <p>登録後は検針日と明細を変更できません。対象と入力内容を確認してください。</p>
+          <button>契約 ID <?= html($id) ?> の明細を登録</button>
+        </form>
+      <?php endif ?>
+      <a href="<?= html($search . '#contract-' . $id) ?>">選択を解除</a>
     <?php elseif (isset($utility['eligible'][$id])): ?>
       <a class="button" href="<?= html($search . '&contract_key=' . $id . '#contract-' . $id) ?>">契約 ID <?= html($id) ?> を選択</a>
     <?php endif ?>
-    <?php if ($write): ?>
+    <?php if ($write && !$utility['selected'] && $row['usage_state'] === null): ?>
       <form method="post" action="<?= html($path) ?>" class="fields" data-utility>
         <?php csrfInput(); $hidden($params + ['action' => 'reading', 'key' => newKey(), 'contract_key' => $id, 'version' => $row['version']]) ?>
         <div class="alert" role="alert" tabindex="-1" hidden></div>
@@ -57,7 +117,7 @@ $hidden = static function (array $fields): void {
     <?php endif ?>
   </section>
 <?php endforeach ?>
-<?php if ($write): ?>
+<?php if ($write && !$utility['selected']): ?>
   <h2><?= html($type) ?>の契約を登録</h2>
   <p>同じ管理主体でも契約ごとに登録します。<?= html($month) ?> の検針日が不明なら空欄にし、確認後に保存してください。</p>
   <form method="post" action="<?= html($path) ?>" class="fields" data-utility>

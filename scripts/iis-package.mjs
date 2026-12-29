@@ -28,6 +28,7 @@ const sources = [
   'migrations/0006_master_fields.sql', 'public/assets/fields.js',
   'src/masters.php', 'src/master-settings.php', 'src/fields.php', 'src/sharing.php',
   'src/utility-month.php', 'src/utility-contracts.php', 'templates/utility.php', 'migrations/0017_utility_contracts.sql',
+  'src/utility-records.php', 'migrations/0019_utility_records.sql',
   'templates/master-settings.php', 'templates/fields.php', 'templates/fields-form.php',
   'templates/fields-detail.php', 'templates/field-history.php', 'templates/sharing.php',
   'templates/inspection-coverage.php',
