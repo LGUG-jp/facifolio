@@ -73,6 +73,13 @@ try {
   const list = await request(page)
   check(list.body.includes(png.name) && list.body.includes('file=thumbnail') && list.body.includes('file=original')
     && !list.body.includes(old) && !list.body.includes(storage), '一覧には原本と縮小画像への経路だけを表示')
+  const ledger = 'parks&department_id=1&id=1'
+  const gallery = (await request(ledger)).body
+  check(gallery.includes(png.name) && gallery.includes(`attachment_id=${id}&amp;revision=1&amp;file=thumbnail`)
+    && !gallery.includes(old) && !gallery.includes(storage) && !(await request('parks&department_id=1&id=2')).body.includes(png.name),
+    '同じ所管でも選択した公園の現行画像だけを台帳に表示')
+  check((await request(page + '&layout=11-40-ledger-attachments')).body.includes('layout=11-40-ledger-attachments#detail'),
+    '添付管理から写真・図面タブへ戻る')
   const full = await request(original)
   const thumb = await request(thumbnail)
   check(full.status === 200 && full.headers.get('content-disposition').startsWith('attachment')
@@ -108,6 +115,8 @@ try {
     sql(`INSERT INTO feature_limits VALUES ('park','${feature}',1)`)
     check((await request(page)).status === 404 && (await request(original)).status === 404
       && (await request(thumbnail)).status === 404, `機能停止後の閲覧拒否 ${feature}`)
+    const limited = (await request(ledger)).body
+    check(!limited.includes(png.name) && !limited.includes('file=thumbnail'), '利用停止時は台帳にも写真を表示しない')
     await post(404, replace, jpg)
     await post(404, first, png)
     sql(`DELETE FROM feature_limits WHERE feature='${feature}'`)
@@ -140,6 +149,9 @@ try {
   const current = stored(id, 2)
   check((await request(`${original}&revision=1`)).status === 409 && (await request(`${thumbnail}&revision=1`)).status === 409,
     '旧版の一覧リンクから新版を配信しない')
+  const updated = (await other(ledger)).body
+  check(updated.includes(jpg.name) && !updated.includes(png.name) && updated.includes('revision=2&amp;file=thumbnail'),
+    '閲覧者の写真タブも最新の版だけを表示')
   const replaced = files()
   await post(409, remove)
   await post(409, change('replace', 1), png)
@@ -153,6 +165,7 @@ try {
     && !(await request(page)).body.includes(jpg.name) && (await request(`${page}&deleted=1`)).body.includes(jpg.name)
     && (await request(original)).status === 404 && (await request(thumbnail)).status === 404, '論理削除後は通常一覧と直接取得から除外')
   assert.deepEqual(files(), replaced)
+  check(!(await request(ledger + '&deleted=1')).body.includes(jpg.name), '復元権限があっても台帳には削除済みを出さない')
   const restore = change('restore', 3)
   sql('DELETE FROM attachment_delete_grants')
   await post(404, first, png)
@@ -171,6 +184,9 @@ try {
   const plan = create('drawing')
   await post(303, plan, pdf)
   const planId = sql(`SELECT attachment_id FROM attachment_receipts WHERE request_key='${plan.key}'`)
+  const plans = (await request(ledger)).body
+  check(plans.includes(`attachment_id=${planId}&amp;revision=1&amp;file=original`)
+    && !plans.includes(`attachment_id=${planId}&amp;revision=1&amp;file=thumbnail`), '台帳のPDF図面は原本へのリンクのみ')
   const download = await request(`${page}&attachment_id=${planId}&file=original`)
   check(download.headers.get('content-type') === pdf.type && download.body.equals(pdf.bytes)
     && (await request(`${page}&attachment_id=${planId}&file=thumbnail`)).status === 404, 'PDF 図面は原本だけ配信')

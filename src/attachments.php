@@ -28,18 +28,24 @@ function attachmentRecord(PDO $db, int $park, int $id, bool $allowDeleted = fals
   return $query->fetch() ?: throw new HttpError(404, '対象が見つかりません。');
 }
 
+// 呼出元で閲覧を許可した公園の現行版だけを返す。削除済みは復元権限を確認した管理画面に限る。
+function attachmentRows(PDO $db, int $park, bool $deleted): array
+{
+  $query = $db->prepare('SELECT a.id,a.attachment_kind,a.version,a.current_revision,a.deleted_at,a.delete_reason,
+      v.original_filename,v.mime_type,v.size_bytes,v.created_at
+    FROM attachments a JOIN attachment_versions v ON v.attachment_id=a.id AND v.revision=a.current_revision
+    WHERE a.facility_id=? AND a.deleted_at IS ' . ($deleted ? 'NOT NULL' : 'NULL') . ' ORDER BY a.id DESC');
+  $query->execute([$park]);
+  return $query->fetchAll();
+}
+
 function attachmentPage(PDO $db, array &$view, array $input): void
 {
   $context = attachmentContext($db, $view['user']['id'], $input);
   $deleted = ($input['deleted'] ?? '') === '1';
   if ($deleted && !$context['remove']) throw new HttpError(403, '削除済みの添付を確認する権限がありません。');
-  $query = $db->prepare('SELECT a.id,a.attachment_kind,a.version,a.current_revision,a.deleted_at,a.delete_reason,
-      v.original_filename,v.mime_type,v.size_bytes,v.created_at
-    FROM attachments a JOIN attachment_versions v ON v.attachment_id=a.id AND v.revision=a.current_revision
-    WHERE a.facility_id=? AND a.deleted_at IS ' . ($deleted ? 'NOT NULL' : 'NULL') . ' ORDER BY a.id DESC');
-  $query->execute([$context['park']['id']]);
   $view['attachments'] = $context + parkLedgerReturn($input, $context['park']['department_id']) + [
-    'rows' => $query->fetchAll(), 'deleted' => $deleted, 'limits' => attachmentLimits($db),
+    'rows' => attachmentRows($db, $context['park']['id'], $deleted), 'deleted' => $deleted, 'limits' => attachmentLimits($db),
     'saved' => $_SESSION['attachment_saved'] ?? null,
   ];
   unset($_SESSION['attachment_saved']);

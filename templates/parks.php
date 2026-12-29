@@ -228,6 +228,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       }
       if (!empty($v['repairRole'])) $tabs['repair'] = '修繕';
       if (!empty($v['utilityAvailable'])) $tabs['utility'] = '光熱費';
+      if (isset($v['attachmentRows'])) $tabs['attachments'] = '写真・図面';
       ?>
       <div class="detail-heading">
         <svg class="record-scene" aria-hidden="true" viewBox="0 0 132 72"><use href="/assets/icons/ui.svg#scene-<?= html($domain) ?>"/></svg>
@@ -284,16 +285,11 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           <?php if ($v['inspectionRole']): ?><small>稼働中の設備のみ · 全期間の最新点検結果</small><?php endif ?>
         </div>
       <?php endif ?>
-      <?php if (($v['canCreate'] && $selected['status'] !== 'retired') || !empty($v['attachmentsAvailable'])): ?>
+      <?php if ($v['canCreate'] && $selected['status'] !== 'retired'): ?>
         <div class="actions">
-          <?php if ($v['canCreate'] && $selected['status'] !== 'retired'): ?>
-            <a class="button" href="<?= html('/?page=' . $editPage . $inspectionScope) ?>"><?= html($labelDomain) ?>名・属性を編集</a>
-            <?php if ($domain === 'park'): ?>
-              <a class="button secondary" href="<?= html('/?page=fields' . $inspectionScope) ?>">分類と追加項目を編集</a>
-            <?php endif ?>
-          <?php endif ?>
-          <?php if (!empty($v['attachmentsAvailable'])): ?>
-            <a class="button secondary" href="<?= html('/?page=attachments' . $inspectionScope) ?>">写真・図面</a>
+          <a class="button" href="<?= html('/?page=' . $editPage . $inspectionScope) ?>"><?= html($labelDomain) ?>名・属性を編集</a>
+          <?php if ($domain === 'park'): ?>
+            <a class="button secondary" href="<?= html('/?page=fields' . $inspectionScope) ?>">分類と追加項目を編集</a>
           <?php endif ?>
         </div>
       <?php endif ?>
@@ -363,6 +359,48 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <?php if (isset($tabs['utility'])): ?>
         <div id="panel-utility" class="actions">
           <a class="button secondary" href="<?= html('/?page=utility&domain=' . $domain . $inspectionScope) ?>">光熱費の契約</a>
+        </div>
+      <?php endif ?>
+      <?php if (isset($tabs['attachments'])): ?>
+        <div id="panel-attachments">
+          <div class="actions">
+            <h2>写真・図面（<?= count($v['attachmentRows']) ?>件）</h2>
+            <a class="button secondary" href="<?= html('/?page=attachments' . $inspectionScope) ?>"><?= $v['canCreate'] && $selected['status'] !== 'retired' ? '添付を登録・管理' : '添付の詳細一覧' ?></a>
+          </div>
+          <?php if (!$v['attachmentRows']): ?>
+            <p class="empty">この公園には写真・図面が登録されていません。</p>
+          <?php else: ?>
+            <ul class="attachment-gallery">
+            <?php foreach ($v['attachmentRows'] as $file):
+              $base = '/?page=attachments&department_id=' . $v['departmentId'] . '&id=' . $selected['id']
+                . '&attachment_id=' . $file['id'] . '&revision=' . $file['current_revision'];
+              $title = ATTACHMENT_KINDS[$file['attachment_kind']] . ' ID ' . $file['id'] . '（第' . $file['current_revision'] . '版）';
+              ?>
+              <li>
+                <?php if ($file['mime_type'] === 'application/pdf'): ?>
+                  <div class="drawing-pdf">PDF 図面</div>
+                <?php else: ?>
+                  <button type="button" class="secondary open-preview" aria-haspopup="dialog" aria-label="<?= html($title . 'の縮小画像を拡大表示') ?>">
+                    <img loading="lazy" alt="縮小画像" src="<?= html($base . '&file=thumbnail') ?>">
+                    <span>拡大表示</span>
+                  </button>
+                <?php endif ?>
+                <strong><?= html($title) ?></strong>
+                <span><?= html($file['original_filename']) ?></span>
+                <a data-original href="<?= html($base . '&file=original') ?>" aria-label="<?= html($title . 'の原本をダウンロード') ?>">原本をダウンロード</a>
+              </li>
+            <?php endforeach ?>
+            </ul>
+            <dialog id="photo-preview" class="ledger-dialog" aria-labelledby="preview-title">
+              <div class="dialog-bar">
+                <h2 id="preview-title"></h2>
+                <form method="dialog"><button class="secondary" autofocus>閉じる</button></form>
+              </div>
+              <p role="status"></p>
+              <div class="preview-image"></div>
+              <p>縮小画像です。細部は原本で確認してください。</p>
+            </dialog>
+          <?php endif ?>
         </div>
       <?php endif ?>
     <?php else: ?>
