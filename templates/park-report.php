@@ -47,6 +47,7 @@ $labels = $report['labels'];
   <?php endif ?>
   <h2>帳票用CSVを出力</h2>
   <p>UTF-8（BOMなし）、改行はCRLFです。先頭のゼロを残すには、表計算ソフトの取込時に管理番号を文字列に指定してください。式に見える文字列や予約語などには先頭に「'」を付けます。</p>
+  <p>選択項目は「名称（選択肢ID 番号）」で出力します。公園のCSV更新に使う場合は、名称ではなく選択肢IDの番号だけを指定してください。</p>
   <label>出力目的（必須）<input id="purpose" name="purpose" value="<?= html($input['purpose'] ?? '') ?>" maxlength="100" required aria-describedby="purpose-note"></label>
   <p id="purpose-note">目的は監査記録に残ります。個人名や秘密情報は記入しないでください。</p>
   <button type="submit" name="action" value="export">この列順でCSVをダウンロード</button>

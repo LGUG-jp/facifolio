@@ -104,7 +104,8 @@ function parkReportValue(array $field, ?array $value): string
   if (!$value) return '';
   if ($value['value_state'] === 'unknown') return '不明';
   if ($value['value_state'] === 'none') return 'なし';
-  $raw = $value['option_label'] ?? $value['value_raw'] ?? '';
+  $raw = $value['option_id'] === null ? $value['value_raw']
+    : $value['option_label'] . '（選択肢ID ' . $value['option_id'] . '）';
   if (in_array($field['data_type'], ['integer', 'number'], true) && preg_match('/\A-[0-9]+(?:\.[0-9]+)?\z/', $raw)) {
     return $raw;
   }
@@ -118,7 +119,7 @@ function parkReportFile(PDO $db, array $state, array $rows, array $columns)
     if (fputcsv($file, $cells, ',', '"', '', "\r\n") === false) throw new RuntimeException('CSV 作成に失敗しました。');
   };
   $write(array_map('parkReportText', array_values($columns)));
-  $values = $db->prepare('SELECT v.field_id,v.value_state,v.value_raw,o.label AS option_label
+  $values = $db->prepare('SELECT v.field_id,v.value_state,v.value_raw,v.option_id,o.label AS option_label
     FROM custom_field_values v LEFT JOIN custom_field_options o ON o.field_id=v.field_id AND o.id=v.option_id
     WHERE v.facility_id=?');
   foreach ($rows as $id => $_) {
@@ -139,12 +140,23 @@ function parkReportFile(PDO $db, array $state, array $rows, array $columns)
   return $file;
 }
 
-// 挿入が例外を出さずに無視された場合も、同じトランザクションを取り消す。
-function parkReportAudit(PDO $db, int $user, string $action, int $unit, array $details): void
+function parkReportPage(PDO $db, int $user, array $input, array &$view): void
 {
-  audit($db, $user, $action, $unit, $details);
-  if ((int) $db->query('SELECT changes()')->fetchColumn() !== 1) {
-    throw new RuntimeException('帳票CSVの監査記録を保存できませんでした。');
+  $report = parkReportState($db, $user, $input);
+  $view['report'] = $report;
+  if (!isset($input['saved'])) return;
+
+  // 再読込や別タブで選択が復元できなくても、全件出力へ切り替えない。
+  $view['input'] = ['scope' => 'selected', 'revision' => $report['revision']];
+  $saved = $_SESSION['parkReportSaved'] ?? null;
+  if (!$saved || $saved['key'] !== $input['saved'] || $saved['unit'] !== $report['unit'] || $saved['user'] !== $user) return;
+  unset($_SESSION['parkReportSaved']);
+  $view['reportSaved'] = true;
+  $view['input']['scope'] = $saved['scope'];
+  $view['input']['purpose'] = $saved['purpose'];
+  foreach ($report['parks'] as $park) {
+    $key = 'row_' . $park['id'];
+    if (isset($saved['rows'][$key])) $view['input'][$key] = '1';
   }
 }
 
@@ -166,22 +178,30 @@ function parkReportPost(PDO $db, array $input, array &$view): never
         ON CONFLICT(user_id,department_id) DO UPDATE SET columns_json=excluded.columns_json, revision=excluded.revision');
       $save->execute([$user, $unit, json_encode($columns, JSON_THROW_ON_ERROR), newKey()]);
       if ($save->rowCount() !== 1) throw new RuntimeException('列設定を保存できませんでした。');
-      parkReportAudit($db, $user, 'park.report_columns', $unit, $details);
+      audit($db, $user, 'park.report_columns', $unit, $details);
       return null;
     }
     if (($input['action'] ?? '') !== 'export') throw new HttpError(422, '操作を選び直してください。');
     $purpose = textField($input, 'purpose', '出力目的');
     $rows = parkReportRows($state['parks'], $input);
     $file = parkReportFile($db, $state, $rows, $columns);
-    parkReportAudit($db, $user, 'park.report_export', $unit, $details + [
+    audit($db, $user, 'park.report_export', $unit, $details + [
       'scope' => $input['scope'], 'count' => count($rows), 'purpose' => $purpose, 'ids' => array_keys($rows),
     ]);
     return $file;
   });
   if ($file === null) {
-    $back = parkLedgerReturn($input, positiveId($input['department_id']))['back'];
-    $_SESSION['parkReportSaved'] = $back['department_id'];
-    redirectTo('park-report' . ledgerSuffix($back));
+    $rows = [];
+    foreach ($input as $key => $_) {
+      if (str_starts_with((string) $key, 'row_')) $rows[$key] = true;
+    }
+    $saved = newKey();
+    $_SESSION['parkReportSaved'] = [
+      'key' => $saved, 'unit' => $view['report']['unit'], 'user' => $view['user']['id'],
+      'scope' => !$rows && ($input['scope'] ?? '') === 'all' ? 'all' : 'selected',
+      'rows' => $rows, 'purpose' => $input['purpose'] ?? '',
+    ];
+    redirectTo('park-report' . ledgerSuffix($view['report']['back'] + ['saved' => $saved]));
   }
   header('Content-Type: text/csv; charset=UTF-8');
   header('Content-Disposition: attachment; filename="parks.csv"');

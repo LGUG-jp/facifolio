@@ -227,9 +227,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   if ($page === 'park-report') {
     if (($_GET['domain'] ?? 'park') !== 'park') throw new HttpError(404, '対象が見つかりません。');
     if ($post) parkReportPost($db, $_POST, $view);
-    $view['report'] = parkReportState($db, $user['id'], $_GET);
-    $view['reportSaved'] = ($_SESSION['parkReportSaved'] ?? null) === $view['report']['unit'];
-    unset($_SESSION['parkReportSaved']);
+    parkReportPage($db, $user['id'], $_GET, $view);
     return $page;
   }
   if ($page === 'park-csv') {

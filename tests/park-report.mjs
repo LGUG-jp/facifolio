@@ -34,7 +34,10 @@ try {
       (23,'bench','facility','ベンチ数','integer','extended'),
       (31,'sign','facility','旧案内板','text','extended'),
       (45,'other','facility','別名札','text','standard'),
-      (46,'hidden','equipment','設備専用','text','standard');
+      (46,'hidden','equipment','設備専用','text','standard'),
+      (47,'class','facility','区分','select','standard');
+    INSERT INTO custom_field_options(id,field_id,label) VALUES (1,47,'2'),(2,47,'別の区分');
+    INSERT INTO custom_field_values(facility_id,field_id,value_state,option_id) VALUES (101,47,'entered',1);
     UPDATE custom_field_definitions SET target_type_id=1 WHERE id=31;
     INSERT INTO custom_field_values(facility_id,field_id,value_state,value_raw) VALUES
       (101,23,'entered','0'),(101,31,'entered','東口, "緑"'),(101,45,'entered','別の値'),
@@ -49,8 +52,13 @@ try {
     order_field_31: '2', heading_field_31: '@案内', order_management_no: '1', heading_management_no: '番号',
     order_field_23: '3', heading_field_23: '台数', revision: '', action: 'export' }
   const post = (patch = {}) => request('park-report', { ...input, ...patch })
-  const saved = await post({ action: 'save' })
-  check(saved.status === 303 && (await request(saved.location.slice('/?page='.length))).body.includes('列設定を保存しました'), '列設定を保存')
+  const saved = await post({ action: 'save', scope: 'selected', row_101: '1' })
+  const savedPage = saved.location.slice('/?page='.length)
+  const resumed = (await request(savedPage)).body
+  check(saved.status === 303 && resumed.includes('列設定を保存しました'), '列設定を保存')
+  check(resumed.includes('value="selected" checked') && resumed.includes('name="row_101" value="1" checked')
+    && !resumed.includes('name="row_205" value="1" checked') && resumed.includes('value="架空帳票"'), '列保存後も出力対象と目的を保持')
+  check((await request(savedPage)).body.includes('value="selected" checked'), '再読込で選択が消えても全件出力に戻らない')
   check(!(await request(url + '&saved=1')).body.includes('列設定を保存しました'), 'URLだけで保存成功を表示しない')
   const conflict = await post({ action: 'save', heading_field_31: '競合した見出し' })
   check(conflict.status === 409 && conflict.body.includes('競合した見出し') && !conflict.body.includes('value="save"'), '古い設定で上書きせず入力を保持')
@@ -74,6 +82,8 @@ try {
   const audit = JSON.parse(sql("SELECT details FROM audit_events WHERE action='park.report_export' ORDER BY id DESC LIMIT 1"))
   check(audit.count === 1 && audit.scope === 'selected' && audit.ids.join() === '101' && audit.department_id === 1
     && audit.purpose === '架空帳票' && !JSON.stringify(audit).includes('東口'), '返却前に範囲・目的・件数を監査')
+  const choice = await post({ scope: 'selected', row_101: '1', order_field_47: '4', heading_field_47: '区分' })
+  check(choice.status === 200 && choice.body.endsWith(',"2（選択肢ID 1）"\r\n'), '数字の選択肢名と別の選択肢のIDを混同しない')
   sql("UPDATE custom_field_values SET value_raw='-10' WHERE field_id IN (23,31)")
   check((await post()).body.includes("0012,'-10,-10"), '文字列と数値の負数')
   for (const [literal, safe] of [["'文字", "''文字"], ['__CLEAR__', "'__CLEAR__"], ['なし', "'なし"], ['不明', "'不明"], ['+2', "'+2"]]) {
@@ -94,11 +104,18 @@ try {
   const stale = retry.body.match(/name="revision" value="([^"]*)"/)?.[1]
   check(stale === '' && (await post({ action: 'save', revision: stale })).status === 409, '入力エラー後も旧版で他画面を上書きしない')
   check((await viewer(url)).status === 403, '閲覧者は初期許可なし')
+  const skipGrant = "CREATE TRIGGER skip_grant BEFORE INSERT ON audit_events WHEN NEW.action='park.report_grant' BEGIN SELECT RAISE(IGNORE); END"
+  sql(skipGrant)
+  check((await grant('1')).status === 500 && (await viewer(url)).status === 403, '監査されない許可を取り消す')
+  sql('DROP TRIGGER skip_grant')
   check((await grant('1')).status === 303, '管理者が本人以外に追加許可')
   const permitted = await viewer(url)
   const viewerPost = action => viewer('park-report', { ...input, csrf: hidden(permitted.body, 'csrf'), action })
   check(permitted.status === 200 && (await viewerPost('save')).status === 303, '許可後に設定保存')
   check((await viewerPost('export')).body.startsWith(header), '許可した閲覧者だけ出力')
+  sql(skipGrant)
+  check((await grant('0')).status === 500 && (await viewer(url)).status === 200, '監査されない解除を取り消す')
+  sql('DROP TRIGGER skip_grant')
   check((await grant('0')).status === 303 && (await viewerPost('export')).status === 403, '許可解除後の再利用を拒否')
   check((await viewerPost('save')).status === 403, '解除後は設定も保存不可')
   sql("INSERT INTO feature_limits VALUES ('park','ledger',1)")
