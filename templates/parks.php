@@ -83,10 +83,14 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <a href="/?page=history&amp;<?= html(http_build_query([
         'domain' => $domain, 'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
       ] + $v['backFilters'], '', '&', PHP_QUERY_RFC3986)) ?>">年度別登録履歴</a>
-      <?php if (!empty($v['utilityBatch'])): ?>
-        <a data-register href="/?page=utility-batch<?= html(ledgerSuffix([
+      <?php if (!empty($v['utilityAvailable'])): ?>
+        <?php $utilityScope = ledgerSuffix([
           'domain' => $domain, 'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
-        ] + $v['backFilters'])) ?>">光熱費の月次一括入力</a>
+        ] + $v['backFilters']); ?>
+        <?php if (!empty($v['utilityBatch'])): ?>
+          <a data-register href="/?page=utility-batch<?= html($utilityScope) ?>">光熱費の月次一括入力</a>
+        <?php endif ?>
+        <a data-register href="/?page=utility-summary<?= html($utilityScope) ?>">光熱費の年度集計・前年同月比較</a>
       <?php endif ?>
       <?php if (!empty($v['reportAvailable']) && !$error): ?>
         <a data-register href="/?page=<?= $domain ?>-report<?= html(ledgerSuffix([

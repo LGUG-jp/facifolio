@@ -1,0 +1,154 @@
+<?php
+declare(strict_types=1);
+
+$s = $v['utilitySummary'];
+$back = '/?page=' . $s['detail'];
+$invalid = static fn(string $field): string => $error?->field === $field
+  ? ' aria-invalid="true" aria-describedby="condition-error"' : '';
+$months = ['' => '表示しない'];
+foreach (UTILITY_FISCAL_MONTHS as $month) {
+  $months[$month] = $month . '月';
+}
+$choices = [
+  'utility_type' => ['料金種別', UTILITY_TYPES],
+  'category' => [$labelDomain . '種別', $s['categories']],
+  'month' => ['明細の月', $months],
+];
+?>
+<form method="get" action="/" class="search summary-search">
+  <?php foreach ($s['base'] as $name => $value): ?>
+    <input type="hidden" name="<?= html($name) ?>" value="<?= html($value) ?>">
+  <?php endforeach ?>
+  <label class="field">年度（必須）
+    <input name="year" id="year" inputmode="numeric" pattern="[0-9]{4}" size="6" required value="<?= html($s['year']) ?>"<?= $invalid('year') ?>>
+  </label>
+  <?php foreach ($choices as $name => [$label, $options]): ?>
+    <label class="field"><?= html($label) ?>
+      <select name="<?= html($name) ?>" id="<?= html($name) ?>"<?= $name === 'month' ? '' : ' required' ?><?= $invalid($name) ?>>
+        <?php if ($name !== 'month' && !isset($options[$s[$name]])): ?><option value="">選択してください</option><?php endif ?>
+        <?php foreach ($options as $key => $text): ?>
+          <option value="<?= html($key) ?>"<?= (string) $key === $s[$name] ? ' selected' : '' ?>><?= html($text) ?></option>
+        <?php endforeach ?>
+      </select>
+    </label>
+  <?php endforeach ?>
+  <button>集計する</button>
+  <a href="<?= html($back) ?>">台帳に戻る・所管を変更</a>
+</form>
+<?php if ($error !== null): ?>
+  <p id="condition-error"><?= html($error->getMessage()) ?></p>
+  <?php return;
+endif;
+
+$years = ['current' => (int) $s['year'], 'previous' => (int) $s['year'] - 1];
+$unit = $s['utility_type'] === 'electricity' ? 'kWh' : 'm³';
+$context = $s['department'] . ' ／ ' . UTILITY_TYPES[$s['utility_type']] . ' ／ ' . $s['categories'][$s['category']];
+$query = $s['base'] + ['year' => $s['year'], 'utility_type' => $s['utility_type'], 'category' => $s['category']];
+$metrics = ['amount_yen' => '料金（円）', 'usage_amount' => '使用量（' . $unit . '）'];
+?>
+<section class="utility-summary">
+  <h2>年度集計：<?= html($context) ?></h2>
+  <p>検針日が4月から翌3月までの判明分だけを合計します。表の「—」は値なし、0 は登録されたゼロです。検針日未確認の契約は当月の対象と確定していないため、種別ごとの集計には含めません。</p>
+  <?php foreach (['annual' => [0 => $s['totals']], 'monthly' => $s['months']] as $period => $groups):
+    $annual = $period === 'annual';
+    // 棒の尺度は年度計と月計で分け、月計は両年度の全月で共通にする。
+    $maxima = ['amount_yen' => 0, 'usage_amount' => 0];
+    foreach ($groups as $pair) {
+      foreach ($pair as $row) {
+        foreach ($metrics as $key => $label) {
+          $maxima[$key] = max($maxima[$key], (float) $row[$key]);
+        }
+      }
+    }
+    ?>
+    <?php if (!$annual): ?>
+      <h2 id="comparison" tabindex="-1">前年同月比較：<?= html($context) ?></h2>
+      <p>月を選ぶと両年度の明細を確認できます。棒の長さは料金・使用量それぞれの両年度の月別最大値を基準にしています。</p>
+    <?php endif ?>
+    <div class="inspection-table" role="region" aria-label="<?= $annual ? '年度計' : '月別比較' ?>" tabindex="0">
+      <table>
+        <caption>上段・塗りつぶし：<?= $years['current'] ?>年度 ／ 下段・白抜き：<?= $years['previous'] ?>年度</caption>
+        <thead><tr>
+          <?php if (!$annual): ?><th scope="col" class="month-link">明細</th><?php endif ?>
+          <th scope="col" class="period"><?= $annual ? '年度' : '検針年月' ?></th>
+          <?php foreach ($metrics as $label): ?><th scope="col" class="metric"><?= html($label) ?></th><?php endforeach ?>
+          <th scope="col">欠測理由・件数</th>
+        </tr></thead>
+        <?php foreach ($groups as $month => $pair): ?>
+          <tbody>
+          <?php foreach ($years as $series => $year):
+            $row = $pair[$series];
+            $ym = $annual ? null : sprintf('%04d-%02d', $year + ($month < 4 ? 1 : 0), $month);
+            ?>
+            <tr>
+              <?php if (!$annual && $series === 'current'):
+                $url = '/?' . http_build_query($query + ['month' => $month], '', '&', PHP_QUERY_RFC3986) . '#details'; ?>
+                <th scope="rowgroup" rowspan="2"><a id="month-<?= $month ?>" href="<?= html($url) ?>"><?= $month ?>月明細</a></th>
+              <?php endif ?>
+              <th scope="row"><?= $annual ? $year . '年度' : html($ym) ?></th>
+              <?php foreach ($metrics as $key => $label): ?>
+                <td class="metric">
+                  <span data-<?= $annual ? 'year' : 'ym' ?>="<?= $annual ? $year : html($ym) ?>" data-metric="<?= html($key) ?>"><?= html($row[$key] ?? '—') ?></span>
+                  <?php if ((float) $row[$key] > 0): ?>
+                    <svg aria-hidden="true" focusable="false"><rect width="<?= (float) $row[$key] / $maxima[$key] * 100 ?>%" height="100%"/></svg>
+                  <?php endif ?>
+                </td>
+              <?php endforeach ?>
+              <td>
+                <?php if (!$row['reasons']): ?>
+                  <?= $row['amount_yen'] === null && $row['usage_amount'] === null ? '対象なし' : 'なし' ?>
+                <?php else: ?>
+                  <?php foreach ($row['reasons'] as $reason => $count): ?>
+                    <span class="reason"><?= html($reason) ?> <?= html($count) ?>件</span>
+                  <?php endforeach ?>
+                <?php endif ?>
+              </td>
+            </tr>
+          <?php endforeach ?>
+          </tbody>
+        <?php endforeach ?>
+      </table>
+    </div>
+  <?php endforeach ?>
+  <?php if ($s['month'] !== ''):
+    $sources = ['historical' => '当時の履歴', 'confirmed' => '原資料確認', 'unknown' => '所管または種別が不明', 'estimated' => '最古の履歴から推定']; ?>
+    <h2 id="details" tabindex="-1"><?= html($s['month']) ?>月の明細：<?= html($context) ?></h2>
+    <?php if (!$s['details']): ?>
+      <p>両年度とも対象なし</p>
+    <?php else: ?>
+      <div class="inspection-table" role="region" aria-label="月別明細" tabindex="0">
+        <table>
+          <thead><tr>
+            <th scope="col" class="period">対象年月<br>検針日</th>
+            <th scope="col"><?= html($labelDomain) ?>名<br>台帳 ID</th>
+            <th scope="col">契約 ID<br>管理主体</th>
+            <th scope="col">当時の所管・種別<br>根拠</th>
+            <th scope="col">集計区分</th>
+            <th scope="col">状態</th>
+            <?php foreach ($metrics as $label): ?><th scope="col" class="metric"><?= html($label) ?></th><?php endforeach ?>
+          </tr></thead>
+          <tbody>
+          <?php foreach ($s['details'] as $row): ?>
+            <tr>
+              <th scope="row"><?= html($row['billing_ym']) ?><br><?= html($row['reading_date'] ?? '未確認') ?></th>
+              <td><?= html($row['facility_name']) ?><br>台帳 ID <?= html($row['facility_id']) ?></td>
+              <td>契約 ID <?= html($row['contract_id']) ?><br><?= html($row['manager']) ?></td>
+              <td><?= html($row['department_name_at_event'] ?? '所管不明') ?> ／ <?= html($row['type_name_at_event'] ?? ($row['type_unset_at_event'] ? '種別未設定' : '種別不明')) ?><br>
+                <?= html($row['snapshot_source'] === null ? '明細なし' : $sources[$row['snapshot_source']]) ?></td>
+              <td><?= html($row['category_label']) ?></td>
+              <td><?= html($row['usage_state'] === null ? ($row['reading_date'] === null ? '検針日未確認' : '明細未入力') : UTILITY_STATES[$row['usage_state']]) ?></td>
+              <td class="metric"><?= html($row['amount_yen'] ?? (in_array($row['usage_state'], ['measured', 'unknown'], true) ? '料金未入力' : '—')) ?></td>
+              <td class="metric"><?= html($row['usage_amount'] ?? '—') ?></td>
+            </tr>
+          <?php endforeach ?>
+          </tbody>
+        </table>
+      </div>
+    <?php endif ?>
+  <?php endif ?>
+  <div class="actions">
+    <?php if ($s['month'] !== ''): ?><a href="#month-<?= html($s['month']) ?>"><?= html($s['month']) ?>月の比較に戻る</a><?php endif ?>
+    <a href="#year">条件を変更</a>
+    <a href="<?= html($back) ?>">台帳に戻る</a>
+  </div>
+</section>

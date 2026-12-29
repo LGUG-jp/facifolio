@@ -1,0 +1,52 @@
+.summary-search .field:has(#category) { flex: 1 1 15rem; min-width: 0; }
+.summary-search select { width: 100%; min-width: 0; }
+.summary-search [aria-invalid=true]:focus-visible { outline-color: var(--color-focus-ring); }
+#condition-error { color: var(--color-danger-fg); }
+.utility-summary { display: grid; min-width: 0; gap: var(--space-2); }
+.utility-summary h2:not(:first-child) { margin-top: var(--space-4); }
+.utility-summary :is(h2, a) { scroll-margin-block: var(--space-4); }
+.utility-summary table {
+  table-layout: fixed;
+  min-width: 44rem;
+  font-variant-numeric: tabular-nums;
+}
+.utility-summary caption {
+  text-align: left;
+  padding-bottom: var(--space-2);
+  color: var(--color-text-secondary);
+}
+.utility-summary table :is(th, td) {
+  min-width: 0;
+  padding-inline: var(--space-2);
+}
+.utility-summary table .metric { text-align: right; }
+.utility-summary .period { width: 7rem; }
+.utility-summary .month-link { width: 6rem; }
+.utility-summary th a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control);
+}
+.utility-summary .reason { display: inline-block; margin-inline-end: var(--space-2); }
+.utility-summary svg {
+  display: block;
+  width: 100%;
+  height: var(--space-2);
+  margin-top: var(--space-1);
+  fill: var(--color-accent);
+}
+.utility-summary tr:nth-child(even) rect {
+  fill: none;
+  stroke: var(--color-text-secondary);
+  stroke-width: var(--ring);
+}
+@media print {
+  header, .skip, .summary-search, .utility-summary .actions { display: none; }
+  .sheet.inspections { display: block; width: 100%; margin: 0; border: none; padding: 0; }
+  .utility-summary, .utility-summary .inspection-table { display: block; overflow: visible; }
+  .utility-summary table { min-width: 0; font-size: var(--text-caption); }
+  .utility-summary :is(h2, caption) { break-after: avoid; }
+  .utility-summary tbody:has([rowspan]), .utility-summary tr { break-inside: avoid; }
+  .utility-summary svg { fill: currentColor; }
+  .utility-summary th a { color: inherit; text-decoration: none; }
+}
