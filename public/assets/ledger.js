@@ -8,7 +8,7 @@ const results = document.querySelector('.results')
 const list = results.querySelector('.result-list')
 const groups = results.querySelectorAll('[data-group]')
 const params = new URLSearchParams(location.search)
-const layout = params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)(?:-([a-z]+)(?:-([a-z]+))?)?$/)
+const layout = params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)(?:-([a-z]+)(?:-([a-z]+)(?:-(active|missing|repair))?)?)?$/)
 // 収納式ではリンクから戻っても本文を覆わない。広い画面の開閉は別に保持する。
 let expanded = !layout || layout[1] === '1'
 function syncMenu() {
@@ -75,10 +75,39 @@ if (tablist) {
   activate(tabs.find(tab => tab.id === 'tab-' + layout?.[6]) || tabs[0])
   tablist.hidden = false
 }
+const metrics = document.querySelector('.equipment-metrics')
+const equipmentFilter = document.querySelector('.equipment-filter')
+let equipmentScope = ''
+function filterEquipment(button) {
+  equipmentScope = button?.dataset.metric ?? ''
+  for (const row of document.querySelectorAll('.equipment')) {
+    row.hidden = Boolean(button) && (row.dataset.status !== 'active' ||
+      (equipmentScope === 'missing' && row.dataset.result !== 'missing') ||
+      (equipmentScope === 'repair' && row.dataset.result !== 'repair_needed'))
+  }
+  equipmentFilter.hidden = !button
+  if (button) equipmentFilter.querySelector('strong').textContent = button.getAttribute('aria-label')
+}
+if (metrics) {
+  metrics.hidden = false
+  for (const button of metrics.querySelectorAll('button')) {
+    button.onclick = () => {
+      filterEquipment(button)
+      document.querySelector('#tab-equipment').click()
+      equipmentFilter.querySelector('button').focus()
+    }
+    if (currentTab === 'equipment' && layout?.[7] === button.dataset.metric) filterEquipment(button)
+  }
+  equipmentFilter.querySelector('button').onclick = () => {
+    filterEquipment(null)
+    document.querySelector('#tab-equipment').focus()
+  }
+}
 function revealTarget(hash) {
   if (/^#equipment-\d+$/.test(hash)) {
     const equipment = document.querySelector(hash)
     if (!equipment) return
+    if (equipment.hidden) filterEquipment(null)
     document.querySelector('#tab-equipment')?.click()
     equipment.open = true
     equipment.scrollIntoView({ block: 'nearest' })
@@ -154,6 +183,7 @@ function withLayout(url, keepTab = true) {
   const section = nav.querySelector('details[open]')
   state += '-' + (section?.dataset.section ?? 'none')
   if (keepTab && currentTab && currentTab !== 'basic') state += '-' + currentTab
+  if (keepTab && currentTab === 'equipment' && equipmentScope) state += '-' + equipmentScope
   url.searchParams.set('layout', state)
   return url
 }

@@ -80,9 +80,13 @@ function equipmentYears(?string $installed, ?string $until): ?int
 }
 
 // 親公園は findPark で照合済み。移設の両端も同じ閲覧範囲に絞り、範囲外の参照は返さない。
-function parkEquipment(PDO $db, int $department, int $id): array
+function parkEquipment(PDO $db, int $department, int $id, bool $inspection): array
 {
-  $query = $db->prepare("SELECT e.id, e.type_master_id, e.name, e.management_no, e.quantity, e.installed_on, e.note,
+  // 所管の点検率と同じく、期間指定なしで対象ごとの最終結果を採る。
+  $latest = $inspection ? "(SELECT i.result_code FROM inspections i
+    WHERE i.facility_id=e.facility_id AND i.equipment_id=e.id AND i.record_status='active'
+    ORDER BY i.inspected_on DESC,i.id DESC LIMIT 1) AS latest_result," : '';
+  $query = $db->prepare("SELECT $latest e.id, e.type_master_id, e.name, e.management_no, e.quantity, e.installed_on, e.note,
       e.registration_kind, e.transferred_on, e.status, e.retired_on,
       m.name AS type_name, m.active, m.transfer_rule,
       NOT EXISTS (SELECT 1 FROM master_hidden h WHERE h.master_id = m.id AND h.department_id = ?) AS visible,

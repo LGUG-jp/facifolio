@@ -110,8 +110,20 @@ try {
     ...batch, key: hidden((await request(entry)).body, 'key'),
   })).body)
   check(staleType.latest.errors[0].current.type_name === 'すべり台', '競合時に先行登録者が設定した遊具種別を表示')
-  const second = await payload(request, [1, 0, 11], { type: '4' })
+  const second = changeRow(await payload(request, [1, 0, 11], { type: '4' }), 2, { result: 'repair_needed' })
   check((await post(request, second)).status === 200 && (await save(second)).status === 200 && count() === 11, '同日の複数回・公園・他設備')
+  const overview = (await viewer('parks' + scope)).body
+  check(overview.includes('稼働中の設備 11件を表示') && overview.includes('未点検 2件を表示')
+    && overview.includes('直近で要修繕 1件を表示'), '設備の台帳件数だけを数え、数量、公園全体、同日再点検を重複加算しない')
+  sql("UPDATE inspections SET result_code='repair_needed' WHERE id=1")
+  check((await viewer('parks' + scope)).body.includes('直近で要修繕 1件を表示'), '同日の再点検で正常なら当初の要修繕を数えない')
+  sql("UPDATE inspections SET record_status='void' WHERE equipment_id=11")
+  const afterVoid = (await viewer('parks' + scope)).body
+  check(afterVoid.includes('直近で要修繕 0件を表示') && afterVoid.includes('未点検 3件を表示'), '取消後の設備を未点検に戻す')
+  sql("UPDATE inspections SET result_code='observe' WHERE id=1")
+  sql("UPDATE inspections SET record_status='active' WHERE equipment_id=11")
+  const restored = await viewer(history + '&layout=11-220-ledger-equipment-repair')
+  check(restored.body.includes('layout=11-220-ledger-equipment-repair#detail'), '点検履歴から要修繕の絞り込みに戻れる')
   const summary = (await request(history)).body
   check(summary.includes('8 / 10件（80%）') && summary.includes('公園全体　1 / 1件') && summary.includes('その他の設備　1 / 1件')
     && summary.indexOf('異常なし') < summary.indexOf('要経過観察'), '最新と履歴、対象別の重複排除')
@@ -177,6 +189,7 @@ try {
   check((await save(old)).error === 'DELETED_CONFLICT' && count() === 12, '保存前の移設で取消')
   check((await request(history + '&target=1')).body.includes('点検履歴（2件）')
     && (await request('inspection-history&department_id=1&id=2&target=13')).body.includes('点検履歴（0件）'), '過去の所属を維持')
+  check((await viewer('parks' + scope)).body.includes('稼働中の設備 10件を表示'), '移設元の撤去済み設備を概要から除外')
   const retired = (await request(play + '&status=retired&show=all')).body
   check(retired.includes('設備名1（設備ID 1）') && retired.includes('1 / 1件')
     && (await request(play + '&status=active')).body.includes('遊具の未点検（3件）'), '撤去済みの履歴は旧公園で集計し移設後の新しい個体を未点検とする')
@@ -287,6 +300,8 @@ try {
     sql(`INSERT INTO feature_limits VALUES ('park','inspection',${department})`)
     const ledger = await request('parks' + scope)
     check(!ledger.body.includes('inspection-coverage') && (await viewer(coverage)).status === 404, '点検停止中は集計の入口も直接参照も不可')
+    check(!ledger.body.includes('直近で要修繕') && !ledger.body.includes('未点検')
+      && !ledger.body.includes('repair_needed'), '点検停止時は台帳概要にも設備行にも結果を出さない')
     check(ledger.status === 200 && !ledger.body.includes('点検を登録') && !ledger.body.includes('点検履歴')
       && (await request(entry)).status === 404 && (await viewer(history)).status === 404
       && (await request(history)).status === 404, `台帳の権限があっても点検停止中は登録画面・履歴を開けない ${department}`)

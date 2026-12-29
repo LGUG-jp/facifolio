@@ -230,7 +230,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       if (!empty($v['utilityAvailable'])) $tabs['utility'] = '光熱費';
       ?>
       <div class="detail-heading">
-        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-<?= html($domain) ?>"/></svg>
+        <svg class="record-scene" aria-hidden="true" viewBox="0 0 132 72"><use href="/assets/icons/ui.svg#scene-<?= html($domain) ?>"/></svg>
         <div class="record-title">
           <h3><?= html($selected['name']) ?></h3>
           <span class="record-state <?= html($selected['status']) ?>"><?= html(LEDGER_STATUSES[$selected['status']]) ?></span>
@@ -262,6 +262,28 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         </div>
       <?php endif ?>
       <div id="panel-basic">
+      <?php if (!empty($v['equipmentRows'])):
+        $metrics = ['active' => '稼働中の設備'];
+        if ($v['inspectionRole']) $metrics += ['missing' => '未点検', 'repair' => '直近で要修繕'];
+        $counts = array_fill_keys(array_keys($metrics), 0);
+        foreach ($v['equipmentRows'] as $item) {
+          if ($item['status'] !== 'active') continue;
+          ++$counts['active'];
+          if (!$v['inspectionRole']) continue;
+          if ($item['latest_result'] === null) ++$counts['missing'];
+          if ($item['latest_result'] === 'repair_needed') ++$counts['repair'];
+        }
+        ?>
+        <div class="equipment-metrics" hidden>
+          <?php foreach ($metrics as $key => $label): ?>
+            <button type="button" class="secondary" data-metric="<?= $key ?>" aria-controls="panel-equipment"
+              aria-label="<?= $label ?> <?= $counts[$key] ?>件を表示">
+              <?= $label ?><strong><?= $counts[$key] ?></strong>
+            </button>
+          <?php endforeach ?>
+          <?php if ($v['inspectionRole']): ?><small>稼働中の設備のみ · 全期間の最新点検結果</small><?php endif ?>
+        </div>
+      <?php endif ?>
       <?php if (($v['canCreate'] && $selected['status'] !== 'retired') || !empty($v['attachmentsAvailable'])): ?>
         <div class="actions">
           <?php if ($v['canCreate'] && $selected['status'] !== 'retired'): ?>
@@ -299,12 +321,14 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           <?php $entity = 'facility'; $row = $selected; require __DIR__ . '/fields-detail.php' ?>
         </dl>
       <?php endif ?>
-      <h4>台帳管理情報</h4>
+      <details class="record-admin">
+      <summary>台帳管理情報</summary>
       <dl class="record-facts">
         <div><dt>台帳ID</dt><dd><code><?= html($selected['id']) ?></code></dd></div>
         <div><dt>版</dt><dd><?= html($selected['version']) ?></dd></div>
         <div><dt>登録日時</dt><dd><time datetime="<?= html($selected['created_at']) ?>"><?= html((new DateTimeImmutable($selected['created_at']))->format('Y年n月j日 H:i:s')) ?></time></dd></div>
       </dl>
+      </details>
       </div>
       <?php if (isset($tabs['equipment'])): ?>
         <div id="panel-equipment"><?php require __DIR__ . '/equipment-list.php' ?></div>
@@ -343,7 +367,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <?php endif ?>
     <?php else: ?>
       <div class="record-prompt">
-        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-<?= html($domain) ?>"/></svg>
+        <svg class="record-scene" aria-hidden="true" viewBox="0 0 132 72"><use href="/assets/icons/ui.svg#scene-<?= html($domain) ?>"/></svg>
         <?php if ($error || (!$v['parks'] && ($v['q'] !== '' || $filters))): ?>
           <h3>検索条件を見直してください</h3>
           <a href="#q">検索欄へ戻る</a>

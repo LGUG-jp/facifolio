@@ -46,7 +46,7 @@ foreach ($equipment['fieldForm']['definitions'] as $id => $d) {
   <div id="notice" class="alert" role="alert" tabindex="-1" hidden>
     <p id="problem"></p>
     <a id="jump" hidden></a>
-    <a id="lookup" href="<?= html($detail) ?>" target="_blank" rel="noopener" hidden>別のタブで公園詳細を確認</a>
+    <a id="lookup" href="/?page=<?= html($v['equipmentResult']) ?>#detail" target="_blank" rel="noopener" hidden>別のタブで公園詳細を確認</a>
     <button id="retry" type="button" hidden>同じ内容を再送</button>
     <div id="reauth" hidden>
       <a href="/?page=login" target="_blank" rel="noopener">別のタブで同じ職員としてログイン</a>
@@ -114,7 +114,7 @@ foreach ($equipment['fieldForm']['definitions'] as $id => $d) {
       </tr>
     </template>
     <div class="actions">
-      <a id="return" href="<?= html($detail) ?>">公園詳細に戻る</a>
+      <a href="<?= html($detail) ?>">公園詳細に戻る</a>
       <button id="preview" disabled>全件の登録内容を確認</button>
     </div>
   </form>

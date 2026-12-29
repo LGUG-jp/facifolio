@@ -421,14 +421,19 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $filters = ledgerFilters($input, 'back_');
     $view['backFilters'] = ledgerBackFilters($filters);
     $input = array_diff_key($input, $view['backFilters']);
-    $detail = static fn(int $parkId) => LEDGERS[$domain] . '&department_id=' . $department . '&id=' . $parkId
-      . ($q === '' ? '' : '&q=' . rawurlencode($q)) . ($view['layout'] === '' ? '' : '&layout=' . $view['layout'])
+    $detail = static fn(int $parkId, string $layout) => LEDGERS[$domain] . '&department_id=' . $department . '&id=' . $parkId
+      . ($q === '' ? '' : '&q=' . rawurlencode($q)) . ($layout === '' ? '' : '&layout=' . $layout)
       . ledgerSuffix($filters);
     $view['detail'] = $id === null
       ? LEDGERS[$domain] . '&department_id=' . $department
         . ($q === '' ? '' : '&q=' . rawurlencode($q)) . ($view['layout'] === '' ? '' : '&layout=' . $view['layout'])
         . ledgerSuffix($filters)
-      : $detail($id);
+      : $detail($id, $view['layout']);
+    if ($page === 'equipment' || $page === 'equipment-batch') {
+      // 登録・移設先の確認では新しい設備を隠さない。入力を破棄した場合だけ元の条件に戻す。
+      $resultLayout = preg_replace('/-equipment-[a-z]+\z/', '-equipment', $view['layout']);
+      $view['equipmentResult'] = $detail($id, $resultLayout);
+    }
     if ($page === 'work-log' || $page === 'work-history') {
       workPage($db, $view, $input, $post);
       return $page;
@@ -494,7 +499,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
         // 次画面の指定は登録内容ではない。同じキーでの再送時も登録は1回だけ。
         if ($continue) unset($input['continue']);
         $id = saveEquipment($db, $input);
-        $view['detail'] = $detail($id);
+        $view['detail'] = $detail($id, $resultLayout);
       } elseif ($page === 'fields') {
         saveLedgerFields($db, $input);
       } else {
@@ -504,7 +509,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       if ($continue) {
         $_SESSION['equipmentContinued'] = $id;
         $next = 'equipment&mode=new&' . http_build_query([
-          'department_id' => $department, 'id' => $id, 'q' => $q, 'layout' => $view['layout'],
+          'department_id' => $department, 'id' => $id, 'q' => $q, 'layout' => $resultLayout,
         ] + $view['backFilters'], '', '&', PHP_QUERY_RFC3986);
       } else {
         $_SESSION['updated'] = $id;
@@ -645,7 +650,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $view['attachmentsAvailable'] = $domain === 'park' && featureEnabled($db, $department, $domain, 'attachment');
     $view['favorite'] = ledgerFavorite($db, $user['id'], $department, $view['selected']['id']);
     if ($domain === 'park' && featureEnabled($db, $department, $domain, 'equipment')) {
-      $view['equipmentRows'] = parkEquipment($db, $department, $view['selected']['id']);
+      $view['equipmentRows'] = parkEquipment($db, $department, $view['selected']['id'], $view['inspectionRole'] !== null);
       $view['canMove'] = $view['canCreate'] && canTransferEquipment($db, $user['id'], $department);
     }
     loadLedgerDetails($db, $view);

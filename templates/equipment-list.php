@@ -6,6 +6,12 @@ $equipmentUrl = '/?page=equipment' . $equipmentScope . '&mode=';
 $today = substr(nowJst(), 0, 10);
 ?>
 <h2>設備（<?= count($v['equipmentRows']) ?>件）</h2>
+<?php if ($v['equipmentRows']): ?>
+  <div class="equipment-filter" hidden>
+    <strong></strong>
+    <button type="button" class="secondary">全設備を表示</button>
+  </div>
+<?php endif ?>
 <?php if ($v['canCreate'] && $selected['status'] !== 'retired'): ?>
   <div class="actions">
     <a class="button secondary" href="<?= html($equipmentUrl . 'incoming') ?>">移設元を記録せずに登録</a>
@@ -18,9 +24,13 @@ $today = substr(nowJst(), 0, 10);
   $retired = $row['status'] === 'retired';
   $years = equipmentYears($row['installed_on'], $retired ? $row['retired_on'] : $today);
   ?>
-  <details class="equipment" id="equipment-<?= html($row['id']) ?>">
+  <details class="equipment" id="equipment-<?= html($row['id']) ?>" data-status="<?= html($row['status']) ?>"
+    <?php if ($v['inspectionRole']): ?>data-result="<?= html($row['latest_result'] ?? 'missing') ?>"<?php endif ?>>
     <summary>
       <?= html($row['name']) ?> ／ <?= $retired ? '撤去済み' : '稼働中' ?>
+      <?php if ($v['inspectionRole'] && !$retired): ?>
+        ／ <?= html(INSPECTION_RESULTS[$row['latest_result']] ?? '未点検') ?>
+      <?php endif ?>
       <small><?= html($row['type_name']) ?><?= $row['active'] ? '' : '（種別無効）' ?> ／ 設備ID <?= html($row['id']) ?> ／ 管理番号 <?= html($row['management_no'] ?? '未登録') ?></small>
     </summary>
     <dl>

@@ -321,7 +321,7 @@ function setupBatch() {
     pending = null
     review.inert = true
     byId('progress').textContent = data.saved + '件を登録しました。'
-    location.replace(byId('return').href)
+    location.replace(byId('lookup').href)
   }
 
   byId('preview').disabled = false
