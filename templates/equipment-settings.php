@@ -26,7 +26,12 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
 ?>
 <a href="/?page=domains">利用領域に戻る</a>
 <?php if ($v['settingsSaved'] ?? false): ?>
-  <p class="success" role="status"><?= match ($page) { 'work-settings' => '作業日誌の権限', 'csv-settings' => '台帳のCSV新規登録・更新・出力権限', default => '設備設定' } ?>を保存しました。</p>
+  <p class="success" role="status"><?= match ($page) {
+    'work-settings' => '作業日誌の権限',
+    'csv-settings' => '台帳のCSV新規登録・更新・出力権限',
+    'utility-settings' => '光熱費の一括新規登録権限',
+    default => '設備設定',
+  } ?>を保存しました。</p>
 <?php endif ?>
 <p>変更する項目を開いて保存します。他の欄の入力は保存されません。</p>
 <?php if (isset($settings['targets']['grant'])): ?>
@@ -93,6 +98,8 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
 <p>表示した部署の既存の公園について、追加項目のCSV更新を許可します。新規登録や施設の更新は対象外です。</p>
 <?php elseif (in_array($action, ['park-report-grant', 'facility-report-grant'], true)): ?>
 <p>閲覧者に、表示した部署の<?= html(DOMAIN_NAMES[EQUIPMENT_GRANTS[$action]['domain'] ?? 'park']) ?>台帳からの帳票用CSV出力を許可します。編集できる職員は追加の許可なしで出力できます。</p>
+<?php elseif (EQUIPMENT_GRANTS[$action]['feature'] === 'utility'): ?>
+<p>表示した部署が所管する<?= html(DOMAIN_NAMES[EQUIPMENT_GRANTS[$action]['domain'] ?? 'park']) ?>の光熱費を月ごとに表から一括登録できます。個別入力の権限や原資料確認の資格は変わりません。</p>
 <?php elseif ($action === 'work-batch-grant'): ?>
 <p>表示した部署の公園で日誌の表入力と複数セルの貼り付けを許可します。</p>
 <?php elseif ($action === 'work-correction-grant'): ?>

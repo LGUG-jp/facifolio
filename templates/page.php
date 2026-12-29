@@ -41,6 +41,8 @@ function renderPage(string $page, array $v): void
     'repair-grants' => '修繕履歴の訂正・取消・原資料確認権限と光熱費の原資料確認権限',
     'repairs' => $labelDomain . 'の修繕履歴',
     'utility' => $labelDomain . 'の光熱費契約',
+    'utility-batch' => $labelDomain . 'の光熱費の月次一括入力',
+    'utility-settings' => '光熱費の一括新規登録権限',
     'attachments' => '公園の写真・図面',
     'attachment-settings' => '写真・図面の容量と削除・復元権限',
     'inspections' => '点検を登録',
@@ -90,6 +92,7 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
   <?php if ($page === 'park-csv'): ?><script src="/assets/park-csv.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment-batch'): ?><script src="/assets/equipment-batch.js" defer></script><?php endif ?>
+  <?php if ($page === 'utility-batch'): ?><script src="/assets/utility-batch.js" defer></script><?php endif ?>
   <?php if (in_array($page, ['new', 'equipment', 'fields'], true)): ?><script src="/assets/fields.js" defer></script><?php endif ?>
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
   <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv', 'utility', 'attachments'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
@@ -127,7 +130,7 @@ function renderPage(string $page, array $v): void
       </form>
     <?php endif ?>
   </header>
-  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) || in_array($page, ['equipment-batch', 'work-history', 'work-summary', 'repairs', 'inspection-coverage'], true) ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
+  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) || in_array($page, ['equipment-batch', 'utility-batch', 'work-history', 'work-summary', 'repairs', 'inspection-coverage'], true) ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
     <?php if (isset($steps[$page])): ?>
       <ol class="steps" aria-label="初期設定の進行状況">
         <?php foreach ($steps as $id => $label): ?>
@@ -203,7 +206,7 @@ function renderPage(string $page, array $v): void
       </dl>
       <p>発行から<?= intdiv(AUTH_TOKEN_SECONDS, 60) ?>分以内に、本人が一度だけ使用できます。</p>
       <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
-    <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing', 'repairs', 'repair-grants', 'park-csv', 'park-report', 'utility', 'attachments', 'attachment-settings'], true)): ?>
+    <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing', 'repairs', 'repair-grants', 'park-csv', 'park-report', 'utility', 'utility-batch', 'attachments', 'attachment-settings'], true)): ?>
       <?php require __DIR__ . '/' . $page . '.php' ?>
     <?php elseif ($page === 'work-log'): ?>
       <?php require __DIR__ . '/work-log.php' ?>
@@ -221,7 +224,7 @@ function renderPage(string $page, array $v): void
       <?php require __DIR__ . '/equipment-batch.php' ?>
     <?php elseif ($page === 'equipment-type'): ?>
       <?php require __DIR__ . '/equipment-type.php' ?>
-    <?php elseif (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings'], true)): ?>
+    <?php elseif (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings'], true)): ?>
       <?php require __DIR__ . '/equipment-settings.php' ?>
     <?php elseif ($page === 'edit'): ?>
       <?php require __DIR__ . '/edit.php' ?>

@@ -1,0 +1,149 @@
+// 架空の表と応答で入力・選択・送信範囲を照合する。実際のキー操作や描画は画面で確認する。
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+
+let focused
+function element(textContent = '') {
+  return {
+    textContent, value: '', checked: false, dataset: {}, children: [],
+    append(...items) { this.children.push(...items) },
+    replaceChildren(...items) { this.children = items },
+    focus() { focused = this },
+    setAttribute(name, value) { this[name] = value },
+    removeAttribute(name) { delete this[name] },
+    after(node) { this.inline = node },
+    remove() { this.removed = true },
+  }
+}
+const controls = new Map()
+function get(id) {
+  if (!controls.has(id)) controls.set(id, element())
+  return controls.get(id)
+}
+const form = get('utility-batch')
+form.elements = { key: { value: 'first' } }
+form.dataset.unit = 'm³'
+get('bulk').options = ['', 'measured', 'unknown', 'no_bill'].map((value, index) =>
+  ({ value, textContent: ['選択', '実測', '使用量不明', '請求なし'][index] }))
+const review = get('review')
+review.showModal = () => { review.open = true }
+review.close = () => { review.open = false }
+const rows = Array.from({ length: 11 }, (_, i) => {
+  const id = String(i + 1)
+  const fields = ['usage_state', 'usage_amount', 'amount_yen']
+  if (i === 0) fields.push('source', 'department_name_at_event', 'confirmation_reference')
+  const select = i === 10 ? null : element()
+  const inputs = select ? fields.map(field => {
+    const input = element()
+    input.dataset.field = field
+    return input
+  }) : []
+  const copy = element()
+  const refs = { a: element(`${i < 3 ? '東' : '西'}広場 契約 ID ${id}`), '[data-reading]': element('2026-03-01'),
+    '[data-snapshot]': element('緑地課 ／ 広場'), '[data-evidence]': i ? null : element(), 'input[type=checkbox]': select, button: copy }
+  return { dataset: { contractKey: id, facilityId: '12', facilityVersion: '4', version: '2', estimateRevision: 'h' + id, grant: 'g1' },
+    cells: Array.from({ length: 8 }, () => element()), select, copy, inputs,
+    querySelectorAll: () => inputs, querySelector: selector => refs[selector] }
+})
+get('editor').querySelectorAll = () => rows
+let accept = false
+let leave
+const requests = []
+const replies = []
+runInNewContext(readFileSync('public/assets/utility-batch.js', 'utf8'), {
+  document: { getElementById: get, createElement: () => element() },
+  window: { addEventListener(type, handler) { if (type === 'beforeunload') leave = handler } },
+  FormData: class extends Map { constructor(form) { super([['key', form.elements.key.value]]) } },
+  AbortSignal, confirm: () => accept,
+  async fetch(url, { body }) {
+    requests.push(Object.fromEntries(body))
+    const response = replies.shift()
+    if (!response) throw new Error('応答なし')
+    return { ok: !response.message, status: response.status ?? 200, json: async () => response }
+  },
+})
+const click = id => get(id).onclick()
+const proceed = () => click('proceed')
+const paste = (input, text) => input.onpaste({ clipboardData: { getData: () => text }, preventDefault() {} })
+const submitted = () => JSON.parse(requests.at(-1).rows)
+let checks = 0
+function check(condition) { assert.ok(condition); checks++ }
+click('all')
+let warned = false
+leave({ preventDefault() { warned = true } })
+check(warned)
+const narrow = get('narrow')
+narrow.value = '東'
+narrow.oninput()
+check(!narrow.value && rows.every(row => !row.hidden))
+accept = true
+narrow.value = '東'
+narrow.oninput()
+get('bulk').value = 'unknown'
+click('apply')
+check(rows.filter(row => row.inputs[0]?.value === 'unknown').length === 3)
+get('include').checked = true
+click('apply')
+check(review.open && get('review-title').textContent.includes('7件') && get('summary').children.length === 10)
+proceed()
+check(!get('include').checked && rows[9].inputs[0].value === 'unknown')
+const [first, second, third] = rows
+paste(first.inputs[0], '実測\t0.00\t0\r\n請求なし\t\t\r\n')
+check(review.open && get('breakdown').textContent.includes('上書き 2件'))
+click('revise')
+check(first.inputs[0].value === 'unknown')
+paste(first.inputs[0], '実測\t0.00\t0\r\n請求なし\t\t\r\n')
+proceed()
+check(second.inputs[0].value === 'no_bill' && first.inputs[1].value === '0.00')
+first.inputs[1].onkeydown({ key: 'Enter', preventDefault() {} })
+check(focused === second.inputs[1])
+first.inputs[3].value = 'confirmed'
+first.inputs[3].onchange()
+first.inputs[4].value = '旧所管'
+first.inputs[5].value = '資料1'
+first.copy.onclick()
+proceed()
+check(third.inputs[2].value === '0' && rows[3].inputs[2].value === '')
+replies.push({ status: 422, key: 'retry', message: '確認してください', latest: { errors: [
+  { line: 2, field: 'usage_amount', reason: 'VALIDATION_ERROR', message: '使用量を修正' },
+  { line: 3, field: 'reading_date', reason: 'VERSION_CONFLICT', message: '検針日変更',
+    latest: { reading_date: '2026-03-02', version: 3, estimate_revision: 'h3' } },
+] } })
+await click('preview')
+check(submitted().length === 3 && submitted()[0].grant_revision === 'g1' && submitted()[0].department_name_at_event === '旧所管')
+assert.deepEqual(submitted()[1], { contract_key: '2', facility_id: '12', facility_version: '4', version: '2', reading_date: '2026-03-01',
+  estimate_revision: 'h2', source: 'historical', usage_state: 'measured', usage_amount: '0.00', amount_yen: '0' })
+const notice = get('notice')
+check(focused === notice && notice.children[0].includes('その他の未保存 1件'))
+check(second.inputs[1]['aria-describedby'] === second.inputs[1].inline.id)
+click('errors')
+check(rows.filter(row => !row.hidden).length === 2)
+second.inputs[1].value = '12.30'
+notice.children[2].children.at(-1).onclick()
+replies.push({ checked: 3 })
+await click('preview')
+check(requests.at(-1).key === 'retry' && submitted().length === 3 && submitted()[2].version === '3' && submitted()[2].reading_date === '2026-03-02')
+check(review.open && get('summary').children[0].textContent.includes('資料1') && get('summary').children[1].textContent.includes('12.30 m³'))
+replies.push({ status: 422, key: 'next', message: '登録済み', latest: { errors: [
+  { line: 2, field: 'contract_key', reason: 'BUSINESS_DUPLICATE', message: '先行登録' },
+] } })
+await Promise.all([proceed(), proceed()])
+check(requests.length === 3 && requests.at(-1).action === 'save')
+notice.children[1].children.at(-1).onclick()
+replies.push({ checked: 2 })
+await click('preview')
+check(submitted().map(row => row.contract_key).join() === '1,3' && requests.at(-1).key === 'next')
+await proceed()
+check(get('editor').inert && notice.children[0].includes('保存結果がわかりません'))
+replies.push({ saved: 2, key: 'new' })
+await notice.children.at(-1).onclick()
+assert.deepEqual(requests.at(-1), requests.at(-2))
+check(!get('editor').inert && form.elements.key.value === 'new' && first.cells[0].textContent === '登録済み')
+check(second.inputs[1].value === '12.30' && !second.select.checked && rows[9].select.checked)
+notice.children.at(-1).onclick()
+check(rows.filter(row => !row.hidden).length === 8 && first.hidden && !rows[9].hidden)
+click('show')
+paste(rows[9].inputs[1], '1\n2')
+check(notice.children[0].includes('2行目') && rows[9].inputs[1].value === '')
+console.log(`utility-batch-table: ${checks} 件検証`)

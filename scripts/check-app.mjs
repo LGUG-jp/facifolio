@@ -14,7 +14,7 @@ const files = ['bin', 'public', 'src', 'templates', 'tests', 'scripts'].flatMap(
 execFileSync('php', ['-l', ...files], { stdio: ['ignore', 'ignore', 'inherit'] })
 console.log(`PHP 構文 ${files.length} 件成功`)
 execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
-for (const script of ['domain-settings', 'park-csv', 'ledger', 'edit', 'equipment', 'equipment-batch', 'equipment-type', 'fields', 'inspections', 'work-log', 'work-history', 'repairs']) {
+for (const script of ['domain-settings', 'park-csv', 'ledger', 'edit', 'equipment', 'equipment-batch', 'utility-batch', 'equipment-type', 'fields', 'inspections', 'work-log', 'work-history', 'repairs']) {
   execFileSync(process.execPath, ['--check', `public/assets/${script}.js`], { stdio: 'inherit' })
 }
 const groups = [
@@ -48,6 +48,10 @@ const groups = [
   ['php', 'tests/utility-migration.php', 'utility-migration', 30],
   ['php', 'tests/utility-record-migration.php', 'utility-record-migration', 45],
   [process.execPath, 'tests/utility-records.mjs', 'utility-records', 53],
+  ['php', 'tests/utility-batch-migration.php', 'utility-batch-migration', 13],
+  [process.execPath, 'tests/utility-batch-grants.mjs', 'utility-batch-grants', 26],
+  [process.execPath, 'tests/utility-batch.mjs', 'utility-batch', 51],
+  [process.execPath, 'tests/utility-batch-table.mjs', 'utility-batch-table', 23],
   ['php', 'tests/attachment-migration.php', 'attachment-migration', 30],
   [process.execPath, 'tests/attachments.mjs', 'attachments', 79],
   [process.execPath, 'tests/attachment-recovery.mjs', 'attachment-recovery', 11],

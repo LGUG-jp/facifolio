@@ -18,6 +18,9 @@ function settingsFields(array $state, string $action, string $domain = '', int $
 <?php if ($v['saved']): ?><p class="success" role="status">設定を保存しました。</p><?php endif ?>
 <a href="/?page=domains">利用領域に戻る</a>
 <a href="/?page=csv-settings">台帳のCSV新規登録・更新・出力権限</a>
+<?php if ($state['utilitySettings']): ?>
+<a href="/?page=utility-settings">光熱費の一括新規登録権限</a>
+<?php endif ?>
 <a href="/?page=repair-grants">修繕履歴の訂正・取消・原資料確認権限と光熱費の原資料確認権限</a>
 <a href="/?page=attachment-settings">写真・図面の容量と削除・復元権限</a>
 <?php if ($retry !== ''): ?>

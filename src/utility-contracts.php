@@ -3,6 +3,15 @@ declare(strict_types=1);
 
 const UTILITY_TYPES = ['electricity' => '電気', 'water' => '水道'];
 
+function utilityPeriod(array $input, bool $write): array
+{
+  $month = $input['billing_ym'] ?? ($write ? '' : substr(nowJst(), 0, 7));
+  $type = $input['utility_type'] ?? ($write ? '' : 'electricity');
+  equipmentDate(['billing_ym' => $month . '-01'], 'billing_ym', '対象年月');
+  if (!isset(UTILITY_TYPES[$type])) throw new HttpError(422, '電気か水道を選んでください。', 'utility_type');
+  return ['billing_ym' => $month, 'utility_type' => $type];
+}
+
 function utilityContext(PDO $db, int $user, string $domain, array $input, bool $write): array
 {
   $unit = positiveId($input['department_id'] ?? '');
@@ -13,12 +22,8 @@ function utilityContext(PDO $db, int $user, string $domain, array $input, bool $
   if ($write && $facility['status'] === 'retired') {
     throw new HttpError(409, '廃止された台帳には登録できません。', reason: 'DELETED_CONFLICT');
   }
-  $month = $input['billing_ym'] ?? ($write ? '' : substr(nowJst(), 0, 7));
-  $type = $input['utility_type'] ?? ($write ? '' : 'electricity');
-  equipmentDate(['billing_ym' => $month . '-01'], 'billing_ym', '対象年月');
-  if (!isset(UTILITY_TYPES[$type])) throw new HttpError(422, '電気か水道を選んでください。', 'utility_type');
   $return = parkLedgerReturn($input, $unit, $domain);
-  $params = ['billing_ym' => $month, 'utility_type' => $type] + $return['back'];
+  $params = utilityPeriod($input, $write) + $return['back'];
   return compact('facility', 'role', 'params') + ['detail' => $return['detail']];
 }
 
@@ -95,13 +100,7 @@ function saveUtility(PDO $db, string $domain, array $input): array
         throw new HttpError(422, '対象月の検針日を確認してから契約を選んでください。', 'contract_key');
       }
       $input['source'] = textField($input, 'source', '当時情報の根拠', required: false);
-      if ($input['source'] === 'confirmed') {
-        $grant = utilityGrant($db, $context['facility'], $current['reading_date'], $user);
-        if (!$grant) throw new HttpError(403, '光熱費の原資料確認資格が必要です。');
-        if (($input['grant_revision'] ?? '') !== $grant) {
-          throw new HttpError(409, '原資料確認資格が変わりました。入力を控えて確認し直してください。', reason: 'VERSION_CONFLICT');
-        }
-      }
+      requireUtilityConfirmation($db, $context['facility'], $current['reading_date'], $input, $user);
       $values = utilityRecordInput($input);
       $payload[] = $values;
       $payload[] = $input['source'];
@@ -148,7 +147,9 @@ function saveUtility(PDO $db, string $domain, array $input): array
       }
     }
     if ($action === 'record') {
-      insertUtilityRecord($db, $context['facility'] + ['domain' => $domain], $current, $values, $input, $user, $now);
+      $target = $context['facility'] + ['domain' => $domain];
+      $history = utilityHistory($db, $target, $day);
+      insertUtilityRecord($db, $target, $current, $values + utilitySnapshot($history, $input, $user), $user, $now);
     } elseif ($day !== null) {
       $save = $db->prepare('INSERT INTO utility_readings(contract_id,billing_ym,reading_date,version,updated_by,updated_at)
         VALUES (?,?,?,?,?,?) ON CONFLICT(contract_id,billing_ym) DO UPDATE SET reading_date=excluded.reading_date,
