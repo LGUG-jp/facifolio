@@ -258,6 +258,11 @@ function saveParkCsv(PDO $db, array $request, string $key): int
   return $result;
 }
 
+function normalizeParkCsv(string $csv): string
+{
+  return str_replace(["\r\n", "\r"], "\n", preg_replace('/\A\xEF\xBB\xBF/', '', $csv));
+}
+
 function parkCsvPage(PDO $db, array $actor, bool $post, array &$view): void
 {
   if ($post) $actor = currentUser($db, true);
@@ -277,7 +282,7 @@ function parkCsvPage(PDO $db, array $actor, bool $post, array &$view): void
   if (!is_string($csv) || !mb_check_encoding($csv, 'UTF-8') || str_contains($csv, "\0")) {
     throw new HttpError(422, 'UTF-8のCSVを256 KiB以内で指定してください。', 'csv');
   }
-  $csv = str_replace(["\r\n", "\r"], "\n", preg_replace('/\A\xEF\xBB\xBF/', '', $csv));
+  $csv = normalizeParkCsv($csv);
   $view['csv'] = $csv;
   if (strlen($csv) > 262144) throw new HttpError(422, 'CSVを256 KiB以内に分けてください。', 'csv');
   $lines = explode("\n", preg_replace('/\n\z/', '', $csv), 52);

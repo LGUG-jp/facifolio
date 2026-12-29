@@ -673,12 +673,12 @@ try {
   };
   if (!$canRetry && ($_GET['page'] ?? '') === 'park-csv' && isset($_POST['csv'], $_POST['csrf'], $_SESSION['csrf'])
       && is_string($_POST['csv']) && is_string($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])
-      && strlen($_POST['csv']) <= 262144) {
-    $view['submittedCsv'] = $_POST['csv'];
-    if ($error->status === 503) {
+      && mb_check_encoding($_POST['csv'], 'UTF-8') && !str_contains($_POST['csv'], "\0")) {
+    $view['submittedCsv'] = normalizeParkCsv($_POST['csv']);
+    if ($error->status === 503 && strlen($view['submittedCsv']) <= 262144) {
       $view['retryPage'] = 'park-csv';
       $view['retry'] = array_filter($_POST, static fn($name) =>
-        in_array($name, ['department_id', 'action', 'key', 'csv', 'remember', 'revision'], true)
+        in_array($name, ['department_id', 'id', 'q', 'layout', 'action', 'key', 'csv', 'remember', 'revision'], true)
         || preg_match('/\Acolumn_[0-9a-f]{64}\z/', (string) $name), ARRAY_FILTER_USE_KEY);
     }
   }
@@ -754,7 +754,7 @@ try {
         $view['retry'] = array_intersect_key($_POST, $extra + array_flip(['name', 'department_id', 'key', 'expected_version', 'id', 'q', 'layout', 'back_department', 'back_id', 'fields_start', 'fields_end']));
       }
     }
-    if (isset($view['retry']) && in_array($view['retryPage'], ['new', 'edit', 'facility-new', 'facility-edit', 'equipment', 'fields'], true)) {
+    if (isset($view['retry']) && in_array($view['retryPage'], ['new', 'edit', 'facility-new', 'facility-edit', 'equipment', 'fields', 'park-csv'], true)) {
       $view['retry'] += array_intersect_key($_POST, ledgerBackFilters(LEDGER_CLASSES + ledgerFilterChoices()));
     }
   } elseif ($page === 'edit') {

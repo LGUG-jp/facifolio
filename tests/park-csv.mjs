@@ -143,10 +143,16 @@ try {
   sql('DROP TRIGGER stop_second')
   sql('UPDATE auth_sessions SET last_seen_at=unixepoch()-2 WHERE user_id=2')
   for (const mode of ['IMMEDIATE', 'EXCLUSIVE']) {
-    const busy = await app.withLock(mode, () => post('save', { key }))
+    const busy = await app.withLock(mode, () => post('save', {
+      key, id: '101', q: '中央', layout: '11-23', back_status: 'active',
+    }))
     check(busy.status === 503 && hidden(busy.body, 'key') === key && busy.body.includes('name="' + column('旧案内板') + '" value="field_31"')
       && busy.body.includes('name="remember" value="1"') && state() === '3,3', mode + ' でも同じ確認キーと列設定で再試行')
+    check(hidden(busy.body, 'id') === '101' && busy.body.includes('name="layout" value="11-23"')
+      && busy.body.includes('name="q" value="中央"') && busy.body.includes('name="back_status" value="active"'), mode + ' でも復帰条件を保持')
   }
+  const limit = await app.withLock('EXCLUSIVE', () => post('columns', { csv: 'a'.repeat(262143) + '\r\n' }))
+  check(limit.status === 503 && limit.body.includes('name="action" value="columns"'), '改行正規化後256 KiBなら再試行可能')
   const saved = await post('save', { key })
   check(saved.status === 200 && saved.body.includes('2件の更新') && state() === '4,4', '2件の確定')
   check(value(101, 17) === '0001' && value(205, 17) === '' && value(101, 23) === '0'
