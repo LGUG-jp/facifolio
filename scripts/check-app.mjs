@@ -29,7 +29,7 @@ for (const [command, script, group, minimum] of [
   [process.execPath, 'tests/master-settings.mjs', 'master-settings', 71],
   [process.execPath, 'tests/fields.mjs', 'fields', 60],
   [process.execPath, 'tests/sharing.mjs', 'sharing', 42],
-  [process.execPath, 'tests/inspections.mjs', 'inspections', 82],
+  [process.execPath, 'tests/inspections.mjs', 'inspections', 98],
   [process.execPath, 'tests/inspection-table.mjs', 'inspection-table', 23],
   [process.execPath, 'tests/work-log.mjs', 'work-log', 156],
   ['php', 'tests/repair-migration.php', 'repair-migration', 8],

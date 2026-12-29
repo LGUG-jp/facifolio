@@ -204,6 +204,10 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
 {
   $view['user'] = $user;
   $domain = $view['domain'];
+  if ($page === 'inspection-coverage' && !$post) {
+    inspectionCoverage($db, $view, $_GET);
+    return $page;
+  }
   if ($page === 'repairs') {
     if (!isset(DOMAIN_NAMES[$_GET['domain'] ?? ''])) throw new HttpError(404, '対象が見つかりません。');
     if ($post) {
@@ -537,6 +541,8 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   $repairAccess = domainAccess($db, $user['id'], $domain, 'repair');
   $view['repairAvailable'] = (bool) $repairAccess;
   $view['repairRole'] = $repairAccess[$department]['role'] ?? null;
+  $view['inspectionRole'] = $domain === 'park' && $department
+    ? (inspectionAccess($db, $user['id'])[$department]['role'] ?? null) : null;
   $view['selected'] = null;
   if (isset($_GET['id'])) {
     if (!$department) {
@@ -552,7 +558,6 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       loadLedgerDetails($db, $view);
       $view['fieldHistory'] = fieldHistory($db, $department, $view['selected']['id']);
       $view['workRole'] = domainAccess($db, $user['id'], 'park', 'work_log')[$department]['role'] ?? null;
-      $view['inspectionRole'] = inspectionAccess($db, $user['id'])[$department]['role'] ?? null;
     }
   }
   $view['saved'] = isset($_SESSION['registered']) && $_SESSION['registered'] === ($view['selected']['id'] ?? null);
@@ -656,6 +661,7 @@ try {
   $canRetry = match ($page) {
     'setup', 'login', 'activate' => in_array($error->status, [401, 403, 422, 429, 503], true),
     'organization' => $error->status === 422,
+    'inspection-coverage' => isset($view['groups']) && $error->status === 422 && in_array($error->field, ['from', 'to'], true),
     'inspection-history' => isset($view['catalog']) && $error->status === 422 && in_array($error->field, ['from', 'to'], true),
     'edit' => isset($view['detail'], $view['submittedName'], $_POST['expected_version'], $_POST['key'])
       && in_array($error->status, [409, 422, 500, 503], true),
