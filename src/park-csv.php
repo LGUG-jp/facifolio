@@ -386,10 +386,13 @@ function ledgerCsvPage(PDO $db, array $actor, bool $post, array &$view, string $
   $revision = $_POST['revision'] ?? '';
   try {
     if ($create) {
+      $reserved = ['id', 'version', 'department', 'department_id', 'domain', '台帳id', '公園id',
+        '出力時の版', '版', '領域', '業務領域', '利用領域', '部署', '部署id', '所管', '所管id', '所管部署', '所管部署id'];
+      // 公園の保存済み列対応や受付済みの再送で使える元見出しは変えない。
+      if ($domain === 'facility') array_push($reserved, '施設id', 'facility_id', 'park_id');
       foreach ($headers as $header) {
         $normalized = strtolower(mb_convert_kana($header, 'as'));
-        if (in_array($normalized, ['id', 'version', 'department', 'department_id', 'domain', '台帳id', '公園id', '施設id', 'facility_id', 'park_id',
-            '出力時の版', '版', '領域', '業務領域', '利用領域', '部署', '部署id', '所管', '所管id', '所管部署', '所管部署id'], true)) {
+        if (in_array($normalized, $reserved, true)) {
           throw new HttpError(422, "「{$header}」は新規登録用の列ではありません。所管ごとに新規行だけを指定してください。", 'csv');
         }
       }

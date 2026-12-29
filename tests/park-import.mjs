@@ -185,6 +185,14 @@ try {
   const inactive = await request(page, { ...origin, create: '1', csrf: input.csrf, action: 'columns', csv: reorder })
   check(!inactive.body.includes('value="field_45" selected') && rejected(await post('preview', next))
     && rejected(await post('save', { ...next, key: activeKey })), '無効化した取込先を同名項目に移さず確認・確定とも拒否')
+  // 施設側で予約した見出しも、従来の公園取込では元の列名として利用できる。
+  const legacy = { csv: 'facility_id,公園名,台数\n0999,旧台帳,0', [column('facility_id')]: 'management_no',
+    revision: hidden(reuse.body, 'revision') }
+  const oldKey = await preview(legacy)
+  check((await post('save', { ...legacy, key: oldKey })).status === 200, '公園では移行元のfacility_idを管理番号に対応付けられる')
+  const restored = await request(page, { ...origin, create: '1', csrf: input.csrf, action: 'columns', csv: legacy.csv })
+  check(restored.body.includes('value="management_no" selected') && (await post('save', { ...legacy, key: oldKey })).status === 200
+    && sql("SELECT count(*) FROM facilities WHERE management_no='0999'") === '1', '公園の旧見出しを再利用し同一要求を再送')
   sql("UPDATE user_department_roles SET role='viewer' WHERE user_id=2 AND domain='park'")
   const revoked = state()
   check((await post('save', { key })).status === 403 && state() === revoked, '再送にも現在の登録権限が必要')

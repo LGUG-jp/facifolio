@@ -80,7 +80,7 @@ try {
     [{ import_type: '3' }, 422], [{ [column('備考')]: 'field_23' }, 422], [{ [column('備考')]: 'field_22' }, 422]]) {
     check((await post('preview', patch)).status === status, '対象外の要求を拒否 ' + Object.keys(patch))
   }
-  for (const header of ['台帳ID', '施設ID', '出力時の版', '所管', '領域']) {
+  for (const header of ['台帳ID', '施設ID', 'facility_id', 'park_id', '出力時の版', '所管', '領域']) {
     check((await post('preview', { csv: csv.replace('元番号', header), [column(header)]: 'management_no' })).status === 422,
       header + 'を別項目として持ち込めない')
   }
