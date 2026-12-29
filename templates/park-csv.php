@@ -36,6 +36,9 @@ $display = static function (?array $value, array $definition): string {
     <?php else: ?>
       <label for="import_type">今回登録する施設種別</label>
       <select id="import_type" name="import_type">
+        <?php if ($error?->field === 'import_type' && isset($v['importType'])): ?>
+          <option value="<?= html($v['importType']) ?>" selected>利用できない種別（ID <?= html($v['importType']) ?>）</option>
+        <?php endif ?>
         <option value="">未設定</option>
         <?php foreach ($v['importTypes'] as $id => $type): ?>
           <option value="<?= $id ?>"<?= $id === ($v['importType'] ?? null) ? ' selected' : '' ?>><?= html($type['name']) ?>（ID <?= $id ?>）</option>

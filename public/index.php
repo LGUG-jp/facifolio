@@ -695,10 +695,15 @@ try {
     'confirm', 'new' => isset($view['key']) && !in_array($error->status, [401, 403, 404], true),
     default => false,
   };
-  if (!$canRetry && in_array($_GET['page'] ?? '', ['park-csv', 'facility-csv'], true) && isset($_POST['csv'], $_POST['csrf'], $_SESSION['csrf'])
+  if ((!$canRetry || $error->field === 'import_type') && in_array($_GET['page'] ?? '', ['park-csv', 'facility-csv'], true)
+      && isset($_POST['csv'], $_POST['csrf'], $_SESSION['csrf'])
       && is_string($_POST['csv']) && is_string($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])
       && mb_check_encoding($_POST['csv'], 'UTF-8') && !str_contains($_POST['csv'], "\0")) {
     $view['submittedCsv'] = normalizeParkCsv($_POST['csv']);
+    if ($_GET['page'] === 'facility-csv' && strlen($view['submittedCsv']) <= 262144 && is_string($_POST['import_type'] ?? null)) {
+      $view['submittedType'] = $_POST['import_type'];
+      $view['submittedMapping'] = submittedFacilityMapping($_POST, $view['submittedCsv']);
+    }
     if ($error->status === 503 && strlen($view['submittedCsv']) <= 262144) {
       $view['retryPage'] = $_GET['page'];
       $view['retry'] = array_filter($_POST, static fn($name) =>

@@ -162,6 +162,17 @@ function renderPage(string $page, array $v): void
         保存結果が未確定です。入力は保持しています。同じ内容で再送するか、台帳で登録状況を確認してください。確認前に新しく取り込まないでください。
       </div>
     <?php endif ?>
+    <?php if (isset($v['submittedType'])): ?>
+      <p>送信した施設種別：<?= $v['submittedType'] === '' ? '未設定' : 'ID ' . html($v['submittedType']) ?></p>
+      <?php if ($v['submittedMapping']): ?>
+        <p>送信した列の対応です。必要な内容を控えてください。</p>
+        <dl>
+          <?php foreach ($v['submittedMapping'] as $header => $target): ?>
+            <dt><?= html($header) ?></dt><dd><?= html($target) ?></dd>
+          <?php endforeach ?>
+        </dl>
+      <?php endif ?>
+    <?php endif ?>
     <?php if ($error?->status === 500): ?>
       <p>保存結果を確認し、解決しない場合は管理者に障害識別子 <code><?= html(requestId()) ?></code> をお知らせください。</p>
     <?php endif ?>

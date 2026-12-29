@@ -339,6 +339,25 @@ function normalizeParkCsv(string $csv): string
   return str_replace(["\r\n", "\r"], "\n", preg_replace('/\A\xEF\xBB\xBF/', '', $csv));
 }
 
+// 失効後も、送信した見出しと取込先だけを控えられるようにする。定義や所管は再取得しない。
+function submittedFacilityMapping(array $input, string $csv): array
+{
+  try {
+    $headers = parkCsvHeaders(substr($csv, 0, strcspn($csv, "\n")));
+  } catch (HttpError) {
+    return [];
+  }
+  $labels = ledgerImportKeys('facility');
+  $mapping = [];
+  foreach ($headers as $header) {
+    $key = $input['column_' . hash('sha256', $header)] ?? '';
+    if (!is_string($key)) continue;
+    if (isset($labels[$key])) $mapping[$header] = $labels[$key];
+    elseif (preg_match('/\Afield_([1-9][0-9]*)\z/', $key, $match)) $mapping[$header] = '項目ID ' . $match[1];
+  }
+  return $mapping;
+}
+
 function ledgerCsvPage(PDO $db, array $actor, bool $post, array &$view, string $domain): void
 {
   if ($post) $actor = currentUser($db, true);

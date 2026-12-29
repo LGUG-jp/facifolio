@@ -117,14 +117,32 @@ try {
   const conflict = await post('save', { key: race })
   check(conflict.status === 422 && !conflict.body.includes('非公開施設') && state() === empty, '確認後の番号先取りで全件拒否')
   sql("UPDATE facilities SET management_no='0013' WHERE id=101")
-  const denied = await preview()
-  check((await grant('0')).status === 303 && (await post('save', { key: denied })).status === 403, '許可撤回で拒否')
-  check((await grant('1')).status === 303 && (await post('save', { key: denied })).status === 409, '再許可後も旧確認は無効')
+  const implicit = { csv: '元番号,施設名,旧座席数\n0012,中央,0' }
+  const retained = body => body.includes('送信した施設種別：ID 1') && body.includes(implicit.csv)
+    && body.includes('<dt>元番号</dt><dd>管理番号</dd>') && body.includes('<dt>旧座席数</dt><dd>項目ID 21</dd>')
+    && !body.includes('客席') && !body.includes('会館')
+  const obsolete = await preview(implicit)
+  sql('UPDATE master_items SET active=0 WHERE id=1')
+  const unavailable = await post('save', { ...implicit, key: obsolete })
+  check(unavailable.status === 422 && retained(unavailable.body) && state() === empty
+    && unavailable.body.includes('value="1" selected>利用できない種別') && !unavailable.body.includes('value="preview"'),
+    '種別失効時は未設定に変えず送信済みの対応を保持し、再選択を求める')
+  const reselect = await columns({ ...implicit, import_type: '2' })
+  check(reselect.status === 200 && reselect.body.includes('別項目') && !reselect.body.includes('value="field_21"'),
+    '再選択した種別の列を読み直す')
+  sql('UPDATE master_items SET active=1 WHERE id=1')
+  const denied = await preview(implicit)
+  check((await grant('0')).status === 303, '取込許可を撤回')
+  const revoked = await post('save', { ...implicit, key: denied })
+  check(revoked.status === 403 && retained(revoked.body) && state() === empty, '許可撤回後は送信済みの種別と対応だけを表示')
+  check((await grant('1')).status === 303 && (await post('save', { ...implicit, key: denied })).status === 409, '再許可後も旧確認は無効')
   const other = { csv: csv.replace('0012', '1012').replace('\n12,', '\n112,') }
   const tab = await preview(other)
   const key = await preview()
   sql("CREATE TRIGGER skip BEFORE INSERT ON audit_events WHEN NEW.action='facility.csv_create' BEGIN SELECT RAISE(IGNORE); END")
-  check((await post('save', { key })).status === 500 && state() === empty, '監査失敗で列対応・台帳・履歴・受付も全件取消')
+  const failed = await post('save', { key })
+  check(failed.status === 500 && state() === empty && failed.body.includes('送信した施設種別：ID 1')
+    && failed.body.includes('<dt>旧座席数</dt><dd>項目ID 21</dd>'), '監査失敗で全件取消し、送信した列対応を表示')
   sql('DROP TRIGGER skip')
   const busy = await app.withLock('EXCLUSIVE', () => post('save', { key }))
   check(busy.status === 503 && busy.body.includes('action="/?page=facility-csv"') && hidden(busy.body, 'key') === key
