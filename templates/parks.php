@@ -84,7 +84,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         'domain' => $domain, 'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
       ] + $v['backFilters'], '', '&', PHP_QUERY_RFC3986)) ?>">年度別登録履歴</a>
       <?php if (!empty($v['reportAvailable']) && !$error): ?>
-        <a data-register href="/?page=park-report<?= html(ledgerSuffix([
+        <a data-register href="/?page=<?= $domain ?>-report<?= html(ledgerSuffix([
           'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $v['q'],
         ] + $v['backFilters'])) ?>">帳票用CSVを出力</a>
       <?php endif ?>

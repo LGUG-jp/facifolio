@@ -49,7 +49,7 @@ try {
   $db->exec("UPDATE park_report_grants SET allowed=1;
     UPDATE user_department_roles SET role='staff' WHERE user_id=2;
     UPDATE user_department_roles SET role='viewer' WHERE user_id=2");
-  reportCheck(!parkReportAllowed($db, 2, 1, 'viewer'));
+  reportCheck(!ledgerReportAllowed($db, 2, 1, 'viewer', 'park'));
   reportCheck(!$db->query('PRAGMA foreign_key_check')->fetch());
 } finally {
   $db = null;

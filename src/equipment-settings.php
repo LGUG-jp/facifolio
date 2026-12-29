@@ -6,6 +6,8 @@ const EQUIPMENT_GRANTS = [
   'park-csv-grant' => ['feature' => 'ledger', 'table' => 'park_csv_grants', 'label' => '公園の追加項目のCSV更新権限', 'event' => 'park.csv_grant'],
   'park-import-grant' => ['feature' => 'ledger', 'table' => 'park_import_grants', 'label' => '公園のCSV新規登録権限', 'event' => 'park.import_grant'],
   'park-report-grant' => ['feature' => 'ledger', 'table' => 'park_report_grants', 'label' => '閲覧者の公園帳票CSV出力権限', 'event' => 'park.report_grant'],
+  'facility-report-grant' => ['domain' => 'facility', 'feature' => 'ledger', 'table' => 'facility_report_grants',
+    'label' => '閲覧者の施設帳票CSV出力権限', 'event' => 'facility.report_grant'],
   'work-confirmation-grant' => ['feature' => 'work_log', 'table' => 'work_confirmation_grants', 'label' => '日誌の原資料確認資格', 'event' => 'work_log.confirmation_grant'],
   'work-batch-grant' => ['feature' => 'work_log', 'table' => 'work_batch_grants', 'label' => '日誌の一括登録資格', 'event' => 'work_log.batch_grant'],
   'work-correction-grant' => ['feature' => 'work_log', 'table' => 'work_correction_grants', 'label' => '日誌の訂正・取消資格', 'event' => 'work_log.correction_grant'],
@@ -40,7 +42,7 @@ function equipmentSettingGrants(PDO $db, array $user, ?string $action = null, st
   if (canManageDomains($user)) {
     foreach (EQUIPMENT_GRANTS as $key => $grant) {
       if ($action === null && grantSettingsPage($grant['feature']) !== $page) continue;
-      if (($action === null || $action === $key) && featureEnabled($db, null, 'park', $grant['feature'])) {
+      if (($action === null || $action === $key) && featureEnabled($db, null, $grant['domain'] ?? 'park', $grant['feature'])) {
         $available[$key] = $grant;
       }
     }
@@ -54,7 +56,10 @@ function equipmentSettingGrants(PDO $db, array $user, ?string $action = null, st
 
 function equipmentGrantTargets(PDO $db, int $actor, string $action, ?int $userId = null, ?int $departmentId = null): PDOStatement
 {
-  $table = EQUIPMENT_GRANTS[$action]['table'];
+  $grant = EQUIPMENT_GRANTS[$action];
+  $table = $grant['table'];
+  $domain = $grant['domain'] ?? 'park';
+  $role = in_array($action, ['park-report-grant', 'facility-report-grant'], true) ? 'viewer' : 'staff';
   $scope = $action === 'work-correction-grant' ? ', g.facility_id, g.fiscal_year' : '';
   $sql = "SELECT u.id AS user_id, u.login, d.id AS department_id, d.name AS department,
       g.allowed, g.revision$scope
@@ -63,12 +68,12 @@ function equipmentGrantTargets(PDO $db, int $actor, string $action, ?int $userId
     JOIN memberships m ON m.user_id = r.user_id AND m.department_id = r.department_id
     JOIN departments d ON d.id = r.department_id
     JOIN $table g ON g.user_id = r.user_id AND g.department_id = r.department_id AND g.domain = r.domain
-    WHERE u.active = 1 AND u.id <> ? AND m.active = 1 AND r.domain = 'park' AND r.role = ?
-      AND NOT EXISTS (SELECT 1 FROM feature_limits l WHERE l.domain='park' AND l.department_id=d.id
+    WHERE u.active = 1 AND u.id <> ? AND m.active = 1 AND r.domain = ? AND r.role = ?
+      AND NOT EXISTS (SELECT 1 FROM feature_limits l WHERE l.domain=r.domain AND l.department_id=d.id
         AND l.feature IN ('ledger',?))
-      AND d.parks_enabled = 1 AND d.effective_from <= ? AND (d.effective_to IS NULL OR d.effective_to > ?)";
+      AND (r.domain <> 'park' OR d.parks_enabled = 1) AND d.effective_from <= ? AND (d.effective_to IS NULL OR d.effective_to > ?)";
   $today = substr(nowJst(), 0, 10);
-  $params = [$actor, $action === 'park-report-grant' ? 'viewer' : 'staff', EQUIPMENT_GRANTS[$action]['feature'], $today, $today];
+  $params = [$actor, $domain, $role, $grant['feature'], $today, $today];
   if ($userId !== null) {
     $sql .= ' AND r.user_id = ? AND r.department_id = ?';
     $params[] = $userId;
@@ -151,6 +156,7 @@ function saveEquipmentSettings(PDO $db, array $input): void
       throw new HttpError(400, '設備設定の操作を確認してください。');
     }
     ['table' => $table, 'label' => $label, 'event' => $event] = equipmentSettingGrants($db, $user, $action)[$action];
+    $domain = EQUIPMENT_GRANTS[$action]['domain'] ?? 'park';
     $target = positiveId($input['user_id'] ?? '');
     $department = positiveId($input['department_id'] ?? '');
     if ($actor === $target) {
@@ -182,11 +188,11 @@ function saveEquipmentSettings(PDO $db, array $input): void
           $allow ? $scope['fiscal_year'] : null, $target, $department]);
     } else {
       $db->prepare("UPDATE $table SET allowed = ?, revision = ?
-        WHERE user_id = ? AND department_id = ? AND domain = 'park'")
-        ->execute([(int) $allow, newKey(), $target, $department]);
+        WHERE user_id = ? AND department_id = ? AND domain = ?")
+        ->execute([(int) $allow, newKey(), $target, $department, $domain]);
     }
     audit($db, $actor, $event, $target, $scope + [
-      'department_id' => $department, 'domain' => 'park', 'before' => !$allow, 'after' => $allow,
+      'department_id' => $department, 'domain' => $domain, 'before' => !$allow, 'after' => $allow,
       'reason' => $reason, 'end_condition' => $end,
     ]);
   });

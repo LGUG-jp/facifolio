@@ -17,7 +17,7 @@ function settingsFields(array $state, string $action, string $domain = '', int $
 ?>
 <?php if ($v['saved']): ?><p class="success" role="status">設定を保存しました。</p><?php endif ?>
 <a href="/?page=domains">利用領域に戻る</a>
-<a href="/?page=csv-settings">公園のCSV新規登録・更新・出力権限</a>
+<a href="/?page=csv-settings">台帳のCSV新規登録・更新・出力権限</a>
 <a href="/?page=repair-grants">修繕履歴の訂正・取消・原資料確認権限</a>
 <?php if ($retry !== ''): ?>
   <p>送信内容は保存されていません。最新の設定と比べ、変更する場合はもう一度確認してください。対象がなくなった場合は再送できません。</p>
@@ -146,8 +146,8 @@ function settingsFields(array $state, string $action, string $domain = '', int $
               <p>現在の権限：<?= html($roleLabels[$current]) ?> ／ 送信した権限：<?= html($roleLabels[$values['role'] ?? ''] ?? '未選択') ?></p>
               <?php if (($values['role'] ?? '') === $current): ?><p>送信した権限は既に設定されています。別の変更が必要な場合だけ選び直してください。</p><?php endif ?>
             <?php endif ?>
-            <?php if ($code === 'park' && $current !== 'none'): ?>
-              <?php foreach ($state['grants'][$unit][$uid] ?? [] as $action => $grant): ?>
+            <?php if ($current !== 'none'): ?>
+              <?php foreach ($state['grants'][$code][$unit][$uid] ?? [] as $action => $grant): ?>
                 <?php if ($grant['allowed']): ?><p><?= $current === 'viewer' ? '閲覧権限を変更すると' : '編集を外すと' ?><?= html(EQUIPMENT_GRANTS[$action]['label']) ?>が失効します。</p><?php endif ?>
               <?php endforeach ?>
             <?php endif ?>

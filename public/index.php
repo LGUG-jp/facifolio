@@ -111,7 +111,8 @@ function route(PDO $db, string $page, bool $post, array &$view): string
     return $page;
   }
   // 領域は経路で決める。フォームの値で公園の操作を施設へ振り替えない。
-  $facilityPages = ['facilities' => 'parks', 'facility-new' => 'new', 'facility-edit' => 'edit'];
+  $facilityPages = ['facilities' => 'parks', 'facility-new' => 'new', 'facility-edit' => 'edit',
+    'facility-report' => 'park-report'];
   $view['domain'] = isset($facilityPages[$page]) ? 'facility' : 'park';
   if (in_array($page, ['history', 'repairs'], true) && ($_GET['domain'] ?? '') === 'facility') {
     $view['domain'] = 'facility';
@@ -225,9 +226,9 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     return $page;
   }
   if ($page === 'park-report') {
-    if (($_GET['domain'] ?? 'park') !== 'park') throw new HttpError(404, '対象が見つかりません。');
-    if ($post) parkReportPost($db, $_POST, $view);
-    parkReportPage($db, $user['id'], $_GET, $view);
+    if (($_GET['domain'] ?? $domain) !== $domain) throw new HttpError(404, '対象が見つかりません。');
+    if ($post) ledgerReportPost($db, $_POST, $view, $domain);
+    ledgerReportPage($db, $user['id'], $_GET, $view, $domain);
     return $page;
   }
   if ($page === 'park-csv') {
@@ -556,8 +557,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     return 'suggest';
   }
   $view['canCreate'] = ($access[$department]['role'] ?? '') === 'staff';
-  $view['reportAvailable'] = $domain === 'park' && $department
-    && parkReportAllowed($db, $user['id'], $department, $access[$department]['role']);
+  $view['reportAvailable'] = $department && ledgerReportAllowed($db, $user['id'], $department, $access[$department]['role'], $domain);
   $view['csvAvailable'] = $domain === 'park' && $view['canCreate'] && parkCsvGrant($db, $user['id'], $department);
   $view['importAvailable'] = $domain === 'park' && $view['canCreate'] && parkCsvGrant($db, $user['id'], $department, true);
   if ($view['importAvailable']) $view['importLayout'] = ledgerLayout($_GET);
@@ -691,7 +691,8 @@ try {
       && in_array($error->status, [409, 422, 500, 503], true),
     'fields' => isset($view['fields'], $view['key'], $view['detail']),
     'master-settings' => isset($view['masterState']) && in_array($error->status, [409, 422, 500, 503], true),
-    'park-report' => isset($view['report']) && in_array($error->status, [409, 422, 500, 503], true),
+    'park-report' => isset($view['report']) && (in_array($error->status, [409, 422, 500, 503], true)
+      || ($error->status === 403 && $error->field === 'report-scope')),
     'park-csv' => isset($view['csvUnit']) && ($error->field === 'csv' || in_array($error->status, [409, 422], true)),
     'sharing' => isset($view['shareItems']) && in_array($error->status, [409, 422, 500, 503], true),
     'equipment' => isset($view['equipment'], $view['key'], $view['mode'], $view['detail']),
@@ -727,7 +728,7 @@ try {
         'allow' => ($_POST['action'] ?? '') === 'confirmation-grant' ? '原資料確認資格の操作' : '移設権限の操作',
         'sort_order' => '表示順', 'active' => '利用状態',
       ];
-      if ($_GET['page'] === 'csv-settings') $labels['allow'] = EQUIPMENT_GRANTS[$_POST['action'] ?? '']['label'] ?? '公園のCSV権限';
+      if ($_GET['page'] === 'csv-settings') $labels['allow'] = EQUIPMENT_GRANTS[$_POST['action'] ?? '']['label'] ?? 'CSV権限';
       if ($_GET['page'] === 'work-settings') {
         $labels['allow'] = '作業日誌の権限操作';
         $labels['facility_id'] = '公園の台帳ID';
