@@ -76,13 +76,11 @@ function initRepairs() {
     window.addEventListener('pageshow', event => {
       if (event.persisted) location.reload()
     })
-    params.set('until', recent.to)
     if (recent.mode === 'summary') {
+      params.set('until', recent.to)
       showRecent()
       return
     }
-    params.set('recent', 'summary')
-    byId('back').href = '/?' + params
     field('from').value = recent.from
     field('to').value = recent.to
   }

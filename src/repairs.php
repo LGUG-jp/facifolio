@@ -97,6 +97,11 @@ function repairPage(PDO $db, array &$view, array $input): void
     throw new HttpError(404, '対象が見つかりません。');
   }
   $back = ledgerFilters($input, 'back_');
+  if (($recent['mode'] ?? '') === 'detail') {
+    $view['recentReturn'] = 'repairs' . ledgerSuffix([
+      'domain' => $domain, 'department_id' => $recent['department'], 'recent' => 'summary', 'until' => $recent['to'],
+    ] + ledgerBackFilters($back) + array_intersect_key($input, array_flip(['id', 'q', 'layout', 'selected_repair', 'scroll'])));
+  }
   $back['q'] = textField($input, 'q', '検索語', 100, false);
   $back['layout'] = ledgerLayout($input);
   if (!empty($input['department_id'])) $back['department_id'] = positiveId($input['department_id']);

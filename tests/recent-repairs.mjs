@@ -62,6 +62,17 @@ try {
   insert(107, 1, '05-01', 5000)
   await match([102, 101, 103], 42000)
   await match([106], 6000, hall)
+  for (const [page, domain, id, amount] of [[park, 'park', '101', 42000], [hall, 'facility', '106', 6000]]) {
+    const { body } = await request(page + `&recent=detail&selected_repair=${id}&scroll=125&back_status=active&q=中央`)
+    const link = body.match(/id="back" href="([^"]+)"/)[1].replaceAll('&amp;', '&')
+    const params = new URL(link, 'http://127.0.0.1').searchParams
+    check(params.get('domain') === domain && params.get('department_id') === '1' && params.get('recent') === 'summary'
+      && params.get('until') === '2026-04-30' && params.get('selected_repair') === id && params.get('scroll') === '125'
+      && params.get('back_status') === 'active' && params.get('q') === '中央', '初期HTMLの戻り先で所管と表示条件を保持 ' + domain)
+    const summary = await data(link.slice('/?page='.length))
+    check(summary.recent.mode === 'summary' && sandbox.repairSummary(summary.records).total === BigInt(amount),
+      'スクリプトの初期化前でも同じ所管の集計に戻れる ' + domain)
+  }
   const detail = park + '&recent=detail'
   const scoped = await data(detail)
   check(!scoped.records.some(row => row.id === 105) && scoped.facilities.every(f => f.department_id === 1),

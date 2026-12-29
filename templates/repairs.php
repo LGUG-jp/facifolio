@@ -9,9 +9,9 @@ $canAdd = array_filter($editable, fn($item) => $item['status'] !== 'retired');
 ?>
 <div class="heading">
   <?php if ($recent && !$summary): ?>
-    <a id="back" href="/?page=repairs">最近の修繕に戻る</a>
+    <a id="back" href="/?page=<?= html($v['recentReturn']) ?>">最近の修繕に戻る</a>
   <?php else: ?>
-  <a id="back" href="/?page=<?= html($v['detail']) ?>#detail"><?= html($labelDomain) ?>台帳に戻る</a>
+    <a id="back" href="/?page=<?= html($v['detail']) ?>#detail"><?= html($labelDomain) ?>台帳に戻る</a>
   <?php endif ?>
   <?php if ($canAdd && !$recent): ?><button id="create" hidden>修繕を登録</button><?php endif ?>
 </div>
