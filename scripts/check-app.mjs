@@ -22,7 +22,7 @@ const groups = [
   ['php', 'tests/csv-ledger.php', 'csv-ledger', 18],
   [process.execPath, 'tests/park-csv.mjs', 'park-csv', 59],
   ['php', 'tests/park-report-migration.php', 'park-report-migration', 22],
-  [process.execPath, 'tests/park-report.mjs', 'park-report', 41],
+  [process.execPath, 'tests/park-report.mjs', 'park-report', 42],
   [process.execPath, 'tests/ledger.mjs', 'ledger', 82],
   [process.execPath, 'tests/registration.mjs', 'registration', 69],
   [process.execPath, 'tests/domains.mjs', 'domains', 100],

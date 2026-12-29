@@ -110,6 +110,11 @@ try {
   sql('DROP TRIGGER fail_report')
   sql("CREATE TRIGGER skip_report BEFORE INSERT ON audit_events WHEN NEW.action='park.report_export' BEGIN SELECT RAISE(IGNORE); END")
   check((await post()).status === 500, '監査の挿入が無視された場合も拒否')
+  const revision = hidden(reopened, 'revision')
+  sql("CREATE TRIGGER skip_columns BEFORE INSERT ON audit_events WHEN NEW.action='park.report_columns' BEGIN SELECT RAISE(IGNORE); END")
+  const ignored = await post({ action: 'save', revision, heading_field_31: '保存しない' })
+  check(ignored.status === 500 && sql('SELECT revision FROM park_report_columns WHERE user_id=2') === revision,
+    '列設定の監査が無視されたら保存を取り消す')
   console.log(`park-report: ${checks} 件検証`)
 } finally {
   await app.dispose()

@@ -139,6 +139,15 @@ function parkReportFile(PDO $db, array $state, array $rows, array $columns)
   return $file;
 }
 
+// 挿入が例外を出さずに無視された場合も、同じトランザクションを取り消す。
+function parkReportAudit(PDO $db, int $user, string $action, int $unit, array $details): void
+{
+  audit($db, $user, $action, $unit, $details);
+  if ((int) $db->query('SELECT changes()')->fetchColumn() !== 1) {
+    throw new RuntimeException('帳票CSVの監査記録を保存できませんでした。');
+  }
+}
+
 function parkReportPost(PDO $db, array $input, array &$view): never
 {
   $file = transaction($db, function () use ($db, $input, &$view) {
@@ -157,19 +166,16 @@ function parkReportPost(PDO $db, array $input, array &$view): never
         ON CONFLICT(user_id,department_id) DO UPDATE SET columns_json=excluded.columns_json, revision=excluded.revision');
       $save->execute([$user, $unit, json_encode($columns, JSON_THROW_ON_ERROR), newKey()]);
       if ($save->rowCount() !== 1) throw new RuntimeException('列設定を保存できませんでした。');
-      audit($db, $user, 'park.report_columns', $unit, $details);
+      parkReportAudit($db, $user, 'park.report_columns', $unit, $details);
       return null;
     }
     if (($input['action'] ?? '') !== 'export') throw new HttpError(422, '操作を選び直してください。');
     $purpose = textField($input, 'purpose', '出力目的');
     $rows = parkReportRows($state['parks'], $input);
     $file = parkReportFile($db, $state, $rows, $columns);
-    audit($db, $user, 'park.report_export', $unit, $details + [
+    parkReportAudit($db, $user, 'park.report_export', $unit, $details + [
       'scope' => $input['scope'], 'count' => count($rows), 'purpose' => $purpose, 'ids' => array_keys($rows),
     ]);
-    if ((int) $db->query('SELECT changes()')->fetchColumn() !== 1) {
-      throw new RuntimeException('出力の監査記録を保存できませんでした。');
-    }
     return $file;
   });
   if ($file === null) {
