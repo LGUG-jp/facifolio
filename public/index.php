@@ -209,7 +209,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     return $page;
   }
   if ($page === 'work-summary' && !$post) {
-    workSummary($db, $view, $_GET);
+    workSummary($db, $view, workRestoreParams($_GET, 'q'));
     return $page;
   }
   if ($page === 'repairs') {
@@ -330,6 +330,10 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   }
   if (in_array($page, ['edit', 'equipment', 'equipment-batch', 'fields', 'inspections', 'inspection-history', 'work-log', 'work-history'], true)) {
     $input = $post ? $_POST : $_GET;
+    if (!$post && ($page === 'work-history' || $page === 'work-log')) {
+      $input = workRestoreParams($input, 'q');
+      if ($page === 'work-history') $input = workRestoreParams($input, 'content');
+    }
     $id = $page === 'work-history' && array_key_exists('summary', $input) && ($input['id'] ?? '') === ''
       ? null : positiveId($input['id'] ?? '');
     $department = positiveId($input['department_id'] ?? '');

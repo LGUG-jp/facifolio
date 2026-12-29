@@ -3,12 +3,12 @@ declare(strict_types=1);
 
 $report = $v['summary'];
 $filters = $report['filters'];
-$back = $v['back'];
+$back = workReturnParams($v['back'], 'q');
 $base = ['page' => 'work-summary'] + $back;
 $activeFilters = array_filter($filters, fn($value) => $value !== '');
-$summaryQuery = http_build_query($activeFilters, '', '&', PHP_QUERY_RFC3986);
+$summaryQuery = workReturnQuery($activeFilters);
 $detailLink = static fn(array $override = []) => '/?page=work-history'
-  . ledgerSuffix($back + array_filter($override + $filters, fn($value) => $value !== '') + ['summary' => $summaryQuery]);
+  . ledgerSuffix($back + workReturnParams($override + $activeFilters, 'content') + ['summary' => $summaryQuery]);
 ?>
 <div class="heading">
   <h2><?= html($v['department']) ?>の作業実績</h2>

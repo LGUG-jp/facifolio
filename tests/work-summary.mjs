@@ -134,6 +134,8 @@ try {
   const threeParks = ['1', '2', '3'].map(facility_id => ({
     facility_id, equipment_id: '', work_type_id: '1', duration_minutes: '30', content: '春季草刈り', status: 'done',
   }))
+  const longContent = '草刈りと清掃'.repeat(16) + '作業記録'
+  threeParks[0].content = longContent
   await saveWork(request, 1, 1, '2026-03-31', ['11', '12'], threeParks)
   // 対象期間外(2026-04-01, 2026年度)に別種別の作業を登録
   await saveWork(request, 1, 1, '2026-04-01', ['11'], [{
@@ -158,6 +160,34 @@ try {
   check(groupDetail.status === 200 && groupBackUrl.searchParams.get('year') === '2025'
     && !groupBackUrl.searchParams.has('work_type_id'),
   '種別明細から戻っても元の集計条件が変わらない')
+
+  // IIS の既定のクエリ長で、集計 → 明細 → 訂正 → 明細 → 集計を往復する。
+  const ledgerTerm = '公園'.repeat(50)
+  const combined = new URLSearchParams({ department_id: '1', q: ledgerTerm, content: longContent,
+    back_status: 'active', back_group: 'area', back_show: 'favorite', back_daily: '1', layout: '11-0',
+    year: '2025', from: '2026-03-01', to: '2026-03-31', facility_id: '1', work_type_id: '1', person_id: '11', status: 'done' })
+  const searched = await request('work-summary&' + combined)
+  const historyHref = hrefById(searched.body, 'open-detail')
+  const historyPage = await request(pageQuery(historyHref))
+  const entry = decodeHtml(historyPage.body.match(/href="([^"]*page=work-log[^"]*log_id=1[^"]*)"/)[1])
+  const editPage = await request(pageQuery(entry))
+  const returnHref = hrefById(editPage.body, 'return')
+  const restored = await request(pageQuery(returnHref))
+  const summaryHref = hrefById(restored.body, 'back')
+  for (const href of [historyHref, entry, returnHref, summaryHref]) {
+    const url = new URL(href, 'http://127.0.0.1')
+    check(url.search.length - 1 <= 2048, '作業内容100文字でもクエリ長が上限以内')
+  }
+  for (const result of [historyPage, restored]) {
+    check(result.body.includes(`id="content" value="${longContent}"`) && result.body.includes('作業1件'), '明細で元の検索条件と件数を保持')
+  }
+  check(new URL(summaryHref, 'http://127.0.0.1').searchParams.get('content') === longContent, '集計の作業内容を保持')
+  check((await request('work-history&department_id=1&summary=content64%3D%21')).status === 422, '不正な集計復帰条件を拒否')
+  check((await request('work-log&department_id=1&id=1&history=content64%3D%21')).status === 422, '不正な明細復帰条件を拒否')
+  const returnedSummary = await request(pageQuery(summaryHref))
+  check(returnedSummary.body.includes('作業1件'), '元の集計に戻って1件')
+  check(new URL(hrefById(returnedSummary.body, 'back-ledger'), 'http://127.0.0.1').searchParams.get('q') === ledgerTerm,
+    '台帳の検索語も100文字のまま保持')
 
   // 1件を時間未入力に訂正 → 3件・120分・時間未入力1件（旧版を含めない）
   await saveWork(request, 1, 1, '2026-03-31', ['11', '12'], [{

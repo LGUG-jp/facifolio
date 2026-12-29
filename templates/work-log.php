@@ -11,18 +11,17 @@ $types = array_column($catalog['types'], 'name', 'id');
 if ($log) $types[$log['work_type_id']] = $log['work_type_name'];
 $batch = !$log && $catalog['batch'];
 $back = '/?page=' . $v['detail'] . '#detail';
-$history = $_GET['history'] ?? null;
-if (is_string($history)) {
-  parse_str($history, $filters);
+$filters = $v['historyFilters'] ?? null;
+if ($filters !== null) {
   $origin = $filters['origin_id'] ?? null;
-  $returnScope = $scope;
+  $returnScope = isset($filters['summary']) ? workReturnParams($scope, 'q') : $scope;
   if (is_string($origin) && preg_match('/\A[1-9][0-9]{0,18}\z/', $origin)) {
     $returnScope['id'] = $origin;
   } elseif ($origin === '' && isset($filters['summary']) && is_string($filters['summary'])) {
     unset($returnScope['id']);
   }
   $keys = ['year', 'from', 'to', 'facility_id', 'work_type_id', 'person_id', 'status', 'content', 'scroll', 'closed', 'summary'];
-  $back = '/?page=work-history&' . http_build_query($returnScope + array_intersect_key(array_filter($filters, 'is_string'), array_flip($keys)));
+  $back = '/?page=work-history&' . workReturnQuery($returnScope + array_intersect_key($filters, array_flip($keys)));
 }
 $equipmentEnabled = $catalog['equipmentEnabled'];
 $columns = ['facility_id' => '公園'];
@@ -138,7 +137,7 @@ $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人'
   </template>
   <div class="actions">
     <?php if ($log): ?><button type="button" class="secondary danger" id="cancel">この日誌を取り消す</button><?php endif ?>
-    <a id="return" href="<?= html($back) ?>"><?= is_string($history) ? '作業履歴に戻る' : '公園詳細に戻る' ?></a>
+    <a id="return" href="<?= html($back) ?>"><?= $filters !== null ? '作業履歴に戻る' : '公園詳細に戻る' ?></a>
     <button id="preview" disabled><?= $log ? '訂正内容を確認' : '登録内容を確認' ?></button>
   </div>
 </form>

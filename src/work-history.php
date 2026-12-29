@@ -26,10 +26,44 @@ function workSummary(PDO $db, array &$view, array $input): void
   $view['error'] = $view['summary']['error'] ?? null;
 }
 
-function workSummaryReturn(array $scope, string $summary): string
+// IIS のクエリ長に収めるため、復帰用の検索語だけを URL 安全な Base64 にする。
+function workReturnParams(array $params, string $key): array
 {
-  parse_str($summary, $parsed);
-  $filters = array_intersect_key(array_filter($parsed, 'is_string'), array_flip(WORK_FILTERS));
+  if (($params[$key] ?? '') !== '') {
+    $params[$key . '64'] = rtrim(strtr(base64_encode($params[$key]), '+/', '-_'), '=');
+    unset($params[$key]);
+  }
+  return $params;
+}
+
+function workRestoreParams(array $params, string $key): array
+{
+  $encoded = $key . '64';
+  if (isset($params[$encoded])) {
+    $text = base64_decode(strtr($params[$encoded], '-_', '+/'), true);
+    if (isset($params[$key]) || $text === false || !mb_check_encoding($text, 'UTF-8')) {
+      throw new HttpError(422, '日誌の復帰条件を確認してください。');
+    }
+    $params[$key] = $text;
+    unset($params[$encoded]);
+  }
+  return $params;
+}
+
+function workReturnQuery(array $filters): string
+{
+  return http_build_query(workReturnParams($filters, 'content'), '', '&', PHP_QUERY_RFC3986);
+}
+
+function workReturnFilters(string $query): array
+{
+  parse_str($query, $filters);
+  return workRestoreParams(array_filter($filters, 'is_string'), 'content');
+}
+
+function workSummaryReturn(array $scope, array $parsed): string
+{
+  $filters = array_intersect_key($parsed, array_flip(WORK_FILTERS));
   $filters = array_filter($filters, static fn($value) => $value !== '');
   $query = ['page' => 'work-summary'] + array_filter($scope, static fn($value) => $value !== '' && $value !== null) + $filters;
   return '/?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);

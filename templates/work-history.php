@@ -8,14 +8,15 @@ $report = $v['history'];
 $filters = $report['filters'];
 $fromSummary = array_key_exists('summary', $input);
 $scope = ['department_id' => $departmentId, 'q' => $v['q'], 'layout' => $v['layout']] + ($park ? ['id' => $park['id']] : []) + $v['backFilters'];
+if ($fromSummary) $scope = workReturnParams($scope, 'q');
 $summaryParam = $fromSummary ? ['summary' => $input['summary']] : [];
-$history = http_build_query(['origin_id' => $park['id'] ?? ''] + array_filter($filters, fn($value) => $value !== '') + $summaryParam, '', '&', PHP_QUERY_RFC3986);
+$history = workReturnQuery(['origin_id' => $park['id'] ?? ''] + array_filter($filters, fn($value) => $value !== '') + $summaryParam);
 $staff = $v['role'] === 'staff';
 ?>
 <div class="heading">
   <h2><?= html($departmentName) ?>の作業実績</h2>
   <?php if ($fromSummary): ?>
-    <a id="back" href="<?= html(workSummaryReturn($scope, $input['summary'])) ?>">作業日誌の集計に戻る</a>
+    <a id="back" href="<?= html(workSummaryReturn($scope, $v['summaryFilters'])) ?>">作業日誌の集計に戻る</a>
   <?php else: ?>
     <a id="back" href="/?page=<?= html($v['detail']) ?>#detail"><?= html($park['name']) ?>（台帳ID <?= $park['id'] ?>）の詳細に戻る</a>
   <?php endif ?>

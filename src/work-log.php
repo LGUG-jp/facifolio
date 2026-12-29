@@ -23,11 +23,13 @@ function workPage(PDO $db, array &$view, array $input, bool $post): void
   $view['role'] = $access[$department]['role'];
   $view['input'] = $input;
   if ($view['page'] === 'work-history') {
+    if (isset($input['summary'])) $view['summaryFilters'] = workReturnFilters($input['summary']);
     $view['park'] = $id === null ? null : findPark($db, $department, $id);
     $view['history'] = workHistory($db, $view['park'], $department, $input, $view['role']);
     $view['error'] = $view['history']['error'] ?? null;
     return;
   }
+  if (isset($input['history'])) $view['historyFilters'] = workReturnFilters($input['history']);
   $view['park'] = editablePark($db, $access, $department, $id);
   $view['log'] = isset($input['log_id'])
     ? workOriginal($db, $user, $department, $id, positiveId($input['log_id'])) : null;
