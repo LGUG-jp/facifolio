@@ -28,17 +28,34 @@
   min-height: var(--ff-control-height);
 }
 .utility-summary .reason { display: inline-block; margin-inline-end: var(--ff-space-2); }
-.utility-summary svg {
+.utility-summary[data-utility=electricity] {
+  --usage: var(--ff-power-usage);
+  --cost: var(--ff-power-cost);
+}
+.utility-summary[data-utility=water] {
+  --usage: var(--ff-water-usage);
+  --cost: var(--ff-water-cost);
+}
+.utility-summary [data-metric=amount_yen] { --series: var(--cost); }
+.utility-summary [data-metric=usage_amount] { --series: var(--usage); }
+.utility-summary th[data-metric]::before {
+  content: "";
+  display: inline-block;
+  width: var(--ff-space-3);
+  margin-inline-end: var(--ff-space-2);
+  border-top: var(--ff-space-2) solid var(--series);
+  vertical-align: middle;
+}
+.utility-summary .patterns { position: absolute; }
+.utility-summary pattern, .utility-summary td svg {
+  color: var(--series);
+  fill: currentColor;
+}
+.utility-summary td svg {
   display: block;
   width: 100%;
   height: var(--ff-space-2);
   margin-top: var(--ff-space-1);
-  fill: var(--ff-teal);
-}
-.utility-summary tr:nth-child(even) rect {
-  fill: none;
-  stroke: var(--ff-previous);
-  stroke-width: var(--ring);
 }
 @media print {
   header, .skip, .summary-search, .utility-summary .actions { display: none; }
@@ -47,6 +64,7 @@
   .utility-summary table { min-width: 0; font-size: var(--ff-xs); }
   .utility-summary :is(h2, caption) { break-after: avoid; }
   .utility-summary tbody:has([rowspan]), .utility-summary tr { break-inside: avoid; }
-  .utility-summary svg { fill: currentColor; }
+  .utility-summary th[data-metric]::before { display: none; }
+  .utility-summary pattern, .utility-summary td svg { color: var(--ff-ink); }
   .utility-summary th a { color: inherit; text-decoration: none; }
 }
