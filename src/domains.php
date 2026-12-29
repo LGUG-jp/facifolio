@@ -108,8 +108,8 @@ function lastEnabledDomain(PDO $db, string $domain): bool
   return true;
 }
 
-// 編集権限の変更でトリガーが削除する資格を、変更前の同じトランザクションで取得する。
-function parkRoleGrants(PDO $db, ?int $target = null): array
+// 台帳権限の変更でトリガーが削除する資格を、変更前の同じトランザクションで取得する。
+function domainRoleGrants(PDO $db, ?int $target = null): array
 {
   $grants = [];
   foreach (EQUIPMENT_GRANTS as $action => $grant) {
@@ -117,7 +117,7 @@ function parkRoleGrants(PDO $db, ?int $target = null): array
     $query = $db->prepare($sql . ($target === null ? '' : ' WHERE user_id=?') . ' ORDER BY department_id, user_id');
     $query->execute($target === null ? [] : [$target]);
     foreach ($query as $row) {
-      $grants[$row['department_id']][$row['user_id']][$action] = $row;
+      $grants[$grant['domain'] ?? 'park'][$row['department_id']][$row['user_id']][$action] = $row;
     }
   }
   return $grants;
@@ -128,7 +128,7 @@ function auditRevokedGrants(PDO $db, int $actor, array $grants, string $cause): 
   foreach ($grants as $action => $grant) {
     if ($grant['allowed']) {
       audit($db, $actor, EQUIPMENT_GRANTS[$action]['event'], $grant['user_id'], [
-        'domain' => 'park', 'department_id' => $grant['department_id'],
+        'domain' => EQUIPMENT_GRANTS[$action]['domain'] ?? 'park', 'department_id' => $grant['department_id'],
         'before' => true, 'after' => false, 'cause' => $cause,
       ]);
     }
@@ -167,7 +167,7 @@ function settingsState(PDO $db, array $user): array
   $templates = standardTemplates('both');
   $preview = templatePreview($db, $templates);
   $state = compact('departments', 'users', 'roles', 'limits', 'applications', 'templates', 'preview');
-  $state['grants'] = parkRoleGrants($db);
+  $state['grants'] = domainRoleGrants($db);
   $state['impact'] = featureImpact($db, $user['id']);
   $revision = $db->query('SELECT revision FROM settings_revision')->fetchColumn();
   $state['revision'] = hash('sha256', $revision . json_encode($state, JSON_THROW_ON_ERROR));
@@ -244,8 +244,8 @@ function changeSettings(PDO $db, array $input): void
             ->execute([$target, $department, $domain, $after]);
         }
         audit($db, $actor, 'domain.role', $target, $details + compact('before', 'after', 'reason', 'end'));
-        if ($domain === 'park' && $before !== 'none') {
-          auditRevokedGrants($db, $actor, $state['grants'][$department][$target] ?? [], 'domain.role');
+        if ($before !== 'none') {
+          auditRevokedGrants($db, $actor, $state['grants'][$domain][$department][$target] ?? [], 'domain.role');
         }
       } elseif ($action === 'feature') {
         $feature = $input['feature'] ?? '';

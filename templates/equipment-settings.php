@@ -26,7 +26,7 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
 ?>
 <a href="/?page=domains">利用領域に戻る</a>
 <?php if ($v['settingsSaved'] ?? false): ?>
-  <p class="success" role="status"><?= match ($page) { 'work-settings' => '作業日誌の権限', 'csv-settings' => '公園のCSV更新・出力権限', default => '設備設定' } ?>を保存しました。</p>
+  <p class="success" role="status"><?= match ($page) { 'work-settings' => '作業日誌の権限', 'csv-settings' => '台帳のCSV更新・出力権限', default => '設備設定' } ?>を保存しました。</p>
 <?php endif ?>
 <p>変更する項目を開いて保存します。他の欄の入力は保存されません。</p>
 <?php if (isset($settings['targets']['grant'])): ?>
@@ -87,8 +87,8 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
 <p>履歴から分からない当時の所管や設備種別を、原資料の参照番号とともに登録できます。日誌の訂正には別に訂正資格が必要です。</p>
 <?php elseif ($action === 'park-csv-grant'): ?>
 <p>表示した部署の既存の公園について、追加項目のCSV更新を許可します。新規登録や施設の更新は対象外です。</p>
-<?php elseif ($action === 'park-report-grant'): ?>
-<p>閲覧者に、表示した部署の公園台帳からの帳票用CSV出力を許可します。編集できる職員は追加の許可なしで出力できます。</p>
+<?php elseif (in_array($action, ['park-report-grant', 'facility-report-grant'], true)): ?>
+<p>閲覧者に、表示した部署の<?= html(DOMAIN_NAMES[EQUIPMENT_GRANTS[$action]['domain'] ?? 'park']) ?>台帳からの帳票用CSV出力を許可します。編集できる職員は追加の許可なしで出力できます。</p>
 <?php elseif ($action === 'work-batch-grant'): ?>
 <p>表示した部署の公園で日誌の表入力と複数セルの貼り付けを許可します。</p>
 <?php elseif ($action === 'work-correction-grant'): ?>
@@ -97,7 +97,7 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
 <p>表示した部署が所管する公園の過去の点検を登録するとき、原資料で確認した当時の情報を「確認済み」として登録する資格です。移設権限とは別に設定し、保存後すぐに反映します。</p>
 <?php endif ?>
 <p>終了条件を記入しても自動では解除されません。担当終了や期限到来時に付与責任者が解除してください。理由と終了条件は監査記録に残るため、個人名や秘密情報は記入しないでください。</p>
-<?php if (!$targets): ?><p>権限を変更できる公園担当職員はいません。</p><?php endif ?>
+<?php if (!$targets): ?><p>権限を変更できる職員はいません。</p><?php endif ?>
 <?php foreach ($targets as $target):
   $userId = $target['user_id'];
   $department = $target['department_id'];

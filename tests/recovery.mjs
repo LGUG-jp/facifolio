@@ -31,6 +31,8 @@ try {
     $db->exec("INSERT INTO user_department_roles VALUES (3,1,'park','staff')");
     $db->exec("UPDATE equipment_transfer_grants SET allowed=1 WHERE user_id IN (2,3)");
     $db->exec("UPDATE inspection_confirmation_grants SET allowed=1 WHERE user_id IN (2,3)");
+    $db->exec("INSERT INTO user_department_roles VALUES (3,1,'facility','viewer')");
+    $db->exec("UPDATE facility_report_grants SET allowed=1 WHERE user_id=3");
     $passwords=[];
     foreach ($codes as $login=>$token) activate($db,$login,$token,$passwords[$login]=newKey());
     $passwords['unused']=issueActivation($db,createUser($db,'unused',false));
@@ -80,6 +82,9 @@ try {
   check(restrict('manager', changes) && sql('SELECT count(*) FROM auth_sessions') === '0'
     && sql("SELECT count(*) FROM audit_events WHERE user_id=1 AND action IN ('restore.disable','restore.park.viewer')") === '2',
   '現任管理者の再認証で制限を再適用し保守セッションを終了')
+  check(sql(`SELECT count(*) FROM audit_events WHERE action='facility.report_grant' AND target_id=3
+    AND json_extract(details,'$.domain')='facility' AND json_extract(details,'$.cause')='restore.disable'`) === '1'
+    && sql('SELECT count(*) FROM facility_report_grants WHERE user_id=3') === '0', '復元後の無効化で施設帳票の許可も失効・監査')
   for (const [target, cause] of [[2, 'restore.park.viewer'], [3, 'restore.disable']]) {
     check(sql(`SELECT count(DISTINCT action) FROM audit_events WHERE user_id=1 AND target_id=${target}
       AND action IN ('equipment.transfer_grant','inspection.confirmation_grant')

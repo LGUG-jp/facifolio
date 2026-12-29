@@ -5,6 +5,7 @@ import { dirname, join, relative } from 'node:path'
 
 // 配布対象の追加は明示的に行う。開発ファイルや実設定をディレクトリごと取り込まない。
 const sources = [
+  'migrations/0015_facility_report.sql',
   'migrations/0013_park_report.sql', 'src/park-report.php', 'templates/park-report.php',
   'migrations/0012_park_csv.sql', 'src/park-csv.php', 'templates/park-csv.php', 'public/assets/park-csv.js',
   'migrations/0010_work_log.sql', 'src/work-log.php', 'src/work-history.php',

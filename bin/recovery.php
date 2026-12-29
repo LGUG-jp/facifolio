@@ -58,16 +58,18 @@ function restrictRestoredUsers(PDO $db, array $config): void
           throw new InvalidArgumentException();
         }
         if ($change->action === 'disable' && count((array) $change) === 2) {
-          $grants = parkRoleGrants($db, $id);
+          $grants = domainRoleGrants($db, $id);
           auditRepairRevocations($db, $actor['id'], $id, 'restore.disable');
           $disable->execute([$id]);
           audit($db, $actor['id'], 'restore.disable', $id, []);
-          foreach ($grants as $unit) {
-            auditRevokedGrants($db, $actor['id'], $unit[$id], 'restore.disable');
+          foreach ($grants as $units) {
+            foreach ($units as $unit) {
+              auditRevokedGrants($db, $actor['id'], $unit[$id], 'restore.disable');
+            }
           }
         } elseif (in_array($change->action, ['park.viewer', 'facility.viewer', 'park.remove', 'facility.remove'], true) && is_int($change->department_id ?? null) && count((array) $change) === 3) {
           [$domain, $operation] = explode('.', $change->action);
-          $grants = $domain === 'park' ? parkRoleGrants($db, $id)[$change->department_id][$id] ?? [] : [];
+          $grants = domainRoleGrants($db, $id)[$domain][$change->department_id][$id] ?? [];
           $restrict = $operation === 'viewer' ? $viewer : $remove;
           auditRepairRevocations($db, $actor['id'], $id, 'restore.' . $change->action, $change->department_id, $domain);
           $restrict->execute([$id, $change->department_id, $domain]);

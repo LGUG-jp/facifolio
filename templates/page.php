@@ -43,9 +43,9 @@ function renderPage(string $page, array $v): void
     'inspections' => '点検を登録',
     'inspection-coverage' => '所管の点検率と未点検一覧',
     'inspection-history' => '点検履歴',
-    'park-report' => '公園台帳から帳票用CSVを出力',
+    'park-report' => $labelDomain . '台帳から帳票用CSVを出力',
     'park-csv' => '公園の追加項目をCSVで更新',
-    'csv-settings' => '公園のCSV更新・出力権限',
+    'csv-settings' => '台帳のCSV更新・出力権限',
     'work-settings' => '作業日誌の権限設定',
     'equipment-settings' => !isset($v['settings']['targets']['grant']) ? '原資料確認の設定'
       : (isset($v['settings']['targets']['confirmation-grant']) ? '設備種別・移設・原資料確認の設定' : '設備種別・移設の設定'),
