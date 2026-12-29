@@ -26,7 +26,7 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
 ?>
 <a href="/?page=domains">利用領域に戻る</a>
 <?php if ($v['settingsSaved'] ?? false): ?>
-  <p class="success" role="status"><?= $page === 'work-settings' ? '作業日誌の権限' : '設備設定' ?>を保存しました。</p>
+  <p class="success" role="status"><?= match ($page) { 'work-settings' => '作業日誌の権限', 'csv-settings' => '公園のCSV更新権限', default => '設備設定' } ?>を保存しました。</p>
 <?php endif ?>
 <p>変更する項目を開いて保存します。他の欄の入力は保存されません。</p>
 <?php if (isset($settings['targets']['grant'])): ?>
@@ -85,6 +85,8 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
 <p>表示した部署が所管する公園間での設備移設（移設元の撤去を含む）を許可または解除します。保存後すぐに反映します。</p>
 <?php elseif ($action === 'work-confirmation-grant'): ?>
 <p>履歴から分からない当時の所管や設備種別を、原資料の参照番号とともに登録できます。日誌の訂正には別に訂正資格が必要です。</p>
+<?php elseif ($action === 'park-csv-grant'): ?>
+<p>表示した部署の既存の公園について、追加項目のCSV更新を許可します。新規登録や施設の更新は対象外です。</p>
 <?php elseif ($action === 'work-batch-grant'): ?>
 <p>表示した部署の公園で日誌の表入力と複数セルの貼り付けを許可します。</p>
 <?php elseif ($action === 'work-correction-grant'): ?>
