@@ -37,7 +37,7 @@ jobs:
         run: |
           php --version
           node --version
-          node scripts/check-app.mjs
+          node scripts/check-app.mjs --parallel
 
   fastcgi:
     needs: scope
@@ -57,10 +57,9 @@ jobs:
           php --version
           node tests/delivery.mjs fastcgi
 
-  verify:
-    name: Repository checks
-    needs: [scope, application, fastcgi]
-    if: always()
+  checks:
+    name: 共通検査・配布検査
+    needs: scope
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -75,14 +74,6 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-
-      - name: 必須ジョブの結果と対象外の範囲を照合
-        env:
-          DETECTION: ${{ needs.scope.result }}
-          SCOPE: ${{ needs.scope.outputs.scope }}
-          PHP_RESULT: ${{ needs.application.result }}
-          WINDOWS_RESULT: ${{ needs.fastcgi.result }}
-        run: node scripts/ci-scope.mjs verify "$DETECTION" "$SCOPE" "$PHP_RESULT" "$WINDOWS_RESULT"
 
       - name: Gitleaks の配布物を照合して展開
         shell: bash
@@ -129,3 +120,22 @@ jobs:
           cd "$RUNNER_TEMP/offline"
           sha256sum --check SHA256SUMS
           cut -f2-6,8 runtime.tsv | sort -u
+
+  verify:
+    name: Repository checks
+    needs: [scope, application, fastcgi, checks]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: 必須ジョブの結果と対象外の範囲を照合
+        env:
+          DETECTION: ${{ needs.scope.result }}
+          SCOPE: ${{ needs.scope.outputs.scope }}
+          PHP_RESULT: ${{ needs.application.result }}
+          WINDOWS_RESULT: ${{ needs.fastcgi.result }}
+          CHECKS_RESULT: ${{ needs.checks.result }}
+        run: node scripts/ci-scope.mjs verify "$DETECTION" "$SCOPE" "$PHP_RESULT" "$WINDOWS_RESULT" "$CHECKS_RESULT"

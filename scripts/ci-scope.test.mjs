@@ -104,9 +104,18 @@ test('検査範囲の判定成功と、範囲ごとに必要な結果の組だ�
     ['success', '', 'skipped', 'skipped', 1],
     ['success', 'unknown', 'success', 'success', 1],
   ]) {
-    const args = [detection, mode, php, windows]
+    const args = [detection, mode, php, windows, 'success']
     const result = spawnSync(process.execPath, [script, 'verify', ...args])
     if (result.error) throw result.error
     assert.equal(result.status, expected, args.join('/'))
+  }
+  for (const mode of ['light', 'full']) {
+    const required = mode === 'light' ? 'skipped' : 'success'
+    for (const checks of ['failure', 'skipped', 'cancelled', '']) {
+      const args = ['success', mode, required, required, checks]
+      const result = spawnSync(process.execPath, [script, 'verify', ...args])
+      if (result.error) throw result.error
+      assert.equal(result.status, 1, args.join('/'))
+    }
   }
 })
