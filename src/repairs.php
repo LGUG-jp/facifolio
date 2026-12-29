@@ -41,10 +41,36 @@ function repairPage(PDO $db, array &$view, array $input): void
   $domain = $view['domain'];
   $user = $view['user']['id'];
   $access = domainAccess($db, $user, $domain, 'repair');
+  $recent = null;
+  if (isset($input['recent'])) {
+    $department = positiveId($input['department_id'] ?? '');
+    if (!in_array($input['recent'], ['summary', 'detail'], true) || !isset($access[$department])
+        || isset($input['facility_id'])) {
+      throw new HttpError(404, 'この所管の修繕を表示できません。機能設定と閲覧権限を確認してください。');
+    }
+    $access = [$department => $access[$department]];
+    // 日付をまたいでも明細と復帰先は最初に開いた期間を使う。
+    $today = substr(nowJst(), 0, 10);
+    $to = equipmentDate($input, 'until', '基準日') ?? $today;
+    if ($to > $today) throw new HttpError(422, '基準日は本日以前にしてください。');
+    $from = (new DateTimeImmutable($to))->modify('-29 days')->format('Y-m-d');
+    $recent = ['mode' => $input['recent'], 'name' => $access[$department]['name'],
+      'department' => $department, 'from' => $from, 'to' => $to];
+  }
   $facilities = $records = $vendors = [];
   foreach ($access as $unit => $role) {
     $staff = $role['role'] === 'staff';
     $equipment = featureEnabled($db, $unit, $domain, 'equipment');
+    if (($recent['mode'] ?? '') === 'summary') {
+      $query = $db->prepare("SELECT r.id,r.repaired_on,r.facility_id,r.facility_name,r.target_name,
+          r.equipment_name,CAST(r.amount_yen AS TEXT) AS amount_yen,r.record_status
+        FROM repairs r JOIN facilities f ON r.facility_id=f.id
+        WHERE f.domain=? AND f.department_id=? AND r.record_status='active' AND r.repaired_on BETWEEN ? AND ?"
+        . ($equipment ? '' : ' AND r.equipment_id IS NULL'));
+      $query->execute([$domain, $unit, $recent['from'], $recent['to']]);
+      $records = $query->fetchAll();
+      continue;
+    }
     $grants = $staff ? repairGrants($db, $user, $unit) : [];
     $vendors[$unit] = $staff ? repairVendors($db, $unit) : [];
     $query = $db->prepare('SELECT id,name,management_no,address,reading,alias,status,department_id
@@ -78,7 +104,7 @@ function repairPage(PDO $db, array &$view, array $input): void
   if ($id) $back['department_id'] = $facilities[$id]['department_id'];
   $view['detail'] = LEDGERS[$domain] . ledgerSuffix(array_filter($back, fn($value) => $value !== ''));
   $view['key'] = newKey();
-  $view['repairs'] = ['facilities' => array_values($facilities), 'records' => $records, 'vendors' => $vendors];
+  $view['repairs'] = ['recent' => $recent, 'facilities' => array_values($facilities), 'records' => $records, 'vendors' => $vendors];
 }
 
 function repairText(array $input, string $field, string $label, int $max): string
@@ -255,6 +281,9 @@ function processRepair(PDO $db, string $domain, array $input, bool $save): array
   $access = domainAccess($db, $user, $domain, 'repair');
   if (!$facility || !isset($access[$facility['department_id']])) throw new HttpError(404, '対象が見つかりません。');
   $unit = $facility['department_id'];
+  if (isset($input['recent_department']) && $input['recent_department'] !== (string) $unit) {
+    throw new HttpError(404, '対象が見つかりません。');
+  }
   if ($access[$unit]['role'] !== 'staff') throw new HttpError(403, '修繕を登録する権限がありません。');
   $equipment = featureEnabled($db, $unit, $domain, 'equipment');
   $operation = $input['operation'] ?? '';

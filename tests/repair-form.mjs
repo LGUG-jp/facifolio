@@ -129,4 +129,27 @@ responses.push([422, { field: 'target_name', message: '対象名称を入力し�
 await submit()
 const next = new URLSearchParams(sends.at(-1))
 check(next.get('key') === 'next' && !next.has('repair_id') && !next.has('version') && next.get('operation') === 'create', '新しいキーで別件を登録')
+// 同日・同名・同額の6件から選択したIDを、ブラウザ履歴と明細の両方に残す。
+const recent = { mode: 'summary', from: '2026-04-01', to: '2026-04-30' }
+const records = Array.from({ length: 6 }, (_, i) => ({ ...saved, id: 101 + i }))
+byId('history').dataset.repairs = JSON.stringify({ recent, records })
+context.location.search = '?page=repairs&domain=park&department_id=2&recent=summary&selected_repair=103&scroll=125'
+let position, source
+context.window.scrollTo = (_, y) => { position = y }
+context.window.scrollY = 203
+context.history = { replaceState(_, title, url) { source = new URLSearchParams(url.slice(2)) } }
+context.initRepairs()
+const links = byId('recent-list').children.map(item => item.children[0])
+check(links.length === 5 && byId('total').textContent.includes('6件　合計 48,000円'), '一覧は最新5件で合計は全件')
+check(links.every((link, i) => link.textContent.includes('修繕ID ' + (106 - i))), '同日は修繕ID降順')
+check(position === 125 && focused === links[3] && focused['aria-current'] === 'true', '復帰時の選択と位置')
+links[1].onclick({})
+const target = new URLSearchParams(links[1].href.slice(2))
+check(target.get('recent') === 'detail' && source.get('recent') === 'summary', '明細とブラウザの戻り先')
+for (const url of [source, target]) {
+  check(url.get('until') === recent.to && url.get('department_id') === '2' && url.get('domain') === 'park'
+    && url.get('selected_repair') === '105' && url.get('scroll') === '203', '選び直した行と元の条件を保持')
+}
+byId('all-repairs').onclick({})
+check(!source.has('selected_repair') && !byId('all-repairs').href.includes('selected_repair'), '全件リンクに選択を残さない')
 console.log('repair-form: ' + checks + ' 件検証')
