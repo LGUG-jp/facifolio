@@ -20,7 +20,7 @@ for (const script of ['domain-settings', 'park-csv', 'ledger', 'edit', 'equipmen
 const groups = [
   ['php', 'tests/database.php', 'database', 71],
   ['php', 'tests/csv-ledger.php', 'csv-ledger', 18],
-  [process.execPath, 'tests/park-csv.mjs', 'park-csv', 57],
+  [process.execPath, 'tests/park-csv.mjs', 'park-csv', 59],
   [process.execPath, 'tests/ledger.mjs', 'ledger', 82],
   [process.execPath, 'tests/registration.mjs', 'registration', 69],
   [process.execPath, 'tests/domains.mjs', 'domains', 100],
