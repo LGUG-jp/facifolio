@@ -51,7 +51,7 @@ $hidden = static function (array $fields): void {
       <p>検針日当時：<?= html($describe($row)) ?>（<?= html($sources[$row['snapshot_source']]) ?>）</p>
     <?php elseif ($row['reading_date'] !== null): ?><p>明細：未入力</p><?php endif ?>
     <?php if (($utility['selected']['contract_key'] ?? null) === $row['contract_key']): ?>
-      <p class="success" role="status">選択中：<?= html($facility['name']) ?> ／ <?= html($type) ?> ／ <?= html($month) ?> ／ 契約 ID <?= html($id) ?> ／ <?= html($row['manager']) ?></p>
+      <p class="info" role="status">選択中：<?= html($facility['name']) ?> ／ <?= html($type) ?> ／ <?= html($month) ?> ／ 契約 ID <?= html($id) ?> ／ <?= html($row['manager']) ?></p>
       <?php if ($write && $row['usage_state'] === null): ?>
         <?php $history = $utility['history'] ?>
         <form method="post" action="<?= html($path) ?>" class="fields" data-utility data-billing>

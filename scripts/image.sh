@@ -18,7 +18,7 @@ mkdir -p "$root/etc/apache2" "$root/tmp" "$root/state/data/"{config,db,storage,l
 chmod 1777 "$root/tmp"
 printf 'www-data:x:33:33:www-data:/app:/nonexistent\n' > "$root/etc/passwd"
 printf 'www-data:x:33:\n' > "$root/etc/group"
-printf 'text/css css\ntext/javascript js\n' > "$root/etc/apache2/mime.types"
+printf 'text/css css\ntext/javascript js\nimage/svg+xml svg\n' > "$root/etc/apache2/mime.types"
 cp deploy/apache.conf "$root/etc/apache2/"
 cp deploy/Dockerfile "$STAGING/"
 cp -R "$stage/iis" "$root/app"

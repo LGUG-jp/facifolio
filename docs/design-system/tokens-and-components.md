@@ -2,7 +2,8 @@
 
 FaciFolio のブランドには **A5** を採用する。
 [見本帳 v2](../../prototype/design-system/catalog.html) で A5 の配色と部品の組み合わせを確認できる。
-[本体の共通 CSS](../../public/assets/app.css) は従来の配色を使っており、見本帳を読み込まない。
+本体と見本帳は[トークン](../../public/assets/tokens.css)と[ボタン・入力欄](../../public/assets/controls.css)の CSS を共有する。
+[本体のレイアウト](../../public/assets/app.css)は見本帳に依存しない。
 全体方針・複数案比較・業務別入力方式は [UI・UX 設計](../ui-design.md)（正本）、検証観点は [品質不変条件](../quality-invariants.md) 第 4 節、実装規約は [実装規約・配布構成](../implementation-conventions.md) を参照する。
 
 ---
@@ -12,7 +13,7 @@ FaciFolio のブランドには **A5** を採用する。
 - **閉域・少依存**：PHP + HTML/CSS + Vanilla TypeScript を維持する。Tailwind CSS や UI フレームワーク、外部 CDN、外部フォント（Google Fonts 等）、外部アイコン API を導入しない。
 - **CSS 変数による一元管理**：色・書体・余白・境界・フォーカス・密度はすべて `:root` の CSS カスタムプロパティで定義し、個別画面に生のカラーコードや固定 px を直書きしない。
 - **業務密度と非装飾**：意味のないグラデーション、絵文字アイコン、一律のカード化、過剰な余白や説明文を禁止する。自治体業務で必要な比較行数・視認性・キーボード操作性を優先する。
-- **アイコン**：MIT / ISC 等のライセンスを確認した SVG アイコンセットを必要分のみローカル（`public/assets/icons/`）へ同梱し、[THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) に記録する。装飾アイコンには `aria-hidden="true"` を付与し、アイコン単体ボタンには必ず `aria-label` または視覚的ラベルを付ける。
+- **アイコン**：登録・検索・成功・エラーには[見本帳の自作 SVG](../../public/assets/icons/search.svg) を同梱し、空の疑似要素にマスクとして表示する。画像がなくても文字で判断できるようにする。装飾用のインライン SVG には `aria-hidden="true"`、アイコン単体のボタンには操作名を付ける。第三者素材を追加する場合は提供条件を確認し、[第三者通知](../../THIRD_PARTY_NOTICES.md)に記録する。
 
 ---
 
@@ -21,8 +22,8 @@ FaciFolio のブランドには **A5** を採用する。
 ### A5 のロゴと配色
 
 ロゴは先頭の F に台帳の折り目を入れ、Folio の F は横棒だけに同じ差し色を使う。
-サービス名を表示できる場所では、背景に合わせて[明色面用](../../prototype/design-system/brand/FaciFolio-A5-light.svg)か[濃色面用](../../prototype/design-system/brand/FaciFolio-A5-dark.svg)の一体型ロゴを選ぶ。
-ナビゲーションを縮めたときは[シンボル](../../prototype/design-system/brand/FaciFolio-A5-symbol.svg)、ブラウザのタブには[favicon](../../prototype/design-system/brand/FaciFolio-A5-favicon.svg)を使う。
+サービス名を表示できる場所では、背景に合わせて[明色面用](../../prototype/design-system/brand/FaciFolio-A5-light.svg)か[濃色面用](../../public/assets/brand/FaciFolio-A5-dark.svg)の一体型ロゴを選ぶ。
+ナビゲーションを縮めたときは[シンボル](../../prototype/design-system/brand/FaciFolio-A5-symbol.svg)、ブラウザのタブには[favicon](../../public/assets/brand/FaciFolio-A5-favicon.svg)を使う。
 ロゴだけでホームへ戻るリンクには、読み上げでも行き先が分かる名前を付ける。
 
 | 見本帳の用途 | トークン | 組み合わせとコントラスト比 |
@@ -36,7 +37,16 @@ FaciFolio のブランドには **A5** を採用する。
 
 選択面に主要ボタンの青緑を文字色として使うと 4.42:1 となり、通常文字の目標 4.5:1 を下回る。
 リンクや選択文字には、より暗い `--ff-accent` を使う。
-状態別の文字と背景を含む全 24 色は、見本帳の「02 カラー」で CSS 変数から取得し、比較する色と計算値を併記する。
+見本帳の「02 カラー」では、状態別の文字と背景、グラフ用の色も CSS 変数から取得し、比較する色と計算値を併記する。
+
+光熱費は電気を暖色、水道を寒色で表す。色は棒と凡例に使い、数値や列名は通常の文字色で表示する。
+
+| 種別 | 使用量 | 料金（円） |
+|---|---|---|
+| 電気 | アンバー `--ff-power-usage`（kWh） | オレンジ `--ff-power-cost` |
+| 水道 | ブルー `--ff-water-usage`（m³） | インディゴ `--ff-water-cost` |
+
+同じ指標は両年度で同じ色を使い、対象年度は塗りつぶし、前年度は斜線で示す。印刷時も年度・単位・値と模様で比較できるようにする。欠測は `—`、登録済みのゼロは `0` とし、どちらも棒を描かない。
 
 見本帳の部品は `.ff-kit` 内で `.ff-btn`、`.ff-field`、`.ff-table` などのクラスを使う。
 表の行高は標準 48px、コンパクト 36px を基準とし、入力欄などが収まらない行は広げる。
@@ -44,61 +54,48 @@ FaciFolio のブランドには **A5** を採用する。
 
 ### 本体への適用範囲
 
-以下の 2.1〜2.3 節は [Issue #12](https://github.com/LGUG-jp/facifolio/issues/12) で定めた本体向けの設計基準で、見本帳の変数一覧ではない。
-本体への移行時には、主要操作とリンクなど、同じ変数が複数の用途を兼ねる箇所を用途別に分ける。
+本体では `.ff-app` の中で、`button` と `.button` を主要操作、`.secondary` を補助操作として表示する。共通の入力枠はテキスト欄や選択欄に適用し、ラジオボタンやチェックボックスには適用しない。
+見本帳は[同じ CSS を埋め込んだ単一 HTML](../../prototype/README.md#デザインシステム見本帳-v2) で、部品を選んで使える。目次や業務例の処理は本体に配布しない。
 [案 D の操作と表示件数](../../prototype/ui-comparison/README.md) は、見本帳の目次や行高ではなく、本体の画面で改めて確認する。
 
 ### 2.1 意味別カラートークン（ライトモード固定・WCAG 2.2 AA 目標／机上計算確認済み）
 
 すべての通常テキストと背景のコントラスト比は **4.5:1 以上**、大きな文字・UI 境界・フォーカスリングは **3:1 以上** を満たす組合せとする。状態表示は必ず **色＋テキスト＋アイコン/形状** の併用とし、色に依存しない。
 
-| トークン名 | 値 | 用途 | 計算コントラスト比（対白 `#FFFFFF` / 前景対背景） |
-|---|---|---|---|
-| `--color-bg-page` | `#F8FAFC` | ページ全体背景 | — |
-| `--color-bg-surface` | `#FFFFFF` | 表・フォーム・詳細面の主背景 | — |
-| `--color-bg-subtle` | `#F1F5F9` | 表ヘッダ・ホバー行・補助領域 | — |
-| `--color-border` | `#CBD5E1` | 表罫線・区切り線（補助装飾） | `1.48:1`（非操作罫線） |
-| `--color-border-strong` | `#64748B` | フォーム入力枠・UI 部品境界（3:1 以上） | `4.76:1` |
-| `--color-text-primary` | `#0F172A` | 本文・見出し・主要数値 | `17.85:1` |
-| `--color-text-secondary` | `#334155` | 補足・ラベル・副次情報 | `10.35:1` |
-| `--color-text-muted` | `#475569` | プレースホルダ・メタ情報（4.5:1 以上維持） | `7.58:1` |
-| `--color-primary` | `#0F172A` | 主要ナビ活性・強調見出し | `17.85:1` |
-| `--color-accent` | `#0369A1` | 主要操作ボタン・リンク | `5.93:1` |
-| `--color-accent-hover` | `#075985` | 主要操作ホバー | `7.56:1` |
-| `--color-accent-subtle` | `#E0F2FE` | 選択行・現在領域ハイライト背景 | — |
-| `--color-focus-ring` | `#0369A1` | フォーカスリング（外周 2px＋白オフセット 2px） | `5.93:1` |
-| `--color-success-fg` / `-bg` | `#166534` / `#DCFCE7` | 正常・完了・異常なし | `6.49:1` |
-| `--color-warning-fg` / `-bg` | `#92400E` / `#FEF3C7` | 注意（光熱費 60% 超・要経過観察・未保存） | `6.37:1` |
-| `--color-danger-fg` / `-bg` | `#B91C1C` / `#FEE2E2` | 超過（100% 超）・要修繕・使用禁止・エラー・削除 | `5.30:1` |
-| `--color-info-fg` / `-bg` | `#1E40AF` / `#DBEAFE` | 案内・推定値（`estimated`）・一時通知 | `7.15:1` |
+[共通トークン](../../public/assets/tokens.css)から用途に応じて次の組を選ぶ。色の値を個別の画面で再定義しない。
+
+| 用途 | 文字色 | 背景 |
+|---|---|---|
+| 本文、表見出し、補足 | `--ff-ink`、`--ff-secondary`、`--ff-muted` | `--ff-paper`、`--ff-page`、`--ff-mist` |
+| 正常・完了 | `--ff-green` | `--ff-success-bg` |
+| 注意・未保存 | `--ff-amber` | `--ff-warning-bg` |
+| エラー・削除 | `--ff-red` | `--ff-danger-bg` |
+| 案内・推定値 | `--ff-blue` | `--ff-info-bg` |
 
 ※ダークモードは閉域自治体 PC の初回要件に含まれないため、初回はライトモードのみを検証対象とする。
 
 ### 2.2 書体・文字サイズ・数値表現
 
 - **フォントスタック（外部フォント不使用）**：
-  - `--font-sans`: `"BIZ UDPGothic", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif`
-  - `--font-mono`: `"BIZ UDGothic", "Consolas", "SFMono-Regular", monospace`（管理番号・ID・障害識別子）
+  - `--ff-font`：本文は BIZ UDPGothic を優先する。
+  - `--ff-mono`：管理番号・ID・障害識別子は BIZ UDGothic を優先する。
 - **数値・金額規則**：金額・面積・件数・割合のセルには `font-variant-numeric: tabular-nums; text-align: right;` を適用し、単位（`円`、`m²`、`件`、`%`）と対象年度をヘッダまたはセルに明示する。
 - **サイズ単位**：ブラウザ既定文字サイズ変更への追従（WCAG 1.4.4）と Windows 標準 DPI での端数丸め防止のため、実装時は `rem` 単位（ルート `16px` 基準の整数 px 相当）を推奨する。
 
 | トークン名 | サイズ（`rem` / `16px` 換算）・行間 | 用途 |
 |---|---|---|
-| `--text-h1` | `1.25rem`（`20px`） / `1.35`（太字） | 画面タイトル |
-| `--text-h2` | `1rem`（`16px`） / `1.4`（太字） | セクション見出し・ダイアログ見出し |
-| `--text-body` | `0.875rem`（`14px`） / `1.55` | 標準本文・フォーム入力・ラベル |
-| `--text-table` | `0.8125rem`（`13px`） / `1.45` | 一覧・一括入力テーブルセル（日本語長名称の折り返し配慮） |
-| `--text-caption` | `0.75rem`（`12px`） / `1.4` | 補助説明・単位・バッジ・監査メタ情報（最小サイズ下限） |
+| `--ff-lg` | `1.25rem`（`20px`） / `1.35` | 画面タイトル |
+| `--ff-md` | `1rem`（`16px`） / `1.4` | セクション見出し |
+| `--ff-sm` | `0.875rem`（`14px`） / 本文 `1.55`、入力 `1.45` | 本文・入力・ラベル |
+| `--ff-label` | `0.8125rem`（`13px`） / `1.55` | 一覧・一括入力テーブル |
+| `--ff-xs` | `0.75rem`（`12px`） / 一覧の補足 `1.45` | 補助説明・単位・バッジ |
 
 ### 2.3 余白・角丸・情報密度・フォーカス
 
-- **余白スケール（4px 基準）**：`--space-1: 4px`、`--space-2: 8px`、`--space-3: 12px`、`--space-4: 16px`、`--space-5: 20px`、`--space-6: 24px`。
-- **角丸**：`--radius-sm: 3px`（バッジ・表内入力）、`--radius-md: 4px`（ボタン・入力欄・パネル）、`--radius-lg: 6px`（ダイアログ）。過度な丸角（16px 以上）は使わない。
-- **情報密度（標準 / コンパクト）**：
-  - 標準密度（既定）：テーブル行高最小 `40px`（上下パディング `8px`）、フォーム行間隔 `12px`。
-  - コンパクト密度（利用者個人設定で切替可）：テーブル行高最小 `34px`（上下パディング `5px`）、一括入力・300 件一覧での比較行数を最大化。ただしクリッカブル要素の操作領域は最低 `32px`（主要操作ボタンは `36px〜40px`、タッチ併用想定時は `44px`）を確保する。
+- **余白・角丸**：`--ff-space-1`〜`--ff-space-6` は 4px 刻み。入力欄・ボタンは `--ff-radius`、画面の枠は `--ff-panel-radius` を使う。
+- **情報密度**：本体の表は `--ff-row`（標準 48px）を基準とし、長い名称は折り返す。見本帳のコンパクト表示は本体の個人設定には含めない。操作領域は表内で最低 32px、主要操作は `--ff-control-height`（40px、タッチ操作が主体の端末は 44px）を確保する。
 - **フォーカス可視化（WCAG 2.2 AA）**：
-  - `:focus-visible` に `outline: 2px solid var(--color-focus-ring); outline-offset: 2px;` を常時適用し、ブラウザ標準のフォーカスリングを無条件に消さない。
+  - 本体では `:focus-visible` に通常 2px の `--ff-accent` の輪郭と 2px の間隔を設ける。濃紺のヘッダーでは `--ff-mint`、スクロール領域の端では内側の輪郭を使う。ブラウザ標準のフォーカスリングを無条件に消さない。
   - 固定ヘッダ・固定ツールバーを持つ画面では `scroll-padding-top` / `scroll-padding-bottom` を設定し、キーボードフォーカスが固定 UI に隠れないこと（Focus Not Obscured）を保証する。
 - **モーション配慮**：トランジションは `150ms` 以下の最小限にとどめ、`@media (prefers-reduced-motion: reduce)` でアニメーションを無効化する。
 

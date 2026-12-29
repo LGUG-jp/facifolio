@@ -16,8 +16,10 @@
   --ff-secondary: #344F61;
   --ff-muted: #526A79;
   --ff-accent: #005F5E;
-  --ff-previous: #547395;
-  --ff-stripe: #D8E4F0;
+  --ff-power-usage: #B47700;
+  --ff-power-cost: #C2410C;
+  --ff-water-usage: #087DC1;
+  --ff-water-cost: #4B46B8;
   --ff-green: #166534;
   --ff-success-bg: #E5F6EC;
   --ff-amber: #92400E;
@@ -44,12 +46,57 @@
   --ff-radius: 6px;
   --ff-panel-radius: 10px;
   --ff-row: 3rem;
-  --ff-nav: 14.5rem;
-  --ff-pad: clamp(1.5rem,3.3vw,3.75rem);
-  --ff-bar: 3.75rem;
+  --ff-control-height: 2.5rem;
 }
 </style>
 <style data-file="components.css">
+/* 本体では既存のフォーム要素に、見本帳では明示した部品だけに適用する。 */
+.ff-btn, .ff-control,
+:where(.ff-app) :is(button, .button, input:not(:where([type=checkbox], [type=radio], [type=hidden])), select, textarea) {
+  font: inherit;
+  line-height: 1.45;
+  color: var(--ff-ink);
+  background: var(--ff-paper);
+  min-height: var(--ff-control-height);
+  max-width: 100%;
+  padding: var(--ff-space-2) var(--ff-space-3);
+  border: 1px solid var(--ff-edge);
+  border-radius: var(--ff-radius);
+}
+.ff-btn, :where(.ff-app) :is(button, .button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ff-space-2);
+  padding: .375rem .875rem;
+  font-weight: bold;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ff-btn:where(:hover:not(:disabled)), :where(.ff-app) :is(button, .button):where(:hover:not(:disabled)) {
+  background: var(--ff-mist);
+}
+.ff-btn.ff-main:where(:not(:disabled)), :where(.ff-app) :is(button, .button):where(:not(.secondary, :disabled)) {
+  background: var(--ff-teal);
+  border-color: var(--ff-teal);
+  color: var(--ff-paper);
+}
+.ff-btn.ff-main:hover:not(:disabled), :where(.ff-app) :is(button, .button):where(:not(.secondary)):hover:not(:disabled) {
+  background: var(--ff-accent);
+  border-color: var(--ff-accent);
+}
+.ff-btn:disabled, :where(.ff-app) :is(button, input, select, textarea):disabled {
+  background: var(--ff-neutral-bg);
+  border-color: var(--ff-line);
+  color: var(--ff-muted);
+  cursor: not-allowed;
+}
+:where(.ff-kit, .ff-app) :is(input, textarea)::placeholder { color: var(--ff-muted); opacity: 1; }
+:where(.ff-kit, .ff-app) :is(input, select, textarea)[aria-invalid=true] {
+  border-color: var(--ff-red);
+  box-shadow: inset 0 0 0 1px var(--ff-red);
+}
+/* ここまで controls.css */
 :where(.ff-kit) * {box-sizing:border-box;min-width:0}
 .ff-kit,:where(.ff-kit) :is(h1,h2,h3,p,figure,dd,dl,fieldset) {margin:0}
 .ff-kit {font-size:var(--ff-sm);line-height:1.6;overflow-wrap:anywhere}
@@ -63,13 +110,8 @@
 :where(.ff-kit) :is(a) {color:var(--ff-accent);text-underline-offset:3px}
 :where(.ff-kit) :where(button,input,select,textarea,.ff-btn) {font:inherit;color:inherit}
 :where(.ff-kit) :is(button,.ff-btn,summary,select,label:has(input:is([type=radio],[type=checkbox]))) {cursor:pointer}
-.ff-btn {font-weight:700;display:inline-flex;justify-content:center;align-items:center;gap:var(--ff-space-2);min-height:40px;border:1px solid var(--ff-edge);border-radius:var(--ff-radius);background:var(--ff-paper);padding:6px 14px;text-decoration:none;line-height:1.45}
-.ff-btn:where(:hover:not(:disabled)) {background:var(--ff-mist)}
-.ff-btn:disabled {border-color:var(--ff-line);background:var(--ff-neutral-bg);color:var(--ff-muted);cursor:not-allowed}
 .ff-ghost {border-color:transparent;background:transparent;color:var(--ff-accent);padding-inline:9px}
 .ff-ghost:hover:not(:disabled) {background:var(--ff-tint)}
-.ff-btn.ff-main {color:var(--ff-paper);background:var(--ff-teal);border-color:var(--ff-teal)}
-.ff-btn.ff-main:hover:not(:disabled) {background:var(--ff-accent);border-color:var(--ff-accent)}
 .ff-danger {color:var(--ff-red);border-color:var(--ff-red)}
 .ff-danger:hover:not(:disabled) {background:var(--ff-danger-bg)}
 .ff-small {min-height:34px;font-size:var(--ff-label);padding:5px 10px}
@@ -106,13 +148,10 @@
 .ff-required {color:var(--ff-red);font-size:var(--ff-xs);margin-left:6px}
 :where(.ff-kit) :is(fieldset) {border:0;padding:0}
 :where(.ff-kit) :is(legend) {padding:0;margin-bottom:var(--ff-space-2)}
-.ff-control {padding:var(--ff-space-2) 11px;border:1px solid var(--ff-edge);border-radius:var(--ff-radius);background:var(--ff-paper);min-height:40px;line-height:1.45}
-:where(.ff-kit) input::placeholder {color:var(--ff-muted)}
 :where(.ff-kit) :is(input[type=radio],input[type=checkbox]) {min-height:0;width:17px;height:17px;margin:0}
 :where(.ff-kit) :is(label:has(input:is([type=checkbox],[type=radio]))) {display:inline-flex;gap:6px;align-items:center;min-height:32px}
 .ff-span2 {grid-column:1/-1}
 :where(.ff-kit) :is(textarea) {resize:vertical}
-:where(.ff-kit) :is(input[aria-invalid=true]) {border-color:var(--ff-red);box-shadow:inset 0 0 0 1px var(--ff-red)}
 .ff-err {color:var(--ff-red);font-size:var(--ff-label)}
 .ff-formfoot {display:flex;gap:10px;border-top:1px solid var(--ff-line);margin-top:var(--ff-space-5);padding-top:18px;justify-content:flex-end}
 .ff-formfoot .ff-danger {margin-right:auto}
@@ -145,6 +184,11 @@
 .ff-kit{font-family:var(--ff-font);background:var(--ff-page);color:var(--ff-ink);accent-color:var(--ff-teal)}
 </style>
 <style data-file="layout.css">
+:root {
+  --ff-nav: 14.5rem;
+  --ff-pad: clamp(1.5rem,3.3vw,3.75rem);
+  --ff-bar: 3.75rem;
+}
 .ff-sidebar {position:fixed;inset:0 auto 0 0;z-index:4;width:var(--ff-nav);background:var(--ff-paper);border-right:1px solid var(--ff-line);display:flex;flex-direction:column}
 .ff-identity {height:5.25rem;display:flex;align-items:center;padding:0 26px;flex:none}
 .ff-identity img {width:9rem;display:block}
@@ -232,8 +276,8 @@
 .ff-pair {position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,23px));justify-content:center;gap:clamp(1px,.3vw,var(--ff-space-1));align-items:end;font-size:var(--ff-xs)}
 .ff-pair>i {width:100%;border-radius:3px 3px 0 0}
 .ff-pair .ff-month {position:absolute;left:50%;transform:translateX(-50%);bottom:-28px;white-space:nowrap}
-.ff-curr {background:var(--ff-teal)}
-.ff-prev {background:repeating-linear-gradient(135deg,var(--ff-stripe),var(--ff-stripe) 3px,var(--ff-previous) 3px,var(--ff-previous) 5px);border:1px solid var(--ff-previous)}
+.ff-curr {background:var(--ff-chart)}
+.ff-prev {background:repeating-linear-gradient(135deg,var(--ff-paper) 0 4px,var(--ff-chart) 4px 6px);border:1px solid var(--ff-chart)}
 .ff-legend {justify-content:flex-end;font-size:var(--ff-label);margin-top:18px}
 .ff-legend i {display:inline-block;vertical-align:middle;height:13px;width:13px;border-radius:2px;margin-right:5px}
 .ff-axis {position:absolute;right:calc(100% + var(--ff-space-3));transform:translateY(50%);color:var(--ff-muted);font-size:var(--ff-xs);font-variant-numeric:tabular-nums}
@@ -354,6 +398,7 @@
 .ff-cover {min-height:200px}
 .ff-logos,.ff-boxrow,.ff-fields,.ff-ledgerbody {display:grid}
 .ff-tablewrap,#list {overflow:visible;max-height:none}
+#charts .ff-chartbox {break-inside:avoid}
 :where(.ff-kit) :is(#chartTable) {font-size:8pt}
 :where(.ff-kit) :is(#chartTable :is(td,th)) {padding-inline:3px}
 .ff-symbols {grid-template-columns:repeat(8,1fr)}
@@ -461,7 +506,6 @@
 .ff-stat strong{font-size:1.625rem;font-variant-numeric:tabular-nums;line-height:1.4}.ff-stat span{font-weight:700}
 .ff-skeleton{display:grid;gap:var(--ff-space-4);padding-block:var(--ff-space-4)}.ff-skeleton i{background:var(--ff-line);height:1rem;width:95%;border-radius:var(--ff-radius)}.ff-skeleton i:nth-child(odd){width:64%}
 .ff-board{padding-top:var(--ff-space-4)}.ff-board .ff-notice{align-items:center;flex-wrap:wrap}.ff-board .ff-notice .ff-btn{margin-left:auto;color:var(--ff-ink)}
-.ff-kit .ff-control{max-width:100%}
 .ff-kit .ff-sidebar .ff-nav{min-height:0}.ff-nav .ff-groupname{margin-bottom:var(--ff-space-1)}
 @media(min-width:981px){
  .ff-folded{--ff-nav:4.5rem}.ff-folded .ff-navgroup{margin-block:var(--ff-space-2)}.ff-folded .ff-navgroup+.ff-navgroup{border-top:1px solid var(--ff-line);padding-top:var(--ff-space-2)}
@@ -611,7 +655,13 @@ const text = value => {const e=document.createElement('span');e.textContent=Stri
 const num = n => n.toLocaleString('ja-JP',{maximumFractionDigits:2});
 let timer;
 function notice(message){clearTimeout(timer);$('#toast').textContent=message;timer=setTimeout(()=>$('#toast').textContent='',2300)}
-const groups=[["ブランド", [["ink", "見出し・本文・濃色面", "paper"], ["teal", "主要ボタンの背景・当年の棒", "paper"], ["mint", "濃色面のロゴ・強調", "ink"]]], ["面と境界", [["paper", "表・入力面", "ink"], ["page", "ページ背景", "ink"], ["mist", "表見出し・補助面", "secondary"], ["tint", "選択面・表紙", "accent"], ["line", "装飾罫線のみ", "paper"], ["edge", "操作できる枠", "paper"]]], ["文字・リンクと比較表示", [["secondary", "ラベル・未選択ナビ", "mist"], ["muted", "補足・入力例", "mist"], ["accent", "リンク・選択文字・フォーカス", "tint"], ["previous", "前年の斜線・輪郭", "stripe"], ["stripe", "前年の棒の地色", "previous"]]], ["状態の文字と背景", [["green", "完了・供用中", "success-bg"], ["success-bg", "完了の背景", "green"], ["amber", "注意・未保存", "warning-bg"], ["warning-bg", "注意の背景", "amber"], ["red", "要修繕・エラー", "danger-bg"], ["danger-bg", "エラーの背景", "red"], ["blue", "案内", "info-bg"], ["info-bg", "案内の背景", "blue"], ["neutral", "未点検・対象外", "neutral-bg"], ["neutral-bg", "対象外の背景", "neutral"]]]];
+const groups=[
+ ["ブランド", [["ink", "見出し・本文・濃色面", "paper"], ["teal", "主要ボタンの背景", "paper"], ["mint", "濃色面のロゴ・強調", "ink"]]],
+ ["面と境界", [["paper", "表・入力面", "ink"], ["page", "ページ背景", "ink"], ["mist", "表見出し・補助面", "secondary"], ["tint", "選択面・表紙", "accent"], ["line", "装飾罫線のみ", "paper"], ["edge", "操作できる枠", "paper"]]],
+ ["文字・リンク", [["secondary", "ラベル・未選択ナビ", "mist"], ["muted", "補足・入力例", "mist"], ["accent", "リンク・選択文字・フォーカス", "tint"]]],
+ ["光熱費のグラフ", [["power-usage", "電気使用量（kWh）", "mist"], ["power-cost", "電気料金（円）", "mist"], ["water-usage", "水道使用量（m³）", "mist"], ["water-cost", "水道料金（円）", "mist"]]],
+ ["状態の文字と背景", [["green", "完了・供用中", "success-bg"], ["success-bg", "完了の背景", "green"], ["amber", "注意・未保存", "warning-bg"], ["warning-bg", "注意の背景", "amber"], ["red", "要修繕・エラー", "danger-bg"], ["danger-bg", "エラーの背景", "red"], ["blue", "案内", "info-bg"], ["info-bg", "案内の背景", "blue"], ["neutral", "未点検・対象外", "neutral-bg"], ["neutral-bg", "対象外の背景", "neutral"]]]
+];
 const tokens=getComputedStyle(document.documentElement);
 const hex=k=>tokens.getPropertyValue('--ff-'+k).trim();
 function luminance(key){
@@ -789,6 +839,7 @@ function drawChart(){
   const rows=values.map((series,y)=>`<tr><th scope="row">${2025-y} 年度</th>${series.map((n,i)=>n===null?`<td class="ff-miss">—<span class="ff-visually">${reason(i)}</span></td>`:`<td>${num(n)}</td>`).join('')}</tr>`).join('');
   const missing=values.map((row,y)=>`${2025-y} 年度：`+row.flatMap((v,i)=>v===null?[months[i]+'月（'+reason(i)+'）']:[]).join('、')).join(' ／ ');
   $('#chartTitle').textContent=label+'の前年同月比較';
+  $('#chartContent').style.setProperty('--ff-chart',`var(--ff-${modes.utility}-${modes.metric})`);
   $('#chartContent').innerHTML=`<div class="ff-row ff-legend"><b class="ff-muted" style="margin-right:auto">単位：${unit}</b><span><i class="ff-curr"></i>2025 年度</span><span><i class="ff-prev"></i>2024 年度</span></div><div class="ff-graph" aria-hidden="true">${axes}${bars}</div><p class="ff-caption" role="status">${label}（${unit}）　欠測（—）　${missing}。0 は登録されたゼロです。</p><div class="ff-tablewrap" role="region" aria-label="月別の数値表" tabindex="0"><table class="ff-table" id="chartTable"><caption class="ff-visually">${label}（${unit}）</caption><thead><tr><th scope="col">検針月</th>${months.map(m=>`<th scope="col">${m}月</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`
 }
 function switchMode(key,value){

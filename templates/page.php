@@ -78,6 +78,9 @@ function renderPage(string $page, array $v): void
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= html($title) ?> | FaciFolio</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/brand/FaciFolio-A5-favicon.svg">
+  <link rel="stylesheet" href="/assets/tokens.css">
+  <link rel="stylesheet" href="/assets/controls.css">
   <link rel="stylesheet" href="/assets/app.css">
   <?php if ($page === 'domain-settings'): ?><script src="/assets/domain-settings.js" defer></script><?php endif ?>
   <?php if ($page === 'work-log'): ?>
@@ -99,15 +102,15 @@ function renderPage(string $page, array $v): void
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
   <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv', 'utility', 'attachments'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
-<body>
+<body class="ff-app">
   <a class="skip" href="#main">本文へ移動</a>
   <header>
-    <strong class="brand">FaciFolio</strong>
+    <img class="brand" src="/assets/brand/FaciFolio-A5-dark.svg" width="267" height="60" alt="FaciFolio">
     <?php if ($v['municipality'] !== ''): ?>
-      <span><?= html($v['municipality']) ?></span>
+      <span class="municipality"><?= html($v['municipality']) ?></span>
     <?php endif ?>
     <?php if ($ledger): ?>
-      <span><?= html($v['department']) ?> ／ <?= html($labelDomain) ?></span>
+      <span class="current-scope"><?= html($v['department']) ?> ／ <?= html($labelDomain) ?></span>
       <?php foreach (array_diff_key($v['domains'], [$domain => true]) as $other => $url): ?>
         <a class="button secondary" href="/?page=<?= html($url) ?>"><?= html(DOMAIN_NAMES[$other]) ?>管理に切り替え</a>
       <?php endforeach ?>
@@ -132,7 +135,12 @@ function renderPage(string $page, array $v): void
       </form>
     <?php endif ?>
   </header>
-  <main id="main" class="<?= $ledger ? 'ledger' : (isset($v['catalog']) || in_array($page, ['equipment-batch', 'utility-batch', 'utility-summary', 'work-history', 'work-summary', 'repairs', 'inspection-coverage'], true) ? 'sheet inspections' : 'sheet') ?>" tabindex="-1">
+  <main id="main" class="<?= match (true) {
+    $ledger => 'ledger',
+    $page === 'login' => 'sheet login',
+    isset($v['catalog']), in_array($page, ['equipment-batch', 'utility-batch', 'utility-summary', 'work-history', 'work-summary', 'repairs', 'inspection-coverage'], true) => 'sheet inspections',
+    default => 'sheet',
+  } ?>" tabindex="-1">
     <?php if (isset($steps[$page])): ?>
       <ol class="steps" aria-label="初期設定の進行状況">
         <?php foreach ($steps as $id => $label): ?>
@@ -153,7 +161,7 @@ function renderPage(string $page, array $v): void
         <a class="button secondary" href="/?page=work-settings">作業日誌の権限設定</a>
       <?php endif ?>
       <?php if ($ledger && $v['canCreate']): ?>
-        <a class="button" data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a>
+        <a class="button add" data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a>
       <?php endif ?>
     </div>
     <?php if ($error !== null): ?>

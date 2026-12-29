@@ -51,7 +51,7 @@ const groups = [
   ['php', 'tests/utility-batch-migration.php', 'utility-batch-migration', 13],
   [process.execPath, 'tests/utility-batch-grants.mjs', 'utility-batch-grants', 26],
   [process.execPath, 'tests/utility-batch.mjs', 'utility-batch', 55],
-  [process.execPath, 'tests/utility-batch-table.mjs', 'utility-batch-table', 26],
+  [process.execPath, 'tests/utility-batch-table.mjs', 'utility-batch-table', 31],
   [process.execPath, 'tests/utility-summary.mjs', 'utility-summary', 57],
   ['php', 'tests/attachment-migration.php', 'attachment-migration', 30],
   [process.execPath, 'tests/attachments.mjs', 'attachments', 79],

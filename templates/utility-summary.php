@@ -50,7 +50,17 @@ $context = $s['department'] . ' ／ ' . UTILITY_TYPES[$s['utility_type']] . ' �
 $query = $s['base'] + ['year' => $s['year'], 'utility_type' => $s['utility_type'], 'category' => $s['category']];
 $metrics = ['amount_yen' => '料金（円）', 'usage_amount' => '使用量（' . $unit . '）'];
 ?>
-<section class="utility-summary">
+<section class="utility-summary" data-utility="<?= html($s['utility_type']) ?>">
+  <svg class="patterns" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <?php foreach ($metrics as $key => $label): ?>
+        <pattern id="previous-<?= html($key) ?>" data-metric="<?= html($key) ?>"
+            width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="2" height="6"/>
+        </pattern>
+      <?php endforeach ?>
+    </defs>
+  </svg>
   <h2>年度集計：<?= html($context) ?></h2>
   <p>検針日が4月から翌3月までの判明分だけを合計します。表の「—」は値なし、0 は登録されたゼロです。検針日未確認の契約は当月の対象と確定していないため、種別ごとの集計には含めません。</p>
   <?php foreach (['annual' => [0 => $s['totals']], 'monthly' => $s['months']] as $period => $groups):
@@ -71,11 +81,13 @@ $metrics = ['amount_yen' => '料金（円）', 'usage_amount' => '使用量（' 
     <?php endif ?>
     <div class="inspection-table" role="region" aria-label="<?= $annual ? '年度計' : '月別比較' ?>" tabindex="0">
       <table>
-        <caption>上段・塗りつぶし：<?= $years['current'] ?>年度 ／ 下段・白抜き：<?= $years['previous'] ?>年度</caption>
+        <caption>上段・塗りつぶし：<?= $years['current'] ?>年度 ／ 下段・斜線：<?= $years['previous'] ?>年度</caption>
         <thead><tr>
           <?php if (!$annual): ?><th scope="col" class="month-link">明細</th><?php endif ?>
           <th scope="col" class="period"><?= $annual ? '年度' : '検針年月' ?></th>
-          <?php foreach ($metrics as $label): ?><th scope="col" class="metric"><?= html($label) ?></th><?php endforeach ?>
+          <?php foreach ($metrics as $key => $label): ?>
+            <th scope="col" class="metric" data-metric="<?= html($key) ?>"><?= html($label) ?></th>
+          <?php endforeach ?>
           <th scope="col">欠測理由・件数</th>
         </tr></thead>
         <?php foreach ($groups as $month => $pair): ?>
@@ -94,7 +106,10 @@ $metrics = ['amount_yen' => '料金（円）', 'usage_amount' => '使用量（' 
                 <td class="metric">
                   <span data-<?= $annual ? 'year' : 'ym' ?>="<?= $annual ? $year : html($ym) ?>" data-metric="<?= html($key) ?>"><?= html($row[$key] ?? '—') ?></span>
                   <?php if ((float) $row[$key] > 0): ?>
-                    <svg aria-hidden="true" focusable="false"><rect width="<?= (float) $row[$key] / $maxima[$key] * 100 ?>%" height="100%"/></svg>
+                    <svg data-metric="<?= html($key) ?>" aria-hidden="true" focusable="false">
+                      <rect width="<?= (float) $row[$key] / $maxima[$key] * 100 ?>%" height="100%"
+                        <?php if ($series === 'previous'): ?>fill="url(#previous-<?= html($key) ?>)" stroke="currentColor"<?php endif ?>/>
+                    </svg>
                   <?php endif ?>
                 </td>
               <?php endforeach ?>

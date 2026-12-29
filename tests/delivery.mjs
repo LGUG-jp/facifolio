@@ -203,6 +203,23 @@ function checkDetail(body, id) {
   assert.ok(body.includes(`<h3>${name}</h3>`) && body.includes(`<dt>台帳ID</dt><dd><code>${id}</code>`), '詳細の公園名と台帳ID')
 }
 
+async function checkAssets(host) {
+  const files = [
+    'tokens.css', 'controls.css', 'app.css',
+    'brand/FaciFolio-A5-dark.svg', 'brand/FaciFolio-A5-favicon.svg',
+    'icons/ok.svg', 'icons/error.svg', 'icons/plus.svg', 'icons/search.svg',
+  ]
+  for (const file of files) {
+    const asset = await fetch(`${host}/assets/${file}`, { redirect: 'manual', signal: AbortSignal.timeout(8000) })
+    assert.equal(asset.status, 200, `${file} の配信`)
+    const type = asset.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
+    assert.equal(type, file.endsWith('.css') ? 'text/css' : 'image/svg+xml', `${file} の応答形式`)
+    const expected = readFileSync(new URL(`../public/assets/${file}`, import.meta.url), 'utf8')
+    const body = await asset.text()
+    assert.ok(body.trim() && body.replaceAll('\r\n', '\n') === expected.replaceAll('\r\n', '\n'), `${file} の配信内容`)
+  }
+}
+
 async function checkStorage(host) {
   for (const path of ['/', '/index.php']) {
     const response = await fetch(host + path, { redirect: 'manual', signal: AbortSignal.timeout(8000) })
@@ -244,10 +261,7 @@ try {
   assert.match(versions, /^PHP \d+\.\d+\.\d+.* \/ SQLite \d+\.\d+\.\d+$/)
   console.log(`${mode}: ${versions}`)
   const host = await start()
-  const asset = await fetch(`${host}/assets/app.css`, { redirect: 'manual', signal: AbortSignal.timeout(8000) })
-  assert.equal(asset.status, 200, '静的ファイルの配信')
-  assert.ok(asset.headers.get('content-type')?.startsWith('text/css'), 'CSS の応答形式')
-  await asset.body.cancel()
+  await checkAssets(host)
   const id = await register(host, token)
   await checkStorage(host)
   const restarted = await start()

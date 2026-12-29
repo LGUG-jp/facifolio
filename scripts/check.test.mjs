@@ -12,9 +12,25 @@ function fixture(t) {
   const cwd = mkdtempSync(join(tmpdir(), 'facifolio-check-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   execFileSync('git', ['init', '-q'], { cwd, stdio: 'ignore' })
-  mkdirSync(join(cwd, 'prototype'))
+  const write = (name, content) => writeFileSync(join(cwd, name), content)
+  mkdirSync(join(cwd, 'prototype/design-system/brand'), { recursive: true })
+  mkdirSync(join(cwd, 'public/assets/brand'), { recursive: true })
+  write(html, '<script>1</script>')
+  write('public/assets/tokens.css', ':root { --ink: blue }\r\n')
+  write('public/assets/controls.css', '.btn { color: var(--ink) }\r\n')
+  let catalog = '<script>throw Error()</script>\n<style data-file="tokens.css">\n:root { --ink: blue }\n</style>'
+    + '<style data-file="components.css">\n.btn { color: var(--ink) }\n/* ここまで controls.css */\n.example { display: flex }</style>'
+  for (const [dir, variants] of [['public/assets', ['dark', 'favicon']], ['prototype/design-system', ['light', 'symbol']]]) {
+    for (const variant of variants) {
+      const file = `FaciFolio-A5-${variant}.svg`
+      const svg = `<svg id="${variant}"/>`
+      write(`${dir}/brand/${file}`, `${svg}\r\n`)
+      catalog += `<a href="data:image/svg+xml;base64,${Buffer.from(`${svg}\n`).toString('base64')}" download="${file}"></a>`
+    }
+  }
+  write(catalogPath, catalog)
   return {
-    write: (name, content) => writeFileSync(join(cwd, name), content),
+    write, catalog,
     check(...args) {
       const result = spawnSync(process.execPath, [script, ...args], {
         cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
@@ -26,6 +42,28 @@ function fixture(t) {
 }
 
 const html = 'prototype/facifolio-mockup-v0.7.html'
+const catalogPath = 'prototype/design-system/catalog.html'
+
+for (const [name, change, error] of [
+  ['見本帳の構文エラー', s => s.replace('throw Error()', 'const = "private"'), /catalog\.html:1/],
+  ['トークンの追加漏れ', s => s.replace('blue', 'blue; --accent: red'), /tokens\.css/],
+  ['共通部品が先頭にない', s => s.replace('.btn', '.extra {} .btn'), /controls\.css/],
+  ['見本帳にだけ末尾の規則が残る', s => s.replace('/* ここまで', '.error { color: red }\n/* ここまで'), /controls\.css/],
+  ['トークンの重複', s => s + '<style data-file="tokens.css"></style>', /tokens\.css/],
+  ['コメント内だけの部品', s => s.replace(/<style data-file="components.css">.*?<\/style>/s, '<!--$&-->'), /components\.css/],
+  ['ロゴの保存名が逆', s => s.replace(/-(dark|light)\.svg/g, (_, v) => v === 'dark' ? '-light.svg' : '-dark.svg'), /dark\.svg/],
+  ['同名の保存リンクが重複', s => s + '<a download="FaciFolio-A5-symbol.svg"></a>', /symbol\.svg/],
+  ['タブ用アイコンが保存できない', s => s.replace('download="FaciFolio-A5-favicon.svg"', ''), /favicon\.svg/],
+]) {
+  test(name, t => {
+    const { write, check, catalog } = fixture(t)
+    write(catalogPath, change(catalog))
+    const result = check('prototype')
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, error)
+    assert.doesNotMatch(result.stderr, /private|<svg|PHN2Zy/)
+  })
+}
 
 test('相対リンクと複数のスクリプトを確認し、コードは実行しない', t => {
   const { write, check } = fixture(t)

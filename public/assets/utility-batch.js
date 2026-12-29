@@ -27,8 +27,9 @@ function setupBatch() {
   let busy = false
   let uncertain = false
 
-  function message(text, error = true) {
-    notice.className = error ? 'alert' : 'success'
+  function message(text, state = 'alert') {
+    notice.className = state
+    notice.setAttribute('role', state === 'alert' ? 'alert' : 'status')
     notice.replaceChildren(text)
     notice.hidden = false
     notice.focus()
@@ -390,7 +391,7 @@ function setupBatch() {
     }
     recovery([])
     const remaining = rows.filter(dirty)
-    message(`保存済み ${data.saved}件。未保存の入力・選択 ${remaining.length}件。`, false)
+    message(`保存済み ${data.saved}件。未保存の入力・選択 ${remaining.length}件。`, 'success')
     if (remaining.length) button(notice, '残りを再表示', () => display(dirty))
   }
 
@@ -401,7 +402,7 @@ function setupBatch() {
     editor.setAttribute('aria-busy', 'true')
     const saving = body.get('action') === 'save'
     byId('reauth').hidden = true
-    message(saving ? '登録中です。' : '確認中です。', false)
+    message(saving ? '登録中です。' : '確認中です。', 'info')
     let response, data
     try {
       response = await fetch(form.action, { method: 'POST', body, mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(30000) })

@@ -42,7 +42,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <ul id="suggestions" role="listbox" aria-label="<?= html($labelDomain) ?>の候補"></ul>
     </div>
   </div>
-  <button class="secondary">検索</button>
+  <button class="secondary find">検索</button>
   <?php if ($v['q'] !== '' || $filters): ?><a href="<?= html($baseUrl) ?>">条件を解除</a><?php endif ?>
   <details class="filters"<?= $filters ? ' open' : '' ?>>
     <summary>絞り込み・表示設定</summary>
