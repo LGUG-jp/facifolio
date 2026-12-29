@@ -12,7 +12,8 @@ LGUG — Local Government Underground の共同開発へのご協力ありがと
    既存の Issue で同じ成果を扱っている場合は、不足する条件だけを追記します。
    軽微な変更の扱いは [リポジトリ運用](docs/repository-rules.md) に従います。
 2. 最新の main から作業ブランチを作成します。Write権限のない外部協力者はフォークを利用し、PRを送ってください。大きな仕様変更・技術選定はIssueで合意します。
-3. 編集前に [並行作業の手順](docs/repository-rules.md#並行作業) に沿って担当範囲を共有し、必要なら DB 移行番号を予約します。
+3. 編集前に [並行作業の手順](docs/repository-rules.md#並行作業) に沿って他の作業との重なりを確認し、対象 Issue があれば担当範囲を共有します。
+   DB 移行 SQL を作る場合は、先に移行番号を予約します。
    変更後は [開発ガイド](docs/development.md) に従い影響範囲を検証します。
 4. PRを作成し、変更内容、関連Issue、検証結果、残るリスクを記載します。レビュー・マージ・並行作業の正本は [リポジトリ運用](docs/repository-rules.md) です。
 
