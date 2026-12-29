@@ -59,6 +59,7 @@ try {
   }
   await compare()
   check((await post({ ...selected, action: 'save', row_104: '1' })).status === 403, '列保存でも別所管の行を拒否')
+  check((await post({ heading_field_21: '改行\n見出し' })).status === 422, '単一行の列名では改行を拒否')
   const saved = await post({ ...selected, action: 'save' })
   check(saved.status === 303 && saved.location.startsWith('/?page=facility-report&'), '施設の設定保存')
   const resumed = (await request(saved.location.slice('/?page='.length))).body
@@ -93,7 +94,11 @@ try {
   const permitted = await viewer(url)
   check(permitted.status === 200 && !permitted.body.includes('@案内'), '別利用者の設定を表示しない')
   const viewerPost = action => viewer('facility-report', { ...input, csrf: hidden(permitted.body, 'csrf'), action })
-  check((await viewerPost('save')).status === 303 && (await viewerPost('export')).body === all, '施設閲覧者の保存と出力')
+  const viewerSaved = await viewerPost('save')
+  check(viewerSaved.status === 303 && (await viewerPost('export')).body === all, '施設閲覧者の保存と出力')
+  const viewerForm = (await viewer(viewerSaved.location.slice('/?page='.length))).body
+  check(viewerForm.includes('value="all" checked') && viewerForm.includes('すべて（2件）')
+    && viewerForm.includes('name="order_field_21" value="2"'), '全件を選んで保存した場合も範囲と列順を保持')
   check((await grant('0')).status === 303 && (await viewerPost('export')).status === 403
     && (await viewerPost('save')).status === 403, '許可失効後は保存も出力も拒否')
   check((await grant('1')).status === 303, '施設閲覧者に再許可')

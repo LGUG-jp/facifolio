@@ -24,7 +24,7 @@ const groups = [
   ['php', 'tests/park-report-migration.php', 'park-report-migration', 22],
   [process.execPath, 'tests/park-report.mjs', 'park-report', 42],
   ['php', 'tests/facility-report-migration.php', 'facility-report-migration', 11],
-  [process.execPath, 'tests/facility-report.mjs', 'facility-report', 35],
+  [process.execPath, 'tests/facility-report.mjs', 'facility-report', 37],
   [process.execPath, 'tests/ledger.mjs', 'ledger', 82],
   [process.execPath, 'tests/registration.mjs', 'registration', 69],
   [process.execPath, 'tests/domains.mjs', 'domains', 100],
@@ -45,7 +45,7 @@ const groups = [
   [process.execPath, 'tests/repairs.mjs', 'repairs', 86],
   [process.execPath, 'tests/recent-repairs.mjs', 'recent-repairs', 35],
   [process.execPath, 'tests/repair-form.mjs', 'repair-form', 27],
-  [process.execPath, 'tests/recovery.mjs', 'recovery', 21],
+  [process.execPath, 'tests/recovery.mjs', 'recovery', 22],
 ]
 
 const run = promisify(execFile)
