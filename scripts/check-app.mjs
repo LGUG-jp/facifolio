@@ -1,4 +1,6 @@
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
+import { availableParallelism } from 'node:os'
+import { promisify } from 'node:util'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,13 +11,13 @@ const files = ['bin', 'public', 'src', 'templates', 'tests', 'scripts'].flatMap(
   if (!paths.length) throw Error(`${dir} に検査対象の PHP がありません`)
   return paths.map(path => join(dir, path))
 })
-for (const file of files) execFileSync('php', ['-l', file])
+execFileSync('php', ['-l', ...files], { stdio: ['ignore', 'ignore', 'inherit'] })
 console.log(`PHP 構文 ${files.length} 件成功`)
 execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
 for (const script of ['domain-settings', 'park-csv', 'ledger', 'edit', 'equipment', 'equipment-batch', 'equipment-type', 'fields', 'inspections', 'work-log', 'work-history', 'repairs']) {
   execFileSync(process.execPath, ['--check', `public/assets/${script}.js`], { stdio: 'inherit' })
 }
-for (const [command, script, group, minimum] of [
+const groups = [
   ['php', 'tests/database.php', 'database', 71],
   ['php', 'tests/csv-ledger.php', 'csv-ledger', 18],
   [process.execPath, 'tests/park-csv.mjs', 'park-csv', 57],
@@ -38,9 +40,29 @@ for (const [command, script, group, minimum] of [
   [process.execPath, 'tests/repairs.mjs', 'repairs', 86],
   [process.execPath, 'tests/repair-form.mjs', 'repair-form', 20],
   [process.execPath, 'tests/recovery.mjs', 'recovery', 21],
-]) {
-  const result = execFileSync(command, [script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
-  const count = result.trim().match(new RegExp(`^${group}: (\\d+) 件検証$`))?.[1]
-  if (!count || Number(count) < minimum) throw Error(`${group} の検証件数が不足しています`)
-  console.log(result.trim())
+]
+
+const run = promisify(execFile)
+const pending = groups.values()
+const concurrency = process.argv.includes('--parallel') ? Math.min(4, availableParallelism()) : 1
+
+async function worker() {
+  // 各群は別の一時領域と自動割当ポートを使う。失敗後は実行中の群の後片付けを待つ。
+  while (!process.exitCode) {
+    const { value, done } = pending.next()
+    if (done) return
+    const [command, script, group, minimum] = value
+    try {
+      const { stdout, stderr } = await run(command, [script])
+      if (stderr) process.stderr.write(stderr)
+      const count = stdout.trim().match(new RegExp(`^${group}: (\\d+) 件検証$`))?.[1]
+      if (!count || Number(count) < minimum) throw Error(`${group} の検証件数が不足しています`)
+      console.log(stdout.trim())
+    } catch (error) {
+      console.error(`${group}: ${error.message}`)
+      process.exitCode = 1
+    }
+  }
 }
+
+await Promise.all(Array.from({ length: concurrency }, worker))

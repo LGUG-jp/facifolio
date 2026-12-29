@@ -38,16 +38,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [command, ...args] = process.argv.slice(2)
   if (command === 'detect' && args.length === 1) {
     writeSync(1, 'scope=' + scope(args[0]) + '\n')
-  } else if (command === 'verify' && args.length === 4) {
-    const [detection, mode, php, windows] = args
+  } else if (command === 'verify' && args.length === 5) {
+    const [detection, mode, php, windows, checks] = args
     const expected = mode === 'light' ? 'skipped' : mode === 'full' ? 'success' : null
-    if (detection !== 'success' || !expected || php !== expected || windows !== expected) {
+    if (detection !== 'success' || checks !== 'success' || !expected || php !== expected || windows !== expected) {
       throw new Error('検査範囲とジョブ結果が一致しません')
     }
     writeSync(1, mode === 'light'
       ? '文書・試作のみ。PHP、Windows、ZIP・Docker は対象外です\n'
-      : '全検証。PHP と Windows の成功を確認しました\n')
+      : '全検証。PHP、Windows、共通検査・配布検査の成功を確認しました\n')
   } else {
-    throw new Error('使い方: detect BASE | verify DETECTION SCOPE PHP WINDOWS')
+    throw new Error('使い方: detect BASE | verify DETECTION SCOPE PHP WINDOWS CHECKS')
   }
 }

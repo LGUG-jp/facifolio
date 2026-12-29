@@ -20,7 +20,7 @@ description: FaciFolio の配布物検査、IIS・Docker の導入試験、検�
 | Windows で ZIP の構成と再起動を調べる | [配布物生成](../../../scripts/package.mjs)の `--zip-only` | PHP 組み込みサーバー。IIS ではない |
 | CI で FastCGI を通す | [Windows FastCGI](../../../.github/workflows/verify.yml) | IIS Express。IIS 本体のプール権限は未確認 |
 | 検証機の IIS 本体で専用プールを再起動する | [ローカル IIS 試験](../../../tests/iis-local.ps1)。検証計画の実行条件と撤去手順に従う | ループバック HTTP。閉域・内部 HTTPS の代替にはならない |
-| 同一版の ZIP と Docker を比較する | 使い捨ての Linux で配布物生成を両形式で実行するか、対象版の `Repository checks` を参照する | 検証用イメージの再作成。独立ホストへの搬入や配布可否は別判定 |
+| 同一版の ZIP と Docker を比較する | 使い捨ての Linux で配布物生成を両形式で実行するか、対象版の「共通検査・配布検査」の配布物生成ステップを参照する | 検証用イメージの再作成。独立ホストへの搬入や配布可否は別判定 |
 
 ## 結果を照合する
 
