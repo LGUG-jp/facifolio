@@ -208,6 +208,10 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     inspectionCoverage($db, $view, $_GET);
     return $page;
   }
+  if ($page === 'work-summary' && !$post) {
+    workSummary($db, $view, workRestoreParams($_GET, 'q'));
+    return $page;
+  }
   if ($page === 'repairs') {
     if (!isset(DOMAIN_NAMES[$_GET['domain'] ?? ''])) throw new HttpError(404, '対象が見つかりません。');
     if ($post) {
@@ -326,7 +330,12 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   }
   if (in_array($page, ['edit', 'equipment', 'equipment-batch', 'fields', 'inspections', 'inspection-history', 'work-log', 'work-history'], true)) {
     $input = $post ? $_POST : $_GET;
-    $id = positiveId($input['id'] ?? '');
+    if (!$post && ($page === 'work-history' || $page === 'work-log')) {
+      $input = workRestoreParams($input, 'q');
+      if ($page === 'work-history') $input = workRestoreParams($input, 'content');
+    }
+    $id = $page === 'work-history' && array_key_exists('summary', $input) && ($input['id'] ?? '') === ''
+      ? null : positiveId($input['id'] ?? '');
     $department = positiveId($input['department_id'] ?? '');
     $q = textField($input, 'q', '検索語', 100, false);
     $view['q'] = $q;
@@ -337,7 +346,11 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $detail = static fn(int $parkId) => LEDGERS[$domain] . '&department_id=' . $department . '&id=' . $parkId
       . ($q === '' ? '' : '&q=' . rawurlencode($q)) . ($view['layout'] === '' ? '' : '&layout=' . $view['layout'])
       . ledgerSuffix($filters);
-    $view['detail'] = $detail($id);
+    $view['detail'] = $id === null
+      ? LEDGERS[$domain] . '&department_id=' . $department
+        . ($q === '' ? '' : '&q=' . rawurlencode($q)) . ($view['layout'] === '' ? '' : '&layout=' . $view['layout'])
+        . ledgerSuffix($filters)
+      : $detail($id);
     if ($page === 'work-log' || $page === 'work-history') {
       workPage($db, $view, $input, $post);
       return $page;
@@ -543,6 +556,8 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   $view['repairRole'] = $repairAccess[$department]['role'] ?? null;
   $view['inspectionRole'] = $domain === 'park' && $department
     ? (inspectionAccess($db, $user['id'])[$department]['role'] ?? null) : null;
+  $view['workRole'] = $domain === 'park' && $department
+    ? (domainAccess($db, $user['id'], 'park', 'work_log')[$department]['role'] ?? null) : null;
   $view['selected'] = null;
   if (isset($_GET['id'])) {
     if (!$department) {
@@ -557,7 +572,6 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     if ($domain === 'park') {
       loadLedgerDetails($db, $view);
       $view['fieldHistory'] = fieldHistory($db, $department, $view['selected']['id']);
-      $view['workRole'] = domainAccess($db, $user['id'], 'park', 'work_log')[$department]['role'] ?? null;
     }
   }
   $view['saved'] = isset($_SESSION['registered']) && $_SESSION['registered'] === ($view['selected']['id'] ?? null);

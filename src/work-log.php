@@ -14,17 +14,22 @@ function workPage(PDO $db, array &$view, array $input, bool $post): void
     exit;
   }
   $department = positiveId($input['department_id']);
-  $id = positiveId($input['id']);
+  $id = $view['page'] === 'work-history' && array_key_exists('summary', $input) && ($input['id'] ?? '') === ''
+    ? null : positiveId($input['id']);
   $access = domainAccess($db, $user, 'park', 'work_log');
   if (!isset($access[$department])) throw new HttpError(404, '対象が見つかりません。');
+  $view['department'] = $access[$department]['name'];
+  $view['departmentId'] = $department;
   $view['role'] = $access[$department]['role'];
   $view['input'] = $input;
   if ($view['page'] === 'work-history') {
-    $view['park'] = findPark($db, $department, $id);
-    $view['history'] = workHistory($db, $view['park'], $input, $view['role']);
+    if (isset($input['summary'])) $view['summaryFilters'] = workReturnFilters($input['summary']);
+    $view['park'] = $id === null ? null : findPark($db, $department, $id);
+    $view['history'] = workHistory($db, $view['park'], $department, $input, $view['role']);
     $view['error'] = $view['history']['error'] ?? null;
     return;
   }
+  if (isset($input['history'])) $view['historyFilters'] = workReturnFilters($input['history']);
   $view['park'] = editablePark($db, $access, $department, $id);
   $view['log'] = isset($input['log_id'])
     ? workOriginal($db, $user, $department, $id, positiveId($input['log_id'])) : null;

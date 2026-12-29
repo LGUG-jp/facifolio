@@ -2,21 +2,30 @@
 declare(strict_types=1);
 
 $park = $v['park'];
+$departmentId = $v['departmentId'];
+$departmentName = $v['department'];
 $report = $v['history'];
 $filters = $report['filters'];
-$scope = ['department_id' => $park['department_id'], 'id' => $park['id'], 'q' => $v['q'], 'layout' => $v['layout']] + $v['backFilters'];
-$history = http_build_query(['origin_id' => $park['id']] + array_filter($filters, fn($value) => $value !== ''), '', '&', PHP_QUERY_RFC3986);
+$fromSummary = array_key_exists('summary', $input);
+$scope = ['department_id' => $departmentId, 'q' => $v['q'], 'layout' => $v['layout']] + ($park ? ['id' => $park['id']] : []) + $v['backFilters'];
+if ($fromSummary) $scope = workReturnParams($scope, 'q');
+$summaryParam = $fromSummary ? ['summary' => $input['summary']] : [];
+$history = workReturnQuery(['origin_id' => $park['id'] ?? ''] + array_filter($filters, fn($value) => $value !== '') + $summaryParam);
 $staff = $v['role'] === 'staff';
 ?>
 <div class="heading">
-  <h2><?= html($park['department']) ?>の作業実績</h2>
-  <a id="back" href="/?page=<?= html($v['detail']) ?>#detail"><?= html($park['name']) ?>（台帳ID <?= $park['id'] ?>）の詳細に戻る</a>
+  <h2><?= html($departmentName) ?>の作業実績</h2>
+  <?php if ($fromSummary): ?>
+    <a id="back" href="<?= html(workSummaryReturn($scope, $v['summaryFilters'])) ?>">作業日誌の集計に戻る</a>
+  <?php else: ?>
+    <a id="back" href="/?page=<?= html($v['detail']) ?>#detail"><?= html($park['name']) ?>（台帳ID <?= $park['id'] ?>）の詳細に戻る</a>
+  <?php endif ?>
 </div>
 <details id="work-search" class="filters"<?= $error || ($input['closed'] ?? '') !== '1' ? ' open' : '' ?>>
   <summary>検索条件（年度は4月から翌年3月まで）</summary>
   <form method="get" role="search" class="search" action="/">
     <input type="hidden" name="page" value="work-history">
-    <?php foreach ($scope as $field => $value): ?>
+    <?php foreach ($scope + $summaryParam as $field => $value): ?>
       <input type="hidden" name="<?= html($field) ?>" value="<?= html($value) ?>">
     <?php endforeach ?>
     <?php foreach (['year' => '年度（西暦）', 'from' => '開始日', 'to' => '終了日', 'facility_id' => '公園',
@@ -39,7 +48,7 @@ $staff = $v['role'] === 'staff';
       </label>
     <?php endforeach ?>
     <button>検索</button>
-    <a href="/?page=work-history<?= html(ledgerSuffix($scope)) ?>">条件を解除</a>
+    <a href="/?page=work-history<?= html(ledgerSuffix($scope + $summaryParam)) ?>">条件を解除</a>
   </form>
 </details>
 <?php if ($error): ?>
@@ -48,7 +57,7 @@ $staff = $v['role'] === 'staff';
 <?php endif ?>
 <div class="heading">
   <h2>検索結果</h2>
-  <?php if ($staff && $park['status'] !== 'retired'): ?>
+  <?php if ($staff && $park && $park['status'] !== 'retired'): ?>
     <a class="button secondary" data-work-entry href="/?page=work-log<?= html(ledgerSuffix($scope + ['history' => $history])) ?>">日誌を登録</a>
   <?php endif ?>
 </div>
@@ -59,7 +68,7 @@ $staff = $v['role'] === 'staff';
   <?php if ($staff && $report['rows']): ?>
     <form method="post" action="/?page=work-history" id="work-export" class="search">
       <?php csrfInput() ?>
-      <?php foreach (['department_id' => $park['department_id'], 'id' => $park['id']] + $filters as $field => $value): ?>
+      <?php foreach (['department_id' => $departmentId] + ($park ? ['id' => $park['id']] : []) + $summaryParam + $filters as $field => $value): ?>
         <input type="hidden" name="<?= $field ?>" value="<?= html($value) ?>">
       <?php endforeach ?>
       <button class="secondary" name="csv" value="detail">明細CSV</button>
