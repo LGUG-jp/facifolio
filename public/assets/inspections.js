@@ -21,6 +21,33 @@ let errorRows = []
 let previousFilter = [byId('filter').value, '']
 let pending
 
+const guide = byId('guide')
+byId('help').onclick = event => {
+  if (window.matchMedia('(max-width: 68rem)').matches) {
+    event.preventDefault()
+    guide.showModal()
+  }
+}
+byId('dismiss').onclick = () => {
+  if (guide.open) guide.close()
+  else guide.hidePopover()
+  byId('help').focus()
+}
+
+function confirmSelection(title, details, action) {
+  const dialog = byId('confirm-selection')
+  byId('confirm-title').textContent = title
+  byId('confirm-details').textContent = details
+  byId('proceed').textContent = action
+  // Esc は前回の確定値を引き継がない。
+  dialog.returnValue = ''
+  dialog.showModal()
+  byId('confirm-details').scrollTop = 0
+  return new Promise(resolve => {
+    dialog.onclose = () => resolve(dialog.returnValue === 'proceed')
+  })
+}
+
 function showEvidence() {
   const date = byId('inspected_on').value
   const candidate = history => history.find(item => item.effective_from <= date) || history.at(-1)
@@ -67,9 +94,19 @@ function snapshotText(snapshot) {
 }
 
 function counts() {
-  const shown = visible().filter(selected).length
-  const hidden = rows.filter(selected).length - shown
-  byId('counts').textContent = '表示 ' + visible().length + '件 ／ 選択中 ' + shown + '件・非表示の選択 ' + hidden + '件'
+  let displayed = 0, shown = 0, hidden = 0
+  for (const row of rows) {
+    if (!row.hidden) displayed++
+    if (!selected(row)) continue
+    if (row.hidden) hidden++
+    else shown++
+  }
+  const text = '表示 ' + displayed + '件 ／ 選択中 ' + shown + '件・非表示の選択 ' + hidden + '件'
+  if (byId('counts').textContent !== text) byId('counts').textContent = text
+  byId('include-label').hidden = !hidden && !failed.length
+  byId('include-text').textContent = failed.length
+    ? '非表示の選択行・前回の対象外も確認する' : '非表示の選択行も次の操作に含める'
+  byId('preview').disabled = byId('apply').disabled = !shown && !hidden
 }
 
 function filter(errorsOnly = false) {
@@ -108,6 +145,7 @@ function message(text, field, success = false) {
   byId('errors').hidden = !errorRow
   notice.hidden = false
   notice.className = success ? 'success' : 'alert'
+  notice.setAttribute('role', success ? 'status' : 'alert')
   notice.replaceChildren()
   if (field) {
     const link = document.createElement('a')
@@ -123,22 +161,24 @@ function message(text, field, success = false) {
   notice.focus()
 }
 
-function operationRows() {
+async function operationRows() {
   const include = byId('include').checked
   byId('include').checked = false
   const hidden = rows.filter(row => row.hidden && selected(row))
-  if (include && hidden.length && !confirm('非表示の選択 ' + hidden.length + '件も含めますか？\n' + names(hidden))) return []
+  if (include && hidden.length && !await confirmSelection('非表示の選択 ' + hidden.length + '件も含めますか？',
+    names(hidden), 'この操作に含める')) return []
   const list = rows.filter(row => selected(row) && (include || !row.hidden))
   if (!list.length) message('実施した対象を選択してください。', byId('targets'))
   return list
 }
 
-function changeResults() {
+async function changeResults() {
   const result = byId('bulk').value
   if (!result) return message('設定する結果を選択してください。', byId('bulk'))
-  const list = operationRows()
+  const list = await operationRows()
   const existing = list.filter(row => cell(row, 'result').value || cell(row, 'finding').value)
-  if (existing.length && !confirm('入力済みの行の結果を変更しますか？ 指摘と対応は残ります。\n' + names(existing))) return
+  if (existing.length && !await confirmSelection('入力済みの結果を変更しますか？',
+    '指摘と対応は残ります。\n' + names(existing), '結果を変更')) return
   for (const row of list) cell(row, 'result').value = result
   if (list.length) dirty = true
 }
@@ -208,6 +248,7 @@ function preview(list, body, data) {
   }
   pending = { list, body }
   review.showModal()
+  summary.scrollTop = 0
 }
 
 function noticeButton(text, action) {
@@ -241,6 +282,7 @@ function compare(row, latest) {
 
 function failedRequest(list, data, status) {
   failed = list
+  counts()
   if (data.reason === 'IDEMPOTENCY_CONFLICT') {
     message(data.message)
     noticeButton('履歴を確認して別の登録を開始', () => {
@@ -337,9 +379,12 @@ function saved(list, data, again) {
 
 async function request(list, body, save = false, again = false) {
   if (busy) return
+  // inert でフォーカスが外れる前に、Enter で送信した入力欄も控える。
+  const opener = document.activeElement
   busy = true
   form.inert = true
   form.setAttribute('aria-busy', 'true')
+  byId('progress').textContent = list.length + '件の点検を' + (save ? '登録しています…' : '確認しています…')
   body.set('action', save ? 'save' : 'preview')
   let response, data
   try {
@@ -363,14 +408,17 @@ async function request(list, body, save = false, again = false) {
   } finally {
     form.inert = false
     form.removeAttribute('aria-busy')
+    byId('progress').textContent = ''
     busy = false
   }
   if (!response.ok) failedRequest(list, data, response.status)
   else if (save) saved(list, data, again)
-  else preview(list, body, data)
+  else {
+    opener.focus()
+    preview(list, body, data)
+  }
 }
 
-byId('preview').disabled = false
 byId('inspected_on').oninput = showEvidence
 showEvidence()
 byId('filter').onchange = () => filter()
@@ -379,6 +427,7 @@ byId('show').onclick = showAll
 byId('errors').onclick = () => filter(true)
 byId('all').onclick = () => {
   for (const row of visible()) cell(row, 'select').checked = true
+  byId('include').checked = false
   dirty = true
   counts()
 }
@@ -389,8 +438,24 @@ form.oninput = event => {
   if (row && event.target.type === 'radio' && cell(row, 'reference')) {
     cell(row, 'reference').hidden = !cell(row, 'confirmed').checked
   }
-  counts()
+  if (event.target.type === 'checkbox' && row) {
+    byId('include').checked = false
+    counts()
+    keepVisible(event.target)
+  }
 }
+// 選択の直後に現れる操作バーは、ブラウザのフォーカス移動だけでは避けられない。
+function keepVisible(input) {
+  if (byId('preview').disabled) return
+  const bottom = input.getBoundingClientRect().bottom
+  const top = byId('preview').parentElement.getBoundingClientRect().top
+  if (bottom >= top) input.scrollIntoView({ block: 'center', inline: 'nearest' })
+}
+form.addEventListener('focusin', event => {
+  const input = event.target
+  if (input !== byId('help') && !guide.contains(input) && guide.matches(':popover-open')) guide.hidePopover()
+  if (input.closest('tr')) keepVisible(input)
+})
 form.onpaste = paste
 form.onclick = event => {
   if (!event.target.matches('.copy')) return
@@ -422,7 +487,7 @@ function payload(list) {
   }))))
   return body
 }
-function confirmationRows() {
+async function confirmationRows() {
   if (!failed.length) return operationRows()
   // エラーリンクで全行を表示した後も、前回含めなかった行を勝手に追加しない。
   const include = byId('include').checked
@@ -431,16 +496,16 @@ function confirmationRows() {
   showAll()
   if (previous.length !== failed.length && !confirm('前回の保存対象から外した行があります。対象を変更して確認しますか？')) return []
   if (extra.length && (include || !previous.length)) {
-    if (!confirm('前回の対象外の選択行も登録しますか？\\n' + names(extra))) return []
+    if (!await confirmSelection('前回の対象外の選択行も登録しますか？', names(extra), '確認に含める')) return []
     return [...previous, ...extra]
   }
   if (!previous.length) message('実施した対象を選択してください。', byId('targets'))
   return previous
 }
 
-form.onsubmit = event => {
+form.onsubmit = async event => {
   event.preventDefault()
-  const list = confirmationRows()
+  const list = await confirmationRows()
   if (list.length) request(list, payload(list))
 }
 byId('revise').onclick = () => review.close()

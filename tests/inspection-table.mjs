@@ -15,6 +15,7 @@ const field = (id, value = '') => {
   return control
 }
 const form = field('inspection')
+form.addEventListener = (name, handler) => { form[name] = handler }
 const byId = id => controls.get(id)
 const rows = Array.from({ length: 10 }, (_, index) => {
   const id = String(index + 1)
@@ -32,7 +33,8 @@ const rows = Array.from({ length: 10 }, (_, index) => {
   return row
 })
 for (const id of ['review', 'preview', 'counts', 'include', 'errors', 'narrow', 'show', 'all', 'bulk', 'apply',
-  'notice', 'person', 'type', 'revise', 'again', 'save']) field(id)
+  'notice', 'person', 'type', 'revise', 'again', 'save', 'progress', 'include-label', 'guide', 'help', 'dismiss',
+  'confirm-selection', 'confirm-title', 'confirm-details', 'proceed', 'include-text']) field(id)
 field('filter', 'play')
 field('targets').dataset = { departments: JSON.stringify([{ effective_from: '2026-03-01', name: '旧公園課' }]) }
 field('inspected_on', '2026-03-31')
@@ -45,14 +47,24 @@ function check(value) {
 }
 const confirmations = []
 let accept = true
+const decisions = []
 let sends = 0
 const context = {
   window: { addEventListener() {} },
   document: { getElementById: byId, createElement: tag => field(tag) },
   confirm(text) { confirmations.push(text); return accept },
-  FormData: class extends URLSearchParams {},
+  FormData: class extends URLSearchParams {
+    constructor(source) { super({ key: source.elements.key.value }) }
+  },
   URLSearchParams, AbortSignal,
-  fetch() { sends++; throw Error('通信断') },
+}
+const dialog = byId('confirm-selection')
+dialog.showModal = () => {
+  confirmations.push(byId('confirm-title').textContent + byId('confirm-details').textContent)
+  queueMicrotask(() => {
+    if (decisions.shift() ?? accept) dialog.returnValue = 'proceed'
+    dialog.onclose()
+  })
 }
 runInNewContext(readFileSync('public/assets/inspections.js', 'utf8'), context)
 byId('all').onclick()
@@ -66,16 +78,26 @@ accept = true
 byId('narrow').value = '東'
 byId('narrow').oninput()
 byId('bulk').value = 'normal'
-byId('apply').onclick()
+await byId('apply').onclick()
 check(rows.filter(row => byId('result-' + row.dataset.target).value).length === 3)
 check(byId('finding-1').value === '塗装の剥がれ')
 check(confirmations.some(text => text.includes('指摘と対応')))
 byId('include').checked = true
-byId('apply').onclick()
+await byId('apply').onclick()
 check(confirmations.some(text => text.includes('非表示の選択 7件')))
 check(byId('include').checked === false)
 check(rows.filter(row => byId('result-' + row.dataset.target).value).length === 10)
-const list = context.operationRows()
+accept = false
+byId('bulk').value = 'observe'
+byId('include').checked = true
+await byId('apply').onclick()
+check(!byId('include').checked && rows.every(row => byId('result-' + row.dataset.target).value === 'normal'))
+accept = true
+byId('include').checked = true
+decisions.push(true, false)
+await byId('apply').onclick()
+check(!byId('include').checked && rows.every(row => byId('result-' + row.dataset.target).value === 'normal'))
+const list = await context.operationRows()
 check(!byId('evidence-1').hidden && byId('candidate-1').textContent.includes('履歴を適用：旧公園課')
   && byId('candidate-1').textContent.includes('推定候補：遊具') && byId('department_name_at_event-1').disabled)
 byId('confirmed-1').checked = true
@@ -108,16 +130,46 @@ check(['確認済み', '旧器具', '旧公園課', '控え01', '確認者ID 1',
 check(['新公園名', '新種別名', '新点検者名', '新設備名', '新遊具種別名'].every(name => previewText.includes(name)))
 context.failedRequest(list, { message: '入力を確認', key: 'retry' }, 422)
 context.showAll()
-check(context.confirmationRows().length === 3)
+check((await context.confirmationRows()).length === 3)
+byId('include').checked = true
+decisions.push(false)
+check(!(await context.confirmationRows()).length && !byId('include').checked)
+byId('include').checked = true
+check((await context.confirmationRows()).map(row => row.dataset.target).join() === '1,2,3,4,5,6,7,8,9,10')
 check(byId('select-4').checked && byId('result-4').value === 'normal')
-await context.request(list, body, true)
+let release
+context.fetch = () => {
+  sends++
+  return new Promise((resolve, reject) => { release = reject })
+}
+const firstAttempt = context.payload(list)
+const saving = context.request(list, firstAttempt, true)
+check(form.inert && byId('progress').textContent.includes('3件の点検を登録'))
+await context.request(list, firstAttempt, true)
 check(sends === 1)
+release(Error('通信断'))
+await saving
+check(!form.inert && !byId('progress').textContent && byId('notice').textContent.includes('保存結果が不明'))
 byId('minutes-1').value = '5'
 byId('notice').children.at(-1).onclick()
 check(sends === 1)
 check(byId('minutes-1').value === '5')
 byId('person').value = '1'
-context.saved(list, { key: 'next', saved: 3, person: '1', revisions: { 1: '1-1-1', 2: '1-1-2', 3: '1-1-3' } }, true)
+const retryBody = context.payload(list)
+const retryRows = retryBody.get('rows')
+context.fetch = async () => { throw Error('通信断') }
+await context.request(list, retryBody, true, true)
+const sent = []
+context.fetch = async (url, options) => {
+  sent.push(options.body)
+  return { ok: true, json: async () => ({
+    key: 'next', saved: 3, person: '1', revisions: { 1: '1-1-1', 2: '1-1-2', 3: '1-1-3' },
+  }) }
+}
+const notified = new Promise(resolve => { byId('notice').focus = resolve })
+byId('notice').children.at(-1).onclick()
+await notified
+check(sent.length === 1 && sent[0].get('key') === 'retry' && sent[0].get('rows') === retryRows)
 check(rows.filter(row => byId('select-' + row.dataset.target).checked).length === 7)
 check(byId('finding-1').value === '')
 check(!byId('confirmed-1').checked && !byId('confirmation_reference-1').value && byId('unknown-4').checked)
