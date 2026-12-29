@@ -491,6 +491,7 @@ function inspectionCoverage(PDO $db, array &$view, array $input): void
   }
   $view['department'] = $access[$unit]['name'];
   $view['input'] = $input;
+  $view += parkLedgerReturn($input, $unit);
   $view += compact('groups', 'group', 'unit', 'status', 'show', 'equipment');
   $from = equipmentDate($input, 'from', '開始日');
   $to = equipmentDate($input, 'to', '終了日');

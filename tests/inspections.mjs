@@ -117,14 +117,18 @@ try {
     && summary.indexOf('異常なし') < summary.indexOf('要経過観察'), '最新と履歴、対象別の重複排除')
   check((await request(history + '&target=11')).body.includes('点検履歴（1件）'), '遊具以外も保持')
   const period = '&from=2026-03-31&to=2026-03-31'
-  const dashboard = await viewer(coverage + period)
+  const dashboard = await viewer(coverage + period + '&id=1&q=公園&layout=11-123&back_status=active')
   check((await viewer('parks&department_id=1')).body.includes('所管の点検率と未点検一覧')
     && dashboard.status === 200 && dashboard.body.includes('公園全体の未点検（1件）')
     && dashboard.body.includes('公園2') && dashboard.body.includes('8 / 10件') && dashboard.body.includes('80%')
     && !dashboard.body.includes('権限外公園'), '閲覧者が所管内の公園と遊具の点検率を別に確認')
-  const drill = dashboard.body.match(/href="([^"]+)" aria-label="遊具の未点検を表示"/)[1]
+  check(dashboard.body.includes('aria-label="遊具の点検済み 8 / 10件、全対象を表示"'), '読み上げでも点検済みと分母を区別')
+  const drill = dashboard.body.match(/href="([^"]+)" aria-label="遊具の未点検 2件を表示"/)[1]
     .replaceAll('&amp;', '&').split('#')[0].split('?page=')[1]
   const pending = (await viewer(drill)).body
+  const ledgerLink = pending.match(/href="\/\?page=(parks[^"]+)">公園台帳に戻る/)[1].replaceAll('&amp;', '&')
+  check(ledgerLink.includes('id=1&q=' + encodeURIComponent('公園')) && ledgerLink.includes('layout=11-123&status=active#detail')
+    && !ledgerLink.includes('group=play') && (await viewer(ledgerLink.split('#')[0])).status === 200, '明細から台帳の選択・検索・位置だけを復元')
   check(drill.includes(period) && pending.includes('遊具の未点検（2件）')
     && pending.includes('設備名9（') && pending.includes('設備名10（') && !pending.includes('設備名1（')
     && !pending.includes('設備名12'), '件数リンクで日付を引き継ぎ未点検の2件だけを表示')
@@ -140,6 +144,7 @@ try {
     && !(await request(play + '&status=retired')).body.includes('0 / 0'), '撤去済み設備がない場合の分母0')
   const invalidPeriod = await request(play + '&from=2026-04-01&to=2026-03-31')
   check(invalidPeriod.status === 422 && invalidPeriod.body.includes('href="#to"')
+    && invalidPeriod.body.includes('aria-describedby="period-error"') && invalidPeriod.body.includes('id="period-error"')
     && invalidPeriod.body.includes('value="2026-04-01"') && !invalidPeriod.body.includes('区分別の点検率'), '期間逆転時は集計を出さない')
   check((await request('inspection-coverage&department_id=2')).status === 404
     && (await request(play + '&show=bad')).status === 404, '他部署・不正な指定を拒否')

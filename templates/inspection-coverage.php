@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
 
-$base = ['page' => 'inspection-coverage', 'department_id' => $v['unit']];
+$base = ['page' => 'inspection-coverage'] + $v['back'];
 $group = $v['group'];
 $show = $v['show'];
 ?>
 <div class="heading">
   <h2><?= html($v['department']) ?></h2>
-  <a href="/?page=parks&amp;department_id=<?= html($v['unit']) ?>">公園台帳に戻る</a>
+  <a href="/?page=<?= html($v['detail']) ?>">公園台帳に戻る</a>
 </div>
 <p>期間内に1回以上点検した対象を数えます。日付の指定がない場合は全期間です。公園全体は所管する全公園が対象です。</p>
 <form class="search" role="search" method="get" action="/">
@@ -16,8 +16,9 @@ $show = $v['show'];
   <?php endforeach ?>
   <?php foreach (['from' => '開始日', 'to' => '終了日'] as $field => $label): ?>
     <label class="field"><?= $label ?><input type="date" id="<?= $field ?>" name="<?= $field ?>"
-      value="<?= html($input[$field] ?? '') ?>"<?= $error?->field === $field ? ' aria-invalid="true"' : '' ?>></label>
+      value="<?= html($input[$field] ?? '') ?>"<?= $error?->field === $field ? ' aria-invalid="true" aria-describedby="period-error"' : '' ?>></label>
   <?php endforeach ?>
+  <?php if ($error): ?><strong id="period-error" class="invalid"><?= html($error->getMessage()) ?></strong><?php endif ?>
   <?php if ($v['equipment']): ?>
     <label class="field">設備の状態<select name="status">
       <?php foreach (['' => '撤去済みを含むすべて', 'active' => '稼働中のみ', 'retired' => '撤去済みのみ'] as $code => $label): ?>
@@ -44,9 +45,9 @@ $link = static fn(array $filter) => '/?' . http_build_query($conditions + $filte
         <tr><th scope="row"><?= $label ?></th>
           <?php if (!$total): ?><td colspan="3">対象なし</td>
           <?php else: ?>
-            <td><a href="<?= html($link(['group' => $key, 'show' => 'all'])) ?>" aria-label="<?= $label ?>の全対象を表示"><?= $done ?> / <?= $total ?>件</a></td>
+            <td><a href="<?= html($link(['group' => $key, 'show' => 'all'])) ?>" aria-label="<?= $label ?>の点検済み <?= $done ?> / <?= $total ?>件、全対象を表示"><?= $done ?> / <?= $total ?>件</a></td>
             <td><?= round(100 * $done / $total, 1) ?>%</td>
-            <td><a href="<?= html($link(['group' => $key, 'show' => 'missing'])) ?>" aria-label="<?= $label ?>の未点検を表示"><?= $total - $done ?>件</a></td>
+            <td><a href="<?= html($link(['group' => $key, 'show' => 'missing'])) ?>" aria-label="<?= $label ?>の未点検 <?= $total - $done ?>件を表示"><?= $total - $done ?>件</a></td>
           <?php endif ?>
         </tr>
       <?php endforeach ?>

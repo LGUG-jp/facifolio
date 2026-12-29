@@ -71,7 +71,9 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     <details>
       <summary>メニュー</summary>
       <?php if (!empty($v['inspectionRole'])): ?>
-        <a href="/?page=inspection-coverage&amp;department_id=<?= html($v['departmentId']) ?>">所管の点検率と未点検一覧</a>
+        <a data-register href="/?page=inspection-coverage<?= html(ledgerSuffix([
+          'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
+        ] + $v['backFilters'])) ?>">所管の点検率と未点検一覧</a>
       <?php endif ?>
       <a href="/?page=history&amp;<?= html(http_build_query([
         'domain' => $domain, 'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
