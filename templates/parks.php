@@ -187,12 +187,13 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           $inResults = $inResults || $current;
           ?>
           <li>
-            <a id="park-<?= html($park['id']) ?>" href="<?= html($listUrl . '&id=' . $park['id']) ?>#detail"<?= $current ? ' aria-current="true"' : '' ?>>
-              <strong><?= html($park['name']) ?><?php if ($park['status'] !== 'active'): ?>（<?= html(LEDGER_STATUSES[$park['status']]) ?>）<?php endif ?></strong>
-              <?php if ($current): ?><span class="selected">選択中</span><?php endif ?>
-              <small><code>台帳ID <?= html($park['id']) ?></code> ／ <?= html($park['department']) ?>
-                ／ 管理番号 <?= html(($park['management_no'] ?? '') === '' ? '未設定' : $park['management_no']) ?>
-                ／ <?= html(($park['address'] ?? '') === '' ? ($park['area_master_id_name'] ?? '所在地未設定') : $park['address']) ?></small>
+            <a class="record-row" id="park-<?= html($park['id']) ?>" href="<?= html($listUrl . '&id=' . $park['id']) ?>#detail"<?= $current ? ' aria-current="true"' : '' ?>>
+              <strong><?= html($park['name']) ?><?php if ($park['status'] !== 'active'): ?>（<?= html(LEDGER_STATUSES[$park['status']]) ?>）<?php endif ?>
+                <?php if ($current): ?><span class="selected">選択中</span><?php endif ?>
+              </strong>
+              <small>管理番号 <code><?= html(($park['management_no'] ?? '') === '' ? '未設定' : $park['management_no']) ?></code></small>
+              <span><?= html(($park['address'] ?? '') === '' ? ($park['area_master_id_name'] ?? '所在地未設定') : $park['address']) ?></span>
+              <small><?= html($park['department']) ?> · 台帳ID <?= html($park['id']) ?></small>
             </a>
           </li>
         <?php endforeach ?>
@@ -203,7 +204,17 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     <?php endif ?>
   </details>
   <section id="detail" tabindex="-1" aria-labelledby="detail-title">
-    <h2 id="detail-title"><?= html($labelDomain) ?>詳細</h2>
+    <div class="detail-bar">
+      <h2 id="detail-title"><?= html($labelDomain) ?>詳細</h2>
+      <?php if ($selected): ?>
+        <?php if ($inResults): ?>
+          <a href="#park-<?= html($selected['id']) ?>">一覧の選択行へ</a>
+        <?php else: ?>
+          <span>選択中の<?= html($labelDomain) ?>は検索条件に一致しません。</span>
+        <?php endif ?>
+        <a href="<?= html($listUrl) ?>#results">選択を解除</a>
+      <?php endif ?>
+    </div>
     <?php if ($selected): ?>
       <?php
       $inspectionScope = '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']) . $v['filterSuffix'];
@@ -216,9 +227,10 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       if (!empty($v['utilityAvailable'])) $tabs['utility'] = '光熱費';
       ?>
       <div class="detail-heading">
-        <div>
+        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-<?= html($domain) ?>"/></svg>
+        <div class="record-title">
           <h3><?= html($selected['name']) ?></h3>
-          <small>台帳ID <?= html($selected['id']) ?> ／ 管理番号 <?= html(($selected['management_no'] ?? '') === '' ? '未設定' : $selected['management_no']) ?></small>
+          <span class="record-state <?= html($selected['status']) ?>"><?= html(LEDGER_STATUSES[$selected['status']]) ?></span>
         </div>
         <form id="preference" method="post" action="/?page=ledger-preference">
           <?php csrfInput() ?>
@@ -231,14 +243,14 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           <p role="status"></p>
         </form>
       </div>
-      <div class="detail-links">
-        <?php if ($inResults): ?>
-          <a href="#park-<?= html($selected['id']) ?>">一覧の選択行へ</a>
-        <?php else: ?>
-          <span>選択中の<?= html($labelDomain) ?>は検索条件に一致しません。</span>
+      <p class="record-identity">
+        <span>管理番号 <code><?= html(($selected['management_no'] ?? '') === '' ? '未設定' : $selected['management_no']) ?></code></span>
+        <span>所在地 <b><?= html(($selected['address'] ?? '') === '' ? '未設定' : $selected['address']) ?></b></span>
+        <?php if (($selected['address'] ?? '') === '' && isset($selected['area_master_id_name'])): ?>
+          <span>地域 <b><?= html($selected['area_master_id_name']) ?></b></span>
         <?php endif ?>
-        <a href="<?= html($listUrl) ?>#results">選択を解除</a>
-      </div>
+        <span>台帳ID <?= html($selected['id']) ?></span>
+      </p>
       <?php if (count($tabs) > 1): ?>
         <div class="detail-tabs" role="tablist" aria-label="この<?= html($labelDomain) ?>の操作" hidden>
           <?php foreach ($tabs as $key => $title): ?>
@@ -260,27 +272,35 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           <?php endif ?>
         </div>
       <?php endif ?>
-      <dl>
-        <dt>台帳ID</dt><dd><code><?= html($selected['id']) ?></code></dd>
-        <dt>版</dt><dd><?= html($selected['version']) ?></dd>
-        <dt>所管部署</dt><dd><?= html($selected['department']) ?></dd>
-        <dt>登録日時</dt><dd><time datetime="<?= html($selected['created_at']) ?>"><?= html((new DateTimeImmutable($selected['created_at']))->format('Y年n月j日 H:i:s')) ?></time></dd>
-        <?php foreach (LEDGER_ATTRIBUTES as $key => $label):
-          $value = match ($key) {
-            'status' => LEDGER_STATUSES[$selected['status']],
-            'daily' => $selected['daily'] ? '対象' : '対象外',
-            default => $selected[$key] === '' ? '未設定' : $selected[$key],
-          };
-          ?>
-          <dt><?= html($label) ?></dt><dd class="attribute"><?= html($value) ?></dd>
+      <h4><?= html($labelDomain) ?>の概要</h4>
+      <dl class="record-facts">
+        <div><dt>所管部署</dt><dd><?= html($selected['department']) ?></dd></div>
+        <div><dt>日常管理対象</dt><dd><?= $selected['daily'] ? '対象' : '対象外' ?></dd></div>
+        <?php foreach (['area_sqm', 'installed_on', 'reading', 'alias', 'note'] as $key): ?>
+          <div>
+            <dt><?= html(LEDGER_ATTRIBUTES[$key]) ?></dt>
+            <dd class="attribute"><?= html($selected[$key] === '' ? '未設定' : $selected[$key]) ?></dd>
+          </div>
         <?php endforeach ?>
-        <?php foreach ($classifications as [$key, $label]): ?>
-          <?php if (isset($selected[$key])): ?>
-            <dt><?= html($label) ?></dt>
-            <dd><?= html($selected[$key . '_name']) ?>（ID <?= html($selected[$key]) ?>）</dd>
-          <?php endif ?>
-        <?php endforeach ?>
-        <?php $entity = 'facility'; $row = $selected; require __DIR__ . '/fields-detail.php' ?>
+      </dl>
+      <?php if (isset($selected['area_master_id']) || isset($selected['type_master_id']) || isset($selected['management_category_id'])
+        || !empty($v['fieldValues'][0]) || !empty($v['fieldHistory']['facility'][$selected['id']])): ?>
+        <h4>分類と追加項目</h4>
+        <dl>
+          <?php foreach ($classifications as [$key, $label]): ?>
+            <?php if (isset($selected[$key])): ?>
+              <dt><?= html($label) ?></dt>
+              <dd><?= html($selected[$key . '_name']) ?>（ID <?= html($selected[$key]) ?>）</dd>
+            <?php endif ?>
+          <?php endforeach ?>
+          <?php $entity = 'facility'; $row = $selected; require __DIR__ . '/fields-detail.php' ?>
+        </dl>
+      <?php endif ?>
+      <h4>台帳管理情報</h4>
+      <dl class="record-facts">
+        <div><dt>台帳ID</dt><dd><code><?= html($selected['id']) ?></code></dd></div>
+        <div><dt>版</dt><dd><?= html($selected['version']) ?></dd></div>
+        <div><dt>登録日時</dt><dd><time datetime="<?= html($selected['created_at']) ?>"><?= html((new DateTimeImmutable($selected['created_at']))->format('Y年n月j日 H:i:s')) ?></time></dd></div>
       </dl>
       </div>
       <?php if (isset($tabs['equipment'])): ?>
@@ -319,7 +339,20 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         </div>
       <?php endif ?>
     <?php else: ?>
-      <p class="empty"><?= html($labelDomain) ?>一覧で名称を選ぶと、詳細を表示します。</p>
+      <div class="record-prompt">
+        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-<?= html($domain) ?>"/></svg>
+        <?php if ($error || (!$v['parks'] && ($v['q'] !== '' || $filters))): ?>
+          <h3>検索条件を見直してください</h3>
+          <a href="#q">検索欄へ戻る</a>
+        <?php elseif (!$v['parks']): ?>
+          <h3><?= html($labelDomain) ?>はまだ登録されていません</h3>
+          <?php if ($v['canCreate']): ?><a data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a><?php endif ?>
+        <?php else: ?>
+          <h3>一覧から<?= html($labelDomain) ?>を選択してください</h3>
+          <p>同じ名称の場合は、管理番号と所在地で見分けられます。</p>
+          <a href="#q">名称や管理番号で検索</a>
+        <?php endif ?>
+      </div>
     <?php endif ?>
   </section>
 </div>

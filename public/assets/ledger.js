@@ -200,6 +200,12 @@ function closePicker() {
   message.textContent = ''
   options.replaceChildren()
 }
+function describeCandidates(long = false) {
+  const count = options.childElementCount
+  const hint = long ? 'PageDown・PageUpで長い候補をスクロール。' : '上下キーで移動、Enterで選択。'
+  const text = count ? `候補 ${count}件。${hint}` : '候補がありません。'
+  if (message.textContent !== text) message.textContent = text
+}
 function move(direction) {
   const rows = options.children
   if (active !== -1) rows[active].setAttribute('aria-selected', 'false')
@@ -207,7 +213,10 @@ function move(direction) {
   const row = rows[active]
   row.setAttribute('aria-selected', 'true')
   input.setAttribute('aria-activedescendant', row.id)
-  row.scrollIntoView({ block: 'nearest' })
+  const long = row.offsetHeight > options.clientHeight
+  describeCandidates(long)
+  row.scrollIntoView({ block: long ? 'start' : 'nearest', container: 'nearest' })
+  popup.scrollIntoView({ block: 'nearest' })
 }
 function choose(row) {
   const url = new URL(input.form.action)
@@ -240,15 +249,23 @@ async function suggest(direction = 0) {
       row.dataset.id = park.id
       row.setAttribute('role', 'option')
       row.setAttribute('aria-selected', 'false')
-      row.textContent = park.status === 'active' ? park.name : `${park.name}（${statusLabels.get(park.status)}）`
+      row.className = 'record-row'
+      const name = document.createElement('strong')
+      name.textContent = park.status === 'active' ? park.name : `${park.name}（${statusLabels.get(park.status)}）`
+      const number = document.createElement('small')
+      const code = document.createElement('code')
+      code.textContent = park.management_no || '未設定'
+      number.append('管理番号 ', code)
+      const address = document.createElement('span')
+      address.textContent = park.address || park.area_master_id_name || '所在地未設定'
       const info = document.createElement('small')
-      info.textContent = `台帳ID ${park.id} ／ ${park.department} ／ 管理番号 ${park.management_no || '未設定'} ／ ${park.address || park.area_master_id_name || '所在地未設定'}`
-      row.append(info)
+      info.textContent = `${park.department} · 台帳ID ${park.id}`
+      row.append(name, number, address, info)
       rows.append(row)
     }
     options.append(rows)
-    message.textContent = parks.length ? `候補 ${parks.length}件。上下キーで移動、Enterで選択。` : '候補がありません。'
     if (pendingMove && parks.length) move(pendingMove)
+    else describeCandidates()
   } catch {
     if (!signal.aborted) message.textContent = '候補を取得できません。検索ボタンで確認してください。'
   } finally {
@@ -279,6 +296,14 @@ input.addEventListener('keydown', event => {
     if (options.childElementCount) move(direction)
     else if (request) pendingMove = direction
     else suggest(direction)
+  } else if (active !== -1 && (event.key === 'PageDown' || event.key === 'PageUp')) {
+    const row = options.children[active]
+    if (row.offsetHeight <= options.clientHeight) return
+    event.preventDefault()
+    const start = row.getBoundingClientRect().top - options.getBoundingClientRect().top + options.scrollTop
+    const end = start + row.offsetHeight - options.clientHeight
+    const step = options.clientHeight * .9 * (event.key === 'PageDown' ? 1 : -1)
+    options.scrollTop = Math.max(start, Math.min(end, options.scrollTop + step))
   } else if (event.key === 'Enter' && active !== -1) {
     event.preventDefault()
     choose(options.children[active])
