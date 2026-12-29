@@ -206,7 +206,7 @@ function checkDetail(body, id) {
 async function checkAssets(host) {
   const files = [
     'tokens.css', 'controls.css', 'app.css',
-    'brand/FaciFolio-A5-dark.svg', 'brand/FaciFolio-A5-favicon.svg',
+    'brand/FaciFolio-A5-dark.svg', 'brand/FaciFolio-A5-favicon.svg', 'brand/town.svg',
     'icons/ok.svg', 'icons/error.svg', 'icons/plus.svg', 'icons/search.svg',
   ]
   for (const file of files) {

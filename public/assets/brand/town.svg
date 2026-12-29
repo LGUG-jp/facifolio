@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+  <title>公園の遊歩道から見た時計塔のある庁舎と体育館</title>
+  <defs>
+    <g id="tree">
+      <path fill="currentColor" d="M0 0C-31 0-42-28-31-60S-15-110 0-110 23-87 32-59 31 0 0 0Z"/>
+      <path fill="none" stroke="#112F47" stroke-width="4" stroke-linecap="round" d="M0 24V-70M0-37l-14-15M0-22l16-17"/>
+    </g>
+    <g id="pine">
+      <path fill="currentColor" d="M0-100-26-38h12L-36 0h72L14-38h12Z"/>
+      <path stroke="#112F47" stroke-width="4" d="M0-45v64"/>
+    </g>
+    <g id="lamp">
+      <path fill="none" stroke="#112F47" stroke-width="5" d="M0 0v-101q0-17 17-17h8"/>
+      <circle cx="25" cy="-108" r="10" fill="#FFE4A3"/>
+      <path fill="#112F47" d="M11-111q14-21 28 0Z"/>
+    </g>
+    <path id="windows" d="M0 0h13v17H0zm26 0h13v17H26zm26 0h13v17H52z"/>
+    <path id="shrub" fill="currentColor" d="M0 0a21 21 0 0 1 30-23 30 30 0 0 1 55 5A20 20 0 0 1 114 0Z"/>
+  </defs>
+  <!-- 夕空と稜線 -->
+  <circle fill="#FFE4A3" cx="586" cy="101" r="45"/>
+  <g fill="none" stroke="#8DDBDB" stroke-linecap="round" stroke-width="3">
+    <path d="M74 112h50m14 0h89m-125-14h65m342 28h113m14 0h23m-43-13h79"/>
+    <path d="M259 52q10 0 15 10 5-10 15-10m13-18q8 0 12 8 4-8 12-8m112 56q8 0 12 8 4-8 12-8"/>
+  </g>
+  <path fill="#22536B" d="M0 136q43-8 95 25 70 39 155 14t175 6q52 18 94 0t70-8q42 16 99-11t112-26v159H0Z"/>
+  <path fill="#21767F" d="M0 181q55-20 146 10t189 17 161 7q34 10 128-11t176-15v110H0Z"/>
+  <path fill="#449794" d="M0 215h74v-25h40v21h31v-41h42v50h22v-20h33v64h167v-56h36v-36h34v18h31v55h136v-22h33v-56h46v30h46v24h29v82H0Z"/>
+  <!-- 庁舎 -->
+  <path fill="#A3E4DA" d="M165 194h263v108H165z"/>
+  <path fill="#112F47" d="M157 187h279v10H157z"/>
+  <g fill="#22536B">
+    <use href="#windows" x="181" y="210"/><use href="#windows" x="181" y="241"/>
+    <use href="#windows" x="347" y="210"/><use href="#windows" x="347" y="241"/>
+  </g>
+  <path fill="#FFE4A3" d="M207 210h13v17h-13zm-26 31h13v17h-13zm192 0h13v17h-13z"/>
+  <path fill="#F1F6F9" d="M253 174h87v127h-87z"/>
+  <path fill="#72C9BE" d="M275 119h43v50h-43z"/>
+  <path fill="#007C79" d="M244 172l52-28 53 28v7H244zm26-51 26-20 27 20z"/>
+  <circle cx="296" cy="137" r="13" fill="#F1F6F9"/>
+  <path stroke="#112F47" stroke-width="2.5" fill="none" d="M296 128v9l6 4"/>
+  <path fill="#22536B" d="M266 191h13v45h-13zm24 0h13v45h-13zm24 0h13v45h-13zm-42 63h49v47h-49z"/>
+  <path fill="#FFE4A3" d="M279 261h15v39h-15zm20 0h15v39h-15z"/>
+  <path fill="#007C79" d="M259 247h74v10h-74z"/>
+  <!-- アーチ屋根の体育館 -->
+  <path fill="#C1EFE4" d="M466 235q92-93 210-35l35 40v70H466Z"/>
+  <path fill="#4DE0C5" d="M457 234q77-108 221-36l36 39q-112-59-257 6Z"/>
+  <path fill="#F1F6F9" d="M460 238q127-143 251 0v60H460Z"/>
+  <path stroke="#112F47" stroke-width="9" fill="none" d="M451 243q134-158 269 0"/>
+  <path fill="#22536B" d="M478 234q107-104 214 0zM473 247h224v30H473z"/>
+  <path stroke="#A3E4DA" stroke-width="4" d="M521 202v34m42-55v55m44-55v55m43-34v34m-160 11v30m31-30v30m32-30v30m32-30v30m32-30v30m32-30v30m32-30v30"/>
+  <path fill="#FFE4A3" d="M555 247h28v30h-28zm32 0h28v30h-28z"/>
+  <!-- 園路と植栽 -->
+  <path fill="#5FCDB2" d="M0 272q182-10 275 25h64q105-35 250-10t211-12v225H0Z"/>
+  <path fill="#DDF5F0" d="M279 297h36c-65 33 208 20 208 80 0 43-193 66-145 123H201c0-91 247-91 247-126 0-36-252-36-169-77Z"/>
+  <path fill="#219B89" d="M0 345q145 13 244 52Q115 437 101 500H0zm800-35q-88 28-213 30 63 72-103 120l-34 40h350Z"/>
+  <use href="#pine" x="202" y="279" color="#007C79"/>
+  <use href="#tree" transform="translate(395 284) scale(.74)" color="#4DE0C5"/>
+  <use href="#pine" transform="translate(435 287) scale(.82)" color="#005F5E"/>
+  <use href="#shrub" x="100" y="309" color="#219B89"/>
+  <use href="#shrub" x="651" y="299" color="#007C79"/>
+  <use href="#tree" transform="translate(142 317) scale(1.4)" color="#4DE0C5"/>
+  <use href="#tree" transform="translate(43 327) scale(2.1)" color="#007C79"/>
+  <use href="#tree" transform="translate(752 310) scale(1.75)" color="#005F5E"/>
+  <use href="#lamp" transform="translate(248 335) scale(.68)"/>
+  <use href="#lamp" x="561" y="374"/>
+  <ellipse cx="657" cy="417" rx="100" ry="9" fill="#007C79"/>
+  <path stroke="#112F47" stroke-width="7" d="M609 351v65m91-65v65"/>
+  <path stroke="#FFE4A3" stroke-width="11" d="M593 351h123m-123 16h123m-135 22h133"/>
+  <path stroke="#112F47" stroke-width="6" d="M581 397h133m-116 0v22m93-22v22"/>
+  <use href="#shrub" transform="translate(-23 425) scale(1.8)" color="#005F5E"/>
+  <use href="#shrub" transform="translate(705 397) scale(1.5)" color="#007C79"/>
+  <path fill="#112F47" d="M0 405q58-7 90 31 63-24 115 64H0zm800 10q-39-10-81 27-33-9-58 15-77-1-111 43h250Z"/>
+  <path stroke="#A3E4DA" stroke-width="4" stroke-linecap="round" d="M192 353h26m8 0h9m81 18h32m-18 10h38m124 32h25m-11-10h30M182 419h19m-61-51h14m452-51h38m13 0h7"/>
+</svg>
