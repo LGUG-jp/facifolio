@@ -111,7 +111,7 @@ function registerPark(PDO $db, array $input, string $domain = 'park'): int
     $name = textField($input, 'name', DOMAIN_NAMES[$domain] . '名');
     $key = saveKey($input);
     $fields = ledgerInputFields($input, $domain);
-    if ($domain === 'park') $fields += array_intersect_key($input, fieldInputLabels($input));
+    $fields += array_intersect_key($input, fieldInputLabels($input));
     ksort($fields);
     $hash = hash('sha256', $fields ? "\0" . serialize([$name, $fields]) : $name);
     $scope = [$userId, 'create', $department, $key];
@@ -121,11 +121,8 @@ function registerPark(PDO $db, array $input, string $domain = 'park'): int
     }
     $attributes = ledgerAttributes($db, $domain, $input);
     $classes = parkClassifications($db, $department, $input, domain: $domain);
-    $changes = [];
-    if ($domain === 'park') {
-      $changes = ledgerChanges($db, $userId, ledgerDefinitions($db, 'facility'), $classes['type_master_id'], $input);
-      if ($changes instanceof HttpError) return $changes;
-    }
+    $changes = ledgerChanges($db, $userId, ledgerDefinitions($db, 'facility', $domain), $classes['type_master_id'], $input);
+    if ($changes instanceof HttpError) return $changes;
     $id = insertLedger($db, $userId, $department, $domain, $name, $attributes, $classes, $changes);
     recordSave($db, $scope, $hash, $id, $domain);
     return $id;

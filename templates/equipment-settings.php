@@ -85,6 +85,8 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
 <p>表示した部署が所管する公園間での設備移設（移設元の撤去を含む）を許可または解除します。保存後すぐに反映します。</p>
 <?php elseif ($action === 'work-confirmation-grant'): ?>
 <p>履歴から分からない当時の所管や設備種別を、原資料の参照番号とともに登録できます。日誌の訂正には別に訂正資格が必要です。</p>
+<?php elseif ($action === 'facility-import-grant'): ?>
+<p>表示した部署への施設のCSV新規登録だけを許可します。公園の取込や施設の帳票出力とは別に設定します。</p>
 <?php elseif ($action === 'park-import-grant'): ?>
 <p>表示した部署への公園のCSV新規登録だけを許可します。既存の公園を更新する許可とは別です。</p>
 <?php elseif ($action === 'park-csv-grant'): ?>

@@ -112,7 +112,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   }
   // 領域は経路で決める。フォームの値で公園の操作を施設へ振り替えない。
   $facilityPages = ['facilities' => 'parks', 'facility-new' => 'new', 'facility-edit' => 'edit',
-    'facility-report' => 'park-report'];
+    'facility-report' => 'park-report', 'facility-csv' => 'park-csv'];
   $view['domain'] = isset($facilityPages[$page]) ? 'facility' : 'park';
   if (in_array($page, ['history', 'repairs'], true) && ($_GET['domain'] ?? '') === 'facility') {
     $view['domain'] = 'facility';
@@ -232,7 +232,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     return $page;
   }
   if ($page === 'park-csv') {
-    parkCsvPage($db, $user, $post, $view);
+    ledgerCsvPage($db, $user, $post, $view, $domain);
     return $page;
   }
   if ($page === 'repair-grants') {
@@ -480,15 +480,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       'id' => $view['back']['back_id'] ?? null, 'q' => ($view['back']['q'] ?? '') !== '' ? $view['back']['q'] : null,
       'layout' => $view['back']['layout'] ?? null,
     ] + $filters, '', '&', PHP_QUERY_RFC3986) . (isset($view['back']['back_id']) ? '#detail' : '#results');
-    if ($domain === 'park') {
-      $view['fieldForm'] = parkFieldForm($db, $view['departments'], $view['input']);
-    } else {
-      $department = $view['input']['department_id'] ?? array_key_first($view['departments']);
-      $view['fieldForm'] = [
-        'department' => $department, 'definitions' => [],
-        'choices' => ledgerChoices($db, $domain, $view['departments'], $department),
-      ];
-    }
+    $view['fieldForm'] = parkFieldForm($db, $view['departments'], $view['input'], domain: $domain);
     $view['key'] = newKey();
     if ($post) {
       currentUser($db, true);
@@ -558,8 +550,8 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   }
   $view['canCreate'] = ($access[$department]['role'] ?? '') === 'staff';
   $view['reportAvailable'] = $department && ledgerReportAllowed($db, $user['id'], $department, $access[$department]['role'], $domain);
-  $view['csvAvailable'] = $domain === 'park' && $view['canCreate'] && parkCsvGrant($db, $user['id'], $department);
-  $view['importAvailable'] = $domain === 'park' && $view['canCreate'] && parkCsvGrant($db, $user['id'], $department, true);
+  $view['csvAvailable'] = $domain === 'park' && $view['canCreate'] && ledgerCsvGrant($db, $user['id'], $department, false, 'park');
+  $view['importAvailable'] = $view['canCreate'] && ledgerCsvGrant($db, $user['id'], $department, true, $domain);
   if ($view['importAvailable']) $view['importLayout'] = ledgerLayout($_GET);
   $repairAccess = domainAccess($db, $user['id'], $domain, 'repair');
   $view['repairAvailable'] = (bool) $repairAccess;
@@ -579,8 +571,8 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       $view['equipmentRows'] = parkEquipment($db, $department, $view['selected']['id']);
       $view['canMove'] = $view['canCreate'] && canTransferEquipment($db, $user['id'], $department);
     }
+    loadLedgerDetails($db, $view);
     if ($domain === 'park') {
-      loadLedgerDetails($db, $view);
       $view['fieldHistory'] = fieldHistory($db, $department, $view['selected']['id']);
     }
   }
@@ -703,14 +695,14 @@ try {
     'confirm', 'new' => isset($view['key']) && !in_array($error->status, [401, 403, 404], true),
     default => false,
   };
-  if (!$canRetry && ($_GET['page'] ?? '') === 'park-csv' && isset($_POST['csv'], $_POST['csrf'], $_SESSION['csrf'])
+  if (!$canRetry && in_array($_GET['page'] ?? '', ['park-csv', 'facility-csv'], true) && isset($_POST['csv'], $_POST['csrf'], $_SESSION['csrf'])
       && is_string($_POST['csv']) && is_string($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])
       && mb_check_encoding($_POST['csv'], 'UTF-8') && !str_contains($_POST['csv'], "\0")) {
     $view['submittedCsv'] = normalizeParkCsv($_POST['csv']);
     if ($error->status === 503 && strlen($view['submittedCsv']) <= 262144) {
-      $view['retryPage'] = 'park-csv';
+      $view['retryPage'] = $_GET['page'];
       $view['retry'] = array_filter($_POST, static fn($name) =>
-        in_array($name, ['department_id', 'id', 'q', 'layout', 'action', 'key', 'csv', 'remember', 'revision', 'create', 'domain'], true)
+        in_array($name, ['department_id', 'id', 'q', 'layout', 'action', 'key', 'csv', 'remember', 'revision', 'create', 'domain', 'import_type', 'mapping_type'], true)
         || preg_match('/\Acolumn_[0-9a-f]{64}\z/', (string) $name), ARRAY_FILTER_USE_KEY);
     }
   }
@@ -786,7 +778,7 @@ try {
         $view['retry'] = array_intersect_key($_POST, $extra + array_flip(['name', 'department_id', 'key', 'expected_version', 'id', 'q', 'layout', 'back_department', 'back_id', 'fields_start', 'fields_end']));
       }
     }
-    if (isset($view['retry']) && in_array($view['retryPage'], ['new', 'edit', 'facility-new', 'facility-edit', 'equipment', 'fields', 'park-csv'], true)) {
+    if (isset($view['retry']) && in_array($view['retryPage'], ['new', 'edit', 'facility-new', 'facility-edit', 'equipment', 'fields', 'park-csv', 'facility-csv'], true)) {
       $view['retry'] += array_intersect_key($_POST, ledgerBackFilters(LEDGER_CLASSES + ledgerFilterChoices()));
     }
   } elseif ($page === 'edit') {

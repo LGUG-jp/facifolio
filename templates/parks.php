@@ -89,10 +89,10 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         ] + $v['backFilters'])) ?>">帳票用CSVを出力</a>
       <?php endif ?>
       <?php if (!empty($v['importAvailable'])): ?>
-        <a data-register href="/?page=park-csv&amp;create=1<?= html(ledgerSuffix([
+        <a data-register href="/?page=<?= $domain ?>-csv&amp;create=1<?= html(ledgerSuffix([
           'layout' => $v['importLayout'] ?: null,
           'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
-        ] + $v['backFilters'])) ?>">公園をCSVで新規登録</a>
+        ] + $v['backFilters'])) ?>"><?= html($labelDomain) ?>をCSVで新規登録</a>
       <?php endif ?>
       <?php if ($v['csvAvailable']): ?>
         <a data-register href="/?page=park-csv<?= html(ledgerSuffix([
@@ -191,9 +191,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
             <dd><?= html($selected[$key . '_name']) ?>（ID <?= html($selected[$key]) ?>）</dd>
           <?php endif ?>
         <?php endforeach ?>
-        <?php if ($domain === 'park'): ?>
         <?php $entity = 'facility'; $row = $selected; require __DIR__ . '/fields-detail.php' ?>
-        <?php endif ?>
       </dl>
       <?php $inspectionScope = '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']) . $v['filterSuffix'] ?>
       <div class="actions">

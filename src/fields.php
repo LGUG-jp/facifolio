@@ -41,13 +41,13 @@ function parkClassifications(PDO $db, int $department, array $input, array $park
   return $ids;
 }
 
-function ledgerDefinitions(PDO $db, string $entity): array
+function ledgerDefinitions(PDO $db, string $entity, string $domain = 'park'): array
 {
   $query = $db->prepare("SELECT d.*, o.id AS option_id, o.label AS option_label, o.is_active AS enabled
     FROM custom_field_definitions d LEFT JOIN custom_field_options o ON o.field_id = d.id
-    WHERE d.domain = 'park' AND d.target_entity = ? AND d.is_active = 1
+    WHERE d.domain = ? AND d.target_entity = ? AND d.is_active = 1
     ORDER BY d.sort_order, d.id, o.sort_order, o.id");
-  $query->execute([$entity]);
+  $query->execute([$domain, $entity]);
   $definitions = [];
   foreach ($query as $row) {
     $id = $row['id'];
@@ -59,9 +59,9 @@ function ledgerDefinitions(PDO $db, string $entity): array
   return $definitions;
 }
 
-function fieldForm(PDO $db, string $entity, array $types, array $values = []): array
+function fieldForm(PDO $db, string $entity, array $types, array $values = [], string $domain = 'park'): array
 {
-  $definitions = array_filter(ledgerDefinitions($db, $entity),
+  $definitions = array_filter(ledgerDefinitions($db, $entity, $domain),
     fn($d) => $d['target_type_id'] === null || isset($types[$d['target_type_id']]));
   return compact('entity', 'types', 'definitions', 'values');
 }
@@ -87,11 +87,11 @@ function ledgerChoices(PDO $db, string $domain, array $departments, int|string $
   return $choices;
 }
 
-function parkFieldForm(PDO $db, array $departments, array $input, array $park = [], array $values = []): array
+function parkFieldForm(PDO $db, array $departments, array $input, array $park = [], array $values = [], string $domain = 'park'): array
 {
   $department = $park['department_id'] ?? ($input['department_id'] ?? array_key_first($departments) ?? '');
-  $choices = ledgerChoices($db, 'park', $departments, $department, $park);
-  return fieldForm($db, 'facility', $choices['type_master_id'], $values) + compact('choices', 'park', 'department');
+  $choices = ledgerChoices($db, $domain, $departments, $department, $park);
+  return fieldForm($db, 'facility', $choices['type_master_id'], $values, $domain) + compact('choices', 'park', 'department');
 }
 
 function ledgerFields(PDO $db, array $user, array $input): array
@@ -302,19 +302,20 @@ function saveLedgerFields(PDO $db, array $input): void
   if ($error !== null) throw $error;
 }
 
-// 認可済みの公園に属する現行値は、無効・旧種別の項目も合わせて一度で取得する。
+// 認可済みの台帳に属する現行値は、無効・旧種別の項目も合わせて一度で取得する。
 function loadLedgerDetails(PDO $db, array &$view): void
 {
   $park = $view['selected'];
-  $equipment = featureEnabled($db, $park['department_id'], 'park', 'equipment');
+  $domain = $view['domain'];
+  $equipment = featureEnabled($db, $park['department_id'], $domain, 'equipment');
   $query = $db->prepare("SELECT d.id, d.label, d.unit, d.data_type, d.target_type_id, d.is_active,
       v.value_state, v.value_raw, v.equipment_id, o.label AS option_label, o.is_active AS option_active
     FROM custom_field_values v JOIN custom_field_definitions d ON d.id = v.field_id
     LEFT JOIN custom_field_options o ON o.id = v.option_id AND o.field_id = d.id
-    WHERE d.domain = 'park' AND ((d.target_entity = 'facility' AND v.facility_id = ?)
+    WHERE d.domain = ? AND ((d.target_entity = 'facility' AND v.facility_id = ?)
       OR (d.target_entity = 'equipment' AND v.equipment_id IN (SELECT id FROM equipments WHERE facility_id = ?)))
     ORDER BY d.sort_order, d.id");
-  $query->execute([$park['id'], $equipment ? $park['id'] : null]);
+  $query->execute([$domain, $park['id'], $equipment ? $park['id'] : null]);
   foreach ($query as $value) {
     $view['fieldValues'][$value['equipment_id'] ?? 0][] = $value;
   }

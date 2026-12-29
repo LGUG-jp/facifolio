@@ -2,7 +2,7 @@
 const pendingSaves = new WeakMap()
 document.addEventListener('submit', async event => {
   const form = event.target
-  const csv = form.matches('form[action="/?page=park-csv"]')
+  const csv = form.matches('form[action="/?page=park-csv"], form[action="/?page=facility-csv"]')
   if (csv) {
     if ((event.submitter?.value || form.elements.namedItem('action')?.value) !== 'save') return
   } else if (!form.matches('form[action="/?page=facility-new"], form[action="/?page=facility-edit"], form[action="/?page=edit"], form[action="/?page=equipment"], form[action="/?page=fields"], form[action="/?page=new"]')) return
