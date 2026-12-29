@@ -3,14 +3,14 @@ declare(strict_types=1);
 $state = $v['grants'];
 ?>
 <a href="/?page=domain-settings">領域・部署と権限の設定に戻る</a>
-<p>他の職員に、台帳IDと修繕年度を指定して権限を付与します。年度をまたぐ訂正には両年度の権限が必要です。</p>
+<p>他の職員に、台帳IDと年度を指定して操作ごとに権限を付与します。光熱費は検針日の年度、修繕履歴は修繕日の年度を指定してください。年度をまたぐ修繕の訂正には両年度の権限が必要です。</p>
 <h2>設定済みの権限</h2>
 <ul>
   <?php foreach ($state['grants'] as $grant):
     $person = $state['targets'][$grant['user_id'] . '-' . $grant['department_id'] . '-' . $grant['domain']] ?? null;
     if (!$person) continue; ?>
     <li><?= html($person['login'] . ' ／ ' . $person['name'] . ' ／ ' . DOMAIN_NAMES[$grant['domain']]) ?>
-      台帳ID <?= html($grant['facility_id']) ?> ／ <?= html($grant['fiscal_year']) ?>年度 ／ <?= html(REPAIR_OPERATIONS[$grant['operation']]) ?></li>
+      台帳ID <?= html($grant['facility_id']) ?> ／ <?= html($grant['fiscal_year']) ?>年度 ／ <?= html(GRANT_OPERATIONS[$grant['operation']]) ?></li>
   <?php endforeach ?>
 </ul>
 <?php if ($state['targets']): ?>
@@ -24,10 +24,10 @@ $state = $v['grants'];
     <?php endforeach ?>
   </select></label>
   <label class="field">台帳ID<input name="facility_id" required inputmode="numeric" pattern="[1-9][0-9]*"></label>
-  <label class="field">修繕年度（西暦）<input name="fiscal_year" required inputmode="numeric" pattern="[0-9]{4}"></label>
+  <label class="field">年度（西暦）<input name="fiscal_year" required inputmode="numeric" pattern="[0-9]{4}"></label>
   <label class="field">操作<select name="operation" required>
     <option value="">選択してください</option>
-    <?php foreach (REPAIR_OPERATIONS as $code => $name): ?>
+    <?php foreach (GRANT_OPERATIONS as $code => $name): ?>
       <option value="<?= html($code) ?>"><?= html($name) ?></option>
     <?php endforeach ?>
   </select></label>

@@ -18,6 +18,7 @@ require_once __DIR__ . '/masters.php';
 require_once __DIR__ . '/master-settings.php';
 require_once __DIR__ . '/utility-month.php';
 require_once __DIR__ . '/utility-contracts.php';
+require_once __DIR__ . '/utility-records.php';
 require_once __DIR__ . '/attachment-files.php';
 require_once __DIR__ . '/attachment-settings.php';
 require_once __DIR__ . '/attachments.php';
@@ -93,6 +94,24 @@ function textField(array $data, string $key, string $label, int $max = 100, bool
     throw new HttpError(422, "{$label}は{$max}文字以内で入力してください。", $key);
   }
   return $value;
+}
+
+// 円は浮動小数点数を経由せず、画面・JSON でも桁を保つ。
+function yenField(array $input, string $label, bool $required = true): ?string
+{
+  $value = textField($input, 'amount_yen', $label, required: $required);
+  if ($value === '') return null;
+  if (str_starts_with($value, '-')) {
+    throw new HttpError(422, "{$label}に負の金額は指定できません。", 'amount_yen');
+  }
+  if (!preg_match('/\A[0-9]+\z/', $value)) {
+    throw new HttpError(422, "{$label}は円単位の整数で入力してください。", 'amount_yen');
+  }
+  $amount = ltrim($value, '0') ?: '0';
+  if ((string) (int) $amount !== $amount) {
+    throw new HttpError(422, "{$label}が保存できる範囲を超えています。", 'amount_yen');
+  }
+  return $amount;
 }
 
 function positiveId(string $value): int

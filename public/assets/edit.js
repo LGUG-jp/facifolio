@@ -1,5 +1,46 @@
 // 保存結果を受け取るまでは入力を画面に残す。自動再送や端末への永続保存はしない。
 const pendingSaves = new WeakMap()
+const billing = document.querySelector('form[data-billing]')
+if (billing) {
+  const warn = event => {
+    if (billing.dataset.saved || billing.dataset.discard) return
+    event.preventDefault()
+    event.returnValue = true
+  }
+  billing.addEventListener('input', () => window.addEventListener('beforeunload', warn), { once: true })
+}
+
+// 検針日の変更で当時の所管・種別や選べる根拠が変わる。金額・使用量は置き換えない。
+async function refreshBillingHistory(form, alert) {
+  let fresh
+  try {
+    const result = await fetch(location.href, {
+      mode: 'same-origin', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000),
+    })
+    if (result.ok) fresh = new DOMParser().parseFromString(await result.text(), 'text/html').querySelector('form[data-billing]')
+  } catch (error) {
+    if (!(error instanceof TypeError) && error.name !== 'TimeoutError' && error.name !== 'AbortError') throw error
+  }
+  if (!fresh || fresh.elements.contract_key.value !== form.elements.contract_key.value
+    || fresh.elements.billing_ym.value !== form.elements.billing_ym.value) {
+    alert.append(' 最新の入力欄を取得できません。入力を控えて登録状況と権限を確認してください。')
+    alert.focus()
+    return false
+  }
+  const history = form.querySelector('[data-history]')
+  const updated = fresh.querySelector('[data-history]')
+  for (const field of history.querySelectorAll('input[type="text"]')) {
+    if (!field.value) continue
+    const target = fresh.elements.namedItem(field.name)
+    if (target) target.value = field.value
+    else alert.append(` 入力していた${field.labels[0].textContent}：${field.value}`)
+  }
+  history.replaceWith(updated)
+  form.closest('section').querySelector('[data-reading]').textContent = form.elements.reading_date.value
+  alert.append(` 適用する検針日：${form.elements.reading_date.value}。当時情報を確認してください。`)
+  return true
+}
+
 document.addEventListener('submit', async event => {
   const form = event.target
   const csv = form.matches('form[action="/?page=park-csv"], form[action="/?page=facility-csv"]')
@@ -104,24 +145,40 @@ document.addEventListener('submit', async event => {
         latest.textContent = '別のタブで最新の内容を確認'
         alert.append(latest)
       } else if (failure.reason === 'VERSION_CONFLICT') {
-        alert.append(` 最新：${failure.latest.reading_date} ／ 入力：${body.get('reading_date')} `)
+        if (failure.latest) alert.append(` 最新：${failure.latest.reading_date} ／ 入力：${body.get('reading_date')} `)
         const revise = document.createElement('button')
         revise.type = 'button'
         revise.textContent = '最新値を確認して再編集'
         button.disabled = true
-        revise.onclick = () => {
-          form.elements.version.value = failure.latest.version
+        revise.onclick = async () => {
+          if (form === billing) {
+            revise.disabled = true
+            if (!await refreshBillingHistory(form, alert)) {
+              revise.disabled = false
+              return
+            }
+            const source = form.querySelector('input[name="source"][type="radio"]')
+            ;(source ?? form.elements.usage_state).focus()
+          } else {
+            form.elements.version.value = failure.latest.version
+            form.elements.reading_date.focus()
+          }
           button.disabled = false
           revise.remove()
-          form.elements.reading_date.focus()
         }
-        alert.append(revise)
+        if (!failure.latest?.recorded) alert.append(revise)
       }
-      if (response.status === 409 || response.status >= 500) {
+      const alreadyRecorded = page === 'utility' && failure.reason === 'BUSINESS_DUPLICATE'
+      if (alreadyRecorded || (page === 'utility' && failure.reason === 'DELETED_CONFLICT')) button.disabled = true
+      if (alreadyRecorded || response.status === 409 || response.status >= 500) {
         const reload = document.createElement('a')
         reload.href = location.href
         reload.textContent = '入力を破棄して最新値を再読込'
-        reload.onclick = event => { event.preventDefault(); location.reload() }
+        reload.onclick = event => {
+          event.preventDefault()
+          if (form === billing) form.dataset.discard = 'true'
+          location.reload()
+        }
         alert.append(' ', reload)
       }
       if (response.status === 500) alert.append(` 識別子：${failure.request}`)

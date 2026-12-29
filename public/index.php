@@ -258,7 +258,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     if (!isset(DOMAIN_NAMES[$_GET['domain'] ?? ''])) throw new HttpError(404, '対象が見つかりません。');
     if ($post) {
       [$contract, $target] = transaction($db, fn() => saveUtility($db, $domain, $_POST));
-      $_SESSION['utility_saved'] = ['id' => $contract, 'month' => $_POST['billing_ym']];
+      $_SESSION['utility_saved'] = ['id' => $contract, 'month' => $_POST['billing_ym'], 'action' => $_POST['action']];
       if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === 'utility') {
         header('X-FaciFolio-Detail: /?page=' . $target, true, 204);
         exit;
@@ -688,7 +688,11 @@ try {
   };
   header('X-FaciFolio-Error: ' . $reason);
   $view['error'] = $error;
-  securityLog('request.' . $error->status . ':' . basename($failure->getFile()) . ':' . $failure->getLine(), $view['user']['id'] ?? null);
+  $event = 'request.' . $error->status . ':' . basename($failure->getFile()) . ':' . $failure->getLine();
+  if (($_GET['page'] ?? '') === 'utility' && in_array($_POST['action'] ?? '', ['record', 'reading', 'create'], true)) {
+    $event .= ':utility.' . $_POST['action'] . ':' . $reason;
+  }
+  securityLog($event, $view['user']['id'] ?? null);
   if (in_array($_GET['page'] ?? '', ['parks', 'facilities'], true) && ($_GET['suggest'] ?? '') === '1') {
     header('Content-Type: application/json; charset=UTF-8');
     echo json_encode(['message' => $error->getMessage(), 'reason' => $reason], JSON_THROW_ON_ERROR);
@@ -771,10 +775,14 @@ try {
   }
   if (!$canRetry) {
     $page = 'error';
-    if (($_GET['page'] ?? '') === 'attachment-settings' && isset($_SESSION['csrf'], $_POST['csrf'])
+    if (in_array($_GET['page'] ?? '', ['attachment-settings', 'repair-grants'], true) && isset($_SESSION['csrf'], $_POST['csrf'])
         && is_string($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
       $labels = ['photo_bytes' => '写真（バイト）', 'drawing_bytes' => '図面（バイト）', 'target' => '職員ID-部署ID',
         'reason' => '変更理由', 'end_condition' => '終了条件'];
+      if ($_GET['page'] === 'repair-grants') {
+        $labels = ['target' => '職員ID-部署ID-領域', 'facility_id' => '台帳ID', 'fiscal_year' => '年度',
+          'operation' => '操作', 'allow' => '変更（1：付与、0：解除）', 'reason' => '変更理由', 'end_condition' => '終了条件'];
+      }
       $view['input'] = array_filter(array_intersect_key($_POST, $labels), 'is_string');
       $view['submitted'] = array_intersect_key($labels, $view['input']);
     }

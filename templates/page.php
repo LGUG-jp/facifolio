@@ -38,7 +38,7 @@ function renderPage(string $page, array $v): void
     'work-log' => isset($v['log']) ? '作業日誌の訂正・取消' : '日誌を登録',
     'work-history' => '作業履歴・集計',
     'work-summary' => '所管の作業日誌集計',
-    'repair-grants' => '修繕履歴の訂正・取消権限',
+    'repair-grants' => '修繕履歴の訂正・取消・原資料確認権限と光熱費の原資料確認権限',
     'repairs' => $labelDomain . 'の修繕履歴',
     'utility' => $labelDomain . 'の光熱費契約',
     'attachments' => '公園の写真・図面',

@@ -8,6 +8,51 @@ const LEDGER_ATTRIBUTES = [
 ];
 const LEDGER_CLASSES = ['area' => 'area_master_id', 'type' => 'type_master_id', 'management' => 'management_category_id'];
 
+// 修繕実施日・検針日に有効な履歴だけを使う。履歴のない所管・種別は現行値で補わない。
+function ledgerSnapshotAt(PDO $db, array $facility, string $date): array
+{
+  $query = $db->prepare('SELECT * FROM repair_facility_history WHERE facility_id=? AND effective_from<=?
+    ORDER BY effective_from DESC LIMIT 1');
+  $query->execute([$facility['id'], $date]);
+  $event = $query->fetch();
+  $department = $event;
+  if (!$event && $facility['domain'] === 'park') {
+    $query = $db->prepare('SELECT department_id,name AS department_name FROM inspection_department_history
+      WHERE facility_id=? AND effective_from<=? ORDER BY effective_from DESC LIMIT 1');
+    $query->execute([$facility['id'], $date]);
+    $department = $query->fetch();
+  }
+  if (!$event) {
+    $query = $db->prepare("SELECT type_id,type_name FROM classification_history WHERE facility_id=?
+      AND date(recorded_at,'+9 hours')<=? ORDER BY recorded_at DESC,id DESC LIMIT 1");
+    $query->execute([$facility['id'], $date]);
+    $event = $query->fetch();
+  }
+  return [
+    'facility_name' => $event['facility_name'] ?? $facility['name'],
+    'department_id_at_event' => $department['department_id'] ?? null,
+    'department_name_at_event' => $department['department_name'] ?? null,
+    'type_id_at_event' => $event['type_id'] ?? null, 'type_name_at_event' => $event['type_name'] ?? null,
+    'type_unset_at_event' => (int) ($event !== false && $event['type_id'] === null),
+  ];
+}
+
+function oldestLedgerSnapshot(PDO $db, array $facility): array
+{
+  $first = $db->prepare('SELECT * FROM repair_facility_history WHERE facility_id=? ORDER BY effective_from LIMIT 1');
+  $first->execute([$facility['id']]);
+  $oldest = $first->fetch() ?: [];
+  if ($facility['domain'] === 'park') {
+    $first = $db->prepare('SELECT department_id,name AS department_name FROM inspection_department_history
+      WHERE facility_id=? ORDER BY effective_from LIMIT 1');
+    $first->execute([$facility['id']]);
+    $oldest = ($first->fetch() ?: []) + $oldest;
+  }
+  $first = $db->prepare('SELECT type_id,type_name FROM classification_history WHERE facility_id=? ORDER BY recorded_at,id LIMIT 1');
+  $first->execute([$facility['id']]);
+  return ($first->fetch() ?: []) + $oldest;
+}
+
 function ledgerFilterChoices(): array
 {
   return ['group' => array_keys(LEDGER_CLASSES), 'daily' => ['1'], 'show' => ['recent', 'favorite'],
