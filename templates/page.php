@@ -89,7 +89,7 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'equipment-batch'): ?><script src="/assets/equipment-batch.js" defer></script><?php endif ?>
   <?php if (in_array($page, ['new', 'equipment', 'fields'], true)): ?><script src="/assets/fields.js" defer></script><?php endif ?>
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
-  <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
+  <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
 <body>
   <a class="skip" href="#main">本文へ移動</a>
@@ -155,6 +155,11 @@ function renderPage(string $page, array $v): void
         <?php else: ?>
           <?= html($error->getMessage()) ?>
         <?php endif ?>
+      </div>
+    <?php endif ?>
+    <?php if (($v['retryPage'] ?? $page) === 'park-csv'): ?>
+      <div class="alert" id="unknown" role="alert" hidden tabindex="-1">
+        保存結果が未確定です。入力は保持しています。同じ内容で再送するか、台帳で登録状況を確認してください。確認前に新しく取り込まないでください。
       </div>
     <?php endif ?>
     <?php if ($error?->status === 500): ?>

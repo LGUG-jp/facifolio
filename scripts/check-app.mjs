@@ -21,6 +21,8 @@ const groups = [
   ['php', 'tests/database.php', 'database', 71],
   ['php', 'tests/csv-ledger.php', 'csv-ledger', 18],
   [process.execPath, 'tests/park-csv.mjs', 'park-csv', 59],
+  ['php', 'tests/park-import-migration.php', 'park-import-migration', 23],
+  [process.execPath, 'tests/park-import.mjs', 'park-import', 60],
   ['php', 'tests/park-report-migration.php', 'park-report-migration', 22],
   [process.execPath, 'tests/park-report.mjs', 'park-report', 42],
   ['php', 'tests/facility-report-migration.php', 'facility-report-migration', 11],

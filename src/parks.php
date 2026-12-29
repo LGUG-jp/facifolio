@@ -126,28 +126,36 @@ function registerPark(PDO $db, array $input, string $domain = 'park'): int
       $changes = ledgerChanges($db, $userId, ledgerDefinitions($db, 'facility'), $classes['type_master_id'], $input);
       if ($changes instanceof HttpError) return $changes;
     }
-    $db->prepare("INSERT INTO facilities(domain, department_id, name, search_name, created_by, created_at,
-        management_no, reading, alias, address, area_sqm, installed_on, status, note, daily, search_reading, search_alias, search_management_no,
-        type_master_id, area_master_id, management_category_id)
-      VALUES (:domain, :department, :name, :search_name, :userId, :created_at,
-        :management_no, :reading, :alias, :address, :area_sqm, :installed_on, :status, :note, :daily, :search_reading, :search_alias, :search_management_no,
-        :type_master_id, :area_master_id, :management_category_id)")
-      ->execute($attributes + $classes + compact('domain', 'department', 'name', 'userId') + [
-        'search_name' => searchName($name), 'created_at' => nowJst(),
-        'search_management_no' => searchName($attributes['management_no']),
-        'search_reading' => searchName($attributes['reading']), 'search_alias' => searchName($attributes['alias']),
-      ]);
-    $id = (int) $db->lastInsertId();
-    if ($changes) writeLedgerValues($db, 'facility', $id, $changes);
+    $id = insertLedger($db, $userId, $department, $domain, $name, $attributes, $classes, $changes);
     recordSave($db, $scope, $hash, $id, $domain);
-    audit($db, $userId, $domain . '.create', $id, $classes + $attributes + [
-      'field_ids' => array_keys($changes),
-      'department_id' => $department, 'name' => $name, 'version' => 1,
-    ]);
     return $id;
   });
   if ($result instanceof HttpError) throw $result;
   return $result;
+}
+
+// 個別登録と新規取込の共通処理。認可・検証と受付記録は呼出元の同じトランザクションで行う。
+function insertLedger(PDO $db, int $userId, int $department, string $domain, string $name,
+  array $attributes, array $classes, array $changes): int
+{
+  $db->prepare("INSERT INTO facilities(domain, department_id, name, search_name, created_by, created_at,
+      management_no, reading, alias, address, area_sqm, installed_on, status, note, daily, search_reading, search_alias, search_management_no,
+      type_master_id, area_master_id, management_category_id)
+    VALUES (:domain, :department, :name, :search_name, :userId, :created_at,
+      :management_no, :reading, :alias, :address, :area_sqm, :installed_on, :status, :note, :daily, :search_reading, :search_alias, :search_management_no,
+      :type_master_id, :area_master_id, :management_category_id)")
+    ->execute($attributes + $classes + compact('domain', 'department', 'name', 'userId') + [
+      'search_name' => searchName($name), 'created_at' => nowJst(),
+      'search_management_no' => searchName($attributes['management_no']),
+      'search_reading' => searchName($attributes['reading']), 'search_alias' => searchName($attributes['alias']),
+    ]);
+  $id = (int) $db->lastInsertId();
+  if ($changes) writeLedgerValues($db, 'facility', $id, $changes);
+  audit($db, $userId, $domain . '.create', $id, $classes + $attributes + [
+    'field_ids' => array_keys($changes),
+    'department_id' => $department, 'name' => $name, 'version' => 1,
+  ]);
+  return $id;
 }
 
 function saveKey(array $input): string

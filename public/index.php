@@ -559,6 +559,8 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   $view['canCreate'] = ($access[$department]['role'] ?? '') === 'staff';
   $view['reportAvailable'] = $department && ledgerReportAllowed($db, $user['id'], $department, $access[$department]['role'], $domain);
   $view['csvAvailable'] = $domain === 'park' && $view['canCreate'] && parkCsvGrant($db, $user['id'], $department);
+  $view['importAvailable'] = $domain === 'park' && $view['canCreate'] && parkCsvGrant($db, $user['id'], $department, true);
+  if ($view['importAvailable']) $view['importLayout'] = ledgerLayout($_GET);
   $repairAccess = domainAccess($db, $user['id'], $domain, 'repair');
   $view['repairAvailable'] = (bool) $repairAccess;
   $view['repairRole'] = $repairAccess[$department]['role'] ?? null;
@@ -707,7 +709,7 @@ try {
     if ($error->status === 503 && strlen($view['submittedCsv']) <= 262144) {
       $view['retryPage'] = 'park-csv';
       $view['retry'] = array_filter($_POST, static fn($name) =>
-        in_array($name, ['department_id', 'id', 'q', 'layout', 'action', 'key', 'csv', 'remember', 'revision'], true)
+        in_array($name, ['department_id', 'id', 'q', 'layout', 'action', 'key', 'csv', 'remember', 'revision', 'create', 'domain'], true)
         || preg_match('/\Acolumn_[0-9a-f]{64}\z/', (string) $name), ARRAY_FILTER_USE_KEY);
     }
   }

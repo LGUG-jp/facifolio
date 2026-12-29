@@ -8,6 +8,7 @@ const sources = [
   'migrations/0015_facility_report.sql',
   'migrations/0013_park_report.sql', 'src/park-report.php', 'templates/park-report.php',
   'migrations/0012_park_csv.sql', 'src/park-csv.php', 'templates/park-csv.php', 'public/assets/park-csv.js',
+  'migrations/0014_park_import.sql', 'src/park-import.php',
   'migrations/0010_work_log.sql', 'src/work-log.php', 'src/work-history.php',
   'templates/work-log.php', 'templates/work-history.php', 'templates/work-summary.php', 'public/assets/work-log.css',
   'public/assets/work-log.js', 'public/assets/work-history.js',

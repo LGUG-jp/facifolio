@@ -2,11 +2,16 @@
 const pendingSaves = new WeakMap()
 document.addEventListener('submit', async event => {
   const form = event.target
-  if (!form.matches('form[action="/?page=facility-new"], form[action="/?page=facility-edit"], form[action="/?page=edit"], form[action="/?page=equipment"], form[action="/?page=fields"], form[action="/?page=new"]')) return
+  const csv = form.matches('form[action="/?page=park-csv"]')
+  if (csv) {
+    if ((event.submitter?.value || form.elements.namedItem('action')?.value) !== 'save') return
+  } else if (!form.matches('form[action="/?page=facility-new"], form[action="/?page=facility-edit"], form[action="/?page=edit"], form[action="/?page=equipment"], form[action="/?page=fields"], form[action="/?page=new"]')) return
   event.preventDefault()
   const button = event.submitter ?? form.querySelector('button')
   if (!button || button.disabled) return
-  const page = new URL(form.action).searchParams.get('page')
+  // CSV の操作ボタンも name="action" のため、フォームの属性から送信先を読む。
+  const destination = new URL(form.getAttribute('action'), document.baseURI)
+  const page = destination.searchParams.get('page')
   const body = pendingSaves.get(form) ?? new URLSearchParams(new FormData(form, event.submitter))
   pendingSaves.set(form, body)
   form.setAttribute('aria-busy', 'true')
@@ -17,7 +22,7 @@ document.addEventListener('submit', async event => {
   button.textContent = '保存中…'
   let reply
   try {
-    const response = await fetch(form.action, {
+    const response = await fetch(destination, {
       method: 'POST', body, mode: 'same-origin', redirect: 'error',
       headers: { 'X-FaciFolio-Save': page }, signal: AbortSignal.timeout(15000),
     })
@@ -29,18 +34,19 @@ document.addEventListener('submit', async event => {
       location.replace(continuing || detail.includes('#') ? detail : detail + '#detail')
       return
     }
-    if (response.headers.has('X-FaciFolio-Error')) {
+    if ((csv && response.ok) || response.headers.has('X-FaciFolio-Error')) {
       reply = new DOMParser().parseFromString(await response.text(), 'text/html')
     }
   } catch (error) {
     if (!(error instanceof TypeError) && error.name !== 'TimeoutError' && error.name !== 'AbortError') throw error
   }
   form.removeAttribute('aria-busy')
-  if (reply?.querySelector('main .alert:not([hidden])')) {
+  const outcome = reply?.querySelector(csv ? '#csv-saved, main .alert:not([hidden])' : 'main .alert:not([hidden])')
+  if (outcome) {
     document.title = reply.title
     document.body.replaceWith(reply.body)
     document.dispatchEvent(new Event('facifolio:form'))
-    document.querySelector('main .alert').focus()
+    outcome.focus()
     return
   }
   const warning = document.querySelector('#unknown')
