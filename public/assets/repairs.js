@@ -50,7 +50,7 @@ if (typeof document !== 'undefined') initRepairs()
 function initRepairs() {
   const byId = id => document.getElementById(id)
   const params = new URLSearchParams(location.search)
-  const { facilities, records, vendors: departmentVendors } = JSON.parse(byId('history').dataset.repairs)
+  const { recent, facilities, records, vendors: departmentVendors } = JSON.parse(byId('history').dataset.repairs)
   const facility = id => facilities.find(item => String(item.id) === String(id))
   const facilityLabel = item => [
     item.name, '台帳ID ' + item.id, item.department_name, item.management_no || '管理番号未設定',
@@ -68,6 +68,64 @@ function initRepairs() {
     child.textContent = text
     parent.append(child)
     return child
+  }
+
+  const selected = recent && params.get('selected_repair')
+  if (recent) {
+    // ブラウザの履歴から復元された場合も、以前の権限や集計を使い続けない。
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) location.reload()
+    })
+    if (recent.mode === 'summary') {
+      params.set('until', recent.to)
+      showRecent()
+      return
+    }
+    field('from').value = recent.from
+    field('to').value = recent.to
+  }
+
+  function showRecent() {
+    const { rows, total } = repairSummary(records)
+    const latest = rows.slice(0, 5)
+    byId('total').textContent = '期間全体　' + rows.length + '件　合計 ' + yen(total) + '円'
+    byId('recent-count').textContent = latest.length ? '最新' + latest.length + '件' : '該当する修繕はありません。'
+    params.set('recent', 'detail')
+    params.delete('selected_repair')
+    params.delete('scroll')
+    function link(anchor, id) {
+      const target = new URLSearchParams(params)
+      if (id) target.set('selected_repair', id)
+      anchor.href = '/?' + target
+      anchor.onclick = event => {
+        target.set('scroll', Math.round(window.scrollY))
+        anchor.href = '/?' + target
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        const source = new URLSearchParams(target)
+        source.set('recent', 'summary')
+        history.replaceState(null, '', '/?' + source)
+      }
+    }
+    const all = byId('all-repairs')
+    link(all)
+    let current
+    for (const row of latest) {
+      const item = append(byId('recent-list'), 'li')
+      const anchor = append(item, 'a', [row.repaired_on, row.facility_name + '（台帳ID ' + row.facility_id + '）',
+        row.equipment_name, row.target_name, yen(row.amount_yen) + '円', '修繕ID ' + row.id].filter(Boolean).join(' ／ '))
+      link(anchor, row.id)
+      if (String(row.id) === selected) {
+        anchor.setAttribute('aria-current', 'true')
+        current = anchor
+      }
+    }
+    const scroll = new URLSearchParams(location.search).get('scroll')
+    if (scroll !== null) {
+      if (selected && !current) append(byId('history'), 'p', '選択した修繕は最新5件に含まれなくなりました。')
+      const focus = current || all
+      focus.focus({ preventScroll: true })
+      window.scrollTo(0, Number(scroll) || 0)
+    }
   }
 
   function selectOptions(select, prompt, options, value = '') {
@@ -90,6 +148,10 @@ function initRepairs() {
 
   function resultRow(body, record) {
     const row = append(body, 'tr')
+    if (String(record.id) === selected) {
+      row.setAttribute('aria-current', 'true')
+      row.tabIndex = -1
+    }
     append(append(row, 'td'), 'time', record.repaired_on)
     const title = append(row, 'th', record.facility_name + '（ID ' + record.facility_id + '）')
     title.scope = 'row'
@@ -422,7 +484,7 @@ function initRepairs() {
     }
     byId('revise').onclick = () => byId('review').close()
     byId('close').onclick = () => {
-      if (dirty && !confirm('未保存の入力を破棄し、台帳に戻りますか？')) return
+      if (dirty && !confirm('未保存の入力を破棄して戻りますか？')) return
       dirty = false
       location.assign(byId('back').href)
     }
@@ -451,5 +513,14 @@ function initRepairs() {
   }
 
   initSearch(params.get('facility_id'))
+  if (selected) {
+    const row = byId('records').querySelector('[aria-current]')
+    if (row) {
+      row.focus()
+      row.scrollIntoView({ block: 'center' })
+    } else {
+      append(byId('total'), 'small', '　選択した修繕は対象外です。')
+    }
+  }
   if (form) setupEditor()
 }

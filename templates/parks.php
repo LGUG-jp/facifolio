@@ -93,6 +93,11 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
         ] + $v['backFilters'])) ?>">追加項目をCSVで更新</a>
       <?php endif ?>
+      <?php if (!empty($v['repairRole'])): ?>
+        <a data-register href="/?page=repairs&amp;recent=summary<?= html(ledgerSuffix([
+          'domain' => $domain, 'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],
+        ] + $v['backFilters'])) ?>">最近の修繕</a>
+      <?php endif ?>
       <?php if (!empty($v['repairAvailable'])): ?>
         <a data-register href="/?page=repairs&amp;<?= html(http_build_query([
           'domain' => $domain, 'department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q'],

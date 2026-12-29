@@ -1,20 +1,34 @@
 <?php
 declare(strict_types=1);
 
+$recent = $v['repairs']['recent'];
+$summary = ($recent['mode'] ?? '') === 'summary';
 $facilities = $v['repairs']['facilities'];
 $editable = array_filter($facilities, fn($item) => $item['role'] === 'staff');
 $canAdd = array_filter($editable, fn($item) => $item['status'] !== 'retired');
 ?>
 <div class="heading">
-  <a id="back" href="/?page=<?= html($v['detail']) ?>#detail"><?= html($labelDomain) ?>台帳に戻る</a>
-  <?php if ($canAdd): ?><button id="create" hidden>修繕を登録</button><?php endif ?>
+  <?php if ($recent && !$summary): ?>
+    <a id="back" href="/?page=<?= html($v['recentReturn']) ?>">最近の修繕に戻る</a>
+  <?php else: ?>
+    <a id="back" href="/?page=<?= html($v['detail']) ?>#detail"><?= html($labelDomain) ?>台帳に戻る</a>
+  <?php endif ?>
+  <?php if ($canAdd && !$recent): ?><button id="create" hidden>修繕を登録</button><?php endif ?>
 </div>
 <noscript>修繕履歴の表示と登録には JavaScript を有効にしてください。</noscript>
 <p class="success" id="saved" tabindex="-1" role="status" hidden></p>
 <section class="fields" id="history" aria-label="修繕の検索と集計"
   data-repairs="<?= html(json_encode($v['repairs'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) ?>">
+  <?php if ($summary): ?>
+    <h2>最近の修繕（<?= html($recent['name']) ?>）</h2>
+    <p>修繕日　<?= html($recent['from']) ?> ～ <?= html($recent['to']) ?>（30日間）</p>
+    <p id="total"></p>
+    <a id="all-repairs">同じ条件で明細を開く</a>
+    <h3 id="recent-count"></h3>
+    <ol id="recent-list" class="fields"></ol>
+  <?php else: ?>
   <form id="filters" class="repair-grid" role="search">
-    <label class="field wide"><?= html($labelDomain) ?>（閲覧できる全所管）
+    <label class="field wide"><?= html($labelDomain) ?>（<?= html($recent['name'] ?? '閲覧できる全所管') ?>）
       <select name="facility_id"></select>
     </label>
     <label class="field">修繕時の<?= html($labelDomain) ?>種別<select name="type"></select></label>
@@ -38,10 +52,12 @@ $canAdd = array_filter($editable, fn($item) => $item['status'] !== 'retired');
     </table>
   </div>
   <details id="cancelled" hidden><summary>取消済み（集計対象外）</summary><ul></ul></details>
+  <?php endif ?>
 </section>
 <?php if ($editable): ?>
   <form id="editor" class="fields" method="post" action="/?page=repairs&amp;domain=<?= html($domain) ?>" hidden novalidate>
     <?php csrfInput() ?>
+    <?php if ($recent): ?><input type="hidden" name="recent_department" value="<?= $recent['department'] ?>"><?php endif ?>
     <input type="hidden" name="key" value="<?= html($v['key']) ?>">
     <h2 id="operation" tabindex="-1"></h2>
     <div id="errors" class="alert" role="alert" tabindex="-1" hidden></div>
