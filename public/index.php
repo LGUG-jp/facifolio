@@ -114,7 +114,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   $facilityPages = ['facilities' => 'parks', 'facility-new' => 'new', 'facility-edit' => 'edit',
     'facility-report' => 'park-report', 'facility-csv' => 'park-csv'];
   $view['domain'] = isset($facilityPages[$page]) ? 'facility' : 'park';
-  if (in_array($page, ['history', 'repairs', 'utility', 'utility-batch'], true) && ($_GET['domain'] ?? '') === 'facility') {
+  if (in_array($page, ['history', 'repairs', 'utility', 'utility-batch', 'utility-summary'], true) && ($_GET['domain'] ?? '') === 'facility') {
     $view['domain'] = 'facility';
   }
   $page = $facilityPages[$page] ?? $page;
@@ -252,6 +252,11 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       redirectTo($target);
     }
     attachmentPage($db, $view, $_GET);
+    return $page;
+  }
+  if ($page === 'utility-summary') {
+    if ($post || !isset(DOMAIN_NAMES[$_GET['domain'] ?? ''])) throw new HttpError(404, '対象が見つかりません。');
+    utilitySummary($db, $view, $_GET);
     return $page;
   }
   if ($page === 'utility-batch') {
@@ -621,7 +626,8 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   if ($view['importAvailable']) $view['importLayout'] = ledgerLayout($_GET);
   $repairAccess = domainAccess($db, $user['id'], $domain, 'repair');
   $view['repairAvailable'] = (bool) $repairAccess;
-  $view['utilityBatch'] = $view['canCreate'] && featureEnabled($db, $department, $domain, 'utility')
+  $view['utilityAvailable'] = $department && featureEnabled($db, $department, $domain, 'utility');
+  $view['utilityBatch'] = $view['canCreate'] && $view['utilityAvailable']
     && utilityBatchGrant($db, $user['id'], $domain, $department) !== null;
   $view['repairRole'] = $repairAccess[$department]['role'] ?? null;
   $view['inspectionRole'] = $domain === 'park' && $department
@@ -634,7 +640,6 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       throw new HttpError(404, '対象が見つかりません。');
     }
     $view['selected'] = findPark($db, $department, positiveId($_GET['id']), $domain);
-    $view['utilityAvailable'] = featureEnabled($db, $department, $domain, 'utility');
     $view['attachmentsAvailable'] = $domain === 'park' && featureEnabled($db, $department, $domain, 'attachment');
     $view['favorite'] = ledgerFavorite($db, $user['id'], $department, $view['selected']['id']);
     if ($domain === 'park' && featureEnabled($db, $department, $domain, 'equipment')) {
@@ -753,6 +758,7 @@ try {
     'setup', 'login', 'activate' => in_array($error->status, [401, 403, 422, 429, 503], true),
     'organization' => $error->status === 422,
     'inspection-coverage' => isset($view['groups']) && $error->status === 422 && in_array($error->field, ['from', 'to'], true),
+    'utility-summary' => isset($view['utilitySummary']) && $error->status === 422,
     'inspection-history' => isset($view['catalog']) && $error->status === 422 && in_array($error->field, ['from', 'to'], true),
     'edit' => isset($view['detail'], $view['submittedName'], $_POST['expected_version'], $_POST['key'])
       && in_array($error->status, [409, 422, 500, 503], true),

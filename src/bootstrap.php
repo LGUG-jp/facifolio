@@ -20,6 +20,7 @@ require_once __DIR__ . '/utility-month.php';
 require_once __DIR__ . '/utility-contracts.php';
 require_once __DIR__ . '/utility-records.php';
 require_once __DIR__ . '/utility-batch.php';
+require_once __DIR__ . '/utility-summary.php';
 require_once __DIR__ . '/attachment-files.php';
 require_once __DIR__ . '/attachment-settings.php';
 require_once __DIR__ . '/attachments.php';
