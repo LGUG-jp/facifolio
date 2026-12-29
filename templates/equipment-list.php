@@ -24,8 +24,9 @@ $today = substr(nowJst(), 0, 10);
   $retired = $row['status'] === 'retired';
   $years = equipmentYears($row['installed_on'], $retired ? $row['retired_on'] : $today);
   ?>
-  <details class="equipment" id="equipment-<?= html($row['id']) ?>" data-status="<?= html($row['status']) ?>"
+  <article class="equipment" id="equipment-<?= html($row['id']) ?>" data-status="<?= html($row['status']) ?>"
     <?php if ($v['inspectionRole']): ?>data-result="<?= html($row['latest_result'] ?? 'missing') ?>"<?php endif ?>>
+    <details>
     <summary>
       <?= html($row['name']) ?> ／ <?= $retired ? '撤去済み' : '稼働中' ?>
       <?php if ($v['inspectionRole'] && !$retired): ?>
@@ -33,6 +34,7 @@ $today = substr(nowJst(), 0, 10);
       <?php endif ?>
       <small><?= html($row['type_name']) ?><?= $row['active'] ? '' : '（種別無効）' ?> ／ 設備ID <?= html($row['id']) ?> ／ 管理番号 <?= html($row['management_no'] ?? '未登録') ?></small>
     </summary>
+    <div class="equipment-body">
     <dl>
       <dt>数量</dt><dd><?= html($row['quantity']) ?></dd>
       <dt>備考</dt><dd><?= html($row['note'] !== '' ? $row['note'] : 'なし') ?></dd>
@@ -67,5 +69,17 @@ $today = substr(nowJst(), 0, 10);
         <p class="empty">移設するには、自治体管理者による移設元の記録方法の設定が必要です。</p>
       <?php endif ?>
     <?php endif ?>
-  </details>
+    </div>
+    </details>
+  </article>
 <?php endforeach ?>
+<?php if ($v['equipmentRows']): ?>
+  <dialog id="equipment-drawer" class="ledger-dialog" aria-labelledby="equipment-title">
+    <div class="dialog-bar">
+      <h2>設備詳細</h2>
+      <form method="dialog"><button class="secondary" autofocus>閉じる</button></form>
+    </div>
+    <p><?= html($selected['name']) ?>（台帳ID <?= html($selected['id']) ?>）</p>
+    <h3 id="equipment-title"></h3>
+  </dialog>
+<?php endif ?>

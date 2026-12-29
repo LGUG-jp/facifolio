@@ -103,14 +103,77 @@ if (metrics) {
     document.querySelector('#tab-equipment').focus()
   }
 }
+// 読み込めない場合も details のまま閲覧できる。表示する設備の内容だけを移動する。
+const equipmentDrawer = document.querySelector('#equipment-drawer')
+if (equipmentDrawer) {
+  let current
+  function restoreEquipment() {
+    current.details.append(current.body)
+    current = null
+  }
+  equipmentDrawer.onclose = () => {
+    if (equipmentDrawer.open) return
+    const { button } = current
+    restoreEquipment()
+    button.focus()
+  }
+  for (const row of document.querySelectorAll('.equipment')) {
+    const details = row.querySelector('details')
+    const summary = details.querySelector('summary')
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'secondary equipment-open'
+    button.setAttribute('aria-haspopup', 'dialog')
+    button.append(...summary.childNodes)
+    details.before(button)
+    details.hidden = true
+    button.onclick = () => {
+      // 履歴から別の設備のアンカーへ移ったとき、前の設備の操作を残さない。
+      if (current?.button === button && equipmentDrawer.open) return
+      if (current) restoreEquipment()
+      const body = details.querySelector('.equipment-body')
+      current = { details, body, button }
+      equipmentDrawer.querySelector('h3').textContent = button.textContent.trim()
+      equipmentDrawer.append(body)
+      if (!equipmentDrawer.open) equipmentDrawer.showModal()
+      else equipmentDrawer.querySelector('button').focus()
+      equipmentDrawer.scrollTop = 0
+    }
+  }
+}
+const preview = document.querySelector('#photo-preview')
+for (const button of document.querySelectorAll('.open-preview')) {
+  button.onclick = () => {
+    const item = button.parentElement
+    preview.querySelector('h2').textContent = item.querySelector('strong').textContent + ' ' + item.querySelector(':scope > span').textContent
+    const status = preview.querySelector('[role=status]')
+    status.textContent = '画像を読み込んでいます。'
+    const image = new Image()
+    image.alt = preview.querySelector('h2').textContent
+    image.onload = () => { status.textContent = '' }
+    image.onerror = () => {
+      image.remove()
+      status.textContent = '縮小画像を表示できません。台帳を再読み込みし、現在の版を確認してください。'
+    }
+    preview.querySelector('.preview-image').replaceChildren(image)
+    preview.onclose = () => {
+      image.onload = image.onerror = null
+      image.remove()
+      button.focus()
+    }
+    preview.showModal()
+    image.src = button.querySelector('img').src
+  }
+}
 function revealTarget(hash) {
   if (/^#equipment-\d+$/.test(hash)) {
     const equipment = document.querySelector(hash)
     if (!equipment) return
     if (equipment.hidden) filterEquipment(null)
     document.querySelector('#tab-equipment')?.click()
-    equipment.open = true
-    equipment.scrollIntoView({ block: 'nearest' })
+    const button = equipment.querySelector('.equipment-open')
+    button.focus()
+    button.click()
   } else if (hash === '#detail' && params.get('missing') === '1') {
     document.querySelector('#tab-basic')?.click()
   }
@@ -187,7 +250,7 @@ function withLayout(url, keepTab = true) {
   url.searchParams.set('layout', state)
   return url
 }
-const links = document.querySelectorAll('nav a[href^="/?page=history&"], .missing-fields a, a[data-register], #detail a.button, .equipment a[href*="#equipment-"], .result-list a, a[href$="#results"]')
+const links = document.querySelectorAll('nav a[href^="/?page=history&"], .missing-fields a, a[data-register], #detail a.button, .equipment-body a[href*="#equipment-"], .result-list a, a[href$="#results"]')
 for (const anchor of links) {
   anchor.addEventListener('click', () => {
     const link = withLayout(new URL(anchor.href), !anchor.closest('.result-list, .missing-fields'))
@@ -381,10 +444,10 @@ if (preference) {
   const error = preference.querySelector('[role=alert]')
   let leaving = false
   document.addEventListener('submit', event => {
-    if (event.target !== preference) leaving = true
+    if (event.target !== preference && event.target.method !== 'dialog') leaving = true
   })
   document.addEventListener('click', event => {
-    if (event.target.closest('a[href^="/"]') && !event.ctrlKey && !event.metaKey && !event.shiftKey) leaving = true
+    if (event.target.closest('a[href^="/"]:not([data-original])') && !event.ctrlKey && !event.metaKey && !event.shiftKey) leaving = true
   }, true)
   window.addEventListener('pageshow', () => {
     leaving = false
