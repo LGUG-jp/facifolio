@@ -87,7 +87,8 @@ header {
 }
 #account-toggle { margin-inline-start: auto; max-width: 18rem; }
 #account-toggle .menu-icon { width: var(--ff-space-6); height: var(--ff-space-6); }
-#menu-toggle { flex: none; }
+#menu-toggle { flex: none; width: var(--ff-control-height); padding: 0; }
+#menu-toggle .menu-icon { width: var(--ff-space-6); height: var(--ff-space-6); }
 .app-bar .bar-panel {
   inset: calc(3.75rem + var(--ff-space-1)) var(--gutter) auto auto;
   margin: 0;
@@ -134,8 +135,7 @@ header {
 @media (max-width: 44rem) {
   .app-bar { gap: var(--ff-space-2); }
   .app-bar .brand { width: 2rem; }
-  .app-bar #menu-toggle { width: var(--ff-control-height); padding: 0; }
-  #menu-toggle span, .app-bar:has(.current-scope) .municipality { display: none; }
+  .app-bar:has(.current-scope) .municipality { display: none; }
   .app-bar .bar-trigger { gap: var(--ff-space-2); padding-inline: var(--ff-space-1); }
   .current-scope .menu-icon { display: none; }
   .app-bar .bar-panel:popover-open {
@@ -367,7 +367,8 @@ summary:hover { background: var(--ff-tint); }
 #results { display: flex; align-items: center; justify-content: space-between; }
 #results :where(.collapse-list, .expand-list) { color: var(--ff-accent); font-size: var(--ff-sm); }
 #results .menu-icon { vertical-align: middle; margin-inline-end: var(--ff-space-1); }
-.expand-list .menu-icon { transform: scaleX(-1); }
+#show-list { padding-inline: var(--ff-space-2); color: var(--ff-accent); }
+#show-list .menu-icon { transform: scaleX(-1); }
 .results[open] .expand-list, .results:not([open]) :is(.collapse-list, #results > :first-child) { display: none; }
 .results[open] { flex: 0 0 35%; }
 .ledger-search {
@@ -534,6 +535,32 @@ summary:hover { background: var(--ff-tint); }
   .search label { flex-basis: 100%; }
   dl { grid-template-columns: 1fr; }
   dt, dd { padding: var(--ff-space-2); }
+}
+/* 検索エラーや未入力の一覧を展開したときは通常のページスクロールに戻す。 */
+@media screen and (min-width: 62rem) and (min-height: 40rem) {
+  @supports selector(details::details-content) {
+    body:has(#menu-toggle:not([hidden])):not(:has(.missing-fields[open], .ledger > .alert)) {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+
+      .ledger {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        padding-block: var(--ff-space-3);
+      }
+      .panes { flex: 1; min-height: 24rem; align-items: stretch; flex-wrap: nowrap; }
+      .panes > nav, #detail { overflow: auto; scroll-padding: var(--ff-space-2); }
+      .results[open] { display: flex; flex-direction: column; flex-basis: clamp(22rem, 34%, 29rem); }
+      .results[open]::details-content { display: contents; }
+      .filter-chips { max-height: 6rem; overflow: auto; padding: var(--ff-space-1); }
+      .result-list { flex: 1; min-height: 8rem; max-height: none; }
+      .detail-bar { position: sticky; top: 0; z-index: 1; }
+      #detail { scroll-padding-top: 4.5rem; }
+    }
+  }
 }
 @media (pointer: coarse) {
   :root { --ff-control-height: 2.75rem; }

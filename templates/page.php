@@ -109,7 +109,7 @@ function renderPage(string $page, array $v): void
   <header<?= $hasAccount ? ' class="app-bar"' : '' ?>>
     <?php if ($ledger): ?>
       <button type="button" class="secondary" id="menu-toggle" aria-label="メニュー" aria-controls="ledger-menu" hidden>
-        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-menu"/></svg><span>メニュー</span>
+        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-menu"/></svg>
       </button>
     <?php endif ?>
     <picture class="brand">
