@@ -135,6 +135,20 @@ function route(PDO $db, string $page, bool $post, array &$view): string
     try {
       return ledger($db, $page, true, $user, $view);
     } catch (Throwable $error) {
+      if ($page === 'attachment-settings' && $error instanceof HttpError && in_array($error->status, [409, 422, 503], true)) {
+        $db->beginTransaction();
+        try {
+          $view['attachmentSettings'] = attachmentSettings($db, currentUser($db));
+          $view['saved'] = false;
+          $view['input'] = $_POST;
+          if (in_array($error->field, ['reason', 'end_condition'], true)) {
+            throw new HttpError(422, $error->getMessage(), $error->field . '-' . $_POST['target']);
+          }
+        } finally {
+          $db->rollBack();
+        }
+        throw $error;
+      }
       if ($page === 'domain-settings' && $error instanceof HttpError && in_array($error->status, [409, 422], true)) {
         $db->beginTransaction();
         try {
@@ -177,6 +191,9 @@ function route(PDO $db, string $page, bool $post, array &$view): string
       throw $error;
     }
   }
+  if ($page === 'attachments' && isset($_GET['file'])) {
+    downloadAttachment($db, $GLOBALS['config']['storage_path'], $_GET);
+  }
   // 利用時刻の更新後、認証・権限・一覧・詳細を同じ読取時点で判定する。
   $db->beginTransaction();
   try {
@@ -211,6 +228,30 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   }
   if ($page === 'work-summary' && !$post) {
     workSummary($db, $view, workRestoreParams($_GET, 'q'));
+    return $page;
+  }
+  if ($page === 'attachment-settings') {
+    if ($post) {
+      changeAttachmentSettings($db, $_POST);
+      $_SESSION['attachment_settings_saved'] = true;
+      redirectTo($page);
+    }
+    $view['attachmentSettings'] = attachmentSettings($db, $user);
+    $view['saved'] = isset($_SESSION['attachment_settings_saved']);
+    unset($_SESSION['attachment_settings_saved']);
+    return $page;
+  }
+  if ($page === 'attachments') {
+    if ($post) {
+      [$id, $target] = saveAttachment($db, $GLOBALS['config']['storage_path'], $_POST, $_FILES['file'] ?? []);
+      $_SESSION['attachment_saved'] = ['id' => $id, 'park' => (int) $_POST['id'], 'action' => $_POST['action']];
+      if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === $page) {
+        header('X-FaciFolio-Detail: /?page=' . $target, true, 204);
+        exit;
+      }
+      redirectTo($target);
+    }
+    attachmentPage($db, $view, $_GET);
     return $page;
   }
   if ($page === 'utility') {
@@ -581,6 +622,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     }
     $view['selected'] = findPark($db, $department, positiveId($_GET['id']), $domain);
     $view['utilityAvailable'] = featureEnabled($db, $department, $domain, 'utility');
+    $view['attachmentsAvailable'] = $domain === 'park' && featureEnabled($db, $department, $domain, 'attachment');
     $view['favorite'] = ledgerFavorite($db, $user['id'], $department, $view['selected']['id']);
     if ($domain === 'park' && featureEnabled($db, $department, $domain, 'equipment')) {
       $view['equipmentRows'] = parkEquipment($db, $department, $view['selected']['id']);
@@ -652,7 +694,7 @@ try {
     echo json_encode(['message' => $error->getMessage(), 'reason' => $reason], JSON_THROW_ON_ERROR);
     exit;
   }
-  if (in_array($_GET['page'] ?? '', ['inspections', 'equipment-batch', 'work-log', 'repairs', 'utility'], true) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+  if (in_array($_GET['page'] ?? '', ['inspections', 'equipment-batch', 'work-log', 'repairs', 'utility', 'attachments'], true) && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=UTF-8');
     echo json_encode([
       'message' => $error->getMessage(), 'field' => $error->field, 'reason' => $reason,
@@ -704,6 +746,7 @@ try {
     'sharing' => isset($view['shareItems']) && in_array($error->status, [409, 422, 500, 503], true),
     'equipment' => isset($view['equipment'], $view['key'], $view['mode'], $view['detail']),
     'domain-settings' => isset($view['settings'], $view['enabled']) && in_array($error->status, [409, 422], true),
+    'attachment-settings' => isset($view['attachmentSettings']),
     'equipment-settings', 'work-settings', 'csv-settings' => isset($view['settings']),
     'equipment-type' => isset($view['typeState']) && in_array($error->status, [409, 422, 500, 503], true),
     'standard' => isset($view['types']),
@@ -728,6 +771,13 @@ try {
   }
   if (!$canRetry) {
     $page = 'error';
+    if (($_GET['page'] ?? '') === 'attachment-settings' && isset($_SESSION['csrf'], $_POST['csrf'])
+        && is_string($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
+      $labels = ['photo_bytes' => '写真（バイト）', 'drawing_bytes' => '図面（バイト）', 'target' => '職員ID-部署ID',
+        'reason' => '変更理由', 'end_condition' => '終了条件'];
+      $view['input'] = array_filter(array_intersect_key($_POST, $labels), 'is_string');
+      $view['submitted'] = array_intersect_key($labels, $view['input']);
+    }
     // 初回の読取りもできない場合は、認可情報を補わず元の送信内容だけで再試行する。
     if (in_array($_GET['page'] ?? '', ['equipment', 'equipment-settings', 'work-settings', 'csv-settings', 'equipment-type', 'fields', 'master-settings'], true)
         && isset($_SESSION['csrf'], $_POST['csrf']) && is_string($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])

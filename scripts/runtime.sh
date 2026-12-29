@@ -50,12 +50,14 @@ display_startup_errors = Off
 log_errors = Off
 user_ini.filename =
 allow_url_fopen = Off
-file_uploads = Off
+file_uploads = On
+upload_max_filesize = 32M
+post_max_size = 36M
 session.save_handler = files
 session.save_path = /tmp
 date.timezone = UTC
 INI
-for ext in pdo pdo_sqlite mbstring fileinfo ctype; do
+for ext in pdo pdo_sqlite mbstring fileinfo ctype gd; do
   file=$extdir/$ext.so
   add "$file" "$file" direct
   printf 'extension = %s\n' "$file" >> "$root/etc/php.ini"

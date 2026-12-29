@@ -12,13 +12,21 @@ try {
     $path = createConfig($argv[2], isset($argv[3]));
     putenv('FACIFOLIO_CONFIG_PATH=' . $path);
     echo "FACIFOLIO_CONFIG_PATH=$path\n";
-  } elseif (!in_array($command, ['check', 'migrate', 'setup-token', 'activate', 'restore-revoke', 'restore-restrict'], true)) {
-    fwrite(STDERR, "php bin/console.php init <新規ディレクトリ> [--local] | check | migrate | setup-token | activate <ログイン名> | restore-revoke | restore-restrict\n");
+  } elseif (!in_array($command, ['check', 'migrate', 'setup-token', 'activate', 'restore-revoke', 'restore-restrict', 'attachment-maintenance'], true)) {
+    fwrite(STDERR, "php bin/console.php init <新規ディレクトリ> [--local] | check | migrate | setup-token | activate <ログイン名> | restore-revoke | restore-restrict | attachment-maintenance [--delete <確認値>]\n");
     exit(2);
   }
   $config = loadConfig();
   $db = connectDb($config, $command === 'init');
   checkEnvironment($config, $db);
+  if ($command === 'attachment-maintenance') {
+    if ($argc !== 2 && !($argc === 4 && $argv[2] === '--delete' && preg_match('/\A[a-f0-9]{64}\z/', $argv[3]))) {
+      fwrite(STDERR, "php bin/console.php attachment-maintenance [--delete <確認値>]\n");
+      exit(2);
+    }
+    require_once __DIR__ . '/attachment-maintenance.php';
+    exit(maintainAttachments($db, $config, $argv[3] ?? null) ? 0 : 1);
+  }
   if (in_array($command, ['restore-revoke', 'restore-restrict'], true)) {
     if ($argc !== 2) {
       throw new InvalidArgumentException();

@@ -19,6 +19,7 @@ function settingsFields(array $state, string $action, string $domain = '', int $
 <a href="/?page=domains">利用領域に戻る</a>
 <a href="/?page=csv-settings">台帳のCSV新規登録・更新・出力権限</a>
 <a href="/?page=repair-grants">修繕履歴の訂正・取消・原資料確認権限</a>
+<a href="/?page=attachment-settings">写真・図面の容量と削除・復元権限</a>
 <?php if ($retry !== ''): ?>
   <p>送信内容は保存されていません。最新の設定と比べ、変更する場合はもう一度確認してください。対象がなくなった場合は再送できません。</p>
   <?php

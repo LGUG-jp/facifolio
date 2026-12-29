@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createServer, isIPv4 } from 'node:net'
 import { isAbsolute, join, resolve } from 'node:path'
@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { extractPackage } from '../scripts/iis-package.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { client, hidden } from './fixture.mjs'
+import { sizedJpeg } from './attachment-image.mjs'
 
 const [mode, path, tag, ...extra] = process.argv.slice(2)
 const docker = mode === 'docker'
@@ -121,7 +122,8 @@ async function start() {
         { cwd, env, stdio: 'ignore' })
       return ready(`http://127.0.0.1:${port}`)
     }
-    server = spawn('php', ['-S', '127.0.0.1:0', '-t', 'public'], { cwd, env, stdio: ['ignore', 'ignore', 'pipe'] })
+    server = spawn('php', ['-d', 'file_uploads=On', '-d', 'upload_max_filesize=32M', '-d', 'post_max_size=36M',
+      '-S', '127.0.0.1:0', '-t', 'public'], { cwd, env, stdio: ['ignore', 'ignore', 'pipe'] })
     const [message] = await Promise.race([once(server.stderr, 'data'), once(server, 'exit')])
     const host = String(message).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]
     assert.ok(host, 'PHP 起動失敗')
@@ -185,6 +187,14 @@ async function register(host, token) {
   assert.ok(id, '登録した公園の台帳ID')
   const detail = await user(`parks&department_id=1&id=${id}`)
   checkDetail(detail.body, id)
+  const formPage = await user(`attachments&department_id=1&id=${id}`)
+  const upload = new FormData()
+  for (const [key, value] of Object.entries({ csrf: csrf(formPage), key: hidden(formPage.body, 'key'),
+    department_id: '1', id, action: 'create', attachment_kind: 'drawing' })) upload.set(key, value)
+  const jpeg = run('php', '-r', 'ob_start(); imagejpeg(imagecreatetruecolor(64, 64)); echo base64_encode(ob_get_clean());')
+  const drawing = sizedJpeg(Buffer.from(jpeg, 'base64'), 30000000)
+  upload.set('file', new Blob([drawing], { type: 'image/jpeg' }), 'drawing.jpg')
+  await user('attachments', upload)
   await user('logout', { csrf: csrf(detail) })
   return id
 }
@@ -199,7 +209,11 @@ async function checkStorage(host) {
     assert.ok(response.status === 200 && response.headers.has('content-security-policy'), `${path} のアプリ応答`)
     await response.body.cancel()
   }
-  for (const file of ['config/config.json', 'db/facifolio.sqlite', 'logs/security.log']) {
+  const originals = readdirSync(join(data, 'storage')).filter(file => /^[a-f0-9]{32}\.bin$/.test(file))
+  assert.equal(originals.length, 1, '図面の原本')
+  const original = `storage/${originals[0]}`
+  assert.equal(statSync(join(data, original)).size, 30000000, '既定上限の図面を切り詰めずに保持')
+  for (const file of ['config/config.json', 'db/facifolio.sqlite', 'logs/security.log', original, original.replace(/\.bin$/, '.png')]) {
     const saved = statSync(join(data, file))
     assert.ok(saved.isFile() && saved.size > 0, `${file} の保存`)
     const response = await fetch(`${host}/${file}`, { redirect: 'manual', signal: AbortSignal.timeout(8000) })
@@ -250,4 +264,4 @@ try {
 }
 const environment = local ? 'IIS 本体 / 専用プール再起動' : docker ? 'Docker 再作成'
   : iis ? 'IIS Express / FastCGI 再起動' : 'ZIP（PHP 組み込みサーバー再起動、IIS 未確認）'
-console.log(`${environment}: 初期設定・登録・再検索 1 件、非公開領域 3 件を確認`)
+console.log(`${environment}: 初期設定・登録・再検索 1 件、図面 30 MB の添付 1 件、非公開ファイル 5 件を確認`)

@@ -125,6 +125,7 @@ label { font-weight: bold; }
 .choice .invalid { grid-column: 2; }
 .defaults { padding: var(--space-4); background: var(--color-bg-subtle); }
 .defaults p { margin-top: var(--space-2); }
+.attachment-preview { display: block; max-width: 100%; height: auto; margin-top: var(--space-3); }
 .comparison { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .comparison[hidden], .choice[hidden] { display: none; }
 .comparison > div { padding: var(--space-3); background: var(--color-bg-subtle); }

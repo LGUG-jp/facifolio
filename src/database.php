@@ -133,10 +133,14 @@ function connectDb(array $config, bool $initialize = false): PDO
 
 function checkEnvironment(array $config, PDO $db): void
 {
-  foreach (['pdo_sqlite', 'mbstring', 'fileinfo', 'session', 'ctype', 'filter', 'hash', 'random', 'json'] as $ext) {
+  foreach (['pdo_sqlite', 'mbstring', 'fileinfo', 'gd', 'session', 'ctype', 'filter', 'hash', 'random', 'json'] as $ext) {
     if (!extension_loaded($ext)) {
       throw new RuntimeException('必要な PHP 拡張がありません: ' . $ext);
     }
+  }
+  $gd = gd_info();
+  if (empty($gd['JPEG Support']) || empty($gd['PNG Support'])) {
+    throw new RuntimeException('GD の JPEG・PNG 対応が必要です。');
   }
   foreach ([dirname($config['db_path']), $config['storage_path'], $config['log_path']] as $dir) {
     if (!is_dir($dir) || !is_writable($dir)) {

@@ -3,16 +3,17 @@ const pendingSaves = new WeakMap()
 document.addEventListener('submit', async event => {
   const form = event.target
   const csv = form.matches('form[action="/?page=park-csv"], form[action="/?page=facility-csv"]')
-  const utility = form.hasAttribute('data-utility')
+  const attachment = form.hasAttribute('data-attachment')
+  const inlineSave = attachment || form.hasAttribute('data-utility')
   if (csv) {
     if ((event.submitter?.value || form.elements.namedItem('action')?.value) !== 'save') return
-  } else if (!utility && !form.matches('form[action="/?page=facility-new"], form[action="/?page=facility-edit"], form[action="/?page=edit"], form[action="/?page=equipment"], form[action="/?page=fields"], form[action="/?page=new"]')) return
+  } else if (!inlineSave && !form.matches('form[action="/?page=facility-new"], form[action="/?page=facility-edit"], form[action="/?page=edit"], form[action="/?page=equipment"], form[action="/?page=fields"], form[action="/?page=new"]')) return
   event.preventDefault()
   const button = event.submitter ?? form.querySelector('button')
   if (!button || button.disabled) return
-  if (utility) {
+  if (inlineSave) {
     // 別の保存が未確定の間に画面遷移して、再送用の入力を失わない。
-    const pending = [...document.querySelectorAll('form[data-utility]')].find(other => other !== form && pendingSaves.has(other))
+    const pending = [...document.querySelectorAll('form[data-utility], form[data-attachment]')].find(other => other !== form && pendingSaves.has(other))
     if (pending) {
       pending.querySelector('.alert:not([hidden])')?.focus()
       return
@@ -21,7 +22,17 @@ document.addEventListener('submit', async event => {
   // CSV の操作ボタンも name="action" のため、フォームの属性から送信先を読む。
   const destination = new URL(form.getAttribute('action'), document.baseURI)
   const page = destination.searchParams.get('page')
-  const body = pendingSaves.get(form) ?? new URLSearchParams(new FormData(form, event.submitter))
+  const body = pendingSaves.get(form) ?? (attachment ? new FormData(form) : new URLSearchParams(new FormData(form, event.submitter)))
+  if (attachment && body.has('file') && !pendingSaves.has(form)) {
+    const field = form.elements.file
+    const limit = Number((form.elements.attachment_kind?.selectedOptions[0] ?? field).dataset.limit)
+    if (body.get('file').size > limit) {
+      field.setCustomValidity(`ファイルは ${limit.toLocaleString()} バイト以下にしてください。`)
+      field.reportValidity()
+      field.setCustomValidity('')
+      return
+    }
+  }
   pendingSaves.set(form, body)
   form.setAttribute('aria-busy', 'true')
   for (const control of form.elements) {
@@ -34,15 +45,15 @@ document.addEventListener('submit', async event => {
   try {
     const response = await fetch(destination, {
       method: 'POST', body, mode: 'same-origin', redirect: 'error',
-      headers: { 'X-FaciFolio-Save': page }, signal: AbortSignal.timeout(15000),
+      headers: { 'X-FaciFolio-Save': page }, signal: AbortSignal.timeout(attachment ? 120000 : 15000),
     })
     const detail = response.headers.get('X-FaciFolio-Detail')
     const continuing = page === 'equipment' && body.get('continue') === '1'
-    const prefix = utility ? '/?page=utility&' : continuing ? '/?page=equipment&mode=new&' : page.startsWith('facility-') ? '/?page=facilities&' : '/?page=parks&'
+    const prefix = inlineSave ? `/?page=${page}&` : continuing ? '/?page=equipment&mode=new&' : page.startsWith('facility-') ? '/?page=facilities&' : '/?page=parks&'
     if (response.status === 204 && detail?.startsWith(prefix)) {
       form.dataset.saved = 'true'
-      if (utility) {
-        // 同じ月の連続保存ではフラグメントだけ変わる場合も候補と版を再取得する。
+      if (inlineSave) {
+        // フラグメントだけ変わる場合も候補と版を再取得する。
         history.replaceState(null, '', detail)
         location.reload()
       } else {
@@ -50,8 +61,9 @@ document.addEventListener('submit', async event => {
       }
       return
     }
-    if (utility && response.headers.has('X-FaciFolio-Error')) {
-      const failure = await response.json()
+    const rejected = attachment && response.status === 413
+    if (rejected || (inlineSave && response.headers.has('X-FaciFolio-Error'))) {
+      const failure = rejected ? { field: 'file', message: 'サーバーの受信上限を超えました。小さいファイルに変更してください。' } : await response.json()
       form.removeAttribute('aria-busy')
       pendingSaves.delete(form)
       for (const control of form.elements) {
@@ -63,10 +75,35 @@ document.addEventListener('submit', async event => {
       button.textContent = caption
       const alert = form.querySelector('.alert')
       alert.hidden = false
-      alert.id = 'error-' + (body.get('contract_key') || 'create')
+      alert.id = `error-${body.get('action')}-${body.get('contract_key') || body.get('attachment_id') || 'new'}`
       alert.textContent = failure.message
       if (response.status === 422 || response.status === 409) form.elements.key.value = failure.key
-      if (failure.reason === 'VERSION_CONFLICT') {
+      if (attachment && failure.reason === 'VERSION_CONFLICT') {
+        button.disabled = true
+        if (failure.latest) {
+          const { version, deleted, filename } = failure.latest
+          alert.append(` 最新：${filename}（操作版 ${version}、${deleted ? '削除済み' : '登録済み'}）／ 入力時：操作版 ${body.get('version')}。`)
+          if (!deleted && body.get('action') === 'replace') {
+            alert.append(` 差替え予定：${body.get('file').name}。`)
+            const revise = document.createElement('button')
+            revise.type = 'button'
+            revise.textContent = '最新の原本を確認して再編集'
+            revise.onclick = () => {
+              form.elements.version.value = version
+              button.disabled = false
+              revise.remove()
+              form.elements.file.focus()
+            }
+            alert.append(revise)
+          }
+        }
+        const latest = document.createElement('a')
+        latest.href = location.href
+        latest.target = '_blank'
+        latest.rel = 'noopener'
+        latest.textContent = '別のタブで最新の内容を確認'
+        alert.append(latest)
+      } else if (failure.reason === 'VERSION_CONFLICT') {
         alert.append(` 最新：${failure.latest.reading_date} ／ 入力：${body.get('reading_date')} `)
         const revise = document.createElement('button')
         revise.type = 'button'
@@ -104,7 +141,7 @@ document.addEventListener('submit', async event => {
       reply = new DOMParser().parseFromString(await response.text(), 'text/html')
     }
   } catch (error) {
-    if (!(error instanceof TypeError) && !(utility && error instanceof SyntaxError) && error.name !== 'TimeoutError' && error.name !== 'AbortError') throw error
+    if (!(error instanceof TypeError) && !(inlineSave && error instanceof SyntaxError) && error.name !== 'TimeoutError' && error.name !== 'AbortError') throw error
   }
   form.removeAttribute('aria-busy')
   const outcome = reply?.querySelector(csv ? '#csv-saved, main .alert:not([hidden])' : 'main .alert:not([hidden])')
@@ -115,9 +152,9 @@ document.addEventListener('submit', async event => {
     outcome.focus()
     return
   }
-  if (utility) {
+  if (inlineSave) {
     const alert = form.querySelector('.alert')
-    alert.replaceChildren(document.querySelector('#utility-unknown').content.cloneNode(true))
+    alert.replaceChildren(document.querySelector(`#${page}-unknown`).content.cloneNode(true))
     alert.hidden = false
     alert.focus()
     button.textContent = '同じ内容で再送'
