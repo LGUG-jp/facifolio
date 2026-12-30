@@ -7,6 +7,11 @@ function showLedgerFields() {
     group.hidden = target !== '' && target !== type.value
     for (const input of group.querySelectorAll('input, select')) input.disabled = group.hidden
   }
+  for (const link of document.querySelectorAll('.comparison a[data-field]')) {
+    const field = document.getElementById(link.dataset.field)
+    if (field.disabled) link.removeAttribute('href')
+    else link.href = '#' + field.id
+  }
 }
 showLedgerFields()
 document.addEventListener('facifolio:form', showLedgerFields)
@@ -26,6 +31,7 @@ document.addEventListener('change', event => {
         if (field.value) nextPage.searchParams.set(field.name, field.value)
       }
       nextPage.searchParams.set('department_id', next)
+      select.form.dataset.discard = 'true'
       location.replace(nextPage)
     } else select.focus()
   }, { once: true })

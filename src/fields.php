@@ -279,7 +279,7 @@ function saveLedgerFields(PDO $db, array $input): void
     if ($changes instanceof HttpError) return $changes;
     $before = array_intersect_key($row, $classes);
     if (!$changes && $classes === $before) {
-      throw new HttpError(422, '変更する内容を入力してください。');
+      throw new HttpError(422, '変更する内容を入力してください。', unchanged: true);
     }
     if ($entity === 'facility') {
       $update = $db->prepare("UPDATE facilities SET type_master_id = ?, area_master_id = ?, management_category_id = ?, version = version + 1

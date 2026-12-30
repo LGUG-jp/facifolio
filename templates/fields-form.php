@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 $editing = isset($fieldForm['row']);
 $classes = $fieldForm['choices'] ?? [];
+$firstClass = true;
 ?>
 <input type="hidden" name="fields_start" value="1">
 <?php
@@ -11,9 +12,12 @@ foreach ($classes as $key => $items):
   $value = (string) ($input[$key] ?? $fieldForm['park'][$key] ?? '');
   $invalid = $error?->field === $key;
   if (!$items && $value === '' && !$invalid) continue;
+  if ($ledgerForm && $firstClass): ?>
+    <h2>分類</h2>
+  <?php $firstClass = false; endif;
   ?>
   <div class="field">
-    <label for="<?= html($key) ?>"><?= html($label) ?></label>
+    <label for="<?= html($key) ?>"><?= html($label) ?><?php if ($ledgerForm): ?><small>任意</small><?php endif ?></label>
     <select name="<?= html($key) ?>" id="<?= html($key) ?>"<?= $invalid ? ' aria-invalid="true" aria-describedby="error-' . $key . '"' : '' ?>>
       <option value="">未設定</option>
       <?php if ($value !== '' && !isset($items[$value])): ?>
@@ -26,6 +30,7 @@ foreach ($classes as $key => $items):
     <?php if ($invalid): ?><strong class="invalid" id="error-<?= html($key) ?>"><?= html($error->getMessage()) ?></strong><?php endif ?>
   </div>
 <?php endforeach ?>
+<?php if ($ledgerForm && $fieldForm['definitions']): ?><h2 class="additional">追加項目</h2><?php endif ?>
 <?php foreach ($fieldForm['definitions'] as $id => $d):
   $key = "field_$id";
   $target = $d['target_type_id'];
@@ -73,7 +78,7 @@ foreach ($classes as $key => $items):
       <input type="hidden" name="revision_<?= html($id) ?>" value="<?= html($revision) ?>">
       <input type="hidden" name="datatype_<?= html($id) ?>" value="<?= html($datatype) ?>">
       <label for="<?= html($key) ?>"><?= html($d['label']) ?>
-        <?php if ($d['is_required']): ?><span class="required">必須</span><?php endif ?>
+        <?php if ($d['is_required']): ?><span class="required">必須</span><?php elseif ($ledgerForm): ?><small>任意</small><?php endif ?>
       </label>
       <small id="hint-<?= html($key) ?>"><?= html($hint) ?> ／ 項目ID <?= html($id) ?>
         <?php if ($target): ?> ／ <?= html($fieldForm['types'][$target]) ?>用<?php endif ?>
@@ -99,7 +104,7 @@ foreach ($classes as $key => $items):
         <?php if (is_array($items)): ?>
           <select
         <?php else: ?>
-          <input type="text" value="<?= html($value) ?>"
+          <input type="text" value="<?= html($value) ?>"<?= $ledgerForm ? ' placeholder="未入力"' : '' ?>
         <?php endif ?>
           name="<?= html($key) ?>" id="<?= html($key) ?>" aria-describedby="hint-<?= html($key) ?><?= $d['unit'] !== '' ? ' unit-' . $key : '' ?><?= $invalid ? ' error-' . $key : '' ?>"
           <?= $invalid ? 'aria-invalid="true"' : '' ?>>

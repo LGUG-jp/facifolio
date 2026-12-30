@@ -1,0 +1,58 @@
+.sheet.ledger-form {
+  width: min(76rem, 100% - 2 * var(--gutter));
+  padding: var(--ff-space-4) var(--ff-space-5);
+  margin-block: var(--ff-space-4);
+  gap: var(--ff-space-3);
+}
+.ledger-form .fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--ff-space-2) var(--ff-space-5);
+}
+.ledger-form .fields > :is(h2, .actions, .alert, .choice) { grid-column: 1 / -1; }
+.ledger-form .fields h2 {
+  padding-inline-start: var(--ff-space-2);
+  border-inline-start: var(--ff-space-1) solid var(--ff-teal);
+}
+.ledger-form .fields h2:not(:first-of-type) { margin-top: var(--ff-space-2); }
+.ledger-form .fields:not(:has([data-target-type]:not([hidden]))) .additional { display: none; }
+.ledger-form .attribute-name, .ledger-form .attribute-note { grid-column: span 2; }
+.ledger-form .field { align-content: start; }
+.ledger-form label small { margin-inline-start: var(--ff-space-2); font-weight: normal; }
+.ledger-form input::placeholder { color: var(--ff-muted); }
+.ledger-form .field-value > span { max-width: 35%; }
+.ledger-form .form-target {
+  background: var(--ff-mist);
+  padding: var(--ff-space-2) var(--ff-space-3);
+}
+.ledger-form .form-target strong { margin-inline-end: var(--ff-space-3); }
+.ledger-form .unsaved {
+  font-weight: bold;
+  color: var(--ff-amber);
+  background: var(--ff-warning-bg);
+  padding: var(--ff-space-1) var(--ff-space-3);
+  border-radius: var(--ff-radius);
+}
+.ledger-form .actions { justify-content: space-between; }
+.ledger-form .discard summary { color: var(--ff-accent); }
+.ledger-form .discard p { margin-block: var(--ff-space-2); }
+@media (max-width: 72rem) {
+  .ledger-form .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 64rem) {
+  .ledger-form .fields { grid-template-columns: minmax(0, 1fr); }
+  .ledger-form .attribute-name, .ledger-form .attribute-note { grid-column: auto; }
+}
+.ledger-form .comparison { grid-template-columns: minmax(0, 1fr); }
+.ledger-form .comparison table { border-collapse: collapse; table-layout: fixed; width: 100%; }
+.ledger-form .comparison :is(th, td) {
+  padding: var(--ff-space-2) var(--ff-space-3);
+  border: var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.ledger-form .comparison td { white-space: pre-wrap; }
+.ledger-form .comparison th { background: var(--ff-mist); }
+.ledger-form .comparison th:first-child { width: 26%; }
+.ledger-form .comparison tr > :last-child { background: var(--ff-tint); }
+.ledger-form [aria-invalid=true] { border-color: var(--ff-red); }

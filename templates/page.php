@@ -89,6 +89,8 @@ function renderPage(string $page, array $v): void
   $hasAccount = $page !== 'error' && $v['user'] !== null;
   $error = $v['error'];
   $input = $v['input'];
+  $ledgerForm = in_array($page, ['new', 'edit'], true)
+    || ($page === 'fields' && $v['fields']['entity'] === 'facility');
   if ($ledger && $v['canCreate']) {
     $newLink = '/?' . http_build_query([
       'page' => $newPage, 'department_id' => $v['departmentId'], 'back_department' => $v['departmentId'],
@@ -106,6 +108,7 @@ function renderPage(string $page, array $v): void
   <link rel="stylesheet" href="/assets/tokens.css">
   <link rel="stylesheet" href="/assets/controls.css">
   <link rel="stylesheet" href="/assets/app.css">
+  <?php if ($ledgerForm): ?><link rel="stylesheet" href="/assets/ledger-form.css"><?php endif ?>
   <?php if ($page === 'domain-settings'): ?><script src="/assets/domain-settings.js" defer></script><?php endif ?>
   <?php if ($page === 'work-log'): ?>
     <link rel="stylesheet" href="/assets/work-log.css">
@@ -208,6 +211,7 @@ function renderPage(string $page, array $v): void
   </header>
   <main id="main" class="<?= match (true) {
     $ledger => 'ledger',
+    $ledgerForm => 'sheet ledger-form',
     $page === 'login' => 'login',
     isset($v['catalog']), in_array($page, ['equipment-batch', 'utility-batch', 'utility-summary', 'work-history', 'work-summary', 'repairs', 'inspection-coverage'], true) => 'sheet inspections',
     default => 'sheet',
@@ -227,9 +231,13 @@ function renderPage(string $page, array $v): void
       <?php if ($ledger && $v['canCreate']): ?>
         <a class="button add" data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a>
       <?php endif ?>
+      <?php if ($ledgerForm): ?>
+        <span class="unsaved" role="status"<?= (($error?->status === 422 && !$error->unchanged) || $error?->reason === 'VERSION_CONFLICT') ? '' : ' hidden' ?>>未保存</span>
+      <?php endif ?>
     </div>
     <?php if ($error !== null): ?>
-      <div class="alert" role="alert" tabindex="-1" autofocus>
+      <div class="alert" role="alert" tabindex="-1" autofocus<?= (($ledgerForm && !$error->unchanged)
+        || ($page === 'error' && (isset($v['submittedName']) || !empty($v['submitted']) || isset($v['retry'])))) ? ' data-retained-input' : '' ?>>
         <?php if ($error->field !== '' && $page !== 'error'): ?>
           <a href="#<?= html($error->field) ?>"><?= html($error->getMessage()) ?></a>
         <?php else: ?>

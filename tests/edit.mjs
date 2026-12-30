@@ -96,8 +96,12 @@ try {
   const conflict = responses[last].body
   const escaped = i => drafts[i].name.replace('<広場>', '&lt;広場&gt;')
   const retry = form(conflict, 'ＡＢＣ みどり公園')
+  const comparison = conflict.match(/<section class="comparison"[^]*?<\/section>/)?.[0]
   check(inName(conflict, escaped(last)) && conflict.includes(escaped(first)) && drafts.every(d => !conflict.includes(d.name))
-    && retry.expected_version === '2' && retry.key !== drafts[last].key, '競合時に入力と最新値を安全に表示し、新しい版とキーを提示')
+    && retry.expected_version === '2' && retry.key !== drafts[last].key
+    && comparison?.includes('href="#name"') && comparison.includes('<td>' + escaped(first) + '</td>')
+    && comparison.includes('<td>' + escaped(last) + '</td>') && conflict.includes('class="unsaved" role="status">未保存'),
+  '競合時に保存済みと入力の名称を対比し、未保存表示・修正リンク・新しい版とキーを提示')
   check(saved(await actors[last].request('edit', retry), 1) && state(1, retry.name, 3), '最新値を確認して再編集できる')
   const list = await a.request('parks&q=' + encodeURIComponent('abc ﾐﾄﾞﾘ'))
   const selected = await b.request(detail(1) + '&q=nomatch')

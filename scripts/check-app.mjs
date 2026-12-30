@@ -38,7 +38,7 @@ const groups = [
   [process.execPath, 'tests/equipment-batch.mjs', 'equipment-batch', 54],
   [process.execPath, 'tests/equipment-types.mjs', 'equipment-types', 36],
   [process.execPath, 'tests/master-settings.mjs', 'master-settings', 71],
-  [process.execPath, 'tests/fields.mjs', 'fields', 60],
+  [process.execPath, 'tests/fields.mjs', 'fields', 62],
   [process.execPath, 'tests/sharing.mjs', 'sharing', 42],
   [process.execPath, 'tests/inspections.mjs', 'inspections', 98],
   [process.execPath, 'tests/inspection-table.mjs', 'inspection-table', 23],

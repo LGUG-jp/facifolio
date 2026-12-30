@@ -103,8 +103,10 @@ try {
   const fromList = await staff(host, 'new&department_id=1&' + new URLSearchParams(origin))
   const correction = await staff(host, 'new', { ...origin, ...registration, name: '', key: hidden(fromList.body, 'key') })
   check(correction.status === 422 && [fromList, correction].every(r => r.body.includes(
-    '/?page=parks&amp;department_id=1&amp;id=1&amp;q=ABC&amp;layout=11-130-utility-work#detail">キャンセル')),
-  '入力エラー後も取消先に検索語・対象・一覧位置・元の詳細タブを残す')
+    '/?page=parks&amp;department_id=1&amp;id=1&amp;q=ABC&amp;layout=11-130-utility-work#detail">キャンセル'))
+    && correction.body.includes('href="#name"') && correction.body.includes('aria-invalid="true"')
+    && correction.body.includes('元の検索条件と選択（台帳ID 1）') && correction.body.includes('公園を登録'),
+  '登録失敗時は該当欄と登録対象を示し、破棄時に元の検索語・対象・一覧位置・詳細タブに戻る')
   const replay = await staff(host, 'new', { ...registration, ...origin })
   check(replay.location === '/?page=parks&department_id=1&id=1&q=ABC&layout=11-130-utility',
     '登録完了先には検索語・一覧位置・業務分類を残し、元の詳細タブは持ち越さない')
