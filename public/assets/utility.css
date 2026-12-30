@@ -1,0 +1,26 @@
+.sheet:has(.utility-layout) { width: min(84rem, 100% - 2 * var(--gutter)); padding: var(--ff-space-4); }
+.utility-period { align-items: end; }
+.utility-layout, .contract-list, .contract, .utility-editor {
+  display: grid;
+  align-content: start;
+  gap: var(--ff-space-3);
+}
+.utility-layout { gap: var(--ff-space-5); align-items: start; }
+.contract, .utility-editor { border: var(--line); border-radius: var(--ff-radius); padding: var(--ff-space-3); }
+.contract { align-items: center; gap: var(--ff-space-2); }
+.contract .term, .utility-editor p { font-size: var(--ff-label); }
+.contract form { display: flex; flex-wrap: wrap; align-items: end; }
+.contract form .field { flex: 1 1 13rem; }
+.contract form .alert { flex-basis: 100%; }
+.contract[aria-current], .utility-editor { border-top: var(--ff-space-1) solid var(--ff-teal); }
+.contract[aria-current], .recorded { background: var(--ff-tint); }
+.recorded, .not-billed { padding: var(--ff-space-2); font-weight: bold; }
+.not-billed { background: var(--ff-warning-bg); color: var(--ff-amber); }
+.utility-editor .fields { align-items: end; }
+.utility-editor form > :not(.field), .utility-editor .field:has(#usage_state, #manager) { grid-column: 1 / -1; }
+.utility-editor form > button { justify-self: end; }
+@media (width > 64rem) {
+  .utility-layout:has(.utility-editor) { grid-template-columns: 1fr 1fr; }
+  .utility-editor form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .utility-layout:has(.utility-editor) .contract-list { max-height: 72dvh; overflow: auto; padding: var(--ff-space-1); }
+}
