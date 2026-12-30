@@ -49,6 +49,8 @@ function csvSelection(text, row, column, create) {
     // 列数の不一致など列を特定できない場合、先頭セルを上書きさせない。
     if (!column && line === row) return [start, start]
     const char = text[i]
+    // 閉じ忘れで次の行まで選択し、修正時に正常な行を消さない。
+    if (line === row && field === column && quoted && (char === '\n' || i === text.length)) return [start, start]
     if (char === '"') quoted = !quoted
     const newline = char === '\n' && (!create || !quoted)
     if (newline || (char === ',' && !quoted) || i === text.length) {
@@ -74,17 +76,16 @@ function csvCorrections(input, alert) {
       alert.append(' ', link)
     }
   }
-  if (!input.matches('[aria-invalid=true]')) return
-  const headers = [...input.form.querySelectorAll('label[for^="column-"]')].map(label => label.textContent)
+  const summary = alert.querySelector('a[href="#csv"], a[href="#columns"]')
+  if (!summary) return
   const create = !!input.form.elements.namedItem('create')
-  for (const match of alert.textContent.matchAll(/(?:^| )(\d+)行目(?:の(\d+)列目|の列数|「)/g)) {
+  const message = summary.textContent
+  for (const match of message.matchAll(/^(\d+)行目の(?:(\d+)列目|列数)/gm)) {
     const row = Number(match[1])
-    const rest = alert.textContent.slice(match.index + match[0].length)
-    const index = headers.findIndex(header => rest.startsWith(header + '」：'))
-    const column = Number(match[2]) || index + 1
+    const column = Number(match[2] || 0)
     const link = document.createElement('a')
     link.href = '#csv'
-    link.textContent = row + '行目' + (index >= 0 || match[2] ? '・' + column + '列目' : '') + 'を修正'
+    link.textContent = row + '行目' + (column ? '・' + column + '列目' : '') + 'を修正'
     link.addEventListener('click', event => {
       event.preventDefault()
       input.focus()

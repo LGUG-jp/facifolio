@@ -93,6 +93,9 @@ try {
     check(rejected(r) && r.body.includes('textarea') && !r.body.includes('非公開公園'), `${reason}を拒否して修正可能`)
   }
   check(rejected(await post('preview', { [column('台数')]: 'field_45' })), '必須の追加項目を列対応から外しても拒否')
+  const collision = await post('preview', { csv: csv.replace('台数', 'ベンチ数'), [column('ベンチ数')]: 'field_45' })
+  check(collision.status === 422 && collision.body.includes('href="#columns">2行目「ベンチ数」（列の対応なし）')
+    && !collision.body.includes('2行目の7列目'), '未割当の必須項目は同名の別列でなく列対応へ案内')
   check(rejected(await post('preview', { [column('旧案内板')]: 'field_23' })), '同じ追加項目への二重割当を拒否')
   const invalid = await post('preview', { csv: csv.replace('東口', '東口\r\n北側').replace('西口,8', '西口,誤り') })
   check(rejected(invalid) && /2行目[^\n]*旧案内板/.test(invalid.body) && /3行目[^\n]*台数/.test(invalid.body)

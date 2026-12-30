@@ -37,6 +37,9 @@ async function localFile() {
   check(quoted.slice(...context.csvSelection(quoted, 2, 2, true)) === 'abc'
     && quoted.slice(...context.csvSelection(quoted, 3, 1, true)) === '同名', '新規登録で引用内のカンマ・改行・引用符を飛ばして対象セルへ移動')
   check(csv.slice(...context.csvSelection(csv, 2, 6, false)) === '0', '更新で引用内のカンマ・引用符の次のセルへ移動')
+  const open = '公園名,数\n中央,"abc\n同名,4'
+  const [caret, limit] = context.csvSelection(open, 2, 2, true)
+  check(caret === limit && open.slice(caret) === '"abc\n同名,4', '閉じ忘れはセル先頭に移動し、後続行を選択しない')
   const [start, end] = context.csvSelection(quoted, 3, 0, true)
   check(start === end && quoted.slice(start) === '同名,4', '対象列不明なら先頭セルを選択せず行頭に移動')
   editor.value = '公'.repeat(87381) + '12'

@@ -90,7 +90,7 @@ try {
     check(bad.status === 422 && bad.body.includes('textarea') && !bad.body.includes('非公開施設'), '入力を保持して拒否 ' + to)
   }
   const invalid = await post('preview', { csv: csv.replace('東口', '東口\n北').replace('8,', '誤り,') })
-  check(invalid.status === 422 && invalid.body.includes('2行目「備考」') && invalid.body.includes('3行目「旧座席数」')
+  check(invalid.status === 422 && invalid.body.includes('2行目の4列目「備考」') && invalid.body.includes('3行目の5列目「旧座席数」')
     && invalid.body.includes('東口\n北') && invalid.body.includes('value="field_21" selected'), '引用内改行と整数エラーを行・列別に表示')
   const fifty = '施設名,旧座席数\n' + Array(50).fill('中央,0').join('\n')
   check((await post('preview', { csv: fifty })).status === 200 && (await post('preview', { csv: fifty + '\n中央,0' })).status === 422,
