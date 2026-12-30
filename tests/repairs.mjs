@@ -129,6 +129,9 @@ try {
   summary(all, { facility_id: '1' }, [1, 2], 20000n)
   summary(all, { year: '2025' }, [1, 3], 17000n)
   summary(all, { year: '2026' }, [2], 8000n)
+  const period = { year: '2026', from: '2026-03-31', to: '2026-04-01' }
+  check(sandbox.repairPeriod(period) === '2026年度 ／ 2026-03-31 ～ 2026-04-01'
+    && sandbox.repairSummary(all, period).total === 8000n, '日付範囲と年度の両方を示し、重なる期間だけを集計')
   summary(all, { repaired_on: '2026-04-01', equipment_id: '1' }, [2], 8000n)
   summary(all, { type: '3' }, [1, 2], 20000n)
   summary(all, { equipment_id: '0' }, [1], 12000n)

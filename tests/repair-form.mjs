@@ -11,7 +11,9 @@ function check(condition, label) {
 let focused
 function element() {
   return {
-    value: '', children: [],
+    value: '', children: [], dataset: {},
+    get parentElement() { return element() },
+    scrollIntoView(options) { this.scroll = options },
     focus() { focused = this },
     append(child) { this.children.push(child) },
     add(child) { this.append(child) },
@@ -39,7 +41,9 @@ const facilities = [1, 2].map(id => ({
 const vendors = { 1: [{ id: 1, name: '業者1' }], 2: [{ id: 2, name: '業者2' }] }
 const form = byId('editor')
 const fields = ['facility_id', 'equipment_id', 'vendor_id', 'repaired_on', 'amount_yen', 'reason', 'content', 'target_name', 'change_reason']
-const filters = Object.fromEntries(['facility_id', 'equipment_id', 'type'].map(key => [key, element()]))
+const filters = Object.fromEntries(['facility_id', 'equipment_id', 'type', 'from', 'to'].map(key => [key, element()]))
+filters.to.setCustomValidity = message => { filters.to.validationMessage = message }
+filters.to.reportValidity = () => !filters.to.validationMessage
 byId('filters').elements = { namedItem: name => filters[name] }
 byId('history').dataset = { repairs: JSON.stringify({ facilities, vendors, records: [] }) }
 form.elements = { key: { value: 'first' } }
@@ -61,7 +65,10 @@ const context = {
   FormData: class extends URLSearchParams {
     constructor(target) {
       super()
-      if (target !== form) return
+      if (target !== form) {
+        for (const [key, input] of Object.entries(filters)) this.set(key, input.value)
+        return
+      }
       this.set('key', target.elements.key.value)
       for (const id of fields) if (!byId(id).disabled) this.set(id, byId(id).value)
     }
@@ -129,6 +136,63 @@ responses.push([422, { field: 'target_name', message: '対象名称を入力し�
 await submit()
 const next = new URLSearchParams(sends.at(-1))
 check(next.get('key') === 'next' && !next.has('repair_id') && !next.has('version') && next.get('operation') === 'create', '新しいキーで別件を登録')
+byId('history').dataset.repairs = JSON.stringify({ facilities, vendors, records: [saved] })
+context.location.search = '?page=repairs&facility_id=2'
+context.initRepairs()
+const row = byId('records').children[0].children[0]
+const [correct, cancel] = row.children.at(-1).children
+byId('records').querySelector = () => null
+correct.onclick()
+byId('close').onclick()
+check(focused === correct && !byId('history').hidden, '入力をやめたときは元の訂正操作に復帰')
+filters.from.value = '2026-04-02'
+filters.to.value = '2026-04-01'
+byId('filters').onsubmit({ preventDefault() {} })
+check(!filters.to.reportValidity(), '期間が逆なら有効な検索結果を残して入力を拒否')
+cancel.onclick()
+byId('change_reason').value = '重複登録'
+const latest = { ...saved, version: 2, amount_yen: '9000' }
+responses.push([409, { latest, key: 'conflict', message: '先に変更されています。' }])
+await submit()
+check(byId('differences').children.some(tr => tr.children.map(cell => cell.textContent).join() === '費用,9,000円,8,000円')
+  && byId('preview').disabled, '取消前に先行訂正の金額を比較し、旧版の確定を止める')
+byId('rebase').onclick()
+check(byId('amount_yen').value === '9000' && byId('change_reason').value === '重複登録', '最新の取消対象と理由を再確認')
+const cancelled = { ...latest, record_status: 'void', version: 3 }
+responses.push([200, { record: cancelled }], [200, { record: cancelled, key: 'done' }])
+await submit()
+await byId('void-save').onclick()
+check(filters.facility_id.value === '2' && byId('amount').textContent.includes('0件　合計 0円')
+  && !byId('cancelled').hidden && focused === byId('total'), '検索中の取消は同じ台帳で再集計し合計へ復帰')
+check(!filters.from.value && !filters.to.value && filters.to.reportValidity(), '確定後は適用済みの期間で再検索できる')
+for (const status of [401, 403, 404]) {
+  context.initRepairs()
+  const trigger = byId('records').children[0].children[0].children.at(-1).children[0]
+  trigger.onclick()
+  byId('target_name').value = '未保存の修繕名'
+  if (status === 403) byId('repaired_on').value = '2025-03-31'
+  responses.push([status, { message: '権限を確認してください。' }])
+  await submit()
+  let reloaded = false
+  context.location.reload = () => { reloaded = true }
+  context.confirm = () => false
+  byId('close').onclick()
+  check(!reloaded && byId('target_name').value === '未保存の修繕名', `${status} で破棄をやめると入力を保持`)
+  if (status === 403) {
+    byId('repaired_on').value = saved.repaired_on
+    byId('repaired_on').oninput()
+    responses.push([200, { record: saved }])
+    await submit()
+    check(!byId('preview').disabled && byId('review').open
+      && new URLSearchParams(sends.at(-1)).get('target_name') === '未保存の修繕名', '訂正可能な年度を選び直して他の入力を保ったまま再確認')
+    responses.push([200, { record: saved, key: 'saved-after-denial' }])
+    await byId('save').onclick()
+  } else {
+    context.confirm = () => true
+    byId('close').onclick()
+  }
+  check(reloaded && byId('history').hidden, `${status} 後は保存・破棄から旧権限の履歴を表示せず再取得`)
+}
 // 同日・同名・同額の6件から選択したIDを、ブラウザ履歴と明細の両方に残す。
 const recent = { mode: 'summary', from: '2026-04-01', to: '2026-04-30' }
 const records = Array.from({ length: 6 }, (_, i) => ({ ...saved, id: 101 + i }))
@@ -141,7 +205,7 @@ context.history = { replaceState(_, title, url) { source = new URLSearchParams(u
 context.initRepairs()
 const links = byId('recent-list').children.map(item => item.children[0])
 check(links.length === 5 && byId('total').textContent.includes('6件　合計 48,000円'), '一覧は最新5件で合計は全件')
-check(links.every((link, i) => link.textContent.includes('修繕ID ' + (106 - i))), '同日は修繕ID降順')
+check(links.every((link, i) => link.children.some(cell => cell.textContent === '修繕ID ' + (106 - i))), '同日は修繕ID降順')
 check(position === 125 && focused === links[3] && focused['aria-current'] === 'true', '復帰時の選択と位置')
 links[1].onclick({})
 const target = new URLSearchParams(links[1].href.slice(2))

@@ -44,6 +44,14 @@ function repairSummary(records, filters = {}) {
   return { rows, total, cancelled }
 }
 
+function repairPeriod({ repaired_on, year, from, to }) {
+  const parts = []
+  if (year) parts.push(year + '年度')
+  if (repaired_on) parts.push(repaired_on)
+  if (from || to) parts.push((from || '指定なし') + ' ～ ' + (to || '指定なし'))
+  return parts.join(' ／ ') || '全期間'
+}
+
 // 画面操作
 if (typeof document !== 'undefined') initRepairs()
 
@@ -111,8 +119,13 @@ function initRepairs() {
     let current
     for (const row of latest) {
       const item = append(byId('recent-list'), 'li')
-      const anchor = append(item, 'a', [row.repaired_on, row.facility_name + '（台帳ID ' + row.facility_id + '）',
-        row.equipment_name, row.target_name, yen(row.amount_yen) + '円', '修繕ID ' + row.id].filter(Boolean).join(' ／ '))
+      const anchor = append(item, 'a')
+      append(anchor, 'time', row.repaired_on)
+      append(anchor, 'span', row.facility_name + '（台帳ID ' + row.facility_id + '）')
+      const target = append(anchor, 'span', row.target_name)
+      append(target, 'small', row.equipment_name || '設備指定なし')
+      append(anchor, 'strong', yen(row.amount_yen) + '円')
+      append(anchor, 'small', '修繕ID ' + row.id)
       link(anchor, row.id)
       if (String(row.id) === selected) {
         anchor.setAttribute('aria-current', 'true')
@@ -125,6 +138,7 @@ function initRepairs() {
       const focus = current || all
       focus.focus({ preventScroll: true })
       window.scrollTo(0, Number(scroll) || 0)
+      focus.scrollIntoView({ block: 'nearest' })
     }
   }
 
@@ -132,6 +146,11 @@ function initRepairs() {
     select.replaceChildren(new Option(prompt, ''))
     for (const [id, label] of options) select.add(new Option(label, id))
     select.value = value
+    // 訂正で最後の該当明細がなくなっても、検索を暗黙に「すべて」に広げない。
+    if (select.selectedIndex === -1 && value && select.form === filters && appliedOptions?.has(select)) {
+      select.add(new Option(appliedOptions.get(select), value))
+      select.value = value
+    }
     if (select.selectedIndex === -1) select.selectedIndex = 0
   }
 
@@ -148,6 +167,7 @@ function initRepairs() {
 
   function resultRow(body, record) {
     const row = append(body, 'tr')
+    row.dataset.id = record.id
     if (String(record.id) === selected) {
       row.setAttribute('aria-current', 'true')
       row.tabIndex = -1
@@ -168,27 +188,34 @@ function initRepairs() {
     for (const mode of ['correct', 'cancel']) {
       if (!record['can_' + mode]) continue
       const button = append(actions, 'button', operationLabels[mode])
-      button.className = 'secondary'
+      button.className = mode === 'cancel' ? 'secondary repair-void' : 'secondary'
       button.setAttribute('aria-label', record.target_name + 'の' + operationLabels[mode] + '（修繕ID ' + record.id + '）')
-      button.onclick = () => edit(mode, record)
+      button.onclick = () => edit(mode, record, button)
     }
     append(actions, 'small', '修繕ID ' + record.id + ' ／ 第' + record.version + '版')
   }
 
+  let applied, appliedOptions
   function search() {
-    const { rows, total, cancelled } = repairSummary(records, Object.fromEntries(new FormData(filters)))
-    byId('total').textContent = '有効な修繕 ' + rows.length + '件　合計 ' + yen(total) + '円' +
+    applied = Object.fromEntries(new FormData(filters))
+    appliedOptions = new Map([field('type'), field('equipment_id')].map(select => [select, select.selectedOptions[0]?.textContent]))
+    const { rows, total, cancelled } = repairSummary(records, applied)
+    const item = facility(applied.facility_id)
+    byId('range').textContent = (item ? `${item.department_name} ／ ${item.name}（台帳ID ${item.id}）`
+      : recent?.name || '閲覧できる全所管') + '　' + repairPeriod(applied)
+    byId('amount').textContent = '有効な修繕 ' + rows.length + '件　合計 ' + yen(total) + '円' +
       (rows.length ? '' : '　該当する明細はありません。')
     const body = document.createDocumentFragment()
     for (const record of rows) resultRow(body, record)
     byId('records').replaceChildren(body)
     byId('results').hidden = !rows.length
     byId('cancelled').hidden = !cancelled.length
+    byId('cancelled').querySelector('summary').textContent = `取消済み（集計対象外）${cancelled.length}件`
     const list = byId('cancelled').querySelector('ul')
     list.replaceChildren()
     for (const record of cancelled) {
       append(list, 'li', [record.repaired_on, record.facility_name + '（台帳ID ' + record.facility_id + '）',
-        record.equipment_name, record.target_name, record.content, yen(record.amount_yen) + '円', '修繕ID ' + record.id].filter(Boolean).join(' ／ '))
+        record.equipment_name || '設備指定なし', record.target_name, record.content, yen(record.amount_yen) + '円', '修繕ID ' + record.id].join(' ／ '))
     }
   }
 
@@ -279,6 +306,7 @@ function initRepairs() {
   }
 
   function clearErrors() {
+    byId('field-error')?.remove()
     for (const input of form.querySelectorAll('[aria-invalid]')) {
       input.removeAttribute('aria-invalid')
       input.removeAttribute('aria-describedby')
@@ -288,7 +316,9 @@ function initRepairs() {
     byId('retry').hidden = true
   }
 
-  function edit(mode, record) {
+  let opener
+  function edit(mode, record, trigger = opener) {
+    opener = trigger
     operation = mode
     original = record
     dirty = false
@@ -306,24 +336,30 @@ function initRepairs() {
     byId('preview').disabled = false
     byId('inputs').disabled = mode === 'cancel'
     byId('again').hidden = !creating()
-    byId('save').textContent = mode === 'cancel' ? '取消を確定' : '保存'
+    byId('save').hidden = mode === 'cancel'
+    byId('void-save').hidden = mode !== 'cancel'
     narrow(record.facility_id)
     for (const key of ['repaired_on', 'target_name', 'reason', 'content', 'amount_yen']) byId(key).value = record[key] ?? ''
     evidence(true)
     byId('operation').focus()
   }
 
-  function describe(list, record) {
-    list.replaceChildren()
-    for (const [name, value] of [
+  function description(record) {
+    return [
       ['修繕日', record.repaired_on],
       ['対象', record.facility_name + '（台帳ID ' + record.facility_id + '）'],
-      ['設備', record.equipment_id ? record.equipment_name + '（設備ID ' + record.equipment_id + '）' : '指定なし'],
+      ['設備', record.equipmentLabel ?? (record.equipment_id ? record.equipment_name + '（設備ID ' + record.equipment_id + '）' : '指定なし')],
       ['対象名称', record.target_name], ['費用', yen(record.amount_yen) + '円'],
-      ['理由', record.reason], ['内容', record.content], ['業者', record.vendor_name || '指定なし'],
-      ['当時の所管・種別', snapshot(record)],
+      ['理由', record.reason], ['内容', record.content],
+      ['業者', record.vendorLabel ?? (record.vendor_id ? `${record.vendor_name}（業者ID ${record.vendor_id}）` : '指定なし')],
+      ['当時の所管・種別', record.evidenceLabel ?? snapshot(record)],
       ['訂正・取消の理由', record.change_reason],
-    ]) {
+    ]
+  }
+
+  function describe(list, record) {
+    list.replaceChildren()
+    for (const [name, value] of description(record)) {
       if (!value) continue
       append(list, 'dt', name)
       append(list, 'dd', value)
@@ -338,24 +374,46 @@ function initRepairs() {
     if (input && !input.disabled) {
       message.href = '#' + input.id
       input.setAttribute('aria-invalid', 'true')
-      input.setAttribute('aria-describedby', alert.id)
+      const detail = append(input.parentElement, 'small', text)
+      detail.id = 'field-error'
+      input.setAttribute('aria-describedby', detail.id)
     }
     alert.focus()
   }
 
-  function compare(latest) {
-    describe(byId('latest'), latest)
-    const values = Object.fromEntries(new FormData(form))
-    describe(byId('draft'), {
-      ...original, ...values,
-      equipment_name: byId('equipment_id').selectedOptions[0].textContent,
-      vendor_name: byId('vendor_id').selectedOptions[0].textContent,
-    })
+  function compare(latest, body) {
+    const draft = { ...original, ...Object.fromEntries(body) }
+    if (operation !== 'cancel') {
+      if (draft.equipment_id && draft.equipment_id !== String(original.equipment_id)) {
+        draft.equipmentLabel = byId('equipment_id').selectedOptions[0].textContent
+      }
+      if (draft.vendor_id && draft.vendor_id !== String(original.vendor_id)) {
+        draft.vendorLabel = byId('vendor_id').selectedOptions[0].textContent
+      }
+      if (draft.source === 'confirmed') {
+        draft.evidenceLabel = ['原資料確認', draft.confirmation_reference, draft.department_name_at_event,
+          draft.type_name_at_event, body.get('equipment_type_name_at_event')].filter(Boolean).join(' ／ ')
+      } else if (draft.source === 'estimated') draft.evidenceLabel = '最古の履歴から推定'
+      else if (draft.repaired_on !== original.repaired_on || draft.equipment_id !== String(original.equipment_id ?? '')) {
+        draft.evidenceLabel = '履歴を適用（確認画面で結果を確認）'
+      }
+    }
+    const saved = new Map(description(latest))
+    byId('latest').textContent = `最新値（第${latest.version}版）`
+    const table = byId('differences')
+    table.replaceChildren()
+    for (const [label, value] of description(draft)) {
+      const row = append(table, 'tr')
+      append(row, 'th', label).scope = 'row'
+      append(row, 'td', saved.get(label) || '—')
+      append(row, 'td', value || '未入力')
+      if (value !== saved.get(label)) row.className = 'repair-difference'
+    }
     byId('conflict').hidden = false
-    byId('rebase').hidden = latest.record_status === 'void'
+    byId('inputs').disabled = byId('change_reason').disabled = byId('preview').disabled = true
+    byId('rebase').hidden = !latest['can_' + operation]
     if (latest.record_status === 'void') {
       errorMessage('この修繕は取り消されました。入力内容は保持しています。')
-      byId('preview').disabled = true
     }
     byId('rebase').onclick = () => {
       if (operation === 'cancel') {
@@ -373,33 +431,61 @@ function initRepairs() {
       }
       dirty = true
     }
+    remember(latest)
     byId('discard').onclick = () => {
       dirty = false
-      location.reload()
+      showHistory(latest.id)
     }
   }
 
   function finish(record, again) {
     dirty = false
-    if (!again && operation !== 'correct') {
+    if (!again && creating() && !opener) {
       location.replace(byId('back').href)
       return
     }
-    const index = records.findIndex(row => row.id === record.id)
-    if (index < 0) records.unshift(record)
-    else records[index] = record
+    remember(record)
     byId('saved').hidden = false
     byId('saved').textContent = record.target_name + '（修繕ID ' + record.id + '）を' + operationLabels[operation] + 'しました。'
     if (again) {
       edit('create', { facility_id: record.facility_id, repaired_on: record.repaired_on })
-      byId('equipment_id').focus()
+      byId(byId('equipment-choice').hidden ? 'target_name' : 'equipment_id').focus()
     } else {
-      form.hidden = true
-      byId('history').hidden = false
-      if (byId('create')) byId('create').hidden = false
-      initSearch(field('facility_id').value, field('type').value, field('equipment_id').value)
-      byId('saved').focus()
+      showHistory(record.id)
     }
+  }
+
+  let changed = false
+  let refreshOnReturn = false
+  function remember(record) {
+    const index = records.findIndex(row => row.id === record.id)
+    if (index < 0) records.unshift(record)
+    else records[index] = record
+    changed = true
+  }
+
+  function showHistory(id) {
+    // 別の対象や年度で保存し直せても、元の一覧の権限は保証できない。
+    if (refreshOnReturn) {
+      location.reload()
+      return
+    }
+    form.hidden = true
+    byId('history').hidden = false
+    if (byId('create')) byId('create').hidden = false
+    if (!changed) {
+      opener.focus()
+      return
+    }
+    changed = false
+    for (const [key, value] of Object.entries(applied)) field(key).value = value
+    field('to').setCustomValidity('')
+    initSearch(applied.facility_id, applied.type, applied.equipment_id)
+    const row = byId('records').querySelector(`[data-id="${id}"]`)
+    if (row) {
+      row.tabIndex = -1
+      row.focus()
+    } else byId('total').focus()
   }
 
   // 成否不明のときは入力を凍結し、確認時と同じ本文・同じキーでのみ再送する。
@@ -419,6 +505,7 @@ function initRepairs() {
     dirty = true
     clearErrors()
     form.inert = true
+    form.setAttribute('aria-busy', 'true')
     const saving = body.get('action') === 'save'
     let response, data
     try {
@@ -433,14 +520,18 @@ function initRepairs() {
       return
     } finally {
       form.inert = false
+      form.removeAttribute('aria-busy')
       busy = false
     }
     if (!response.ok) {
       if ([409, 422].includes(response.status)) form.elements.key.value = data.key
       errorMessage(response.status === 500 ? '保存結果を確認してください。障害識別子 ' + data.request : data.message, byId(data.field))
+      if ([401, 403, 404].includes(response.status)) {
+        refreshOnReturn = true
+      }
       if (response.status === 401) append(byId('errors'), 'a', ' ログインへ').href = '/?page=login'
       if (response.status === 503 || response.status === 500) retry(body, again, false)
-      if (response.status === 409 && data.latest?.id === original.id && data.latest?.id) compare(data.latest)
+      if (response.status === 409 && data.latest?.id === original.id && data.latest?.id) compare(data.latest, body)
       return
     }
     if (saving) {
@@ -450,14 +541,15 @@ function initRepairs() {
       return
     }
     describe(byId('summary'), { ...data.record, change_reason: body.get('change_reason') })
-    byId('review-title').textContent = '修繕の' + operationLabels[operation] + '内容を確認'
+    byId('review-title').textContent = byId('operation').textContent + '内容を確認'
     body.set('action', 'save')
-    for (const id of ['again', 'save']) {
+    for (const id of ['again', 'save', 'void-save']) {
       byId(id).onclick = () => {
         byId('review').close()
         return request(body, id === 'again')
       }
     }
+    byId('preview').focus()
     byId('review').showModal()
   }
 
@@ -465,7 +557,7 @@ function initRepairs() {
     const id = params.get('facility_id')
     if (byId('create')) {
       byId('create').hidden = false
-      byId('create').onclick = () => edit('create', { facility_id: field('facility_id').value })
+      byId('create').onclick = () => edit('create', { facility_id: applied.facility_id }, byId('create'))
       if (params.get('new') === '1' && facility(id) && writable(facility(id))) edit('create', { facility_id: id })
     }
     byId('keyword').oninput = () => {
@@ -486,7 +578,9 @@ function initRepairs() {
     byId('close').onclick = () => {
       if (dirty && !confirm('未保存の入力を破棄して戻りますか？')) return
       dirty = false
-      location.assign(byId('back').href)
+      if (!opener) location.assign(byId('back').href)
+      else if (!byId('retry').hidden) location.reload()
+      else showHistory(original.id)
     }
     form.oninput = () => {
       dirty = true
