@@ -1,0 +1,30 @@
+.sheet:has(.equipment-entry) { width: min(80rem, 100% - 2 * var(--gutter)); padding: var(--ff-space-4); }
+.equipment-entry, .equipment-context, .equipment-input {
+  display: grid;
+  align-content: start;
+  gap: var(--ff-space-3);
+}
+.equipment-context {
+  padding: var(--ff-space-4);
+  background: var(--ff-mist);
+  border-inline-start: var(--ff-space-1) solid var(--ff-teal);
+  font-size: var(--ff-label);
+}
+.equipment-context strong { font-size: var(--ff-md); }
+.equipment-context :is(dt, dd) { padding: var(--ff-space-2); }
+.equipment-context dl { grid-template-columns: 7rem 1fr; }
+.equipment-input .field { align-content: start; }
+.equipment-input .actions .discard { margin-inline-end: auto; }
+#entry-dirty {
+  color: var(--ff-amber);
+  background: var(--ff-warning-bg);
+  padding: var(--ff-space-1) var(--ff-space-3);
+  border-radius: var(--ff-radius);
+}
+#chosen-park { color: var(--ff-accent); }
+#chosen-park:empty { display: none; }
+@media (min-width: 60rem) {
+  .equipment-entry { grid-template-columns: minmax(18rem, 31%) minmax(0, 1fr); gap: var(--ff-space-5); align-items: start; }
+  .equipment-input .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .equipment-input .fields > :not(.field), .equipment-input .field:has(#destination_id, #reason) { grid-column: 1 / -1; }
+}

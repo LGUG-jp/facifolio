@@ -29,6 +29,8 @@ try {
   const grant = { csrf: rule.csrf, action: 'grant', user_id: '1', department_id: '1', allow: '1', revision: hidden(config.body, 'revision'),
     reason: '移設の担当', end_condition: '担当終了', confirm: '1' }
   const initial = await request(form(1, 'new'))
+  check(initial.body.includes('保存して完了') && initial.body.includes('value="1">保存して続ける')
+    && initial.body.includes('新設先') && !initial.body.includes('id="destination_id"'), '新設先と連続登録の操作を区別')
   const data = { csrf: csrf(initial), key: key(initial), department_id: '1', id: '1', mode: 'new', type_master_id: '1',
     name: '木製ベンチ', management_no: '木-1', installed_on: '2024-02-29', quantity: '1', note: '南口<入口>' }
   check((await admin(form(1, 'new'))).status === 404 && (await viewer(form(1, 'new'))).status === 403, '管理権限単独・閲覧者は登録不可')
@@ -136,7 +138,7 @@ try {
   check((await admin(settings, grant)).status === 303 && (await admin(settings, grant)).status === 409, '点検停止中も移設を許可し重複を拒否')
   sql("DELETE FROM feature_limits WHERE feature='inspection'")
   const move = await request(form(1, 'move', 1))
-  check(move.status === 200 && move.body.includes('公園2') && !move.body.includes('他部署公園'), '移設先候補を所管内に限定')
+  check(move.status === 200 && move.body.includes('台帳ID 2 ／ 公園2') && move.body.includes('この種別は移設元を必ず記録します。') && !move.body.includes('他部署公園'), '移設先候補を所管内に限定')
   const transfer = { csrf: data.csrf, key: key(move), department_id: '1', id: '1', mode: 'move', equipment_id: '1',
     expected_version: hidden(move.body, 'expected_version'), type_version: hidden(move.body, 'type_version'), destination_id: '2',
     transferred_on: '2025-03-01', management_no: '木-2', record_source: '1', reason: '園路の改修', confirm: '1', q: '1', layout: '11-50' }
@@ -158,7 +160,7 @@ try {
   sql(`CREATE TRIGGER audit_failure BEFORE INSERT ON audit_events WHEN NEW.action='equipment.create'
     BEGIN SELECT RAISE(ABORT,'audit error'); END`)
   const failure = await save(transfer)
-  check(failure.status === 500 && key(failure) === transfer.key && failure.body.includes(transfer.reason)
+  check(failure.status === 500 && failure.body.includes('id="entry-dirty" hidden') && key(failure) === transfer.key && failure.body.includes(transfer.reason)
     && sql("SELECT status FROM equipments WHERE id=1") === 'active' && sql("SELECT count(*) FROM audit_events WHERE action='equipment.retire'") === '0'
     && sql('SELECT count(*) FROM equipments') === '2', '監査失敗時は撤去から一括取消')
   sql('DROP TRIGGER audit_failure')
