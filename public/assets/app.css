@@ -444,6 +444,14 @@ summary:hover { background: var(--ff-tint); }
   line-height: 1.4;
   color: var(--ff-ink);
 }
+.record-type {
+  color: var(--ff-muted);
+  font-size: var(--ff-label);
+  font-weight: normal;
+  display: inline-block;
+  max-width: 100%;
+  margin-inline-start: var(--ff-space-1);
+}
 .record-row small { text-align: end; }
 .record-row > span { color: var(--ff-secondary); font-size: var(--ff-label); }
 .record-row code, .record-identity code { color: var(--ff-accent); font-weight: bold; font-size: var(--ff-sm); }
@@ -488,7 +496,23 @@ summary:hover { background: var(--ff-tint); }
   #favorite:hover::before { transform: rotate(-12deg) scale(1.15); }
   .detail-tabs button { transition: background-color .15s ease, box-shadow .15s ease; }
 }
-.record-title { flex: 1 1 12rem; }
+.record-summary { flex: 1 1 12rem; }
+.record-kind {
+  display: flex;
+  align-items: center;
+  gap: var(--ff-space-2);
+  margin-bottom: var(--ff-space-1);
+  color: var(--ff-secondary);
+  font-size: var(--ff-label);
+  font-weight: bold;
+}
+.record-kind span {
+  flex: none;
+  padding: var(--ff-space-1) var(--ff-space-2);
+  color: var(--ff-accent);
+  background: var(--ff-tint);
+  border-radius: var(--ff-radius);
+}
 .record-state {
   display: inline-flex;
   align-items: center;

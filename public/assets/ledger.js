@@ -369,6 +369,10 @@ async function suggest(direction = 0) {
       row.className = 'record-row'
       const name = document.createElement('strong')
       name.textContent = park.status === 'active' ? park.name : `${park.name}（${statusLabels.get(park.status)}）`
+      const type = document.createElement('span')
+      type.className = 'record-type'
+      type.textContent = park.type_master_id_name ?? '種別未設定'
+      name.append(' ', type)
       const number = document.createElement('small')
       const code = document.createElement('code')
       code.textContent = park.management_no || '未設定'

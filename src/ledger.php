@@ -151,6 +151,25 @@ function listParks(PDO $db, int $user, string $domain, int $department, string $
   return $query->fetchAll();
 }
 
+function ledgerScene(PDO $db, string $domain, ?int $type): string
+{
+  if ($type === null) return $domain;
+  $query = $db->prepare("SELECT template_key FROM master_items WHERE id = ? AND domain = ? AND category = 'facility_type'");
+  $query->execute([$type, $domain]);
+  return match ($query->fetchColumn()) {
+    'park.ftype.block' => 'block',
+    'park.ftype.neighborhood' => 'neighborhood',
+    'park.ftype.district' => 'district',
+    'park.ftype.playground' => 'playground',
+    'park.ftype.green' => 'green',
+    'facility.ftype.community_center' => 'community_center',
+    'facility.ftype.meeting_hall' => 'meeting_hall',
+    'facility.ftype.sports' => 'sports',
+    'facility.ftype.office' => 'office',
+    default => $domain,
+  };
+}
+
 function ledgerFavorite(PDO $db, int $user, int $department, int $id): bool
 {
   $query = $db->prepare('SELECT favorite FROM ledger_preferences WHERE user_id = ? AND department_id = ? AND facility_id = ?');

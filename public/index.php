@@ -663,6 +663,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       throw new HttpError(404, '対象が見つかりません。');
     }
     $view['selected'] = findPark($db, $department, positiveId($_GET['id']), $domain);
+    $view['scene'] = ledgerScene($db, $domain, $view['selected']['type_master_id']);
     if ($domain === 'park' && featureEnabled($db, $department, $domain, 'attachment')) {
       $view['attachmentRows'] = attachmentRows($db, $view['selected']['id'], false);
     }
