@@ -109,7 +109,12 @@ async function scenario(choice) {
       return
     }
 
-    const settings = async () => (await admin('domains')).body
+    const settings = async () => {
+      const response = await admin('domains')
+      assert.equal(response.status, 200)
+      assert.match(response.body, /aria-label="管理設定"/)
+      return response.body
+    }
     sql(`INSERT INTO feature_limits VALUES ('park','equipment',NULL), ('park','work_log',NULL), ('park','utility',NULL)`)
     const partial = await settings()
     check(partial.includes('page=equipment-settings') && partial.includes('page=utility-settings')
