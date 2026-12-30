@@ -16,13 +16,23 @@ function settingsFields(array $state, string $action, string $domain = '', int $
 }
 ?>
 <?php if ($v['saved']): ?><p class="success" role="status">設定を保存しました。</p><?php endif ?>
-<a href="/?page=domains">利用領域に戻る</a>
+<nav class="settings-links" aria-label="設定の移動">
+  <a href="/?page=domains">利用領域に戻る</a>
+  <?php foreach (DOMAIN_NAMES as $code => $name): ?>
+    <a href="#settings-<?= html($code) ?>"><?= html($name) ?>管理</a>
+  <?php endforeach ?>
+</nav>
+<details class="settings-panel">
+<summary>業務別の追加権限・容量設定</summary>
+<nav class="settings-links" aria-label="業務別の設定">
 <a href="/?page=csv-settings">台帳のCSV新規登録・更新・出力権限</a>
 <?php if ($state['utilitySettings']): ?>
 <a href="/?page=utility-settings">光熱費の一括新規登録権限</a>
 <?php endif ?>
 <a href="/?page=repair-grants">修繕履歴の訂正・取消・原資料確認権限と光熱費の原資料確認権限</a>
 <a href="/?page=attachment-settings">写真・図面の容量と削除・復元権限</a>
+</nav>
+</details>
 <?php if ($retry !== ''): ?>
   <p>送信内容は保存されていません。最新の設定と比べ、変更する場合はもう一度確認してください。対象がなくなった場合は再送できません。</p>
   <?php
@@ -47,33 +57,42 @@ function settingsFields(array $state, string $action, string $domain = '', int $
         <dt>変更後の利用状態</dt><dd><?= html(['0' => '停止', '1' => '制限を解除'][$input['enabled'] ?? ''] ?? '未指定') ?></dd>
       <?php endif ?>
     </dl>
+  <?php else: ?>
+    <a href="#settings-comparison">現在の設定と送信内容を比較する</a>
   <?php endif ?>
   <a href="/?page=domain-settings">送信内容を破棄して設定を開き直す</a>
 <?php endif ?>
 <p>標準設定を追加した後に、部署ごとに職員の権限を指定します。管理者自身の権限は変更できません。</p>
-<details class="defaults"<?= $retry === 'department' ? ' open' : '' ?>>
+<details class="settings-panel"<?= $retry === 'department' ? ' open' : '' ?>>
   <summary>部署を追加</summary>
   <?php if ($retry === 'department'): ?>
-    <p>現在の部署：<?= html(implode('、', $state['departments'])) ?> ／ 送信した部署名：<?= html($input['department'] ?? '') ?></p>
+    <p class="info" id="settings-comparison" tabindex="-1">現在の部署：<?= html(implode('、', $state['departments'])) ?> ／ 送信した部署名：<?= html($input['department'] ?? '') ?></p>
   <?php endif ?>
   <form method="post" class="fields" action="/?page=domain-settings">
     <?php settingsFields($state, 'department') ?>
-    <div class="field"><label for="department">部署名（必須・100文字以内）</label><input id="department" name="department" value="<?= html($input['department'] ?? '') ?>" required maxlength="100"></div>
-    <label><input type="checkbox" name="confirm" value="1" required> 所属と権限を付けずに追加します</label>
-    <button>部署を追加</button>
+    <div class="field">
+      <label for="department">部署名（必須・100文字以内）</label>
+      <input id="department" name="department" value="<?= html($input['department'] ?? '') ?>" required maxlength="100"
+        <?php if ($error?->field === 'department'): ?>aria-invalid="true" aria-describedby="error-department"<?php endif ?>>
+      <?php if ($error?->field === 'department'): ?><strong class="invalid" id="error-department"><?= html($error->getMessage()) ?></strong><?php endif ?>
+    </div>
+    <label><input type="checkbox" name="confirm" value="1" required> 所属と権限を付けずに追加します（必須）</label>
+    <div class="actions"><button>部署を追加</button></div>
   </form>
 </details>
 <?php foreach (DOMAIN_NAMES as $code => $name): ?>
-  <h2><?= html($name) ?>管理</h2>
+<section class="settings-domain">
+  <h2 id="settings-<?= html($code) ?>" tabindex="-1"><?= html($name) ?>管理</h2>
   <?php $templateRetry = $retry === 'template' && ($input['domain'] ?? '') === $code ?>
-  <details class="defaults"<?= $templateRetry ? ' open' : '' ?>>
-    <summary>標準設定の差分を確認（<?= isset($state['applications'][$code]) ? '適用済みの版 ' . html($state['applications'][$code]) : '未適用' ?>）</summary>
+  <details class="settings-panel"<?= $templateRetry ? ' open' : '' ?>>
+    <summary<?= $templateRetry ? ' id="settings-comparison"' : '' ?>><?= html($name) ?>の標準設定の差分を確認（<?= isset($state['applications'][$code]) ? '適用済みの版 ' . html($state['applications'][$code]) : '未適用' ?>）</summary>
     <p>共通と<?= html($name) ?>管理の不足分だけを追加します。既存の名称・順序・無効状態・移設の設定は維持します。</p>
     <form method="post" class="fields" action="/?page=domain-settings">
       <?php settingsFields($state, 'template', $code) ?>
       <?php foreach (['common', $code] as $part): ?>
-        <h3><?= $part === 'common' ? '共通' : html($name) ?> ／ 配布版 <?= html($state['templates'][$part]['version']) ?></h3>
-        <ul>
+        <h3><?= $part === 'common' ? '共通' : html($name) ?> ／ 配布版 <?= html($state['templates'][$part]['version']) ?>
+          ／ 追加候補 <?= html(array_count_values(array_column($state['preview'][$part], 'state'))['追加'] ?? 0) ?>件</h3>
+        <ul class="settings-diff">
           <?php foreach ($state['preview'][$part] as $key => $item):
             $field = 'add_' . bin2hex($key);
             $selected = ($input[$field] ?? '') === '1';
@@ -89,39 +108,53 @@ function settingsFields(array $state, string $action, string $domain = '', int $
           <?php endforeach ?>
         </ul>
       <?php endforeach ?>
-      <label><input type="checkbox" name="confirm" value="1" required> 差分を確認しました。職員への権限付与は別に行います</label>
-      <button><?= html($name) ?>の標準設定を適用</button>
+      <label><input type="checkbox" name="confirm" value="1" required> 差分を確認しました。職員への権限付与は別に行います（必須）</label>
+      <div class="actions"><button><?= html($name) ?>の標準設定を適用</button></div>
     </form>
   </details>
-  <?php if (!isset($state['applications'][$code])) continue ?>
+  <?php if (isset($state['applications'][$code])): ?>
   <p>無効にしても過去の記録は残ります。台帳を無効にすると、その領域の業務機能も利用できません。部署では自治体の制限を解除できません。</p>
   <?php foreach ([0 => '自治体全体'] + $state['departments'] as $unit => $unitName): ?>
     <?php $reopen = in_array($retry, ['feature', 'role'], true) && ($input['domain'] ?? '') === $code && ($input['department_id'] ?? '') === (string) $unit ?>
-    <details class="defaults"<?= $reopen ? ' open' : '' ?>>
-      <summary><?= html($unitName) ?> ／ <?= html($name) ?>の機能<?= $unit ? 'と職員の権限' : '' ?></summary>
+    <?php $enabled = $v['enabled'][$code][$unit] ?>
+    <details class="settings-panel"<?= $reopen ? ' open' : '' ?>>
+      <summary><?= $unit ? '部署：' : '' ?><?= html($unitName) ?> ／ <?= html($name) ?>の機能<?= $unit ? 'と職員の権限' : '' ?>
+        <span>有効 <?= count(array_filter($enabled)) ?> / <?= count($enabled) ?></span>
+      </summary>
+      <h3><?= html($name) ?>管理 ／ <?= html($unitName) ?>の機能</h3>
       <?php foreach (DOMAIN_FEATURES[$code] as $feature => $title):
         $limited = isset($state['limits'][$code][$unit][$feature]);
+        $blocked = $unit && !$v['enabled'][$code][0][$feature];
+        $featureRetry = $reopen && $retry === 'feature' && ($input['feature'] ?? '') === $feature;
+        $cannotRetry = $featureRetry && ($input['enabled'] ?? '') !== ($limited ? '1' : '0');
         ?>
-        <?php $featureRetry = $reopen && $retry === 'feature' && ($input['feature'] ?? '') === $feature ?>
+        <div class="settings-feature">
+          <strong><?= html($title) ?></strong>
+          <span><?= $enabled[$feature] ? '有効' : '無効' ?></span>
+          <span>
+            <?= $unit ? '自治体：' . ($blocked ? '無効' : '有効') . ' ／ 部署' : '自治体' ?>：<?= $limited ? '停止' : '制限なし' ?>
+            <?php if ($feature !== 'ledger' && !$enabled['ledger']): ?>（台帳停止中）<?php endif ?>
+          </span>
         <?php if ($featureRetry): ?>
-          <p><?= html($title) ?> ／ 現在の設定：<?= $limited ? '停止' : '制限なし' ?> ／ 送信内容：<?= ['0' => '停止', '1' => '制限を解除'][$input['enabled'] ?? ''] ?? '未指定' ?></p>
-          <?php if (($input['enabled'] ?? '') !== ($limited ? '1' : '0')): ?>
-            <p>現在の設定では同じ変更を再送できません。別の変更をする場合は設定を開き直してください。</p>
-            <?php continue ?>
-          <?php endif ?>
+          <p class="info" id="settings-comparison" tabindex="-1"><?= html($title) ?> ／ 現在の設定：<?= $limited ? '停止' : '制限なし' ?> ／ 送信内容：<?= ['0' => '停止', '1' => '制限を解除'][$input['enabled'] ?? ''] ?? '未指定' ?></p>
         <?php endif ?>
-        <?php if (!$unit && !$limited && $feature === 'ledger' && $v['lastDomain'][$code]): ?>
-          <p><?= html($title) ?>は有効です。自治体で最後の利用領域は無効にできません。</p>
-        <?php elseif ($unit && !$v['enabled'][$code][0][$feature]): ?>
-          <p><?= html($title) ?>は自治体で無効です。部署の設定は維持します。</p>
+        <?php if ($cannotRetry): ?>
+          <p>現在の設定では同じ変更を再送できません。別の変更をする場合は設定を開き直してください。</p>
+        <?php elseif (!$unit && !$limited && $feature === 'ledger' && $v['lastDomain'][$code]): ?>
+          <p>自治体で最後の利用領域は無効にできません。</p>
+        <?php elseif ($blocked): ?>
+          <p>自治体で無効のため、部署の設定は維持します。</p>
         <?php else: ?>
           <details class="feature"<?= $featureRetry ? ' open' : '' ?>>
-            <summary><?= html($title) ?>（現在<?= $v['enabled'][$code][$unit][$feature] ? '有効' : '無効' ?>）を変更</summary>
+            <summary aria-label="<?= html("$name ／ $unitName ／ $title") ?>を<?= $limited ? '制限解除' : '停止' ?>"><?= $limited ? '制限解除' : '停止' ?></summary>
             <form method="post" class="fields" action="/?page=domain-settings">
               <?php settingsFields($state, 'feature', $code, $unit) ?>
               <input type="hidden" name="feature" value="<?= html($feature) ?>">
               <input type="hidden" name="enabled" value="<?= $limited ? '1' : '0' ?>">
-              <p><?= html($unitName) ?> ／ <?= html($title) ?>を<?= $limited ? '上位設定に従って再開します。' : '停止します。記録は削除せず、表示・保存・再送を停止します。' ?></p>
+              <strong><?= html($name) ?>管理 ／ <?= $unit ? 'この部署のみ' : 'すべての部署' ?></strong>
+              <p><?= html($unitName) ?> ／ <?= html($title) ?>を<?= $limited ? '制限解除します。ほかの制限は残ります。' : '停止します。記録は削除せず、表示・保存・再送を停止します。' ?></p>
+              <?php if ($feature === 'ledger' && !$limited): ?><p>この領域の業務機能もすべて停止します。</p><?php endif ?>
+              <?php if ($feature !== 'ledger' && !$enabled['ledger']): ?><p>台帳の停止中は利用できません。この変更は台帳の再開後に反映されます。</p><?php endif ?>
               <?php if (!$limited): ?>
                 <?php $impact = $state['impact'][$code][$unit][$feature] ?? [] ?>
                 <p>影響件数（閲覧可能な範囲のみ）
@@ -129,31 +162,30 @@ function settingsFields(array $state, string $action, string $domain = '', int $
                   <?php foreach ($impact as $kind => $count): ?><?= html($kind) ?> <?= html($count) ?>件　<?php endforeach ?>
                 </p>
               <?php endif ?>
-              <label><input type="checkbox" name="confirm" value="1" required> 変更対象と影響を確認しました</label>
+              <label><input type="checkbox" name="confirm" value="1" required> 変更対象と影響を確認しました（必須）</label>
               <div class="actions"><button><?= $limited ? '制限を解除' : '無効にする' ?></button></div>
             </form>
           </details>
         <?php endif ?>
+        </div>
       <?php endforeach ?>
       <?php if ($unit): ?>
+      <h3><?= html($name) ?>管理 ／ <?= html($unitName) ?>の職員別権限</h3>
+      <p>この部署で有効な機能だけが対象です。兼務先の権限は変わりません。</p>
+      <?php if (!$state['users']): ?><p>変更できる職員はいません。</p><?php endif ?>
       <?php foreach ($state['users'] as $uid => $login):
         $current = $state['roles'][$code][$unit][$uid] ?? 'none';
         $suffix = "$code-$unit-$uid";
         $values = $reopen && $retry === 'role' && ($input['user_id'] ?? '') === (string) $uid ? $input : [];
         ?>
         <details<?= $values ? ' open' : '' ?>>
-          <summary><?= html($login) ?> ／ <?= html($roleLabels[$current]) ?></summary>
+          <summary><?= html($login) ?> ／ <?= html($roleLabels[$current]) ?><?= !$enabled['ledger'] ? '（台帳停止中）' : '' ?>を変更</summary>
           <form method="post" class="fields" action="/?page=domain-settings">
             <?php settingsFields($state, 'role', $code, $unit) ?>
             <input type="hidden" name="user_id" value="<?= html($uid) ?>">
             <?php if ($values): ?>
-              <p>現在の権限：<?= html($roleLabels[$current]) ?> ／ 送信した権限：<?= html($roleLabels[$values['role'] ?? ''] ?? '未選択') ?></p>
+              <p class="info" id="settings-comparison" tabindex="-1"><?= html("$name ／ $unitName ／ $login") ?><br>現在の権限：<?= html($roleLabels[$current]) ?> ／ 送信した権限：<?= html($roleLabels[$values['role'] ?? ''] ?? '未選択') ?></p>
               <?php if (($values['role'] ?? '') === $current): ?><p>送信した権限は既に設定されています。別の変更が必要な場合だけ選び直してください。</p><?php endif ?>
-            <?php endif ?>
-            <?php if ($current !== 'none'): ?>
-              <?php foreach ($state['grants'][$code][$unit][$uid] ?? [] as $action => $grant): ?>
-                <?php if ($grant['allowed']): ?><p><?= $current === 'viewer' ? '閲覧権限を変更すると' : '編集を外すと' ?><?= html(EQUIPMENT_GRANTS[$action]['label']) ?>が失効します。</p><?php endif ?>
-              <?php endforeach ?>
             <?php endif ?>
             <div class="field">
               <label for="role-<?= html($suffix) ?>">変更後の権限（必須）</label>
@@ -176,13 +208,23 @@ function settingsFields(array $state, string $action, string $domain = '', int $
                 <?php if ($invalid): ?><strong class="invalid" id="error-<?= html($control) ?>"><?= html($error->getMessage()) ?></strong><?php endif ?>
               </div>
             <?php endforeach ?>
+            <?php if ($current !== 'none'): ?>
+              <?php foreach ($state['grants'][$code][$unit][$uid] ?? [] as $action => $grant): ?>
+                <?php if ($grant['allowed']): ?><p class="alert"><?= $current === 'viewer' ? '閲覧権限を変更すると' : '編集を外すと' ?><?= html(EQUIPMENT_GRANTS[$action]['label']) ?>が失効します。</p><?php endif ?>
+              <?php endforeach ?>
+              <?php foreach ($state['revocations'][$code][$unit][$uid] ?? [] as $grant): ?>
+                <p class="alert">編集を外すと<?php if (isset($grant['operation'])): ?>台帳ID <?= html($grant['facility_id']) ?>・<?= html($grant['fiscal_year']) ?>年度の<?= html(GRANT_OPERATIONS[$grant['operation']]) ?><?php else: ?>写真・図面の削除・復元権限<?php endif ?>が失効します。</p>
+              <?php endforeach ?>
+            <?php endif ?>
             <label><input type="checkbox" name="confirm" value="1" required>
-              <?= html($login) ?> の所属と <?= html($unitName) ?> ／ <?= html($name) ?>の権限と変更の影響を確認しました。</label>
-            <button>権限を変更</button>
+              <?= html($login) ?> の所属と <?= html($unitName) ?> ／ <?= html($name) ?>の権限と変更の影響を確認しました（必須）。</label>
+            <div class="actions"><button>権限を変更</button></div>
           </form>
         </details>
       <?php endforeach ?>
       <?php endif ?>
     </details>
   <?php endforeach ?>
+  <?php endif ?>
+</section>
 <?php endforeach ?>

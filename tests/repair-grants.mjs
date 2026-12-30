@@ -67,7 +67,13 @@ try {
   check(sql(`SELECT count(*) FROM audit_events WHERE action='utility.grant'
     AND json_extract(details,'$.operation')='utility_confirm' AND json_extract(details,'$.reason')='架空確認'`) === '2',
     '光熱費の付与と解除を監査')
+  const previous = (await admin('domain-settings')).body
   check((await admin(settings, await grant('utility_confirm'))).status === 303, '光熱費の資格を再付与')
+  const conflict = await admin('domain-settings', { action: 'role', domain: 'park', user_id: '2', department_id: '1',
+    role: 'viewer', end_condition: '異動', reason: '職務変更', confirm: '1', revision: hidden(previous, 'revision'), csrf: hidden(previous, 'csrf') })
+  check(conflict.status === 409 && conflict.body.includes('台帳ID 1・2000年度の光熱費の原資料確認が失効します')
+    && conflict.body.includes('台帳ID 1・2000年度の修繕履歴の訂正が失効します')
+    && sql('SELECT count(*) FROM utility_confirmation_grants') === '1', '確認後に付与された資格を失効させず、再確認時に対象を表示')
   const state = (await admin('domain-settings')).body
   const result = await admin('domain-settings', { action: 'role', domain: 'park', user_id: '2', department_id: '1',
     role: 'viewer', end_condition: '異動', reason: '職務変更', confirm: '1', revision: hidden(state, 'revision'), csrf: hidden(state, 'csrf') })
