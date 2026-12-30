@@ -90,6 +90,10 @@ try {
   const change = { ...credentials(fields), department_id: '1', id: '3', expected_version: '1', field_3: '', state_3: 'unknown', revision_3: '1',
     field_6: '1', revision_6: '2', type_master_id: '1' }
   const stale = { ...change, ...credentials(await second(edit)), field_3: '1', state_3: 'entered' }
+  const unchanged = await post({ ...change, field_3: '0', state_3: 'entered' })
+  check(unchanged.status === 422 && unchanged.error === 'VALIDATION_ERROR' && unchanged.body.includes('変更する内容を入力')
+    && !unchanged.body.includes('role="status">未保存') && !unchanged.body.includes('data-retained-input'),
+  '保存済みと同じ値では未保存表示と離脱警告を出さない')
   check((await post({ ...change, field_6: '2' })).status === 422 && (await post({ ...change, state_2: 'clear', revision_2: '1' })).status === 422,
     '別の無効選択肢と必須消去を拒否')
   check((await post({ ...change, revision_6: '1' })).status === 409 && audited(6, 1, 2, 'facility')
@@ -101,7 +105,7 @@ try {
   const conflict = await second('fields', stale)
   check(conflict.error === 'VERSION_CONFLICT' && conflict.body.includes('不明') && conflict.body.includes('あなたの入力')
     && sql("SELECT COUNT(*) FROM audit_events WHERE action='fields.conflict'") === '1', '競合と監査')
-  check(/<th scope="row">\s*<a href="#field_3">基数<\/a>[^<]*<\/th>\s*<td>不明<\/td><td>1<\/td>/.test(conflict.body)
+  check(/<th scope="row">\s*<a [^>]*href="#field_3">基数<\/a>[^<]*<\/th>\s*<td>不明<\/td><td>1<\/td>/.test(conflict.body)
     && conflict.body.includes('id="reviewed" required'), '項目単位で保存済みと入力値を並べ、該当欄と再確認に誘導')
   const none = { ...credentials(await request(edit)), department_id: '1', id: '3', expected_version: '2', field_3: '', state_3: 'none', revision_3: '1' }
   check((await post(none)).status === 303 && sql('SELECT value_state FROM custom_field_values WHERE field_id=3') === 'none', 'なしを区別')
@@ -174,7 +178,8 @@ try {
   check(busy.status === 503 && busy.body.includes('是正待ち') && hidden(busy.body, 'key') === pending.key, 'ロック時は入力と元のキーを保持')
   sql('UPDATE memberships SET active=0 WHERE user_id=2')
   const denied = await second('fields', stale)
-  check(denied.status === 404 && !denied.body.includes('是正待ち') && !denied.body.includes('中央'), '編集開始後の失効で最新値を返さない')
+  check(denied.status === 404 && !denied.body.includes('是正待ち') && !denied.body.includes('中央')
+    && denied.body.includes('data-retained-input'), '編集開始後の失効で最新値を返さず、送信控えの離脱を警告')
   check(sql("SELECT count(*) FROM audit_events WHERE action='fields.denied' AND user_id=2 AND target_id=3") === '1'
     && sql("SELECT count(*) FROM audit_events WHERE action='fields.conflict' AND target_id=1 AND details LIKE '%DELETED_CONFLICT%'") === '1',
   '権限失効と撤去済みの拒否も値を残さず監査')

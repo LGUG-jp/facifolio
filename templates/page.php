@@ -205,11 +205,12 @@ function renderPage(string $page, array $v): void
         <a class="button add" data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a>
       <?php endif ?>
       <?php if ($ledgerForm): ?>
-        <span class="unsaved" role="status"<?= ($error?->status === 422 || $error?->reason === 'VERSION_CONFLICT') ? '' : ' hidden' ?>>未保存</span>
+        <span class="unsaved" role="status"<?= (($error?->status === 422 && !$error->unchanged) || $error?->reason === 'VERSION_CONFLICT') ? '' : ' hidden' ?>>未保存</span>
       <?php endif ?>
     </div>
     <?php if ($error !== null): ?>
-      <div class="alert" role="alert" tabindex="-1" autofocus>
+      <div class="alert" role="alert" tabindex="-1" autofocus<?= (($ledgerForm && !$error->unchanged)
+        || ($page === 'error' && (isset($v['submittedName']) || !empty($v['submitted']) || isset($v['retry'])))) ? ' data-retained-input' : '' ?>>
         <?php if ($error->field !== '' && $page !== 'error'): ?>
           <a href="#<?= html($error->field) ?>"><?= html($error->getMessage()) ?></a>
         <?php else: ?>

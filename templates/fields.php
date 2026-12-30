@@ -30,7 +30,7 @@ if ($equipment) $hidden['equipment_id'] = $row['id'];
 <?php if ($conflict && !$equipment): ?>
   <section class="comparison" aria-label="現在の版と送信内容">
     <table>
-      <thead><tr><th>項目</th><th>保存済み（版 <?= html($row['version']) ?>）</th><th>あなたの入力</th></tr></thead>
+      <thead><tr><th scope="col">項目</th><th scope="col">保存済み（版 <?= html($row['version']) ?>）</th><th scope="col">あなたの入力</th></tr></thead>
       <tbody>
         <?php foreach ($fieldForm['choices'] as $key => $items): ?>
           <?php if (!$items && ($input[$key] ?? $row[$key] ?? '') === '') continue ?>
@@ -59,11 +59,7 @@ if ($equipment) $hidden['equipment_id'] = $row['id'];
           ?>
           <tr>
             <th scope="row">
-              <?php if ($d['target_type_id'] === null || (string) $d['target_type_id'] === (string) ($input['type_master_id'] ?? $row['type_master_id'])): ?>
-                <a href="#field_<?= html($id) ?>"><?= html($d['label']) ?></a>
-              <?php else: ?>
-                <?= html($d['label']) ?>
-              <?php endif ?>
+              <a data-field="field_<?= html($id) ?>" href="#field_<?= html($id) ?>"><?= html($d['label']) ?></a>
               （項目ID <?= html($id) ?>）
             </th>
             <td><?= html($saved) ?></td><td><?= html($submitted) ?></td>

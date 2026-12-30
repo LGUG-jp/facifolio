@@ -14,9 +14,10 @@ if (document.querySelector('.ledger-form')) {
     }
   })
   window.addEventListener('beforeunload', event => {
-    const form = document.querySelector('.ledger-form form.fields')
-    if (!form || form.dataset.saved || form.dataset.discard) return
-    if (pendingSaves.has(form) || document.querySelector('.unsaved:not([hidden]), .ledger-form > .alert[role=alert]:not([hidden])')) {
+    // 権限失効時は入力控えのみ、読取不能時は再送フォームだけが残る。
+    const form = document.querySelector('main form.fields')
+    if (form?.dataset.saved || form?.dataset.discard) return
+    if (pendingSaves.has(form) || document.querySelector('.unsaved:not([hidden]), [data-retained-input]')) {
       event.preventDefault()
       event.returnValue = true
     }

@@ -24,7 +24,7 @@ $target = $v['original'] ?? $edit;
   ?>
   <section class="comparison" aria-label="現在の版と入力の比較">
     <table>
-      <thead><tr><th>項目</th><th>保存済み（版 <?= html($latest['version']) ?>）</th><th>あなたの入力</th></tr></thead>
+      <thead><tr><th scope="col">項目</th><th scope="col">保存済み（版 <?= html($latest['version']) ?>）</th><th scope="col">あなたの入力</th></tr></thead>
       <tbody>
         <?php foreach ($labels as $key => $label): ?>
           <?php if ($key !== 'name' && (string) ($latest[$key] ?? '') === (string) ($edit[$key] ?? '')) continue ?>

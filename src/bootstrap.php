@@ -40,6 +40,7 @@ final class HttpError extends RuntimeException
     public readonly string $field = '',
     public readonly ?string $reason = null,
     public readonly ?array $latest = null,
+    public readonly bool $unchanged = false,
   ) {
     parent::__construct($message);
   }
