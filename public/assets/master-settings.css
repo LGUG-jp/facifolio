@@ -1,0 +1,76 @@
+main.sheet:has(.master-kinds) {
+  width: calc(100% - 2 * var(--gutter));
+  padding: var(--ff-space-4);
+}
+.master-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ff-space-1);
+  border-bottom: var(--line);
+}
+.master-kinds a {
+  padding: var(--ff-space-2) var(--ff-space-3);
+  border-bottom: 3px solid transparent;
+}
+.master-kinds [aria-current], .master-row:has([aria-current]) {
+  background: var(--ff-tint);
+  border-color: var(--ff-accent);
+  color: var(--ff-accent);
+  font-weight: bold;
+}
+.master-columns {
+  display: grid;
+  gap: var(--ff-space-5);
+  align-items: start;
+}
+.master-list, .master-content {
+  overflow: auto;
+  scroll-padding: var(--ff-space-2);
+}
+.master-list {
+  max-height: 40vh;
+  border: var(--line);
+  border-radius: var(--ff-radius);
+}
+.master-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: var(--ff-space-2);
+  padding: var(--ff-space-1) var(--ff-space-3);
+  border-inline-start: 3px solid transparent;
+  font-size: var(--ff-sm);
+}
+.master-row + .master-row { border-top: var(--line); }
+.master-row small, .master-row small + a { grid-column: 1 / -1; }
+.master-row span, .master-columns .defaults span { margin-inline-end: var(--ff-space-2); }
+.master-form { align-items: start; }
+.master-form :is(input, select, textarea) { width: 100%; }
+.master-form :is(h2, .actions, .field:has(#name, textarea)) { grid-column: 1 / -1; }
+.master-comparison {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: var(--ff-paper);
+  font-size: var(--ff-sm);
+}
+.master-comparison :is(th, td) {
+  padding: var(--ff-space-1) var(--ff-space-2);
+  border-bottom: var(--line);
+  text-align: start;
+}
+.master-comparison th { width: 24%; background: var(--ff-mist); }
+.master-comparison thead th:not(:first-child) { width: 38%; }
+.master-difference td:last-child { background: var(--ff-tint); font-weight: bold; }
+dialog.sheet.master-confirm:modal {
+  width: min(54rem, 100% - 2 * var(--gutter));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: 92dvh;
+}
+.master-content { padding-block-end: var(--ff-space-3); }
+.master-content :is(dt, dd) { padding: var(--ff-space-1) var(--ff-space-2); }
+@media (min-width: 68rem) {
+  .master-columns:has(.master-form) { grid-template-columns: 2fr 3fr; }
+  .master-list { max-height: 70vh; }
+  .master-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

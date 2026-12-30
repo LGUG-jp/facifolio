@@ -133,6 +133,7 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'equipment-batch'): ?><script src="/assets/equipment-batch.js" defer></script><?php endif ?>
   <?php if ($page === 'utility-batch'): ?><script src="/assets/utility-batch.js" defer></script><?php endif ?>
   <?php if ($page === 'utility-summary'): ?><link rel="stylesheet" href="/assets/utility-summary.css"><?php endif ?>
+  <?php if ($page === 'master-settings'): ?><link rel="stylesheet" href="/assets/master-settings.css"><?php endif ?>
   <?php if (in_array($page, ['new', 'equipment', 'fields'], true)): ?><script src="/assets/fields.js" defer></script><?php endif ?>
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
   <?php if ($page === 'attachments'): ?><link rel="stylesheet" href="/assets/attachments.css"><?php endif ?>

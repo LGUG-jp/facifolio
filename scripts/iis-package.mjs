@@ -33,6 +33,7 @@ const sources = [
   'src/utility-records.php', 'migrations/0019_utility_records.sql',
   'src/utility-batch.php', 'templates/utility-batch.php', 'public/assets/utility-batch.js', 'migrations/0020_utility_batches.sql',
   'src/utility-summary.php', 'templates/utility-summary.php', 'public/assets/utility-summary.css',
+  'public/assets/master-settings.css',
   'templates/master-settings.php', 'templates/fields.php', 'templates/fields-form.php',
   'templates/fields-detail.php', 'templates/field-history.php', 'templates/sharing.php',
   'templates/inspection-coverage.php',
