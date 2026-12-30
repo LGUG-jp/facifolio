@@ -1,7 +1,7 @@
 // 登録成功後は再読込するため、他の検針日や新規契約の扱いを送信前に確かめる。
 const contractForms = [...document.querySelectorAll('form[data-utility]:not([data-billing])')]
 function changed(form) {
-  return [...form.querySelectorAll('input:not([type=hidden])')].some(input => input.value !== input.defaultValue)
+  return [...form.querySelectorAll('input:not([type=hidden])')].some(input => input.validity.badInput || input.value !== input.defaultValue)
 }
 for (const form of contractForms) {
   form.addEventListener('submit', event => {

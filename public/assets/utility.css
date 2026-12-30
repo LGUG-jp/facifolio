@@ -19,7 +19,7 @@
 .utility-editor .fields { align-items: end; }
 .utility-editor form > :not(.field), .utility-editor .field:has(#usage_state, #manager) { grid-column: 1 / -1; }
 .utility-editor form > button { justify-self: end; }
-@media (min-width: 60rem) {
+@media (width > 64rem) {
   .utility-layout:has(.utility-editor) { grid-template-columns: 1fr 1fr; }
   .utility-editor form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .utility-layout:has(.utility-editor) .contract-list { max-height: 72dvh; overflow: auto; padding: var(--ff-space-1); }
