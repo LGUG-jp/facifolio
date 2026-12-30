@@ -46,6 +46,8 @@ function csvSelection(text, row, column, create) {
   let start = 0
   let quoted = false
   for (let i = 0; i <= text.length; i++) {
+    // 列数の不一致など列を特定できない場合、先頭セルを上書きさせない。
+    if (!column && line === row) return [start, start]
     const char = text[i]
     if (char === '"') quoted = !quoted
     const newline = char === '\n' && (!create || !quoted)
@@ -79,7 +81,7 @@ function csvCorrections(input, alert) {
     const row = Number(match[1])
     const rest = alert.textContent.slice(match.index + match[0].length)
     const index = headers.findIndex(header => rest.startsWith(header + '」：'))
-    const column = Number(match[2]) || index + 1 || 1
+    const column = Number(match[2]) || index + 1
     const link = document.createElement('a')
     link.href = '#csv'
     link.textContent = row + '行目' + (index >= 0 || match[2] ? '・' + column + '列目' : '') + 'を修正'

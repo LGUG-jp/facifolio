@@ -37,6 +37,8 @@ async function localFile() {
   check(quoted.slice(...context.csvSelection(quoted, 2, 2, true)) === 'abc'
     && quoted.slice(...context.csvSelection(quoted, 3, 1, true)) === '同名', '新規登録で引用内のカンマ・改行・引用符を飛ばして対象セルへ移動')
   check(csv.slice(...context.csvSelection(csv, 2, 6, false)) === '0', '更新で引用内のカンマ・引用符の次のセルへ移動')
+  const [start, end] = context.csvSelection(quoted, 3, 0, true)
+  check(start === end && quoted.slice(start) === '同名,4', '対象列不明なら先頭セルを選択せず行頭に移動')
   editor.value = '公'.repeat(87381) + '12'
   editor.change()
   check(editor.error.includes('256 KiB') && editor.value.endsWith('12'), '容量超過を送信前に知らせ入力を保持')
