@@ -113,6 +113,10 @@ function renderPage(string $page, array $v): void
   <?php endif ?>
   <link rel="stylesheet" href="/assets/tokens.css">
   <link rel="stylesheet" href="/assets/controls.css">
+  <?php if ($page === 'sharing'): ?>
+    <link rel="stylesheet" href="/assets/sharing.css">
+    <script src="/assets/sharing.js" defer></script>
+  <?php endif ?>
   <?php if ($page === 'history'): ?><link rel="stylesheet" href="/assets/history.css"><?php endif ?>
   <link rel="stylesheet" href="/assets/app.css">
   <?php if ($ledgerForm): ?><link rel="stylesheet" href="/assets/ledger-form.css"><?php endif ?>

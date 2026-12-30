@@ -1,0 +1,40 @@
+main.sheet:has(.sharing), dialog.sheet.share-diff:modal {
+  width: min(84rem, 100% - 2 * var(--gutter));
+  padding: var(--ff-space-4);
+}
+.sharing {
+  display: grid;
+  gap: var(--ff-space-3);
+  margin-top: var(--ff-space-3);
+}
+.sharing > p { grid-column: 1 / -1; }
+.sharing > form {
+  min-width: 0;
+  align-self: start;
+  padding: var(--ff-space-4);
+  border: var(--line);
+  border-radius: var(--ff-panel-radius);
+}
+@media (min-width: 70rem) {
+  .sharing { grid-template-columns: 2fr 3fr; }
+}
+.share-list {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  max-height: 42dvh;
+  scroll-padding-block: var(--ff-space-2);
+  border: var(--line);
+}
+.share-list > .choice { padding-inline: var(--ff-space-3); border-bottom: var(--line); }
+.share-list small { display: block; color: var(--ff-secondary); font-size: var(--ff-label); }
+.share-diff .share-list { max-height: 50dvh; scroll-padding-top: var(--ff-row); }
+.share-diff table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.share-diff :is(td, th) {
+  text-align: left;
+  vertical-align: top;
+  padding: var(--ff-space-2);
+  border-bottom: var(--line);
+}
+.share-diff thead th { position: sticky; top: 0; background: var(--ff-mist); z-index: 1; }
+.share-list :is(tr, .choice):has(:checked) { background: var(--ff-tint); }
+:is(.sharing, .share-diff) output { margin-right: auto; font-weight: bold; }

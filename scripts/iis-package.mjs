@@ -30,6 +30,7 @@ const sources = [
   'migrations/0001_auth.sql', 'migrations/0002_parks.sql', 'migrations/0003_equipment.sql',
   'migrations/0004_equipment_types.sql', 'public/assets/equipment-type.js',
   'migrations/0006_master_fields.sql', 'public/assets/fields.js',
+  'public/assets/sharing.css', 'public/assets/sharing.js',
   'src/masters.php', 'src/master-settings.php', 'src/fields.php', 'src/sharing.php',
   'src/utility-month.php', 'src/utility-contracts.php', 'templates/utility.php', 'migrations/0017_utility_contracts.sql',
   'public/assets/utility.css', 'public/assets/utility.js',

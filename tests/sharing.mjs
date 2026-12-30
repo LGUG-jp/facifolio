@@ -104,6 +104,22 @@ try {
     '改名でも残る選択肢や項目の設定とファイルを比較')
   const collision = { ...data, items: [{ ...data.items[1], key: 'park.local.different' }] }
   check((await preview(collision)).body.includes('同名の別の設定'), '別IDの同名に割り当てない')
+  const areas = { ...data, items: [
+    { kind: 'area', key: 'common.local.east', name: '東地区', sort_order: 0, parent: null },
+    { kind: 'area', key: 'common.local.west', name: '西部', sort_order: 0, parent: null },
+    { kind: 'area', key: 'common.local.north', name: '北地区', sort_order: 0, parent: null },
+    { kind: 'area', key: 'common.local.child', name: '北一丁目', sort_order: 0, parent: 'common.local.north' },
+  ] }
+  const mixed = await preview(areas)
+  check(!mixed.body.includes('name="take_0"') && mixed.body.includes('変更しない') && mixed.body.includes('西地区')
+    && mixed.body.includes('西部') && mixed.body.includes('親地域 common.local.north'), '変更なし・改名・親子地域を比較')
+  const partial = { csrf, nonce: hidden(mixed.body, 'nonce'), take_2: 'on', take_3: 'on', action: 'apply' }
+  check((await to(page, { ...partial, action: 'revise' })).status === 200 && (await to(page, partial)).status === 409
+    && b.sql("SELECT count(*) FROM master_items WHERE category='area'") === '2', '取消後は未適用で再確認が必要')
+  partial.nonce = hidden((await preview(areas)).body, 'nonce')
+  check((await to(page, partial)).status === 303 && (await to(page)).body.includes('2 件の設定を取り込みました')
+    && b.sql("SELECT p.name FROM master_items c JOIN master_items p ON p.id=c.parent_id WHERE c.name='北一丁目'") === '北地区'
+    && b.sql("SELECT name FROM master_items WHERE template_key='common.local.west'") === '西地区', '選択した親子だけを追加し件数を通知')
   const rename = { action: 'apply', csrf, nonce: hidden((await preview(only)).body, 'nonce'), take_0: 'on' }
   b.sql('UPDATE users SET is_admin=0 WHERE id=1')
   check((await to(page, rename)).status === 403 && b.sql('SELECT name FROM master_items WHERE id=1') === '小公園', '確定時に再認可')
