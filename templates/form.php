@@ -47,19 +47,25 @@ $submit = match ($page) {
     <input type="hidden" name="key" value="<?= html($v['key']) ?>">
   <?php endif ?>
   <?php if ($page === 'setup'): ?>
-    <p>導入担当者が発行した一時認証情報を入力してください。確定するまでは自治体や職員を登録しません。</p>
+    <p>導入担当者が発行から<?= intdiv(AUTH_TOKEN_SECONDS, 60) ?>分以内に一時認証情報を入力してください。最後に確定するまで自治体や職員は登録されません。</p>
+    <?php if ($error?->status === 401): ?><p>期限切れの場合は一時認証情報を再発行してから開始してください。</p><?php endif ?>
   <?php elseif ($page === 'organization'): ?>
     <p>管理者と職員には別々のログイン名を指定します。管理者には台帳の権限を付与しません。</p>
   <?php elseif ($page === 'activate'): ?>
-    <p>本人に渡された初回認証情報を使って、ログイン用のパスワードを設定します。</p>
+    <p class="info">初めて利用する本人が、受け取ったログイン名と初回認証情報でパスワードを設定します。設定後は新しいパスワードでログインしてください。</p>
+    <p>初回認証情報は発行から<?= intdiv(AUTH_TOKEN_SECONDS, 60) ?>分以内に一度だけ使えます。期限が切れた場合は導入担当者に再発行を依頼してください。</p>
+    <?php if ($error): ?><p>初回認証情報とパスワードは安全のため再入力してください。</p><?php endif ?>
+  <?php elseif ($page === 'standard'): ?>
+    <p>職員「<?= html($input['staff']) ?>」が「<?= html($input['department']) ?>」で台帳を閲覧・登録・編集する領域を選んでください。</p>
   <?php elseif ($page === 'confirm'): ?>
     <dl>
       <dt>自治体名</dt><dd><?= html($input['municipality']) ?></dd>
       <dt>所管部署</dt><dd><?= html($input['department']) ?></dd>
+      <dt>利用領域</dt><dd><?= html($v['chosen']) ?></dd>
       <dt>管理者</dt><dd><?= html($input['admin']) ?>（台帳権限なし）</dd>
       <dt>職員</dt><dd><?= html($input['staff']) ?>（上記部署で<?= html($v['chosen']) ?>台帳を閲覧・登録・編集）</dd>
-      <dt>利用領域</dt><dd><?= html($v['chosen']) ?></dd>
     </dl>
+    <a href="/?page=organization">自治体と権限を修正する</a>
   <?php endif ?>
   <?php foreach ($fields as $name => $label):
     $choice = $name === 'grant';
@@ -108,25 +114,26 @@ $submit = match ($page) {
   <?php if ($page === 'standard' || $page === 'confirm'): ?>
     <section class="defaults">
       <h2><?= $page === 'standard' ? '選択できる標準設定' : '適用する標準設定' ?></h2>
-      <p>管理区分は共通です。詳細設定と既存台帳の移行は後から行えます。</p>
+      <?php if ($page === 'standard'): ?><p>以下は両領域の例です。次の画面で選んだ領域と共通の設定だけを確認できます。</p><?php endif ?>
+      <p>管理区分と作業種別は共通です。詳細設定と既存台帳の移行は後から行えます。</p>
       <?php foreach ($v['types'] as $group): ?><p><?= html($group) ?></p><?php endforeach ?>
     </section>
   <?php endif ?>
-  <?php if ($page === 'confirm'): ?><p>確定すると初期設定は閉じ、各自の初回認証情報を表示します。</p><?php endif ?>
+  <?php if ($page === 'confirm'): ?><p class="info">確定後は初期設定に戻れません。管理者と職員の初回認証情報を一度だけ表示します。本人に個別に渡す準備をしてください。</p><?php endif ?>
   <?php if ($page === 'new') require __DIR__ . '/ledger-attributes.php' ?>
   <?php if (isset($v['fieldForm'])): ?>
     <?php $fieldForm = $v['fieldForm']; require __DIR__ . '/fields-form.php' ?>
   <?php endif ?>
   <div class="actions">
-    <?php if ($page === 'standard'): ?><a href="/?page=organization">自治体と権限へ戻る</a>
-    <?php elseif ($page === 'confirm'): ?><a href="/?page=standard">標準設定へ戻る</a>
+    <?php if ($page === 'standard'): ?><a class="button secondary" href="/?page=organization">自治体と権限へ戻る</a>
+    <?php elseif ($page === 'confirm'): ?><a class="button secondary" href="/?page=standard">標準設定へ戻る</a>
     <?php elseif ($page === 'new'): ?>
       <details class="discard">
         <summary>元の<?= html($labelDomain) ?>台帳に戻る</summary>
         <p>新規登録の入力を破棄し、元の検索条件と<?= isset($v['back']['back_id']) ? '選択（台帳ID ' . html($v['back']['back_id']) . '）' : '一覧' ?>に戻ります。</p>
         <a href="<?= html($v['cancel']) ?>">キャンセルして戻る</a>
       </details>
-    <?php elseif ($page === 'activate'): ?><a href="/?page=login">ログインへ戻る</a>
+    <?php elseif ($page === 'activate'): ?><a class="button secondary" href="/?page=login">設定済みの方はログインへ</a>
     <?php endif ?>
     <button<?= $page === 'new' ? ' class="add"' : '' ?>><?= html($submit) ?></button>
   </div>
