@@ -47,6 +47,7 @@ const sources = [
   'public/assets/tokens.css', 'public/assets/controls.css',
   'public/assets/brand/FaciFolio-A5-dark.svg', 'public/assets/brand/FaciFolio-A5-light.svg', 'public/assets/brand/FaciFolio-A5-favicon.svg',
   'public/assets/brand/town.svg',
+  'public/assets/recovery.css',
   'public/assets/icons/ok.svg', 'public/assets/icons/error.svg', 'public/assets/icons/plus.svg', 'public/assets/icons/search.svg',
   'public/assets/icons/ui.svg',
   'public/assets/header.js', 'public/assets/ledger.js', 'public/assets/equipment.js', 'public/assets/equipment-entry.css',

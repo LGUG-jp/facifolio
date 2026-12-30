@@ -72,7 +72,10 @@ try {
   }
   const fresh = await staff(host, 'new')
   const registration = { name: 'ＡＢＣ はなみずき公園', department_id: '1', key: hidden(fresh.body, 'key'), csrf: csrf(fresh) }
-  check((await anonymous(host, 'new', registration)).status === 401, '未認証の登録')
+  const unauthenticated = await anonymous(host, 'new', registration)
+  check(unauthenticated.status === 401 && unauthenticated.body.includes('開始画面から認証し直す')
+    && !unauthenticated.body.includes(registration.name) && !unauthenticated.body.includes('同じ内容で再試行'),
+  '未認証で送信元を確認できなければ入力を返さず、再認証を案内')
   check((await staff(host, 'new', { ...registration, csrf: '' })).status === 403, '登録時の CSRF')
   check((await staff(host, 'new', { ...registration, department_id: '2' })).status === 403, '別所管への登録')
   sql('UPDATE auth_sessions SET last_seen_at=unixepoch()-1740 WHERE user_id=2')
@@ -91,6 +94,10 @@ try {
     && ['department_id', 'key'].every(k => hidden(exclusive.body, k) === registration[k])
     && hidden(exclusive.body, 'back_type') === '5' && exclusive.body.includes('name="back_show" value="recent"')
     && !exclusive.body.includes('公園課'), '初回読取不能でも同じ内容で再試行でき、所管名は開示しない')
+  check(/同じ内容で再試行[\s\S]*<h2>入力控え<\/h2>[\s\S]*入力した公園名/.test(exclusive.body),
+    '長い控えの前に再試行を提示')
+  check(exclusive.body.includes('href="/?page=parks&amp;department_id=1" target="_blank" rel="noopener"'),
+    '再試行の結果が不明な場合は、入力を残したまま登録先の一覧を確認できる')
   const invalid = await staff(host, 'parks&q=' + 'q'.repeat(101))
   check(invalid.status === 422 && !invalid.body.includes('（0件）') && !invalid.body.includes('該当する公園がありません'), '検索失敗を空結果と区別')
   sql(`CREATE TRIGGER audit_error BEFORE INSERT ON audit_events WHEN NEW.action='park.create'
@@ -152,7 +159,8 @@ try {
   check(!(await again(host, 'parks')).body.includes(registration.name), '他部署の一覧には表示しない')
   const revoked = await again(host, 'new', { ...registration, csrf: csrf(list), name: '<別の公園>' })
   check(revoked.status === 403 && revoked.body.includes('&lt;別の公園&gt;') && !revoked.body.includes('公園課')
-    && !revoked.body.includes('name="key"'), '権限失効後の送信値だけを保持')
+    && !revoked.body.includes('name="key"') && !revoked.body.includes('認証し直す')
+    && !revoked.body.includes('同じ内容で再試行'), '権限失効後の送信値だけを保持し再認証・再試行は促さない')
   check((await again(host, 'new', { ...registration, csrf: csrf(list) })).status === 403, '権限失効後の再送')
   sql('UPDATE memberships SET active=1 WHERE department_id=1')
   check((await again(host, 'parks&department_id=1&id=1')).status === 404
