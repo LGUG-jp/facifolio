@@ -15,6 +15,8 @@ if (confirmation) {
     if (revise.disabled || !event.submitter) return
     const body = new URLSearchParams(new FormData(form, event.submitter))
     busy.hidden = true
+    const choices = form.querySelector('[data-share-choices]')
+    if (choices) choices.inert = true
     const enabled = [...buttons].filter(button => !button.disabled)
     for (const button of enabled) button.disabled = true
     form.setAttribute('aria-busy', 'true')
@@ -42,6 +44,7 @@ if (confirmation) {
           form.removeAttribute('aria-busy')
           for (const button of enabled) button.disabled = false
           form.querySelector('[role="alert"][autofocus]')?.remove()
+          choices.replaceWith(reply.querySelector('[data-share-choices]'))
           form.prepend(selectionError)
           selectionError.focus()
           return
@@ -56,6 +59,8 @@ if (confirmation) {
       }
     } catch (error) {
       if (!(error instanceof TypeError) && error.name !== 'TimeoutError' && error.name !== 'AbortError') throw error
+    } finally {
+      if (choices) choices.inert = false
     }
     form.removeAttribute('aria-busy')
     const warning = confirmation.querySelector('#unknown')
