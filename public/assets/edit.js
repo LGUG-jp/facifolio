@@ -75,10 +75,25 @@ document.addEventListener('submit', async event => {
   event.preventDefault()
   const button = event.submitter ?? form.querySelector('button')
   if (!button || button.disabled) return
+  if (attachment && ['delete', 'restore'].includes(form.elements.action.value) && !pendingSaves.has(form)) {
+    const dialog = document.querySelector('#media-confirm')
+    const reason = form.elements.reason?.value
+    dialog.querySelector('#media-target').textContent = [
+      document.querySelector('#media-park').textContent,
+      form.closest('.media-item').querySelector('h3').textContent,
+      reason && `削除理由：${reason}`,
+    ].filter(Boolean).join('\n')
+    dialog.returnValue = ''
+    dialog.showModal()
+    await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }))
+    if (dialog.returnValue !== 'confirm') return
+  }
   if (inlineSave) {
     // 別の保存が未確定の間に画面遷移して、再送用の入力を失わない。
     const pending = [...document.querySelectorAll('form[data-utility], form[data-attachment]')].find(other => other !== form && pendingSaves.has(other))
     if (pending) {
+      const details = attachment && pending.closest('details')
+      if (details) details.open = true
       pending.querySelector('.alert:not([hidden])')?.focus()
       return
     }
@@ -91,9 +106,13 @@ document.addEventListener('submit', async event => {
     const field = form.elements.file
     const limit = Number((form.elements.attachment_kind?.selectedOptions[0] ?? field).dataset.limit)
     if (body.get('file').size > limit) {
-      field.setCustomValidity(`ファイルは ${limit.toLocaleString()} バイト以下にしてください。`)
-      field.reportValidity()
-      field.setCustomValidity('')
+      const alert = form.querySelector('.alert')
+      alert.id = `error-${field.id}`
+      alert.hidden = false
+      alert.textContent = `ファイルは ${limit.toLocaleString()} バイト以下にしてください。`
+      field.setAttribute('aria-invalid', 'true')
+      field.setAttribute('aria-describedby', alert.id)
+      field.focus()
       return
     }
   }
@@ -276,3 +295,11 @@ document.addEventListener('submit', async event => {
   button.textContent = '同じ内容で再送'
   button.disabled = false
 })
+
+// 確認処理が使えるまでは、通常の POST で削除・復元を確定させない。
+if (document.querySelector('#media-confirm')?.showModal) {
+  document.querySelector('#media-unavailable').hidden = true
+  for (const button of document.querySelectorAll('form[data-attachment] button[aria-haspopup="dialog"]')) {
+    button.disabled = false
+  }
+}
