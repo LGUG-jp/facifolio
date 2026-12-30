@@ -76,12 +76,32 @@ document.addEventListener('submit', async event => {
   const button = event.submitter ?? form.querySelector('button')
   if (!button || button.disabled) return
   if (inlineSave) {
-    // 別の保存が未確定の間に画面遷移して、再送用の入力を失わない。
+    // 別の保存が未確定なら、確認画面を開く前に再送先へ戻す。
     const pending = [...document.querySelectorAll('form[data-utility], form[data-attachment]')].find(other => other !== form && pendingSaves.has(other))
     if (pending) {
+      const details = attachment && pending.closest('details')
+      if (details) details.open = true
       pending.querySelector('.alert:not([hidden])')?.focus()
       return
     }
+  }
+  if (attachment && ['delete', 'restore'].includes(form.elements.action.value) && !pendingSaves.has(form)) {
+    const dialog = document.querySelector('#media-confirm')
+    const reason = form.elements.reason?.value
+    dialog.querySelector('#media-target').textContent = [
+      document.querySelector('#media-park').textContent,
+      form.closest('.media-item').querySelector('h3').textContent,
+      reason && `削除理由：${reason}`,
+    ].filter(Boolean).join('\n')
+    // close は遅れて届くので、Esc 直後に開き直した別の確認と混同しない。
+    const confirmation = dialog.querySelector('form')
+    const confirmed = await new Promise(resolve => {
+      dialog.oncancel = () => resolve(false)
+      confirmation.onsubmit = event => resolve(event.submitter?.value === 'confirm')
+      dialog.showModal()
+    })
+    dialog.oncancel = confirmation.onsubmit = null
+    if (!confirmed) return
   }
   // CSV の操作ボタンも name="action" のため、フォームの属性から送信先を読む。
   const destination = new URL(form.getAttribute('action'), document.baseURI)
@@ -91,9 +111,13 @@ document.addEventListener('submit', async event => {
     const field = form.elements.file
     const limit = Number((form.elements.attachment_kind?.selectedOptions[0] ?? field).dataset.limit)
     if (body.get('file').size > limit) {
-      field.setCustomValidity(`ファイルは ${limit.toLocaleString()} バイト以下にしてください。`)
-      field.reportValidity()
-      field.setCustomValidity('')
+      const alert = form.querySelector('.alert')
+      alert.id = `error-${field.id}`
+      alert.hidden = false
+      alert.textContent = `ファイルは ${limit.toLocaleString()} バイト以下にしてください。`
+      field.setAttribute('aria-invalid', 'true')
+      field.setAttribute('aria-describedby', alert.id)
+      field.focus()
       return
     }
   }
@@ -276,3 +300,11 @@ document.addEventListener('submit', async event => {
   button.textContent = '同じ内容で再送'
   button.disabled = false
 })
+
+// 確認処理が使えるまでは、通常の POST で削除・復元を確定させない。
+if (document.querySelector('#media-confirm')?.showModal) {
+  document.querySelector('#media-unavailable').hidden = true
+  for (const button of document.querySelectorAll('form[data-attachment] button[aria-haspopup="dialog"]')) {
+    button.disabled = false
+  }
+}

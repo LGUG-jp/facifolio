@@ -135,6 +135,7 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'utility-summary'): ?><link rel="stylesheet" href="/assets/utility-summary.css"><?php endif ?>
   <?php if (in_array($page, ['new', 'equipment', 'fields'], true)): ?><script src="/assets/fields.js" defer></script><?php endif ?>
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
+  <?php if ($page === 'attachments'): ?><link rel="stylesheet" href="/assets/attachments.css"><?php endif ?>
   <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv', 'utility', 'attachments'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
 <body class="ff-app<?= $page === 'login' ? ' sign-in' : '' ?>">

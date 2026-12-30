@@ -80,6 +80,8 @@ try {
     '同じ所管でも選択した公園の現行画像だけを台帳に表示')
   check((await request(page + '&layout=11-40-ledger-attachments')).body.includes('layout=11-40-ledger-attachments#detail'),
     '添付管理から写真・図面タブへ戻る')
+  check(gallery.includes(`#attachment-${id}"`) && list.body.includes(`id="attachment-${id}"`)
+    && list.body.includes('差し替える') && !list.body.includes('削除を確認'), '編集者は台帳から対象の差替えに進めるが削除はできない')
   const full = await request(original)
   const thumb = await request(thumbnail)
   check(full.status === 200 && full.headers.get('content-disposition').startsWith('attachment')
@@ -109,6 +111,9 @@ try {
   const otherCsrf = hidden((await other(page)).body, 'csrf')
   sql("UPDATE user_department_roles SET role='viewer' WHERE user_id=2")
   check((await other(original)).body.equals(png.bytes) && (await other(thumbnail)).body.equals(thumb.body), '閲覧者は両方を取得可能')
+  const viewed = (await other(page)).body
+  check(viewed.includes(png.name) && viewed.includes('file=original') && !viewed.includes('data-attachment')
+    && !viewed.includes('削除済みの添付'), '閲覧者に登録・変更フォームと削除済み一覧の導線を出さない')
   await post(403, { ...create('photo'), csrf: otherCsrf }, png, other)
   await post(403, { ...replace, csrf: otherCsrf }, jpg, other)
   for (const feature of ['attachment', 'ledger']) {

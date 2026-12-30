@@ -372,7 +372,8 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         <div id="panel-attachments">
           <div class="actions">
             <h2>写真・図面（<?= count($v['attachmentRows']) ?>件）</h2>
-            <a class="button secondary" href="<?= html('/?page=attachments' . $inspectionScope) ?>"><?= $v['canCreate'] && $selected['status'] !== 'retired' ? '添付を登録・管理' : '添付の詳細一覧' ?></a>
+            <?php $manage = $v['canCreate'] && $selected['status'] !== 'retired'; ?>
+            <a class="button secondary" href="<?= html('/?page=attachments' . $inspectionScope) ?>"><?= $manage ? '添付を登録・管理' : '添付の詳細一覧' ?></a>
           </div>
           <?php if (!$v['attachmentRows']): ?>
             <p class="empty">この公園には写真・図面が登録されていません。</p>
@@ -395,6 +396,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
                 <strong><?= html($title) ?></strong>
                 <span><?= html($file['original_filename']) ?></span>
                 <a data-original href="<?= html($base . '&file=original') ?>" aria-label="<?= html($title . 'の原本をダウンロード') ?>">原本をダウンロード</a>
+                <a data-register href="<?= html('/?page=attachments' . $inspectionScope . '#attachment-' . $file['id']) ?>"><?= $manage ? '管理' : '詳細' ?>（添付 ID <?= html($file['id']) ?>）</a>
               </li>
             <?php endforeach ?>
             </ul>

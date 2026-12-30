@@ -7,6 +7,7 @@ import { dirname, join, relative } from 'node:path'
 const sources = [
   'migrations/0018_park_attachments.sql', 'bin/attachment-maintenance.php', 'src/attachments.php',
   'src/attachment-files.php', 'src/attachment-settings.php', 'templates/attachments.php', 'templates/attachment-settings.php',
+  'public/assets/attachments.css',
   'migrations/0016_facility_import.sql',
   'migrations/0015_facility_report.sql',
   'migrations/0013_park_report.sql', 'src/park-report.php', 'templates/park-report.php',

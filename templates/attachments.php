@@ -16,8 +16,10 @@ $fields = static function (string $action, ?array $row = null) use ($state): voi
   <?php
 };
 ?>
-<p><?= html($park['department']) ?> ／ 公園 ID <?= html($park['id']) ?>：<strong><?= html($park['name']) ?></strong></p>
-<a href="<?= html('/?page=' . $state['detail']) ?>">公園台帳の詳細に戻る</a>
+<div class="media-bar">
+  <h2 id="media-park"><?= html($park['department']) ?> ／ 公園 ID <?= html($park['id']) ?>：<?= html($park['name']) ?></h2>
+  <a class="button secondary" href="<?= html('/?page=' . $state['detail']) ?>">公園台帳の詳細に戻る</a>
+</div>
 <?php if ($state['saved'] && $state['saved']['park'] === $park['id']): ?>
   <p class="success" role="status">添付 ID <?= html($state['saved']['id']) ?> の<?= html(['create' => '登録', 'replace' => '差替え', 'delete' => '削除', 'restore' => '復元'][$state['saved']['action']]) ?>を受け付けました。</p>
 <?php endif ?>
@@ -27,57 +29,76 @@ $fields = static function (string $action, ?array $row = null) use ($state): voi
 <?php if (!$state['write']): ?>
   <p>閲覧のみ。添付の登録・変更はできません。</p>
 <?php elseif (!$deleted): ?>
-  <h2>写真・図面を登録</h2>
-  <p>写真は JPEG・PNG（<?= html(number_format($state['limits']['photo_bytes'])) ?> バイトまで）、図面は PDF・JPEG・PNG（<?= html(number_format($state['limits']['drawing_bytes'])) ?> バイトまで）。</p>
-  <form action="/?page=attachments" method="post" enctype="multipart/form-data" class="fields" data-attachment>
-    <?php $fields('create') ?>
-    <label class="field">区分（必須）<select name="attachment_kind" id="attachment_kind">
-      <?php foreach (ATTACHMENT_KINDS as $kind => $label): ?><option value="<?= html($kind) ?>" data-limit="<?= html($state['limits'][$kind . '_bytes']) ?>"><?= html($label) ?></option><?php endforeach ?>
-    </select></label>
-    <label class="field">ファイル（必須）<input type="file" name="file" id="file" accept=".jpg,.jpeg,.png,.pdf" required></label>
-    <button>この公園に登録</button>
-  </form>
+  <section class="media-new">
+    <h2>写真・図面を新規登録</h2>
+    <form action="/?page=attachments" method="post" enctype="multipart/form-data" class="media-form" data-attachment>
+      <?php $fields('create') ?>
+      <label class="field" for="attachment_kind">区分（必須）<select name="attachment_kind" id="attachment_kind">
+        <?php foreach (ATTACHMENT_KINDS as $kind => $label): ?><option value="<?= html($kind) ?>" data-limit="<?= html($state['limits'][$kind . '_bytes']) ?>"><?= html($label) ?></option><?php endforeach ?>
+      </select></label>
+      <label class="field" for="file">ファイル（必須）<input type="file" name="file" id="file" accept=".jpg,.jpeg,.png,.pdf" required></label>
+      <button>この公園に登録</button>
+    </form>
+    <p>写真：JPEG・PNG（<?= html(number_format($state['limits']['photo_bytes'])) ?> バイトまで） ／ 図面：PDF・JPEG・PNG（<?= html(number_format($state['limits']['drawing_bytes'])) ?> バイトまで）</p>
+  </section>
 <?php endif ?>
-<h2 id="attachments"><?= $deleted ? '削除済みの添付' : '登録済みの添付' ?></h2>
+<div class="media-bar">
+<h2 id="attachments" tabindex="-1"><?= $deleted ? '削除済みの添付' : '登録済みの添付' ?>（<?= count($state['rows']) ?>件）</h2>
 <?php if ($state['remove']): ?>
   <a href="<?= html($url . ($deleted ? '' : '&deleted=1')) ?>"><?= $deleted ? '通常の一覧に戻る' : '削除済みの添付を確認・復元' ?></a>
+<?php endif ?>
+</div>
+<?php if ($state['remove']): ?>
+  <p id="media-unavailable">確認画面を読み込めない場合は、削除・復元はできません。</p>
+  <dialog class="sheet" id="media-confirm" aria-labelledby="media-question" aria-describedby="media-target media-impact">
+    <h2 id="media-question"><?= $deleted ? '添付を復元しますか' : '添付を削除しますか' ?></h2>
+    <p id="media-target"></p>
+    <p id="media-impact"><?= $deleted ? '公園台帳に現行版を再表示し、原本をダウンロードできるようにします。' : '公園台帳から非表示になり、原本も取得できなくなります。削除済みの一覧から復元できます。' ?></p>
+    <form method="dialog" class="actions">
+      <button class="secondary" value="cancel" autofocus>キャンセル</button>
+      <button class="<?= $deleted ? '' : 'media-danger' ?>" value="confirm"><?= $deleted ? '復元する' : '削除済みに移す' ?></button>
+    </form>
+  </dialog>
 <?php endif ?>
 <?php if (!$state['rows']): ?><p class="empty">該当する添付はありません。</p><?php endif ?>
 <?php foreach ($state['rows'] as $row):
   $id = $row['id'];
   $file = $url . '&attachment_id=' . $id . '&revision=' . $row['current_revision'];
   ?>
-  <section class="defaults" id="attachment-<?= html($id) ?>">
-    <h3><?= html(ATTACHMENT_KINDS[$row['attachment_kind']]) ?> ID <?= html($id) ?>：<?= html($row['original_filename']) ?></h3>
-    <p>第 <?= html($row['current_revision']) ?> 版 ／ <?= html(number_format($row['size_bytes'])) ?> バイト ／ <?= html($row['created_at']) ?></p>
+  <section class="media-item" id="attachment-<?= html($id) ?>" tabindex="-1">
+    <?php if (!$deleted && $row['mime_type'] !== 'application/pdf'): ?>
+      <img loading="lazy" src="<?= html($file . '&file=thumbnail') ?>" alt="<?= html($row['original_filename']) ?> の縮小画像">
+    <?php endif ?>
+    <div class="media-info">
+      <h3><span><?= html(ATTACHMENT_KINDS[$row['attachment_kind']]) ?> ／ 添付 ID <?= html($id) ?> ／ 第 <?= html($row['current_revision']) ?> 版</span> <?= html($row['original_filename']) ?></h3>
+      <p><strong><?= $deleted ? '削除済み' : '利用中' ?></strong> ／ <?= html(number_format($row['size_bytes'])) ?> バイト ／ <?= html($row['created_at']) ?></p>
+    </div>
     <?php if ($deleted): ?>
       <p>削除日時：<?= html($row['deleted_at']) ?> ／ 理由：<?= html($row['delete_reason']) ?></p>
-      <form action="/?page=attachments" method="post" class="fields" data-attachment>
+      <form action="/?page=attachments" method="post" class="media-form" data-attachment>
         <?php $fields('restore', $row) ?>
-        <button>添付 ID <?= html($id) ?> を復元</button>
+        <button aria-haspopup="dialog" disabled>添付 ID <?= html($id) ?> の復元を確認</button>
       </form>
     <?php else: ?>
-      <?php if ($row['mime_type'] !== 'application/pdf'): ?>
-        <img class="attachment-preview" loading="lazy" src="<?= html($file . '&file=thumbnail') ?>" alt="<?= html($row['original_filename']) ?> の縮小画像">
-      <?php endif ?>
-      <p><a href="<?= html($file . '&file=original') ?>">添付 ID <?= html($id) ?> の原本をダウンロード</a></p>
+      <a href="<?= html($file . '&file=original') ?>" aria-label="添付 ID <?= html($id) ?> の原本をダウンロード">原本をダウンロード</a>
       <?php if ($state['write']): ?>
         <details>
-          <summary>添付 ID <?= html($id) ?> を差し替える</summary>
-          <form action="/?page=attachments" method="post" enctype="multipart/form-data" class="fields" data-attachment>
+          <summary aria-label="添付 ID <?= html($id) ?> を差し替える">差し替える</summary>
+          <?php $limit = $state['limits'][$row['attachment_kind'] . '_bytes']; ?>
+          <form action="/?page=attachments" method="post" enctype="multipart/form-data" class="media-form" data-attachment>
             <?php $fields('replace', $row) ?>
-            <label class="field">差替えファイル（必須）<input type="file" name="file" id="file-<?= html($id) ?>" data-limit="<?= html($state['limits'][$row['attachment_kind'] . '_bytes']) ?>" required accept=".jpg,.jpeg,.png<?= $row['attachment_kind'] === 'drawing' ? ',.pdf' : '' ?>"></label>
+            <label class="field" for="file-<?= html($id) ?>">差替えファイル（必須）｜<?= $row['attachment_kind'] === 'drawing' ? 'PDF・' : '' ?>JPEG・PNG（<?= html(number_format($limit)) ?> バイトまで）<input type="file" name="file" id="file-<?= html($id) ?>" data-limit="<?= html($limit) ?>" required accept=".jpg,.jpeg,.png<?= $row['attachment_kind'] === 'drawing' ? ',.pdf' : '' ?>"></label>
             <button>旧版を残して差し替える</button>
           </form>
         </details>
       <?php endif ?>
       <?php if ($state['remove']): ?>
         <details>
-          <summary>添付 ID <?= html($id) ?> を削除する</summary>
-          <form action="/?page=attachments" method="post" class="fields" data-attachment>
+          <summary aria-label="添付 ID <?= html($id) ?> を削除する">削除する</summary>
+          <form action="/?page=attachments" method="post" class="media-form" data-attachment>
             <?php $fields('delete', $row) ?>
-            <label class="field">削除理由（必須）<input name="reason" id="reason-<?= html($id) ?>" type="text" maxlength="200" required></label>
-            <button class="secondary">削除済みに移す</button>
+            <label class="field" for="reason-<?= html($id) ?>">削除理由（必須）<input name="reason" id="reason-<?= html($id) ?>" type="text" maxlength="200" required></label>
+            <button class="secondary" aria-haspopup="dialog" disabled>削除を確認</button>
           </form>
         </details>
       <?php endif ?>
