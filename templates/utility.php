@@ -49,18 +49,22 @@ $hidden = static function (array $fields): void {
 <?php foreach ($utility['contracts'] as $id => $row): ?>
   <section class="contract" tabindex="-1"<?= ($utility['selected']['contract_key'] ?? null) === $row['contract_key'] ? ' aria-current="true"' : '' ?> id="contract-<?= html($id) ?>">
     <?php if ($utility['saved'] === $id): ?><p class="success" role="status">契約 ID <?= html($id) ?><?= $utility['recordSaved'] ? ' の明細' : '' ?> を保存しました。</p><?php endif ?>
+    <div class="heading">
     <h3>契約 ID <?= html($id) ?> ／ 管理主体：<?= html($row['manager']) ?></h3>
-    <p class="term">開始日 <?= html($row['effective_from']) ?> ／ <?= $row['effective_to'] ? '終了日 ' . html($row['effective_to']) . '（当日を含まない）' : '終了日なし' ?></p>
-    <p class="reading">検針日：<span data-reading><?= html($row['reading_date'] ?? '要確認') ?></span></p>
-    <?php if ($row['usage_state'] !== null): ?>
-      <?php $record($row) ?>
-    <?php else: ?><p class="not-billed">明細：未入力<?= $row['reading_date'] === null ? '（検針日を確認してください）' : '' ?></p><?php endif ?>
     <?php if (($utility['selected']['contract_key'] ?? null) === $row['contract_key']): ?>
       <strong>選択中</strong>
       <a href="<?= html($search . '#contract-' . $id) ?>">選択を解除</a>
     <?php elseif (isset($utility['eligible'][$id])): ?>
       <a class="button" href="<?= html($search . '&contract_key=' . $id . '#billing') ?>">契約 ID <?= html($id) ?> を選択</a>
     <?php endif ?>
+    </div>
+    <p class="term">開始日 <?= html($row['effective_from']) ?> ／ <?= $row['effective_to'] ? '終了日 ' . html($row['effective_to']) . '（当日を含まない）' : '終了日なし' ?></p>
+    <?php if (($utility['selected']['contract_key'] ?? null) !== $row['contract_key']): ?>
+    <p class="reading">検針日：<span data-reading><?= html($row['reading_date'] ?? '要確認') ?></span></p>
+    <?php endif ?>
+    <?php if ($row['usage_state'] !== null): ?>
+      <?php $record($row) ?>
+    <?php else: ?><p class="not-billed">明細：未入力<?= $row['reading_date'] === null ? '（検針日を確認してください）' : '' ?></p><?php endif ?>
     <?php if ($write && !$utility['selected'] && $row['usage_state'] === null): ?>
       <form method="post" action="<?= html($path) ?>" class="fields" data-utility>
         <?php csrfInput(); $hidden($params + ['action' => 'reading', 'key' => newKey(), 'contract_key' => $id, 'version' => $row['version']]) ?>

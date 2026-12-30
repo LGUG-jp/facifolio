@@ -1,13 +1,26 @@
-// 明細の離脱警告は edit.js が担当する。検針日と新規契約は別々のフォームに入力できる。
-const contractForms = document.querySelectorAll('form[data-utility]:not([data-billing])')
+// 登録成功後は再読込するため、他の検針日や新規契約の扱いを送信前に確かめる。
+const contractForms = [...document.querySelectorAll('form[data-utility]:not([data-billing])')]
+function changed(form) {
+  return [...form.querySelectorAll('input:not([type=hidden])')].some(input => input.value !== input.defaultValue)
+}
 for (const form of contractForms) {
-  form.addEventListener('input', () => {
-    form.toggleAttribute('data-dirty', [...form.querySelectorAll('input:not([type=hidden])')]
-      .some(input => input.value !== input.defaultValue))
+  form.addEventListener('submit', event => {
+    const others = contractForms.filter(other => other !== form)
+    if (others.some(changed) && !confirm('別の欄にも未保存の入力があります。保存に成功すると、別の欄の入力は破棄されます。この欄だけ保存しますか？')) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
   })
 }
+// 保存中と結果不明時は別の入力を開始させず、失敗して修正可能になったら解除する。
+const savingContract = new MutationObserver(() => {
+  const pending = contractForms.find(form => form.hasAttribute('aria-busy'))
+  for (const form of contractForms) form.inert = Boolean(pending && pending !== form)
+})
+for (const form of contractForms) savingContract.observe(form, { attributes: true, attributeFilter: ['aria-busy'] })
 window.addEventListener('beforeunload', event => {
-  if (![...contractForms].some(form => !form.dataset.saved && (form.hasAttribute('data-dirty') || form.hasAttribute('aria-busy')))) return
+  if (contractForms.some(form => form.dataset.saved)) return
+  if (!contractForms.some(form => changed(form) || form.hasAttribute('aria-busy'))) return
   event.preventDefault()
   event.returnValue = true
 })
