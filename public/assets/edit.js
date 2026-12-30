@@ -75,6 +75,16 @@ document.addEventListener('submit', async event => {
   event.preventDefault()
   const button = event.submitter ?? form.querySelector('button')
   if (!button || button.disabled) return
+  if (inlineSave) {
+    // 別の保存が未確定なら、確認画面を開く前に再送先へ戻す。
+    const pending = [...document.querySelectorAll('form[data-utility], form[data-attachment]')].find(other => other !== form && pendingSaves.has(other))
+    if (pending) {
+      const details = attachment && pending.closest('details')
+      if (details) details.open = true
+      pending.querySelector('.alert:not([hidden])')?.focus()
+      return
+    }
+  }
   if (attachment && ['delete', 'restore'].includes(form.elements.action.value) && !pendingSaves.has(form)) {
     const dialog = document.querySelector('#media-confirm')
     const reason = form.elements.reason?.value
@@ -92,16 +102,6 @@ document.addEventListener('submit', async event => {
     })
     dialog.oncancel = confirmation.onsubmit = null
     if (!confirmed) return
-  }
-  if (inlineSave) {
-    // 別の保存が未確定の間に画面遷移して、再送用の入力を失わない。
-    const pending = [...document.querySelectorAll('form[data-utility], form[data-attachment]')].find(other => other !== form && pendingSaves.has(other))
-    if (pending) {
-      const details = attachment && pending.closest('details')
-      if (details) details.open = true
-      pending.querySelector('.alert:not([hidden])')?.focus()
-      return
-    }
   }
   // CSV の操作ボタンも name="action" のため、フォームの属性から送信先を読む。
   const destination = new URL(form.getAttribute('action'), document.baseURI)
