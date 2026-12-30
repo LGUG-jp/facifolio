@@ -129,7 +129,7 @@ try {
   check(details.status === 200 && ['前年限定', '管理組合&lt;東&gt;', '管理組合西', '移管前の課', '旧広場', '新広場',
     '2024-04-01', '2025-04-01', '2025-04-02'].every(s => details.body.includes(s))
     && !/第二公園|管理組合<東>|別課契約|会館契約|水道専用|2025-03-31/.test(details.body), '両年度の当時情報・契約と検針日を選択月と種別で限定')
-  check(details.body.includes('2025年4月・2024年4月の明細') && details.body.includes('href="#month-4"')
+  check(details.body.includes('2025年4月・2024年4月の明細') && details.body.split('class="summary-heading"')[1]?.split('</div>')[0].includes('href="#month-4"')
     && details.body.includes('id="month-4" aria-current="true"'), '両年度の4月を明記し、選択中の比較行に戻れる')
   const lines = details.body.replaceAll(',', '').split('id="details"').at(-1)
   check(['9223372036854775807', '0.99999999999999999999', '0.00000000000000000002', '1.25'].every(value => lines.includes(value)),
