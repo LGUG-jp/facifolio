@@ -135,14 +135,18 @@ function route(PDO $db, string $page, bool $post, array &$view): string
     try {
       return ledger($db, $page, true, $user, $view);
     } catch (Throwable $error) {
-      if ($page === 'attachment-settings' && $error instanceof HttpError && in_array($error->status, [409, 422, 503], true)) {
+      if (in_array($page, ['attachment-settings', 'repair-grants'], true) && $error instanceof HttpError && in_array($error->status, [409, 422, 503], true)) {
         $db->beginTransaction();
         try {
           $view['user'] = currentUser($db);
           loadAccountScope($db, $view);
-          $view['attachmentSettings'] = attachmentSettings($db, $view['user']);
           $view['saved'] = false;
           $view['input'] = $_POST;
+          if ($page === 'repair-grants') {
+            $view['grants'] = repairGrantDisplay($db, $view['user']);
+            throw $error;
+          }
+          $view['attachmentSettings'] = attachmentSettings($db, $view['user']);
           if (in_array($error->field, ['reason', 'end_condition'], true)) {
             throw new HttpError(422, $error->getMessage(), $error->field . '-' . $_POST['target']);
           }
@@ -325,9 +329,12 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   if ($page === 'repair-grants') {
     if ($post) {
       changeRepairGrant($db, $_POST);
+      $_SESSION['repair_grants_saved'] = true;
       redirectTo('repair-grants');
     }
-    $view['grants'] = repairGrantState($db, $user);
+    $view['grants'] = repairGrantDisplay($db, $user);
+    $view['saved'] = isset($_SESSION['repair_grants_saved']);
+    unset($_SESSION['repair_grants_saved']);
     return $page;
   }
   if ($page === 'ledger-preference' && $post) {
@@ -797,6 +804,7 @@ try {
     'equipment' => isset($view['equipment'], $view['key'], $view['mode'], $view['detail']),
     'domain-settings' => isset($view['settings'], $view['enabled']) && in_array($error->status, [409, 422], true),
     'attachment-settings' => isset($view['attachmentSettings']),
+    'repair-grants' => isset($view['grants']),
     'equipment-settings', 'work-settings', 'csv-settings', 'utility-settings' => isset($view['settings']),
     'equipment-type' => isset($view['typeState']) && in_array($error->status, [409, 422, 500, 503], true),
     'standard' => isset($view['types']),

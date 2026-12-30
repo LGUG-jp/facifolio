@@ -26,6 +26,12 @@ try {
   check((await staff(settings)).status === 403, '職員は権限を付与できない')
   check(!(await admin(settings)).body.includes('公園1'), '管理資格だけでは台帳の名称を取得しない')
   sql("INSERT INTO feature_limits VALUES ('park','utility',1)")
+  const restricted = (await admin(settings)).body
+  check(!restricted.includes('utility_confirm') && !restricted.includes('光熱費') && restricted.includes('修繕履歴の原資料確認'),
+    '所管で停止した光熱費の操作を隠し、修繕は個別に表示')
+  sql("INSERT INTO feature_limits VALUES ('park','repair',1)")
+  check(!(await admin(settings)).body.includes('staff2'), 'どの業務も設定できない職員を表示しない')
+  sql("DELETE FROM feature_limits WHERE feature='repair'")
   check((await admin(settings, await grant('utility_confirm'))).status === 404, '光熱費の機能制限中は付与できない')
   sql("DELETE FROM feature_limits WHERE feature='utility'")
   check((await admin(settings, await grant('utility_confirm'))).status === 303, '光熱費の原資料確認資格を付与')
@@ -46,7 +52,14 @@ try {
   const estimated = JSON.parse((await staff(page, { ...data, source: 'estimated' })).body).record
   check(estimated.snapshot_source === 'estimated' && estimated.type_name_at_event === '架空種別', '最古の履歴を選択時のみ推定')
   check((await admin(settings, rights)).status === 303, '原資料確認資格を付与')
-  check((await admin(settings, rights)).status === 409, '古い設定を拒否')
+  const stale = await admin(settings, rights)
+  check(stale.status === 409 && stale.body.includes('公園の修繕履歴の原資料確認 ／ 台帳ID 1 ／ 2000年度')
+    && stale.body.includes('公園の光熱費の原資料確認 ／ 台帳ID 1 ／ 2000年度')
+    && stale.body.includes('value="架空確認"') && !stale.body.includes('設定を保存しました'),
+    '競合時は保存済みの操作と年度を区別し、送信した理由を残す')
+  const missing = await admin(settings, { ...await grant('confirm', '0'), reason: '' })
+  check(missing.status === 422 && missing.body.includes('href="#reason"') && missing.body.includes('aria-describedby="error-reason"')
+    && missing.body.includes('value="事業終了"'), '解除時の入力エラーを対象の欄に関連付ける')
   check((await staff(page, { ...confirmed, confirmation_reference: '' })).status === 422, '参照番号が必須')
   check((await staff(page, confirmed)).status === 200, '根拠を明示して確認')
   check((await admin(settings, await grant('confirm', '0'))).status === 303, '資格を解除')

@@ -24,6 +24,8 @@ try {
   for (const value of ['0', '-1', '1.5', '33554433']) {
     const result = await admin(page, { ...limits, photo_bytes: value })
     check(result.status === 422 && result.body.includes('value="20000000"'), '上限の範囲外で他の入力を保持 ' + value)
+    check(result.body.includes('href="#photo_bytes"') && result.body.includes('aria-describedby="error-photo_bytes"')
+      && result.body.includes(`value="${value}"`), '写真上限の入力値とエラーを対応付ける ' + value)
   }
   check((await admin(page, limits)).status === 303 && sql("SELECT photo_bytes||':'||drawing_bytes FROM attachment_limits") === '5000000:20000000', '種類別上限を保存')
   check((await admin(page, { ...limits, drawing_bytes: '123' })).status === 409 && sql('SELECT drawing_bytes FROM attachment_limits') === '20000000', '設定競合で先行値を維持')
@@ -39,7 +41,11 @@ try {
   sql('UPDATE users SET is_admin=1 WHERE id=1')
   sql('DROP TRIGGER fail_grant')
   const deleted = 'attachments&department_id=1&id=1&deleted=1'
-  check((await admin(page, await settings(grant))).status === 303 && (await staff(deleted)).status === 200, '付与後に削除済み一覧を開ける')
+  const beforeGrant = await settings(grant)
+  check((await admin(page, beforeGrant)).status === 303 && (await staff(deleted)).status === 200, '付与後に削除済み一覧を開ける')
+  const stale = await admin(page, beforeGrant)
+  check(stale.status === 409 && stale.body.includes('送信時の操作：許可。現在の操作：解除') && stale.body.includes(grant.end_condition),
+    '競合時に許可から解除への反転を明示し、元の終了条件を残す')
   check((await admin(page, await settings({ ...grant, allow: '0' }))).status === 303 && (await staff(deleted)).status === 403, '解除後は削除済み一覧を開けない')
   await admin(page, await settings(grant))
   const state = (await admin('domain-settings')).body
