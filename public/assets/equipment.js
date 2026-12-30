@@ -9,6 +9,10 @@ window.addEventListener('beforeunload', event => {
 document.addEventListener('input', event => {
   if (!event.target.closest('form[action="/?page=equipment"]')) return
   unsaved = true
+  document.querySelector('#entry-dirty').hidden = false
+  if (event.target.id === 'destination_id') {
+    document.querySelector('#chosen-park').textContent = event.target.value ? event.target.selectedOptions[0].textContent : ''
+  }
   if (event.target.id === 'destination_id' || event.target.id === 'record_source') {
     document.querySelector('#confirm').checked = false
   }
@@ -29,6 +33,7 @@ document.addEventListener('submit', event => {
   const form = event.target
   if (!form.matches('form[action="/?page=equipment"]')) return
   unsaved = true
+  document.querySelector('#entry-dirty').hidden = true
   const destination = form.elements.namedItem('destination_id')?.value
   const link = document.querySelector('#unknown a')
   if (destination && link) {
@@ -37,3 +42,6 @@ document.addEventListener('submit', event => {
     link.href = detail.href
   }
 })
+
+// 連続登録のときだけ、次の個体の先頭欄から入力を再開する。
+if (document.querySelector('main > .success')) document.querySelector('#name')?.focus({ preventScroll: true })
