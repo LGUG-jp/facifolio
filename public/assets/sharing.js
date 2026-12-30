@@ -11,9 +11,7 @@ function refreshShareCounts() {
 }
 
 window.addEventListener('pageshow', refreshShareCounts)
-document.addEventListener('focusin', event => {
-  if (event.target.id === 'share_file') refreshShareCounts()
-})
+document.addEventListener('facifolio:form', refreshShareCounts)
 // 取消時は共通の確認処理が本文を差し替えるため、復帰後も変更を受け取る。
 document.addEventListener('change', event => {
   if (event.target.matches('.share-list input[type="checkbox"]')) updateShareCount(event.target.form)

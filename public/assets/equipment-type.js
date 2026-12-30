@@ -53,6 +53,7 @@ if (confirmation) {
         if (target) {
           document.title = reply.title
           document.body.replaceWith(reply.body)
+          document.dispatchEvent(new Event('facifolio:form'))
           target.focus()
           return
         }
