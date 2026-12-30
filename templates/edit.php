@@ -5,7 +5,9 @@ $edit = $v['edit'];
 $latest = $error?->latest;
 $invalid = $error?->field === 'name';
 ?>
-<p>台帳ID <?= html($edit['id']) ?>　版 <?= html($edit['expected_version']) ?>
+<p class="form-target">
+  <strong><?= html($v['original']['name'] ?? $edit['name']) ?></strong>
+  台帳ID <?= html($edit['id']) ?>　版 <?= html($edit['expected_version']) ?>
   <?php if (isset($v['department'])): ?> ／ <?= html($v['department']) ?><?php endif ?>
 </p>
 <?php if ($latest): ?>
@@ -16,21 +18,27 @@ $invalid = $error?->field === 'name';
   }
   ?>
   <section class="comparison" aria-label="現在の版と入力の比較">
-    <?php foreach (['保存済み' => $latest, 'あなたの入力' => $edit] as $caption => $record): ?>
-      <div><h2><?= $caption ?></h2>
-        <?php foreach ($labels as $key => $label):
-          $value = (string) ($record[$key] ?? '');
-          if ($key !== 'name' && (string) ($latest[$key] ?? '') === (string) ($edit[$key] ?? '')) continue;
-          if ($key === 'status') $value = LEDGER_STATUSES[$value] ?? $value;
-          if ($key === 'daily') $value = ['対象外', '対象'][$value] ?? $value;
-          if (isset(PARK_CLASSIFICATIONS[$key]) && $value !== '') {
-            $value = ($v['fieldForm']['choices'][$key][$value] ?? '利用できません') . '（ID ' . $value . '）';
-          }
-          ?>
-          <p><?= html($label) ?>　<?= html($value === '' ? '未入力' : $value) ?></p>
+    <table>
+      <thead><tr><th>項目</th><th>保存済み（版 <?= html($latest['version']) ?>）</th><th>あなたの入力</th></tr></thead>
+      <tbody>
+        <?php foreach ($labels as $key => $label): ?>
+          <?php if ($key !== 'name' && (string) ($latest[$key] ?? '') === (string) ($edit[$key] ?? '')) continue ?>
+          <tr>
+            <th scope="row"><a href="#<?= html($key) ?>"><?= html($label) ?></a></th>
+            <?php foreach ([$latest, $edit] as $record):
+              $value = (string) ($record[$key] ?? '');
+              if ($key === 'status') $value = LEDGER_STATUSES[$value] ?? $value;
+              if ($key === 'daily') $value = ['対象外', '対象'][$value] ?? $value;
+              if (isset(PARK_CLASSIFICATIONS[$key]) && $value !== '') {
+                $value = ($v['fieldForm']['choices'][$key][$value] ?? '利用できません') . '（ID ' . $value . '）';
+              }
+              ?>
+              <td><?= html($value === '' ? '未入力' : $value) ?></td>
+            <?php endforeach ?>
+          </tr>
         <?php endforeach ?>
-      </div>
-    <?php endforeach ?>
+      </tbody>
+    </table>
   </section>
   <p>名称と内容が異なる項目を表示しています。先に保存された内容を確認してから、入力を修正してください。</p>
 <?php endif ?>
@@ -49,7 +57,8 @@ $invalid = $error?->field === 'name';
   <?php foreach ($v['backFilters'] as $param => $value): ?>
     <input type="hidden" name="<?= html($param) ?>" value="<?= html($value) ?>">
   <?php endforeach ?>
-  <div class="field">
+  <h2>基本情報</h2>
+  <div class="field attribute-name">
     <label for="name"><?= html($labelDomain) ?>名<span class="required">必須</span></label>
     <input type="text" id="name" name="name" value="<?= html($edit['name']) ?>" required
       aria-describedby="hint-name<?= $invalid ? ' error-name' : '' ?>"<?= $invalid ? ' aria-invalid="true"' : '' ?>>
@@ -69,11 +78,11 @@ $invalid = $error?->field === 'name';
   <div class="actions">
     <details class="discard">
       <summary><?= html($labelDomain) ?>詳細に戻る</summary>
-      <p>保存していない変更は失われます。</p>
+      <p>名称・属性の変更を破棄し、元の検索条件で台帳ID <?= html($edit['id']) ?> に戻ります。</p>
       <a href="/?page=<?= html($v['detail']) ?>#detail">変更を破棄して最新の詳細を開く</a>
     </details>
     <?php if ($error?->reason !== 'DELETED_CONFLICT'): ?>
-      <button><?= $error?->status === 503 ? '再試行' : '変更を保存' ?></button>
+      <button><?= $error?->status === 503 ? '再試行' : $labelDomain . 'の変更を保存' ?></button>
     <?php endif ?>
   </div>
 </form>

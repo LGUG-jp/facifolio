@@ -26,6 +26,7 @@ document.addEventListener('change', event => {
         if (field.value) nextPage.searchParams.set(field.name, field.value)
       }
       nextPage.searchParams.set('department_id', next)
+      select.form.dataset.discard = 'true'
       location.replace(nextPage)
     } else select.focus()
   }, { once: true })

@@ -101,6 +101,8 @@ try {
   const conflict = await second('fields', stale)
   check(conflict.error === 'VERSION_CONFLICT' && conflict.body.includes('不明') && conflict.body.includes('あなたの入力')
     && sql("SELECT COUNT(*) FROM audit_events WHERE action='fields.conflict'") === '1', '競合と監査')
+  check(/<th scope="row">\s*<a href="#field_3">基数<\/a>[^<]*<\/th>\s*<td>不明<\/td><td>1<\/td>/.test(conflict.body)
+    && conflict.body.includes('id="reviewed" required'), '項目単位で保存済みと入力値を並べ、該当欄と再確認に誘導')
   const none = { ...credentials(await request(edit)), department_id: '1', id: '3', expected_version: '2', field_3: '', state_3: 'none', revision_3: '1' }
   check((await post(none)).status === 303 && sql('SELECT value_state FROM custom_field_values WHERE field_id=3') === 'none', 'なしを区別')
   const clear = { ...none, ...credentials(await request(edit)), expected_version: '3', state_3: 'clear' }

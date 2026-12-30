@@ -14,10 +14,11 @@ $hidden = [
 ] + $v['backFilters'];
 if ($equipment) $hidden['equipment_id'] = $row['id'];
 ?>
-<p><?= html($park['department']) ?> ／ <?= html($park['name']) ?>（台帳ID <?= html($park['id']) ?>）</p>
+<p class="form-target"><?= html($park['department']) ?> ／ <?= html($park['name']) ?>（台帳ID <?= html($park['id']) ?>）</p>
 <?php if ($equipment): ?>
   <p><?= html($row['name']) ?>（設備ID <?= html($row['id']) ?>） ／ <?= html($row['type_name']) ?></p>
 <?php else: ?>
+  <p>管理番号 <?= html(($park['management_no'] ?? '') === '' ? '未設定' : $park['management_no']) ?> ／ 所在地 <?= html(($park['address'] ?? '') === '' ? '未設定' : $park['address']) ?></p>
   <p>種別を変更しても、旧種別の項目に記録した値は詳細に残ります。</p>
 <?php endif ?>
 <?php foreach ($fieldForm['definitions'] as $id => $d): ?>
@@ -26,7 +27,58 @@ if ($equipment) $hidden['equipment_id'] = $row['id'];
     <?php break ?>
   <?php endif ?>
 <?php endforeach ?>
-<?php if ($conflict): ?>
+<?php if ($conflict && !$equipment): ?>
+  <section class="comparison" aria-label="現在の版と送信内容">
+    <table>
+      <thead><tr><th>項目</th><th>保存済み（版 <?= html($row['version']) ?>）</th><th>あなたの入力</th></tr></thead>
+      <tbody>
+        <?php foreach ($fieldForm['choices'] as $key => $items): ?>
+          <?php if (!$items && ($input[$key] ?? $row[$key] ?? '') === '') continue ?>
+          <tr>
+            <th scope="row"><a href="#<?= html($key) ?>"><?= html(PARK_CLASSIFICATIONS[$key][1]) ?></a></th>
+            <?php foreach ([$row, $input] as $source):
+              $value = $source[$key] ?? '';
+              $empty = array_key_exists($key, $source) ? '未設定' : '送信なし';
+              ?>
+              <td><?= $value === '' ? $empty : html(($items[$value] ?? '利用できません') . '（ID ' . $value . '）') ?></td>
+            <?php endforeach ?>
+          </tr>
+        <?php endforeach ?>
+        <?php foreach ($fieldForm['definitions'] as $id => $d):
+          $old = $fieldForm['values'][$id] ?? [];
+          $sent = $input["field_$id"] ?? null;
+          if ($sent === null && !$old && !isset($input["state_$id"])) continue;
+          $states = ['none' => 'なし', 'unknown' => '不明', 'clear' => '消去'];
+          $saved = $old['value_raw'] ?? $d['options'][$old['option_id'] ?? '']['label'] ?? $states[$old['value_state'] ?? ''] ?? '未入力';
+          $submitted = $sent ?? '送信なし';
+          if ($sent === '') {
+            $submitted = $states[$input["state_$id"] ?? ''] ?? '未入力';
+          } elseif ($sent !== null && ($input["datatype_$id"] ?? '') === 'select' && $d['data_type'] === 'select') {
+            $submitted = ($d['options'][$sent]['label'] ?? '利用できません') . '（ID ' . $sent . '）';
+          }
+          ?>
+          <tr>
+            <th scope="row">
+              <?php if ($d['target_type_id'] === null || (string) $d['target_type_id'] === (string) ($input['type_master_id'] ?? $row['type_master_id'])): ?>
+                <a href="#field_<?= html($id) ?>"><?= html($d['label']) ?></a>
+              <?php else: ?>
+                <?= html($d['label']) ?>
+              <?php endif ?>
+              （項目ID <?= html($id) ?>）
+            </th>
+            <td><?= html($saved) ?></td><td><?= html($submitted) ?></td>
+          </tr>
+        <?php endforeach ?>
+      </tbody>
+    </table>
+    <details>
+      <summary>送信時の値・状態・版・型を確認する</summary>
+      <?php foreach (fieldInputLabels($input) as $key => $label): ?>
+        <p><?= html($label) ?>　<?= html($input[$key] === '' ? '未入力' : $input[$key]) ?></p>
+      <?php endforeach ?>
+    </details>
+  </section>
+<?php elseif ($conflict): ?>
   <section class="comparison" aria-label="現在の版と送信内容">
     <div><h2>保存済み（版 <?= html($row['version']) ?>）</h2>
       <?php foreach ($fieldForm['choices'] ?? [] as $key => $items): ?>
@@ -66,9 +118,10 @@ if ($equipment) $hidden['equipment_id'] = $row['id'];
   <div class="actions">
     <details class="discard">
       <summary>公園詳細に戻る</summary>
+      <?php if (!$equipment): ?><p>分類・追加項目の変更を破棄し、元の検索条件で台帳ID <?= html($park['id']) ?> に戻ります。</p><?php endif ?>
       <a href="<?= html($back) ?>">編集を破棄して最新の詳細を開く</a>
     </details>
     <?php if ($blocked): ?><p>この内容では保存できません。</p>
-    <?php else: ?><button><?= $error?->status === 503 ? '再試行' : '変更を保存' ?></button><?php endif ?>
+    <?php else: ?><button><?= $error?->status === 503 ? '再試行' : ($equipment ? '変更を保存' : '分類・追加項目の変更を保存') ?></button><?php endif ?>
   </div>
 </form>

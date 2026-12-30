@@ -16,7 +16,7 @@ $fields = match ($page) {
 };
 $submit = match ($page) {
   'setup' => '認証して開始', 'organization' => '標準設定へ', 'standard' => '確認へ',
-  'confirm' => '初期設定を確定', 'activate' => 'パスワードを設定', 'login' => 'ログイン', 'new' => '登録する',
+  'confirm' => '初期設定を確定', 'activate' => 'パスワードを設定', 'login' => 'ログイン', 'new' => $labelDomain . 'を登録',
 };
 ?>
 <?php if ($page === 'new'): ?>
@@ -38,6 +38,7 @@ $submit = match ($page) {
 <form action="/?page=<?= html($page === 'new' ? $newPage : $page) ?>" method="post" class="fields">
   <?php csrfInput() ?>
   <?php if ($page === 'new'): ?>
+    <h2>基本情報</h2>
     <?php foreach ($v['back'] as $key => $value): ?>
       <input type="hidden" name="<?= html($key) ?>" value="<?= html($value) ?>">
     <?php endforeach ?>
@@ -119,10 +120,15 @@ $submit = match ($page) {
   <div class="actions">
     <?php if ($page === 'standard'): ?><a href="/?page=organization">自治体と権限へ戻る</a>
     <?php elseif ($page === 'confirm'): ?><a href="/?page=standard">標準設定へ戻る</a>
-    <?php elseif ($page === 'new'): ?><a href="<?= html($v['cancel']) ?>">キャンセル</a>
+    <?php elseif ($page === 'new'): ?>
+      <details class="discard">
+        <summary>元の<?= html($labelDomain) ?>台帳に戻る</summary>
+        <p>新規登録の入力を破棄し、元の検索条件と<?= isset($v['back']['back_id']) ? '選択（台帳ID ' . html($v['back']['back_id']) . '）' : '一覧' ?>に戻ります。</p>
+        <a href="<?= html($v['cancel']) ?>">キャンセルして戻る</a>
+      </details>
     <?php elseif ($page === 'activate'): ?><a href="/?page=login">ログインへ戻る</a>
     <?php endif ?>
-    <button><?= html($submit) ?></button>
+    <button<?= $page === 'new' ? ' class="add"' : '' ?>><?= html($submit) ?></button>
   </div>
 </form>
 <?php if ($page === 'login'): ?><p><a href="/?page=activate">初めての方はパスワードを設定</a></p><?php endif ?>

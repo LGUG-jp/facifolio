@@ -1,5 +1,26 @@
 // 保存結果を受け取るまでは入力を画面に残す。自動再送や端末への永続保存はしない。
 const pendingSaves = new WeakMap()
+if (document.querySelector('.ledger-form')) {
+  // エラー応答で body が入れ替わるため、現在のフォームを参照する。
+  document.addEventListener('input', event => {
+    const status = event.target.closest('.ledger-form')?.querySelector('.unsaved')
+    if (status) status.hidden = false
+  })
+  document.addEventListener('click', event => {
+    const link = event.target.closest('.ledger-form .discard a')
+    if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      link.closest('form').dataset.discard = 'true'
+    }
+  })
+  window.addEventListener('beforeunload', event => {
+    const form = document.querySelector('.ledger-form form.fields')
+    if (!form || form.dataset.saved || form.dataset.discard) return
+    if (pendingSaves.has(form) || document.querySelector('.unsaved:not([hidden]), .ledger-form > .alert:not([hidden])')) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+  })
+}
 const billing = document.querySelector('form[data-billing]')
 if (billing) {
   const warn = event => {
@@ -241,6 +262,9 @@ document.addEventListener('submit', async event => {
         values.append(label, selected)
       }
       if (values.childElementCount) warning.append(values)
+    }
+    for (const notice of document.querySelectorAll('.ledger-form .unsaved, .ledger-form .choice:has(#reviewed)')) {
+      notice.hidden = true
     }
     warning.hidden = false
     warning.focus()
