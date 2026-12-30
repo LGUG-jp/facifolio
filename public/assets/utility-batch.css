@@ -1,0 +1,56 @@
+.sheet.inspections, #editor { gap: var(--ff-space-2); }
+.batch-destination {
+  padding: var(--ff-space-2) var(--ff-space-3);
+  background: var(--ff-mist);
+  border-inline-start: var(--ff-space-1) solid var(--ff-teal);
+  font-size: var(--ff-md);
+}
+#editor .batch-tools, .batch-counts { align-items: center; }
+.batch-tools select { margin-inline-start: var(--ff-space-2); }
+.batch-help summary { padding-block: var(--ff-space-1); color: var(--ff-accent); cursor: pointer; }
+.batch-help p { margin-block: var(--ff-space-2); }
+.batch-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ff-space-1) var(--ff-space-4);
+  font-variant-numeric: tabular-nums;
+}
+.batch-counts span, .ff-selection-bar span { font-size: var(--ff-sm); color: var(--ff-secondary); }
+.ff-selection-bar { background: var(--ff-tint); border-color: var(--ff-accent); }
+.batch-table {
+  max-height: max(16rem, 100dvh - 25rem);
+  border: var(--line);
+  padding: 0;
+  scroll-padding-inline-start: calc(var(--first-width) + var(--ff-space-2));
+}
+.batch-table table { border-collapse: separate; border-spacing: 0; }
+.batch-table.pin-head { scroll-padding-top: calc(var(--head-height) + var(--ff-space-2)); }
+.batch-table.pin-head thead { position: sticky; top: 0; z-index: 1; }
+.batch-table tr > th:first-child {
+  position: sticky;
+  left: 0;
+  min-width: 4.5rem;
+  width: 4.5rem;
+  background: var(--ff-mist);
+  border-inline-end: var(--line);
+  text-align: center;
+}
+.batch-table .choice { min-height: 2rem; cursor: pointer; }
+.batch-table tbody tr:has(:checked) th { background: var(--ff-tint); }
+.batch-table tbody tr:focus-within { background: var(--ff-tint); }
+.batch-table tbody tr:focus-within th { background: var(--ff-accent); color: var(--ff-paper); }
+.batch-table td[data-reading] { white-space: nowrap; }
+.batch-table td:is(:nth-child(5), :nth-child(6)):not([colspan]) { min-width: 7rem; }
+.batch-table input[inputmode] { text-align: end; }
+.batch-table :is(input, select) { scroll-margin-block-start: 0; }
+.batch-table td:has([aria-invalid]) { background: var(--ff-danger-bg); }
+.batch-table .invalid { display: block; padding-top: var(--ff-space-2); }
+#review:modal { width: min(52rem, 100% - 2 * var(--gutter)); }
+#summary {
+  max-height: 42dvh;
+  overflow: auto;
+  padding-inline: var(--ff-space-5) var(--ff-space-2);
+  font-variant-numeric: tabular-nums;
+}
+#summary li { padding: var(--ff-space-2); border-bottom: var(--line); }
+#summary li:nth-child(odd) { background: var(--ff-mist); }

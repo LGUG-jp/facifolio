@@ -32,6 +32,7 @@ const sources = [
   'src/utility-month.php', 'src/utility-contracts.php', 'templates/utility.php', 'migrations/0017_utility_contracts.sql',
   'src/utility-records.php', 'migrations/0019_utility_records.sql',
   'src/utility-batch.php', 'templates/utility-batch.php', 'public/assets/utility-batch.js', 'migrations/0020_utility_batches.sql',
+  'public/assets/utility-batch.css',
   'src/utility-summary.php', 'templates/utility-summary.php', 'public/assets/utility-summary.css',
   'templates/master-settings.php', 'templates/fields.php', 'templates/fields-form.php',
   'templates/fields-detail.php', 'templates/field-history.php', 'templates/sharing.php',
