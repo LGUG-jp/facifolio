@@ -6,13 +6,18 @@ window.addEventListener('beforeunload', event => {
   event.returnValue = true
 })
 
+function showDestination() {
+  const destination = document.querySelector('#destination_id')
+  if (destination) document.querySelector('#chosen-park').textContent = destination.value ? destination.selectedOptions[0].textContent : ''
+}
+window.addEventListener('pageshow', showDestination)
+document.addEventListener('facifolio:form', showDestination)
+
 document.addEventListener('input', event => {
   if (!event.target.closest('form[action="/?page=equipment"]')) return
   unsaved = true
   document.querySelector('#entry-dirty')?.removeAttribute('hidden')
-  if (event.target.id === 'destination_id') {
-    document.querySelector('#chosen-park').textContent = event.target.value ? event.target.selectedOptions[0].textContent : ''
-  }
+  if (event.target.id === 'destination_id') showDestination()
   if (event.target.id === 'destination_id' || event.target.id === 'record_source') {
     document.querySelector('#confirm').checked = false
   }

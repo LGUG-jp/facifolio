@@ -140,9 +140,10 @@ if ($move) {
             <?php if ($invalid): ?>aria-invalid="true"<?php endif ?>
             <?php if ($description !== ''): ?>aria-describedby="<?= html($description) ?>"<?php endif ?>>
           <?php if (isset($options[$name])): ?>
-              <option value="">選択してください</option>
               <?php if ($value !== '' && !isset($options[$name][$value]) && preg_match('/^[0-9]+$/D', (string) $value)): ?>
                 <option disabled selected value="">現在選択できません（ID <?= html($value) ?>）</option>
+              <?php else: ?>
+                <option value="">選択してください</option>
               <?php endif ?>
               <?php foreach ($options[$name] as $id => $text): ?>
                 <option value="<?= html($id) ?>"<?= (string) $id === $value ? ' selected' : '' ?>><?= html($text) ?></option>
@@ -150,7 +151,7 @@ if ($move) {
             </select>
           <?php endif ?>
           <?php if ($name === 'destination_id'): ?>
-            <strong id="chosen-park" role="status"><?= html($options[$name][$value] ?? '') ?></strong>
+            <strong id="chosen-park" role="status"></strong>
           <?php endif ?>
           <?php if ($hint !== ''): ?><small id="hint-<?= html($name) ?>"><?= html($hint) ?></small><?php endif ?>
           <?php if ($invalid): ?><strong class="invalid" id="error-<?= html($name) ?>"><?= html($error->getMessage()) ?></strong><?php endif ?>
