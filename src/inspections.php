@@ -116,6 +116,9 @@ function inspectionHistory(PDO $db, array $park, array $catalog, array $input): 
       || !in_array($input['status'] ?? '', ['', 'active', 'retired'], true)) {
     throw new HttpError(422, '対象の区分を選択してください。');
   }
+  if (!$catalog['equipmentEnabled'] && (!in_array($group, ['all', 'park'], true) || ($input['status'] ?? '') !== '')) {
+    throw new HttpError(404, '対象が見つかりません。');
+  }
   foreach (['person' => 'people', 'type' => 'types', 'playground' => 'playgrounds', 'target' => 'targets'] as $field => $list) {
     if (($input[$field] ?? '') !== '' && !isset($catalog[$list][$input[$field]])) {
       throw new HttpError(404, '対象が見つかりません。');

@@ -101,6 +101,8 @@ function counts() {
     if (row.hidden) hidden++
     else shown++
   }
+  byId('no-targets').hidden = displayed > 0
+  byId('all').disabled = !displayed
   const text = '表示 ' + displayed + '件 ／ 選択中 ' + shown + '件・非表示の選択 ' + hidden + '件'
   if (byId('counts').textContent !== text) byId('counts').textContent = text
   byId('include-label').hidden = !hidden && !failed.length

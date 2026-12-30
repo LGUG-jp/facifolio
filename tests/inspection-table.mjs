@@ -32,7 +32,7 @@ const rows = Array.from({ length: 10 }, (_, index) => {
   }
   return row
 })
-for (const id of ['review', 'preview', 'counts', 'include', 'errors', 'narrow', 'show', 'all', 'bulk', 'apply',
+for (const id of ['no-targets', 'review', 'preview', 'counts', 'include', 'errors', 'narrow', 'show', 'all', 'bulk', 'apply',
   'notice', 'person', 'type', 'revise', 'again', 'save', 'progress', 'include-label', 'guide', 'help', 'dismiss',
   'confirm-selection', 'confirm-title', 'confirm-details', 'proceed', 'include-text']) field(id)
 field('filter', 'play')
@@ -67,6 +67,12 @@ dialog.showModal = () => {
   })
 }
 runInNewContext(readFileSync('public/assets/inspections.js', 'utf8'), context)
+byId('filter').value = 'other'
+byId('filter').onchange()
+check(!byId('no-targets').hidden && byId('all').disabled)
+byId('filter').value = 'play'
+byId('filter').onchange()
+check(byId('no-targets').hidden && !byId('all').disabled)
 byId('all').onclick()
 byId('finding-1').value = '塗装の剥がれ'
 accept = false
