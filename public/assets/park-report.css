@@ -4,7 +4,7 @@
 #report-scope { padding: var(--ff-space-3); background: var(--ff-mist); }
 #report-scope .choice { display: flex; gap: var(--ff-space-2); padding: var(--ff-space-2); cursor: pointer; }
 #report-scope .choice input { flex: none; }
-#report-scope .choice:has(:checked), .report-columns tr:has(input[type=number]:not(:placeholder-shown)) { background: var(--ff-tint); }
+#report-scope .choice:has(:checked), .report-columns tr:has(input[name^=order_]:not(:placeholder-shown)) { background: var(--ff-tint); }
 .report-rows, .report-columns { overflow: auto; max-height: 36dvh; background: var(--ff-paper); border: var(--line); }
 .report-rows label + label { border-top: var(--line); }
 .report-columns { scroll-padding-top: var(--ff-row); }
@@ -28,3 +28,7 @@
   #purpose-note { grid-column: 1 / 3; }
   .report-export button { grid-column: 3; grid-row: 2 / 4; }
 }
+
+.report-columns td label { display: block; color: var(--ff-secondary); }
+.report-columns td .invalid { display: block; }
+#report-scope { min-inline-size: 0; border: var(--line); }

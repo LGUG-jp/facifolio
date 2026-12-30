@@ -12,7 +12,7 @@ $labels = $report['labels'];
   <a href="/?page=<?= html($report['detail']) ?>"><?= html($report['department']['name']) ?>の<?= html($labelDomain) ?>台帳に戻る</a>
 </div>
 <?php if (!empty($v['reportSaved'])): ?><p role="status" class="success">この所管で使う列設定を保存しました。</p><?php endif ?>
-<form class="fields" id="report" action="/?page=<?= $domain ?>-report" method="post">
+<form class="fields" id="report"<?= $error ? ' data-retained' : '' ?> action="/?page=<?= $domain ?>-report" method="post">
   <?php csrfInput() ?>
   <?php foreach ($report['back'] as $key => $value): ?>
     <input type="hidden" name="<?= html($key) ?>" value="<?= html($value) ?>">
@@ -46,23 +46,28 @@ $labels = $report['labels'];
     $field = $report['definitions'][$key] ?? null; ?>
     <tr>
       <th scope="row" id="column_<?= html($key) ?>"><?= html($labels[$key]) ?><?= $field ? '（項目ID ' . $field['id'] . ($field['is_active'] ? '' : '・無効') . '）' : '' ?></th>
-      <td>
-        <input type="number" placeholder="除外" aria-label="<?= html($labels[$key]) ?>の列順" min="1" max="999999" id="order_<?= html($key) ?>" name="order_<?= html($key) ?>" value="<?= html($input['order_' . $key] ?? (isset($columns[$key]) ? ++$position : '')) ?>">
-      </td>
-      <td>
-        <input aria-label="<?= html($labels[$key]) ?>の出力列名" id="heading_<?= html($key) ?>" name="heading_<?= html($key) ?>" maxlength="100" value="<?= html($input['heading_' . $key] ?? $heading) ?>"<?= $error?->field === 'heading_' . $key ? ' aria-invalid="true"' : '' ?>>
-      </td>
+      <?php foreach (['order' => '列順', 'heading' => '出力列名'] as $kind => $caption):
+        $name = $kind . '_' . $key;
+        $value = $input[$name] ?? ($kind === 'order' ? (isset($columns[$key]) ? ++$position : '') : $heading);
+        $invalid = $error?->field === $name; ?>
+        <td>
+          <label for="<?= html($name) ?>" id="label_<?= html($name) ?>"><?= $caption ?></label>
+          <input id="<?= html($name) ?>" aria-labelledby="column_<?= html($key) ?> label_<?= html($name) ?>"
+            aria-describedby="error_<?= html($name) ?>"<?= $invalid ? ' aria-invalid="true"' : '' ?>
+            <?php if ($kind === 'order'): ?>inputmode="numeric" placeholder="除外" pattern="[1-9][0-9]{0,5}"<?php endif ?>
+            name="<?= html($name) ?>"<?= $kind === 'heading' ? ' maxlength="100"' : '' ?> value="<?= html($value) ?>">
+          <small class="invalid" id="error_<?= html($name) ?>"><?= $invalid ? html($error->getMessage()) : '' ?></small>
+        </td>
+      <?php endforeach ?>
     </tr>
   <?php endforeach ?>
       </tbody>
     </table>
   </div>
   <div class="heading">
-    <p id="report-order" tabindex="-1"></p>
+    <p id="report-order" tabindex="0"></p>
   <?php if (($v['error']->status ?? null) === 409): ?>
-    <p>送信した列設定を表示しています。必要な内容を控えてから、<div class="heading">
-  <p>検索語　<strong><?= html($report['q'] !== '' ? $report['q'] : '指定なし') ?></strong> ／ 絞り込み条件 <?= count($report['filters']) ?>件</p>
-  <a href="/?page=<?= $domain ?>-report<?= html(ledgerSuffix($report['back'])) ?>">現在の設定を開いてください</a>。</p>
+    <p>送信した列設定を表示しています。必要な内容を控えてから、<a href="/?page=<?= $domain ?>-report<?= html(ledgerSuffix($report['back'])) ?>">現在の設定を開いてください</a>。</p>
   <?php else: ?>
     <button class="secondary" type="submit" name="action" value="save" formnovalidate>自分の列設定を保存</button>
   <?php endif ?>
@@ -75,8 +80,8 @@ $labels = $report['labels'];
   <p>帳票の差し込み元にこのCSVを指定してください。UTF-8（BOMなし）、改行はCRLFです。先頭のゼロを残すには、表計算ソフトの取込時に管理番号を文字列に指定してください。式に見える文字列や予約語などには先頭に「'」を付けます。</p>
   <p>選択項目は「名称（選択肢ID 番号）」で出力します。<?php if ($domain === 'park'): ?>公園のCSV更新に使う場合は、名称ではなく選択肢IDの番号だけを指定してください。<?php endif ?></p>
   </details>
-  <label class="field" for="purpose">出力目的（必須）<input id="purpose" name="purpose" value="<?= html($input['purpose'] ?? '') ?>" maxlength="100" required aria-describedby="purpose-note"<?= $error?->field === 'purpose' ? ' aria-invalid="true"' : '' ?>></label>
-  <p id="purpose-note">目的は監査記録に残ります。個人名や秘密情報は記入しないでください。</p>
+  <label class="field" for="purpose">出力目的（必須）<input id="purpose" name="purpose" value="<?= html($input['purpose'] ?? '') ?>" maxlength="100" required aria-describedby="purpose-note purpose-error"<?= $error?->field === 'purpose' ? ' aria-invalid="true"' : '' ?>></label>
+  <p id="purpose-note"><strong id="purpose-error" class="invalid"><?= $error?->field === 'purpose' ? html($error->getMessage()) : '' ?></strong>目的は監査記録に残ります。個人名や秘密情報は記入しないでください。</p>
   <button type="submit" name="action" value="export">この列順でCSVをダウンロード</button>
   </section>
 </form>

@@ -2,7 +2,7 @@ const report = document.getElementById('report')
 if (report) {
   const scope = report.querySelector('#report-scope')
   const rows = [...scope.querySelectorAll('input[type=checkbox]')]
-  const columns = [...report.querySelectorAll('input[type=number]')]
+  const columns = [...report.querySelectorAll('input[name^=order_]')]
   const order = report.querySelector('#report-order')
   const count = report.querySelector('#report-count')
 
@@ -17,32 +17,55 @@ if (report) {
     showScope()
   })
 
+  function explain(input, message) {
+    input.setCustomValidity(message)
+    document.getElementById('error_' + input.id).textContent = message
+    if (message) input.setAttribute('aria-invalid', 'true')
+    else input.removeAttribute('aria-invalid')
+  }
+
   function showOrder() {
-    const used = columns.filter(input => input.value !== '').sort((a, b) => a.valueAsNumber - b.valueAsNumber)
-    const values = new Set(used.map(input => input.value))
-    const duplicate = values.size < used.length
+    const used = columns.filter(input => input.value !== '')
+    const counts = new Map()
+    for (const input of used) counts.set(input.value, (counts.get(input.value) ?? 0) + 1)
+    const names = []
     for (const input of columns) {
-      const repeated = input.value && used.some(other => other !== input && other.value === input.value)
-      input.setCustomValidity(repeated ? 'ほかの項目と異なる列順を指定してください。' : '')
-      if (repeated) input.setAttribute('aria-invalid', 'true')
-      else input.removeAttribute('aria-invalid')
+      const heading = input.closest('tr').querySelector('[name^=heading_]')
+      const invalid = input.value && !/^[1-9][0-9]{0,5}$/.test(input.value)
+      explain(input, invalid ? '1～999999の整数で入力してください。'
+        : counts.get(input.value) > 1 ? '列順が重複しています。' : '')
+      explain(heading, input.value && !heading.value.trim() ? '出力列名を入力してください。' : '')
+      if (input.value) names.push({ position: Number(input.value), title: heading.value })
     }
-    order.classList.toggle('invalid', duplicate)
-    order.textContent = duplicate ? '列順が重複しています。赤枠の列順を確認してください。'
-      : used.length + '列　' + used.map(input => input.closest('tr').querySelector('[name^=heading_]').value || '（列名未入力）').join(' → ')
+    const invalid = report.querySelector('.report-columns :invalid')
+    order.classList.toggle('invalid', Boolean(invalid))
+    order.textContent = invalid ? '列順と出力列名のエラーを修正してください。'
+      : names.length + '列　' + names.sort((a, b) => a.position - b.position).map(item => item.title).join(' → ')
   }
   report.querySelector('.report-columns').addEventListener('input', showOrder)
+  report.elements.purpose.addEventListener('input', event => {
+    document.getElementById('purpose-error').textContent = ''
+    event.target.removeAttribute('aria-invalid')
+  })
   showOrder()
   showScope()
-  let dirty = false
+  let dirty = report.hasAttribute('data-retained')
+  let submitting = false
   report.addEventListener('input', () => { dirty = true })
+  window.addEventListener('pageshow', () => { submitting = false })
   report.addEventListener('submit', event => {
-    if (event.submitter?.value === 'save') {
-      if (columns.some(input => !input.reportValidity())) event.preventDefault()
-      else dirty = false
+    // 列設定の保存では出力目的は不要。出力後もこの画面に残る場合は編集状態を保つ。
+    if (submitting || report.querySelector('.report-columns :invalid')?.reportValidity() === false) {
+      event.preventDefault()
+      return
     }
+    submitting = true
   })
   window.addEventListener('beforeunload', event => {
+    if (submitting) {
+      submitting = false
+      return
+    }
     if (!dirty) return
     event.preventDefault()
     event.returnValue = true
