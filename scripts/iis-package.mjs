@@ -21,7 +21,7 @@ const sources = [
   'migrations/0008_equipment_batches.sql', 'public/assets/equipment-batch.js',
   'src/equipment-batch.php', 'templates/equipment-batch.php',
   'data-templates/facility.json', 'migrations/0007_domain_setup.sql', 'src/domains.php',
-  'public/assets/domain-settings.js', 'templates/domain-settings.php', 'templates/history.php',
+  'public/assets/domain-settings.js', 'templates/domain-settings.php', 'templates/history.php', 'public/assets/history.css',
   'LICENSE', 'THIRD_PARTY_NOTICES.md', 'bin/console.php', 'bin/recovery.php', 'data-templates/park.json',
   'migrations/0001_auth.sql', 'migrations/0002_parks.sql', 'migrations/0003_equipment.sql',
   'migrations/0004_equipment_types.sql', 'public/assets/equipment-type.js',

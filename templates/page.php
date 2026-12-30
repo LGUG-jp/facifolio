@@ -107,6 +107,7 @@ function renderPage(string $page, array $v): void
   <link rel="icon" type="image/svg+xml" href="/assets/brand/FaciFolio-A5-favicon.svg">
   <link rel="stylesheet" href="/assets/tokens.css">
   <link rel="stylesheet" href="/assets/controls.css">
+  <?php if ($page === 'history'): ?><link rel="stylesheet" href="/assets/history.css"><?php endif ?>
   <link rel="stylesheet" href="/assets/app.css">
   <?php if ($ledgerForm): ?><link rel="stylesheet" href="/assets/ledger-form.css"><?php endif ?>
   <?php if ($page === 'domain-settings'): ?><script src="/assets/domain-settings.js" defer></script><?php endif ?>
