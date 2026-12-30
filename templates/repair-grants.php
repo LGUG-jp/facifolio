@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+
+require __DIR__ . '/grant-controls.php';
 $state = $v['grants'];
 $matched = false;
 ?>
@@ -56,5 +58,10 @@ $matched = false;
   <?php endforeach ?>
 <?php endforeach ?>
 <?php if ($error && !$matched): ?>
-  <p class="review" id="grant-review" tabindex="-1">送信した対象は現在選択できません。台帳ID <?= html($input['facility_id'] ?? '') ?> ／ <?= html($input['fiscal_year'] ?? '') ?>年度 ／ 変更理由：<?= html($input['reason'] ?? '') ?> ／ 終了条件：<?= html($input['end_condition'] ?? '') ?></p>
+  <div class="review" id="grant-review" tabindex="-1">
+    <p>送信した対象は現在選択できません。送信内容を控えてください。</p>
+    <p>職員ID-部署ID-領域：<?= html($input['target'] ?? '') ?> ／ 台帳ID <?= html($input['facility_id'] ?? '') ?> ／ <?= html($input['fiscal_year'] ?? '') ?>年度</p>
+    <p>操作：<?= html(GRANT_OPERATIONS[$input['operation'] ?? ''] ?? ($input['operation'] ?? '')) ?> ／ 変更：<?= html(['1' => '付与', '0' => '解除'][$input['allow'] ?? ''] ?? ($input['allow'] ?? '')) ?></p>
+    <p>変更理由：<?= html($input['reason'] ?? '') ?> ／ 終了条件：<?= html($input['end_condition'] ?? '') ?></p>
+  </div>
 <?php endif ?>

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+require __DIR__ . '/grant-controls.php';
 $settings = $v['settings'];
 ?>
 <a href="/?page=domains">利用領域に戻る</a>

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+require __DIR__ . '/grant-controls.php';
 $state = $v['attachmentSettings'];
 ?>
 <a href="/?page=domain-settings">領域・部署と権限の設定に戻る</a>

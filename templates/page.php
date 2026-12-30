@@ -277,7 +277,6 @@ function renderPage(string $page, array $v): void
     <?php if ($error?->status === 500): ?>
       <p>保存結果を確認し、解決しない場合は管理者に障害識別子 <code><?= html(requestId()) ?></code> をお知らせください。</p>
     <?php endif ?>
-    <?php if ($grantPage) require __DIR__ . '/grant-controls.php' ?>
     <?php if ($ledger): ?>
       <?php require __DIR__ . '/parks.php' ?>
     <?php elseif ($page === 'domain-settings'): ?>
