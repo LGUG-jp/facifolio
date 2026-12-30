@@ -4,10 +4,15 @@ declare(strict_types=1);
 $edit = $v['edit'];
 $latest = $error?->latest;
 $invalid = $error?->field === 'name';
+$target = $v['original'] ?? $edit;
 ?>
 <p class="form-target">
-  <strong><?= html($v['original']['name'] ?? $edit['name']) ?></strong>
-  台帳ID <?= html($edit['id']) ?>　版 <?= html($edit['expected_version']) ?>
+  <strong><?= html($target['name']) ?></strong>
+  台帳ID <?= html($edit['id']) ?>
+  <?php if (isset($target['version'])): ?> ／ 版 <?= html($target['version']) ?><?php endif ?>
+  <?php if (isset($target['version']) && (string) $target['version'] !== (string) $edit['expected_version']): ?>
+    （入力時の版 <?= html($edit['expected_version']) ?>）
+  <?php endif ?>
   <?php if (isset($v['department'])): ?> ／ <?= html($v['department']) ?><?php endif ?>
 </p>
 <?php if ($latest): ?>

@@ -3,6 +3,7 @@ const pendingSaves = new WeakMap()
 if (document.querySelector('.ledger-form')) {
   // エラー応答で body が入れ替わるため、現在のフォームを参照する。
   document.addEventListener('input', event => {
+    if (event.target.id === 'department_id' && document.querySelector('#department-change')) return
     const status = event.target.closest('.ledger-form')?.querySelector('.unsaved')
     if (status) status.hidden = false
   })
@@ -15,7 +16,7 @@ if (document.querySelector('.ledger-form')) {
   window.addEventListener('beforeunload', event => {
     const form = document.querySelector('.ledger-form form.fields')
     if (!form || form.dataset.saved || form.dataset.discard) return
-    if (pendingSaves.has(form) || document.querySelector('.unsaved:not([hidden]), .ledger-form > .alert:not([hidden])')) {
+    if (pendingSaves.has(form) || document.querySelector('.unsaved:not([hidden]), .ledger-form > .alert[role=alert]:not([hidden])')) {
       event.preventDefault()
       event.returnValue = true
     }
