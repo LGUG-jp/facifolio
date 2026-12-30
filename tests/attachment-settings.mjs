@@ -42,7 +42,10 @@ try {
   check((await admin(page, await settings(grant))).status === 303 && (await staff(deleted)).status === 200, '付与後に削除済み一覧を開ける')
   check((await admin(page, await settings({ ...grant, allow: '0' }))).status === 303 && (await staff(deleted)).status === 403, '解除後は削除済み一覧を開けない')
   await admin(page, await settings(grant))
+  sql("INSERT INTO feature_limits VALUES ('park','attachment',1)")
   const state = (await admin('domain-settings')).body
+  check(state.includes('権限変更は停止中の機能にも適用されます') && state.includes('写真・図面の削除・復元権限が失効します'),
+    '写真・図面を停止中でも降格前に削除・復元の許可の失効を確認できる')
   const result = await admin('domain-settings', { action: 'role', domain: 'park', user_id: '2', department_id: '1', role: 'viewer',
     end_condition: '異動', reason: '職務変更', confirm: '1', revision: hidden(state, 'revision'), csrf: hidden(state, 'csrf') })
   check(result.status === 303 && assigned() === '0', '降格で権限を解除')

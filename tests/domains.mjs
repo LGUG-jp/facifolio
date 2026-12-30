@@ -185,6 +185,10 @@ async function scenario(choice) {
     await change(feature('park', 'ledger', 1))
     await change(feature('facility', 'ledger', 0))
     await change(feature('facility', 'ledger', 0, 0))
+    const suspended = (await admin('domain-settings')).body
+    check(suspended.includes('自治体：無効 ／ 部署：停止') && suspended.includes('自治体：無効 ／ 部署：制限なし')
+      && suspended.includes('閲覧（台帳停止中）') && suspended.includes('閲覧・登録・編集（台帳停止中）'),
+      '自治体の停止と兼務する各部署の制限・権限を区別')
     check((await admin('domain-settings', await payload(feature('facility', 'ledger', 1)))).status === 403,
       '自治体無効中に部署の制限を解除できない')
     check((await staff(detail)).status === 404 && (await staff('domains')).location === '/?page=parks', '自治体の制限を部署が緩めない')

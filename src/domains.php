@@ -178,6 +178,15 @@ function settingsState(PDO $db, array $user): array
   $preview = templatePreview($db, $templates);
   $state = compact('departments', 'users', 'roles', 'limits', 'applications', 'templates', 'preview');
   $state['grants'] = domainRoleGrants($db);
+  // 役割変更で失効する個別許可も確認した版に含める。台帳の名称や履歴は取得しない。
+  $state['revocations'] = [];
+  foreach ($db->query('SELECT g.*,f.domain FROM (' . GRANT_ROWS . ') g JOIN facilities f ON f.id=g.facility_id
+    ORDER BY g.user_id,g.department_id,g.facility_id,g.fiscal_year,g.operation') as $grant) {
+    $state['revocations'][$grant['domain']][$grant['department_id']][$grant['user_id']][] = $grant;
+  }
+  foreach ($db->query('SELECT user_id,department_id,granted_at FROM attachment_delete_grants ORDER BY user_id,department_id') as $grant) {
+    $state['revocations']['park'][$grant['department_id']][$grant['user_id']][] = $grant;
+  }
   $state['utilitySettings'] = hasUtilitySettings($db);
   $state['impact'] = featureImpact($db, $user['id']);
   $revision = $db->query('SELECT revision FROM settings_revision')->fetchColumn();
@@ -202,7 +211,7 @@ function changeSettings(PDO $db, array $input): void
     if ($action === 'department') {
       $name = textField($input, 'department', '部署名');
       if (in_array($name, $state['departments'], true)) {
-        throw new HttpError(422, '同名の部署が既にあります。');
+        throw new HttpError(422, '同名の部署が既にあります。', 'department');
       }
       $db->prepare('INSERT INTO departments(name, effective_from) VALUES (?, ?)')->execute([$name, substr(nowJst(), 0, 10)]);
       audit($db, $actor, 'department.create', (int) $db->lastInsertId(), ['name' => $name]);
