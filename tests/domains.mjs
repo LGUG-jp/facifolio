@@ -199,7 +199,7 @@ async function scenario(choice) {
     const moved = await staff(year + '2')
     // ヘッダーの現在の所属と、履歴本文の登録時所管を区別する。
     const history = moved.body.split('<main')[1]
-    check(moved.body.includes('改名後の部署、移管先') && history.includes('過年度の登録') && moved.body.includes('管理課（部署ID 1） 1件')
+    check(moved.body.includes('改名後の部署、移管先') && history.includes('過年度の登録') && history.includes('href="#unit-1"') && history.includes('2023-03-31') && moved.body.includes('管理課（部署ID 1） 1件')
       && !history.includes('改名後の部署') && !moved.body.includes('現在の名称') && !(await staff(year + '1')).body.includes('過年度の登録'), '現所管で年度を絞り登録時所管で集計')
     sql("INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at) VALUES ('facility',1,'同年度の登録','同年度',2,'2023-03-31T23:59:59+09:00')")
     sql("UPDATE facilities SET department_id=2 WHERE id=4")
