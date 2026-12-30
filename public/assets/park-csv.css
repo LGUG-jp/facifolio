@@ -1,0 +1,77 @@
+.sheet:has(.csv-progress) {
+  width: min(84rem, 100% - 2 * var(--gutter));
+  gap: var(--ff-space-3);
+  padding: var(--ff-space-4);
+}
+.csv-progress, .csv-progress ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-2);
+}
+.csv-progress { justify-content: space-between; }
+.csv-progress ol { list-style: none; padding: 0; color: var(--ff-muted); }
+.csv-progress li { padding: var(--ff-space-1) var(--ff-space-2); }
+.csv-progress [aria-current] {
+  border-inline-start: var(--ff-space-1) solid var(--ff-teal);
+  color: var(--ff-accent);
+  background: var(--ff-tint);
+  font-weight: bold;
+}
+.csv-grid { display: grid; gap: var(--ff-space-5); }
+.csv-grid > .fields { align-content: start; }
+.csv-grid :is(label.field, summary) { font-weight: bold; }
+.csv-grid summary { cursor: pointer; color: var(--ff-accent); }
+.csv-grid details { padding: var(--ff-space-2); background: var(--ff-mist); }
+.csv-grid textarea { width: 100%; font-family: var(--ff-mono); }
+.csv-grid button { justify-self: start; }
+.csv-form .actions { justify-content: flex-start; padding-top: var(--ff-space-3); }
+.csv-table {
+  border: var(--line);
+  border-radius: var(--ff-radius);
+  overflow: auto;
+  max-height: 51dvh;
+  scroll-padding-block: var(--ff-control-height) var(--ff-space-2);
+}
+.csv-table table {
+  width: 100%;
+  min-width: 48rem;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.csv-table :is(th, td) {
+  text-align: left;
+  vertical-align: top;
+  padding: var(--ff-space-2);
+  border-bottom: var(--line);
+}
+.csv-table thead {
+  position: sticky;
+  top: 0;
+  background: var(--ff-mist);
+  color: var(--ff-secondary);
+}
+.csv-table thead th:first-child { width: 5rem; }
+.csv-table tbody:nth-child(odd), .csv-grid tr:focus-within { background: var(--ff-page); }
+.csv-table tbody td:last-child strong { color: var(--ff-accent); }
+.csv-grid .csv-table { max-height: 40dvh; }
+.csv-grid table { min-width: 30rem; }
+.csv-grid .csv-table th:first-child { width: 3rem; }
+.csv-grid .csv-table th:last-child { width: 59%; }
+.csv-grid .csv-table :is(th, td) { vertical-align: middle; padding-block: var(--ff-space-1); }
+.csv-grid .csv-table select { width: 100%; }
+.csv-grid .csv-table tbody td strong { color: var(--ff-red); }
+@media (width >= 60rem) {
+  .csv-grid:has(#columns) { grid-template-columns: 2fr 3fr; }
+  .csv-grid:not(:has(#columns)) { max-width: 56rem; }
+}
+/* 多項目の差分でも行と対象を表の中に残す。 */
+.csv-table [rowspan] > :is(span, div) {
+  display: block;
+  position: sticky;
+  top: var(--ff-control-height);
+}
+.csv-table thead { z-index: 1; }
+#unknown:not([hidden]) ~ .csv-form .csv-pending, .csv-form[aria-busy] .csv-pending { display: none; }
