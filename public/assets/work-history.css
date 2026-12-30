@@ -1,0 +1,45 @@
+#work-search > .search {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--ff-space-2) var(--ff-space-4);
+}
+#work-search :is(input, select) { width: 100%; max-width: 100%; }
+#work-search .field { font-weight: bold; }
+#work-search .field :is(input, select) { font-weight: normal; }
+#work-search div.search { grid-column: 1 / -1; justify-content: end; align-items: center; margin: 0; }
+#work-totals {
+  display: grid;
+  gap: var(--ff-space-2);
+  padding: var(--ff-space-3) var(--ff-space-4);
+  background: var(--ff-mist);
+  border-inline-start: var(--ff-space-1) solid var(--ff-teal);
+  border-radius: var(--ff-radius);
+  scroll-margin-block: var(--ff-space-3);
+}
+.work-applied, .work-metrics, #work-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-2) var(--ff-space-4);
+}
+.work-applied strong { color: var(--ff-accent); }
+.work-metrics strong { font-size: var(--ff-lg); font-variant-numeric: tabular-nums; }
+.work-metrics a { margin-inline-start: auto; }
+#work-totals p { color: var(--ff-secondary); font-size: var(--ff-label); }
+.work-groups, .work-records { border: var(--line); border-radius: var(--ff-radius); }
+.work-groups :is(td, th:not(:first-child)), .work-records :is(td, th):is(:nth-child(7), :nth-child(8)) {
+  text-align: right;
+  white-space: nowrap;
+  padding-inline: var(--ff-space-3);
+}
+.work-groups a { display: inline-block; padding-block: var(--ff-space-2); font-weight: bold; }
+.work-records :is(td, th) { vertical-align: top; padding: var(--ff-space-2); }
+.work-records td:nth-child(-n+6) { min-width: 8rem; }
+.work-records td:nth-child(5), .work-records td:last-child { min-width: 12rem; }
+.work-records summary { padding: var(--ff-space-2); font-size: var(--ff-label); }
+.work-records details p { padding: var(--ff-space-2); border-top: var(--line); background: var(--ff-neutral-bg); }
+#work-cancelled { color: var(--ff-red); }
+@media (max-width: 52rem) {
+  #work-search > .search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
