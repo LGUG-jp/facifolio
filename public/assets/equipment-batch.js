@@ -11,9 +11,28 @@ function setupBatch() {
   const typeOf = row => row.querySelector('[data-key="type_master_id"]')
   const label = cell => headers[cell.cellIndex].dataset.label
   const limit = 50
+  let lastEdit = null
   let dirty = false
   let busy = false
   let pending = null
+
+  // 追加項目の見出しが折り返しても、移動先のセルを固定見出しで隠さない。
+  const resize = new ResizeObserver(entries => {
+    for (const entry of entries) {
+      const target = entry.target.closest('.batch-table')
+      const height = target.querySelector('thead')?.offsetHeight || 0
+      target.classList.toggle('pin-head', height > 0 && height < target.clientHeight / 2)
+      target.style.setProperty('--head-height', height + 'px')
+    }
+  })
+  for (const table of document.querySelectorAll('.batch-table')) {
+    resize.observe(table)
+    resize.observe(table.querySelector('table'))
+  }
+
+  rows.addEventListener('focusin', event => {
+    event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  })
 
   function clearNotice() {
     for (const id of ['notice', 'jump', 'lookup', 'retry', 'reload', 'conflict', 'reauth']) byId(id).hidden = true
@@ -58,7 +77,7 @@ function setupBatch() {
     clearNotice()
     const count = rows.rows.length
     byId('add').disabled = count >= limit
-    byId('progress').textContent = '未保存 ' + count + '件'
+    byId('count').textContent = '登録対象　全' + count + '件（未保存）'
     for (const row of rows.rows) {
       const n = row.sectionRowIndex + 1
       row.cells[0].textContent = n
@@ -90,25 +109,31 @@ function setupBatch() {
     return row
   }
 
+  function focusRow(row) {
+    lastEdit = row.cells[1].firstElementChild
+    lastEdit.focus()
+  }
+
   add()
   byId('add').onclick = () => {
     dirty = true
-    add().cells[1].firstElementChild.focus()
+    focusRow(add())
   }
   rows.onclick = event => {
     const row = event.target.closest('tr')
     if (event.target.matches('.copy')) {
       dirty = true
-      add(row).cells[1].firstElementChild.focus()
+      focusRow(add(row))
     } else if (event.target.matches('.remove') && confirm(row.sectionRowIndex + 1 + '行目の入力を削除しますか？')) {
       const next = row.nextElementSibling || row.previousElementSibling
       row.remove()
       refresh()
-      next.cells[1].firstElementChild.focus()
+      focusRow(next)
     }
   }
   rows.oninput = event => {
     dirty = true
+    lastEdit = event.target
     if (event.target.dataset.key === 'type_master_id') applicability(event.target.closest('tr'))
     if (event.target.hasAttribute('aria-invalid') && byId('conflict').hidden) clearNotice()
   }
@@ -172,7 +197,9 @@ function setupBatch() {
     for (const row of rows.rows) applicability(row)
     dirty = true
     refresh()
+    lastEdit = anchor
     anchor.focus()
+    byId('count').textContent += '　' + (start + 1) + '～' + (start + grid.length) + '行目に貼り付けました'
   }
 
   function payload(row) {
@@ -205,9 +232,13 @@ function setupBatch() {
         row.insertCell().textContent = value === undefined ? '対象外' : option?.textContent || value || '未入力'
       }
     }
-    byId('summary').textContent = data.department + ' ／ ' + data.park + '（台帳ID ' + pending.get('id') + '）に新設 ' + data.checked + '件'
+    byId('park-name').textContent = data.park
+    byId('department-name').textContent = data.department
+    byId('summary').textContent = '登録内容の確認　全' + data.checked + '件（未保存）'
+    byId('save').textContent = '全' + data.checked + '件を登録'
     form.hidden = true
     review.hidden = false
+    table.parentElement.scrollTo(0, 0)
     byId('summary').focus()
   }
 
@@ -215,14 +246,15 @@ function setupBatch() {
     pending = null
     review.hidden = true
     form.hidden = false
-    byId('progress').textContent = '未保存 ' + rows.rows.length + '件'
-    byId('preview').focus()
+    if (lastEdit?.isConnected && !lastEdit.disabled) lastEdit.focus({ preventScroll: true })
+    else byId('preview').focus()
   }
 
   function uncertain(message) {
-    problem(message + ' 公園詳細で反映状況を確認し、未反映の場合だけ同じ内容を再送してください。')
+    byId('summary').textContent = '登録対象　全' + rows.rows.length + '件（保存結果不明）'
+    problem(message + ' 入力は保持しています。公園詳細で反映状況を確認し、未反映の場合だけ同じ内容を再送してください。')
     byId('lookup').hidden = byId('retry').hidden = false
-    byId('save').hidden = byId('revise').hidden = true
+    byId('registration').hidden = true
   }
 
   // 別職員や別の公園に入力を渡さない。結果不明の再送では元のキーを維持する。
@@ -257,7 +289,7 @@ function setupBatch() {
     busy = true
     form.inert = review.inert = true
     clearNotice()
-    byId('progress').textContent = saving ? '登録中です。' : '全件を確認しています。'
+    byId('progress').textContent = '全' + rows.rows.length + (saving ? '件を登録しています。' : '件を確認しています。')
     pending.set('action', saving ? 'save' : 'preview')
     let response, data
     try {
@@ -281,7 +313,7 @@ function setupBatch() {
       const message = data.message + (data.latest?.message ? ' ' + data.latest.message : '') +
         (response.status >= 500 && data.request ? ' 障害識別子 ' + data.request : '')
       if (response.status === 401 || response.status === 403) {
-        if (saving && byId('revise').hidden) uncertain(message)
+        if (saving && byId('registration').hidden) uncertain(message)
         else {
           edit()
           problem(message + ' 入力は保持しています。再ログイン後に同じ職員で全件を確認し直してください。')
@@ -289,24 +321,25 @@ function setupBatch() {
         byId('reauth').hidden = false
         return
       }
-      if (response.status === 503 && data.reason === 'DB_BUSY_RETRYABLE' && !byId('revise').hidden) {
+      if (response.status === 503 && data.reason === 'DB_BUSY_RETRYABLE' && !byId('registration').hidden) {
         problem('全件未保存です。ほかの処理が続いています。少し待ってから再試行してください。')
         if (!saving) pending = null
         return
       }
       if (saving && (response.status >= 500 || data.reason === 'IDEMPOTENCY_IN_PROGRESS' ||
-          (byId('revise').hidden && ![409, 422].includes(response.status)))) {
+          (byId('registration').hidden && ![409, 422].includes(response.status)))) {
         return uncertain(message)
       }
       if (data.reason === 'IDEMPOTENCY_CONFLICT') {
+        byId('summary').textContent = '登録対象　全' + rows.rows.length + '件（前回の結果を要確認）'
         problem(message + ' 前回の結果を確認してから公園詳細で登録をやり直してください。')
         byId('lookup').hidden = false
-        byId('save').hidden = byId('revise').hidden = true
+        byId('registration').hidden = true
         byId('preview').disabled = true
         return
       }
       edit()
-      byId('save').hidden = byId('revise').hidden = false
+      byId('registration').hidden = false
       if ([409, 422].includes(response.status)) form.elements.key.value = data.key
       const field = data.field?.replace(/_type_version$/, '_type_master_id').replace(/_(revision|datatype)_/, '_field_')
       const input = /^row_\d+_/.test(field) ? byId(field) : null

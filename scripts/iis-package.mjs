@@ -18,7 +18,7 @@ const sources = [
   'migrations/0011_repairs.sql', 'src/repairs.php', 'src/repair-grants.php', 'templates/repair-grants.php',
   'templates/repairs.php', 'public/assets/repairs.js', 'public/assets/repairs.css',
   'migrations/0009_ledger.sql', 'src/ledger.php', 'templates/ledger-attributes.php',
-  'migrations/0008_equipment_batches.sql', 'public/assets/equipment-batch.js',
+  'migrations/0008_equipment_batches.sql', 'public/assets/equipment-batch.js', 'public/assets/equipment-batch.css',
   'src/equipment-batch.php', 'templates/equipment-batch.php',
   'data-templates/facility.json', 'migrations/0007_domain_setup.sql', 'src/domains.php',
   'public/assets/domain-settings.js', 'templates/domain-settings.php', 'templates/history.php', 'public/assets/history.css',

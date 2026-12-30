@@ -1,0 +1,48 @@
+/* 操作バーを表の外に置き、横スクロールバーと末尾の行を常に操作できるようにする。 */
+.sheet.inspections { gap: var(--ff-space-3); }
+.batch-destination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ff-space-2) var(--ff-space-4);
+  padding: var(--ff-space-2) var(--ff-space-3);
+  background: var(--ff-mist);
+  border-inline-start: var(--ff-space-1) solid var(--ff-teal);
+}
+.batch-destination strong { font-size: var(--ff-md); }
+.batch-destination > span { color: var(--ff-secondary); }
+.batch-help summary { padding: var(--ff-space-2) var(--ff-space-3); font-size: var(--ff-sm); }
+.batch-help p { margin: var(--ff-space-2) var(--ff-space-3); }
+:where(#notice) { display: grid; justify-items: start; gap: var(--ff-space-2); }
+:where(#notice) :is(a, button) { display: inline-flex; align-items: center; min-height: var(--ff-control-height); }
+#equipment-batch .ff-selection-bar, #registration {
+  position: static;
+  box-shadow: none;
+  background: var(--ff-tint);
+  border-color: var(--ff-accent);
+}
+.batch-table {
+  max-height: max(16rem, 100dvh - 24rem);
+  border: var(--line);
+  padding: 0;
+  scroll-padding-inline-start: 3.5rem;
+}
+.batch-table table { border-collapse: separate; border-spacing: 0; }
+.batch-table.pin-head { scroll-padding-top: calc(var(--head-height) + var(--ff-space-2)); }
+.batch-table.pin-head thead { position: sticky; top: 0; z-index: 1; }
+.batch-table tr > th:first-child {
+  position: sticky;
+  left: 0;
+  min-width: 3rem;
+  width: 3rem;
+  text-align: center;
+  background: var(--ff-mist);
+  border-inline-end: var(--line);
+}
+.batch-table tbody tr:focus-within { background: var(--ff-tint); }
+.batch-table tbody tr:focus-within th { color: var(--ff-paper); background: var(--ff-accent); }
+.batch-table td:has([aria-invalid]) { background: var(--ff-danger-bg); }
+.batch-table .invalid { display: block; padding-top: var(--ff-space-2); }
+.batch-table :is(input, select) { scroll-margin-block-start: 0; }
+.batch-table td:has([data-key="quantity"]), #confirmed td:nth-child(4) { min-width: 6rem; width: 6rem; }
+.batch-table td:has(button) { width: 5rem; }
