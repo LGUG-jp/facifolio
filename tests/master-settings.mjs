@@ -74,6 +74,11 @@ try {
   await save({ kind: 'area', name: '東', parent_id: '2' })
   await save({ kind: 'area', name: '東', parent_id: '3' })
   check((await prepare({ kind: 'area', name: '南', parent_id: '4' })).status === 422, '4階層目を拒否')
+  const moved = await prepare({ kind: 'area', id: '3', name: '東', parent_id: '', expected_version: '1' })
+  check(moved.status === 422 && moved.body.includes('href="#parent_id"')
+    && (moved.body.match(/class="master-difference"/g) ?? []).length === 1
+    && /親地域<\/th>\s*<td>緑地（ID 2）<\/td>\s*<td>上位の地域なし<\/td>/.test(moved.body),
+    '変更できない親地域の現在値と入力を区別し、欄へ戻れる')
   check((await prepare({ kind: 'area', id: '2', expected_version: '1', active: '0' })).status === 422, '有効な子地域を孤立させない')
   await save({ kind: 'work_type', department_id: '1', name: '巡回' })
   await save({ kind: 'work_type', department_id: '2', name: '巡回' })
@@ -126,7 +131,9 @@ try {
     && sql('SELECT option_id FROM custom_field_values') === '1'
     && sql('SELECT version FROM custom_field_definitions WHERE id=2') === '2', '選択肢の改名・無効化で値と履歴を保持し親の版を加算')
   check((await prepare({ ...option, id: '2', name: '土', expected_version: '2' })).status === 422, '選択肢は1件以上有効')
-  check((await prepare({ ...option, active: '1' })).status === 409, '選択肢更新も親の版を検証')
+  const conflict = await prepare({ ...option, active: '1' })
+  check(conflict.status === 409 && /利用状態<\/th>\s*<td>無効<\/td>\s*<td>有効<\/td>/.test(conflict.body)
+    && conflict.body.includes('kind=field&amp;id=2#add'), '親の版競合で選択肢の利用状態を比較し、親項目へ戻れる')
   await save({ kind: 'inspection_type', name: '日常点検' })
   await save({ kind: 'inspection_type', name: '定期点検' })
   const inspection = sql("SELECT id FROM master_items WHERE name='日常点検'")

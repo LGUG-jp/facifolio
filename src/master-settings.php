@@ -133,7 +133,8 @@ function fieldDefinitionChange(PDO $db, array $state, array $input, array $value
     throw new HttpError(422, '対象台帳を選んでください。', 'target_entity');
   }
   if ($old && ($entity !== $old['target_entity'] || $typeId !== $old['target_type_id'])) {
-    throw new HttpError(422, '対象を変更する場合は、新しい項目を追加してください。');
+    throw new HttpError(422, '対象を変更する場合は、新しい項目を追加してください。',
+      $entity !== $old['target_entity'] ? 'target_entity' : 'target_type_id');
   }
   if ($typeId && ($state['types'][$typeId]['category'] !== $entity . '_type'
       || (!$old && !$state['types'][$typeId]['active']))) {
@@ -264,7 +265,7 @@ function masterSettingChange(PDO $db, array $state, array $input): array
     if (in_array($kind, ['work_type', 'person'], true)) {
       $department = settingReference($input, 'department_id', $state['departments']);
       if ($kind === 'work_type' && $old && $old['department_id'] !== $department) {
-        throw new HttpError(422, '利用範囲を変える場合は新しい作業種別を追加してください。');
+        throw new HttpError(422, '利用範囲を変える場合は新しい作業種別を追加してください。', 'department_id');
       }
       $values['department_id'] = $department;
     } elseif (($input['department_id'] ?? '') !== '') {
@@ -285,7 +286,7 @@ function masterSettingChange(PDO $db, array $state, array $input): array
     if ($kind === 'area') {
       $parent = settingReference($input, 'parent_id', $state['rows']);
       if ($old && $parent !== $old['parent_id']) {
-        throw new HttpError(422, '親地域を変える場合は新しい地域を追加してください。');
+        throw new HttpError(422, '親地域を変える場合は新しい地域を追加してください。', 'parent_id');
       }
       $values['parent_id'] = $parent;
       for ($depth = 1; $parent !== null; ++$depth) {
