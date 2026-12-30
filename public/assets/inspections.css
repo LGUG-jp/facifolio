@@ -29,6 +29,7 @@
 .history-filters .field { flex: 1 1 10rem; }
 .history-filters .field:has([name=target]) { flex-basis: 18rem; }
 .inspection-table {
+  padding: 0;
   max-height: 60dvh;
   scroll-padding-block-start: calc(var(--ff-row) + var(--ff-space-2));
 }
