@@ -14,13 +14,13 @@ for (const form of contractForms) {
 }
 // 保存中と結果不明時は別の入力を開始させず、失敗して修正可能になったら解除する。
 const savingContract = new MutationObserver(() => {
-  const pending = contractForms.find(form => form.hasAttribute('aria-busy'))
+  const pending = contractForms.find(form => pendingSaves.has(form))
   for (const form of contractForms) form.inert = Boolean(pending && pending !== form)
 })
 for (const form of contractForms) savingContract.observe(form, { attributes: true, attributeFilter: ['aria-busy'] })
 window.addEventListener('beforeunload', event => {
   if (contractForms.some(form => form.dataset.saved)) return
-  if (!contractForms.some(form => changed(form) || form.hasAttribute('aria-busy'))) return
+  if (!contractForms.some(form => changed(form) || pendingSaves.has(form))) return
   event.preventDefault()
   event.returnValue = true
 })
