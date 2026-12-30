@@ -64,7 +64,9 @@ try {
     const form = await agent(host, 'activate')
     const input = { csrf: csrf(form), login, token: code, password: pwd }
     check((await agent(host, 'activate', input)).status === 303, '本人による初回設定')
-    check((await agent(host, 'activate', input)).status === 401, '一時情報を再利用できない')
+    const reused = await agent(host, 'activate', input)
+    check(reused.status === 401 && !reused.body.includes(code) && !reused.body.includes(pwd)
+      && reused.body.includes('href="/?page=login"'), '再利用を拒否し、秘密を表示せずログインへ案内')
     const formLogin = await agent(host, 'login')
     check((await agent(host, 'login', { csrf: csrf(formLogin), login, password: pwd })).status === 303, '個人別ログイン')
   }

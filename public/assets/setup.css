@@ -1,0 +1,21 @@
+.sheet.onboarding {
+  width: min(54rem, 100% - 2 * var(--gutter));
+  overflow-wrap: anywhere;
+}
+.onboarding .heading .info { padding-block: var(--ff-space-1); }
+.onboarding .handoff {
+  border: 1px solid var(--ff-muted);
+  border-radius: var(--ff-radius);
+}
+.handoff summary {
+  padding: var(--ff-space-3);
+  color: var(--ff-accent);
+  cursor: pointer;
+  font-weight: bold;
+}
+.handoff summary:hover, .handoff[open] summary { background: var(--ff-mist); }
+.handoff code { display: block; padding: var(--ff-space-3); user-select: all; }
+@media (min-width: 48rem) {
+  .onboarding form:has(#grant) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .onboarding form:has(#grant) > :not(.field) { grid-column: 1 / -1; }
+}

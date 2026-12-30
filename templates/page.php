@@ -43,6 +43,7 @@ function renderPage(string $page, array $v): void
   $newPage = $domain === 'park' ? 'new' : 'facility-new';
   $editPage = $domain === 'park' ? 'edit' : 'facility-edit';
   $steps = ['setup' => '開始認証', 'organization' => '自治体と権限', 'standard' => '標準設定', 'confirm' => '確認と確定'];
+  $onboarding = isset($steps[$page]) || $page === 'complete' || $page === 'activate';
   $title = match ($page) {
     'complete' => '初期設定が完了しました',
     'activate' => '初回パスワード設定',
@@ -105,6 +106,10 @@ function renderPage(string $page, array $v): void
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= html($title) ?> | FaciFolio</title>
   <link rel="icon" type="image/svg+xml" href="/assets/brand/FaciFolio-A5-favicon.svg">
+  <?php if ($onboarding): ?>
+    <link rel="stylesheet" href="/assets/setup.css">
+    <script src="/assets/setup.js" defer></script>
+  <?php endif ?>
   <link rel="stylesheet" href="/assets/tokens.css">
   <link rel="stylesheet" href="/assets/controls.css">
   <?php if ($page === 'history'): ?><link rel="stylesheet" href="/assets/history.css"><?php endif ?>
@@ -221,18 +226,20 @@ function renderPage(string $page, array $v): void
     $ledger => 'ledger',
     $ledgerForm => 'sheet ledger-form',
     $page === 'login' => 'login',
+    $onboarding => 'sheet onboarding',
     isset($v['catalog']), in_array($page, ['equipment-batch', 'utility-batch', 'utility-summary', 'work-history', 'work-summary', 'repairs', 'inspection-coverage'], true) => 'sheet inspections',
     default => 'sheet',
   } ?>" tabindex="-1">
     <?php if (isset($steps[$page])): ?>
       <ol class="steps" aria-label="初期設定の進行状況">
         <?php foreach ($steps as $id => $label): ?>
-          <li<?= $id === $page ? ' aria-current="step"' : '' ?>><?= html($label) ?></li>
+          <li<?= $id === $page ? ' aria-current="step"' : '' ?>><?= html($label) ?><?= $id === $page ? '（現在）' : '' ?></li>
         <?php endforeach ?>
       </ol>
     <?php endif ?>
     <div class="heading">
       <h1><?= html($title) ?></h1>
+      <?php if (isset($steps[$page])): ?><span class="info">導入担当者・未確定</span><?php endif ?>
       <?php if ($page === 'master-settings' && !empty($v['equipmentSettings'])): ?>
         <a class="button secondary" href="/?page=equipment-settings">設備種別・移設・原資料確認の設定</a>
       <?php endif ?>
@@ -295,15 +302,20 @@ function renderPage(string $page, array $v): void
       <?php endif ?>
       <?php if ($management) managementLinks($v) ?>
     <?php elseif ($page === 'complete'): ?>
-      <p>初期設定は閉鎖されました。次の初回認証情報はこの画面でのみ確認できます。</p>
-      <p>本人確認のうえ、各自のログイン名と初回認証情報だけを個別に渡してください。画面全体を共有しないでください。</p>
-      <dl>
-        <?php foreach ($v['codes'] as $login => $code): ?>
-          <dt><?= html($login) ?></dt><dd><code><?= html($code) ?></code></dd>
-        <?php endforeach ?>
-      </dl>
-      <p>発行から<?= intdiv(AUTH_TOKEN_SECONDS, 60) ?>分以内に、本人が一度だけ使用できます。</p>
-      <div class="actions"><a href="/?page=login">ログインへ</a><a class="button" href="/?page=activate">初回パスワード設定へ</a></div>
+      <p class="success">確定済みです。初期設定は終了し、再開できません。</p>
+      <h2>導入担当者から本人へ個別に渡す</h2>
+      <p>初回認証情報はこの画面で一度だけ表示します。画面全体を共有せず、本人確認のうえ、その人のログイン名と初回認証情報だけを渡してください。</p>
+      <p>本人が発行から<strong><?= intdiv(AUTH_TOKEN_SECONDS, 60) ?>分以内</strong>に「初回パスワード設定」で一度だけ使用できます。全員に渡してから画面を離れてください。</p>
+      <?php foreach (['admin' => '管理者', 'staff' => '職員'] as $role => $label): ?>
+        <details class="handoff" name="handoff">
+          <summary><?= html($label) ?>のログイン名：<?= html($input[$role]) ?>（初回認証情報を表示）</summary>
+          <code><?= html($v['codes'][$input[$role]]) ?></code>
+        </details>
+      <?php endforeach ?>
+      <div class="actions">
+        <a class="button secondary" href="/?page=login">設定済みの方はログインへ</a>
+        <a class="button" href="/?page=activate">本人の初回パスワード設定へ</a>
+      </div>
     <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing', 'repairs', 'repair-grants', 'park-csv', 'park-report', 'utility', 'utility-batch', 'utility-summary', 'attachments', 'attachment-settings'], true)): ?>
       <?php require __DIR__ . '/' . $page . '.php' ?>
     <?php elseif ($page === 'work-log'): ?>
