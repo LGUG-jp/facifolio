@@ -140,9 +140,10 @@ function parkCsvPlan(PDO $db, int $user, int $unit, array $mapping, array $rows)
   $plan = [];
   $seen = [];
   $errors = [];
-  $columns = array_flip($mapping);
+  $keys = array_values($mapping);
+  $headers = array_keys($mapping);
   foreach ($rows as $line => $cells) {
-    $row = array_combine(array_values($mapping), $cells);
+    $row = array_combine($keys, $cells);
     try {
       $id = positiveId($row['id']);
       if (isset($seen[$id])) throw new HttpError(422, $seen[$id] . '行目と重複しています。', 'id', 'BUSINESS_DUPLICATE');
@@ -168,14 +169,15 @@ function parkCsvPlan(PDO $db, int $user, int $unit, array $mapping, array $rows)
         'changes' => $changes, 'before' => array_intersect_key($form['values'], $changes),
       ];
     } catch (HttpError $e) {
-      $label = $columns[$e->field ?: 'id'] ?? '台帳ID';
-      $errors[] = "{$line}行目「{$label}」：" . $e->getMessage();
+      $index = array_search($e->field ?: 'id', $keys, true);
+      $errors[] = $index === false ? "{$line}行目：" . $e->getMessage()
+        : "{$line}行目の" . ($index + 1) . "列目「{$headers[$index]}」：" . $e->getMessage();
       // 複数のエラーがあるときは権限・対象外、版の競合、入力形式の順に応答する。
       if (!isset($failure) || $e->status < $failure->status) $failure = $e;
     }
   }
   if ($errors) {
-    throw new HttpError($failure->status, implode(' ', $errors), 'csv', $failure->reason);
+    throw new HttpError($failure->status, implode("\n", $errors), 'csv', $failure->reason);
   }
   if (!array_filter(array_column($plan, 'changes'))) throw new HttpError(422, '変更する値がありません。', 'csv');
   return $plan;

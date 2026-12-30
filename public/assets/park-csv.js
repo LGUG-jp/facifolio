@@ -1,13 +1,16 @@
-// ファイルの送信を無効にした配布環境でも、直接入力と同じ経路で確認する。
-const input = document.getElementById('csv')
-if (input) {
+// 確定時の競合では edit.js が本文だけを置き換える。
+function initCsv() {
+  const input = document.getElementById('csv')
+  if (!input) return
+  const alert = document.querySelector('main > .alert:not([hidden])')
+  if (alert) csvCorrections(input, alert)
   const checkSize = () => input.setCustomValidity(new Blob([input.value]).size > 262144
     ? 'CSVを256 KiB以内に分けてください。' : '')
   input.addEventListener('input', checkSize)
   checkSize()
-}
-const picker = document.getElementById('csv-file')
-if (picker) {
+  // ファイルは送信せず、直接入力と同じ経路で確認する。
+  const picker = document.getElementById('csv-file')
+  if (!picker) return
   const message = document.getElementById('csv-message')
   picker.parentElement.hidden = false
   picker.addEventListener('change', async () => {
@@ -18,7 +21,8 @@ if (picker) {
       picker.value = ''
       return
     }
-    picker.disabled = input.readOnly = true
+    const button = input.form.querySelector('button[value="columns"]')
+    button.disabled = picker.disabled = input.readOnly = true
     try {
       if (file.size > 262144) throw Error()
       const csv = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
@@ -29,7 +33,80 @@ if (picker) {
       message.textContent = '読み込めません。UTF-8で256 KiB以内のCSVを選んでください。'
     } finally {
       picker.value = ''
-      picker.disabled = input.readOnly = false
+      button.disabled = picker.disabled = input.readOnly = false
+      checkSize()
     }
   })
 }
+
+// 位置の案内専用。引用符内のカンマと、新規登録で行ごとに報告される引用内改行を区別する。
+function csvSelection(text, row, column, create) {
+  let line = 1
+  let field = 1
+  let start = 0
+  let quoted = false
+  for (let i = 0; i <= text.length; i++) {
+    // 列数の不一致など列を特定できない場合、先頭セルを上書きさせない。
+    if (!column && line === row) return [start, start]
+    const char = text[i]
+    // 閉じ忘れで次の行まで選択し、修正時に正常な行を消さない。
+    if (line === row && field === column && quoted && (char === '\n' || i === text.length)) return [start, start]
+    if (char === '"') quoted = !quoted
+    const newline = char === '\n' && (!create || !quoted)
+    if (newline || (char === ',' && !quoted) || i === text.length) {
+      if (line === row && field === column) return [start, i]
+      if (newline) {
+        line++
+        field = 1
+        quoted = false
+      } else field++
+      start = i + 1
+    }
+  }
+}
+
+function csvCorrections(input, alert) {
+  alert.id = 'csv-errors'
+  for (const field of input.form.querySelectorAll('[aria-invalid=true]')) {
+    field.setAttribute('aria-describedby', alert.id)
+    if (field.matches('select')) {
+      const link = document.createElement('a')
+      link.href = '#' + field.id
+      link.textContent = field.labels[0].textContent + 'を修正'
+      alert.append(' ', link)
+    }
+  }
+  const summary = alert.querySelector('a[href="#csv"], a[href="#columns"]')
+  if (!summary) return
+  const create = !!input.form.elements.namedItem('create')
+  const message = summary.textContent
+  for (const match of message.matchAll(/^(\d+)行目の(?:(\d+)列目|列数)/gm)) {
+    const row = Number(match[1])
+    const column = Number(match[2] || 0)
+    const link = document.createElement('a')
+    link.href = '#csv'
+    link.textContent = row + '行目' + (column ? '・' + column + '列目' : '') + 'を修正'
+    link.addEventListener('click', event => {
+      event.preventDefault()
+      input.focus()
+      const range = csvSelection(input.value, row, column, create)
+      if (range) input.setSelectionRange(...range)
+    })
+    alert.append(' ', link)
+  }
+}
+
+initCsv()
+document.addEventListener('facifolio:form', initCsv)
+
+// 入力・列対応・確認の間は通常のフォーム送信。確定だけは応答を受け取るまで画面を離れない。
+let csvTransition = false
+document.addEventListener('submit', event => {
+  if (event.target.matches('.csv-form')) csvTransition = event.submitter?.value !== 'save'
+})
+window.addEventListener('pageshow', () => { csvTransition = false })
+window.addEventListener('beforeunload', event => {
+  if (csvTransition || !document.querySelector('.csv-form [name=csv]')?.value) return
+  event.preventDefault()
+  event.returnValue = true
+})

@@ -44,6 +44,7 @@ function ledgerImportPlan(PDO $db, array $request, array $definitions, array $fi
   $fields = array_diff_key($columns, $fixed);
   $keys = array_values($mapping);
   $plan = $seen = $errors = $candidates = [];
+  $unmapped = false;
   foreach ($rows as $line => $cells) {
     try {
       $input = ledgerImportInput(array_combine($keys, $cells), $definitions, $fixed);
@@ -93,10 +94,16 @@ function ledgerImportPlan(PDO $db, array $request, array $definitions, array $fi
       $plan[$line] = compact('name', 'attributes', 'classes', 'changes', 'classLabels', 'classVersions');
     } catch (HttpError $e) {
       $label = $columns[$e->field] ?? $fixed[$e->field] ?? $definitions[substr($e->field, 6)]['label'];
-      $errors[] = "{$line}行目「{$label}」：" . $e->getMessage();
+      $index = array_search($e->field, $keys, true);
+      if ($index === false) {
+        $unmapped = true;
+        $errors[] = "{$line}行目「{$label}」（列の対応なし）：" . $e->getMessage();
+      } else {
+        $errors[] = "{$line}行目の" . ($index + 1) . "列目「{$label}」：" . $e->getMessage();
+      }
       if (!isset($failure) || $e->status < $failure->status) $failure = $e;
     }
   }
-  if ($errors) throw new HttpError($failure->status, implode(' ', $errors), 'csv', $failure->reason);
+  if ($errors) throw new HttpError($failure->status, implode("\n", $errors), $unmapped ? 'columns' : 'csv', $failure->reason);
   return $plan;
 }

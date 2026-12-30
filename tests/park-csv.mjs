@@ -27,11 +27,21 @@ async function grant(allow) {
 }
 async function localFile() {
   const picker = { parentElement: {}, addEventListener: (_, fn) => { picker.read = fn } }
-  const editor = { value: '', addEventListener(_, fn) { this.change = fn }, setCustomValidity(text) { this.error = text } }
+  const editor = { form: { querySelector: () => ({}) }, value: '', addEventListener(_, fn) { this.change = fn }, setCustomValidity(text) { this.error = text } }
   const elements = { 'csv-file': picker, csv: editor, 'csv-message': {} }
-  runInNewContext(readFileSync('public/assets/park-csv.js', 'utf8'), {
-    TextDecoder, Blob, document: { getElementById: id => elements[id] },
-  })
+  const context = {
+    TextDecoder, Blob, window: { addEventListener() {} }, document: { addEventListener() {}, querySelector: () => null, getElementById: id => elements[id] },
+  }
+  runInNewContext(readFileSync('public/assets/park-csv.js', 'utf8'), context)
+  const quoted = '公園名,数\n"東口, ""北""\n別館",abc\n同名,4'
+  check(quoted.slice(...context.csvSelection(quoted, 2, 2, true)) === 'abc'
+    && quoted.slice(...context.csvSelection(quoted, 3, 1, true)) === '同名', '新規登録で引用内のカンマ・改行・引用符を飛ばして対象セルへ移動')
+  check(csv.slice(...context.csvSelection(csv, 2, 6, false)) === '0', '更新で引用内のカンマ・引用符の次のセルへ移動')
+  const open = '公園名,数\n中央,"abc\n同名,4'
+  const [caret, limit] = context.csvSelection(open, 2, 2, true)
+  check(caret === limit && open.slice(caret) === '"abc\n同名,4', '閉じ忘れはセル先頭に移動し、後続行を選択しない')
+  const [start, end] = context.csvSelection(quoted, 3, 0, true)
+  check(start === end && quoted.slice(start) === '同名,4', '対象列不明なら先頭セルを選択せず行頭に移動')
   editor.value = '公'.repeat(87381) + '12'
   editor.change()
   check(editor.error.includes('256 KiB') && editor.value.endsWith('12'), '容量超過を送信前に知らせ入力を保持')
@@ -110,9 +120,12 @@ try {
     && malformed.body.includes('name="remember" value="1" checked'), 'データ行の修正中も手動選択の列を保持')
   const escaped = await post('preview', { csv: csv.replace('東口', "'=東口").replace(',0,', ',-10,') })
   check(escaped.body.includes('「=東口') && escaped.body.includes('「-10」'), '式の保護文字だけを除き負数は維持')
-  check((await post('preview', { [column('旧案内板')]: 'field_17' })).status === 422, '取込先の重複')
+  const duplicate = await post('preview', { [column('旧案内板')]: 'field_17' })
+  check(duplicate.status === 422 && duplicate.body.match(/aria-invalid="true"/g)?.length === 2
+    && duplicate.body.includes('aria-current="step">2. 列の対応'), '重複した取込先を両方表示')
   const r = await post('preview')
-  check(r.status === 200 && r.body.includes('東口, &quot;緑&quot;') && r.body.includes('更新後　消去')
+  check(r.status === 200 && r.body.includes('東口, &quot;緑&quot;') && r.body.includes('>更新前</th>') && r.body.includes('>更新後</th>')
+    && r.body.includes('>消去</strong>') && r.body.includes('台帳ID 101') && r.body.includes('台帳ID 205')
     && r.body.includes('不明（状態）') && r.body.includes('「0」') && r.body.includes('「__CLEAR__」')
     && r.body.includes('項目ID 31') && state() === '3,3', '差分の表示だけでは書き込まない')
   const rejected = await post('preview', { csv: file('reject.csv') })
