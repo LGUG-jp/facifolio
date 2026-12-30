@@ -15,6 +15,7 @@ const sources = [
   'migrations/0010_work_log.sql', 'src/work-log.php', 'src/work-history.php',
   'templates/work-log.php', 'templates/work-history.php', 'templates/work-summary.php', 'public/assets/work-log.css',
   'public/assets/work-log.js', 'public/assets/work-history.js',
+  'templates/work-report.php', 'public/assets/work-history.css',
   'migrations/0011_repairs.sql', 'src/repairs.php', 'src/repair-grants.php', 'templates/repair-grants.php',
   'templates/repairs.php', 'public/assets/repairs.js', 'public/assets/repairs.css',
   'migrations/0009_ledger.sql', 'src/ledger.php', 'templates/ledger-attributes.php',

@@ -113,7 +113,10 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'work-log'): ?>
     <link rel="stylesheet" href="/assets/work-log.css">
     <script src="/assets/work-log.js" defer></script>
-  <?php elseif ($page === 'work-history'): ?><script src="/assets/work-history.js" defer></script><?php endif ?>
+  <?php elseif ($page === 'work-history' || $page === 'work-summary'): ?>
+    <link rel="stylesheet" href="/assets/work-history.css">
+    <?php if ($page === 'work-history'): ?><script src="/assets/work-history.js" defer></script><?php endif ?>
+  <?php endif ?>
   <?php if ($page === 'repairs'): ?>
     <link rel="stylesheet" href="/assets/repairs.css">
     <script src="/assets/repairs.js" defer></script>

@@ -270,6 +270,22 @@ try {
       '資格失効後の直接アクセス拒否 ' + query)
   }
 
+  // 公園詳細の起点と絞り込み先が違っても、種別の切替で両者を混同しない。
+  await saveWork(request, 1, 1, '2026-03-31', ['11'], [
+    { ...threeParks[1], duration_minutes: '15' },
+    { ...threeParks[1], duration_minutes: '' },
+    { ...threeParks[1], work_type_id: '2', duration_minutes: '5' },
+  ])
+  const individual = await request('work-history&department_id=1&id=1&year=2025&facility_id=2')
+  const narrowed = await request(pageQuery(hrefById(individual.body, 'work-type-1')))
+  check(narrowed.body.includes('作業3件') && narrowed.body.includes('延べ75分') && narrowed.body.includes('時間未入力1件')
+    && new URL(hrefById(narrowed.body, 'back'), 'http://127.0.0.1').searchParams.get('id') === '1',
+  '個別履歴からの種別明細は検索先の公園だけを集計し、元の公園へ戻れる')
+  const applied = Object.fromEntries([...narrowed.body.match(/<form[^>]*id="work-export"[^>]*>([\s\S]*?)<\/form>/)[1]
+    .matchAll(/name="([^"]+)" value="([^"]*)"/g)].map(m => [m[1], decodeHtml(m[2])]))
+  check(applied.id === '1' && applied.facility_id === '2' && applied.year === '2025' && applied.work_type_id === '1',
+    'CSVの出力条件も種別明細と一致')
+
   // 日誌機能停止後の入口非表示・直接アクセス拒否
   sql("INSERT INTO feature_limits VALUES ('park','work_log',1)")
   const stoppedLedger = await request('parks&department_id=1')
