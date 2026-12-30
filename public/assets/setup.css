@@ -15,7 +15,7 @@
 }
 .handoff summary:hover, .handoff[open] summary { background: var(--ff-mist); }
 .handoff code { display: block; padding: var(--ff-space-3); user-select: all; }
-@media (min-width: 48rem) {
+@media (width > 64rem) {
   .onboarding form:has(#grant) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .onboarding form:has(#grant) > :not(.field) { grid-column: 1 / -1; }
 }

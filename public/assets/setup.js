@@ -8,12 +8,15 @@ setupForm?.addEventListener('submit', event => {
   setupForm.querySelector('button').disabled = true
 })
 
-window.addEventListener('pageshow', () => {
-  if (setupForm) {
-    setupForm.removeAttribute('aria-busy')
-    setupForm.querySelector('button').disabled = false
-  }
-})
+function unlockSetup() {
+  if (!setupForm) return
+  setupForm.removeAttribute('aria-busy')
+  setupForm.querySelector('button').disabled = false
+}
+
+window.addEventListener('pageshow', unlockSetup)
+// Esc で応答待ちを中止したときは元の文書に留まり、pageshow は発火しない。
+window.navigation?.addEventListener('navigateerror', unlockSetup)
 
 // 戻る操作で完了画面や入力欄が復元されても、認証情報を再表示しない。
 window.addEventListener('pagehide', () => {

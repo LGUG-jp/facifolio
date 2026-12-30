@@ -43,7 +43,6 @@ function renderPage(string $page, array $v): void
   $newPage = $domain === 'park' ? 'new' : 'facility-new';
   $editPage = $domain === 'park' ? 'edit' : 'facility-edit';
   $steps = ['setup' => '開始認証', 'organization' => '自治体と権限', 'standard' => '標準設定', 'confirm' => '確認と確定'];
-  $onboarding = isset($steps[$page]) || $page === 'complete' || $page === 'activate';
   $title = match ($page) {
     'complete' => '初期設定が完了しました',
     'activate' => '初回パスワード設定',
@@ -89,6 +88,7 @@ function renderPage(string $page, array $v): void
   $management = in_array($page, ['parks', 'domains'], true) && canManageDomains($v['user']);
   $hasAccount = $page !== 'error' && $v['user'] !== null;
   $error = $v['error'];
+  $onboarding = isset($steps[$page]) || $page === 'complete' || $page === 'activate';
   $input = $v['input'];
   $ledgerForm = in_array($page, ['new', 'edit'], true)
     || ($page === 'fields' && $v['fields']['entity'] === 'facility');
@@ -223,10 +223,10 @@ function renderPage(string $page, array $v): void
     <?php endif ?>
   </header>
   <main id="main" class="<?= match (true) {
+    $onboarding => 'sheet onboarding',
     $ledger => 'ledger',
     $ledgerForm => 'sheet ledger-form',
     $page === 'login' => 'login',
-    $onboarding => 'sheet onboarding',
     isset($v['catalog']), in_array($page, ['equipment-batch', 'utility-batch', 'utility-summary', 'work-history', 'work-summary', 'repairs', 'inspection-coverage'], true) => 'sheet inspections',
     default => 'sheet',
   } ?>" tabindex="-1">
