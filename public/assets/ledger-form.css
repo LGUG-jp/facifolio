@@ -50,8 +50,8 @@
   border: var(--line);
   text-align: left;
   vertical-align: top;
-  white-space: pre-wrap;
 }
+.ledger-form .comparison td { white-space: pre-wrap; }
 .ledger-form .comparison th { background: var(--ff-mist); }
 .ledger-form .comparison th:first-child { width: 26%; }
 .ledger-form .comparison tr > :last-child { background: var(--ff-tint); }
