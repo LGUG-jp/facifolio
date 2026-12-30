@@ -48,6 +48,8 @@ try {
   const page = await request(url)
   check(page.status === 200 && page.body.includes('0012') && !page.body.includes('東公園'), '所管と検索語')
   check(!page.body.includes('設備専用'), '設備の項目を表示しない')
+  check(page.body.includes('id="report-count"') && page.body.includes('id="report-order"')
+    && page.body.includes('台帳ID 101') && page.body.includes('台帳ID 205'), '出力件数と列順を照合し台帳IDで識別')
   const input = { csrf: hidden(page.body, 'csrf'), department_id: '1', q: '中央', scope: 'all', purpose: '架空帳票',
     order_field_31: '2', heading_field_31: '@案内', order_management_no: '1', heading_management_no: '番号',
     order_field_23: '3', heading_field_23: '台数', revision: '', action: 'export' }
@@ -61,7 +63,8 @@ try {
   check((await request(savedPage)).body.includes('value="selected" checked'), '再読込で選択が消えても全件出力に戻らない')
   check(!(await request(url + '&saved=1')).body.includes('列設定を保存しました'), 'URLだけで保存成功を表示しない')
   const conflict = await post({ action: 'save', heading_field_31: '競合した見出し' })
-  check(conflict.status === 409 && conflict.body.includes('競合した見出し') && !conflict.body.includes('value="save"'), '古い設定で上書きせず入力を保持')
+  check(conflict.status === 409 && conflict.body.split('検索語　').length === 2
+    && conflict.body.includes('必要な内容を控えてから、<a') && conflict.body.includes('競合した見出し') && !conflict.body.includes('value="save"'), '古い設定で上書きせず入力を保持')
   check(sql('SELECT revision FROM park_csv_mappings') === 'original', '更新設定は独立')
   sql("UPDATE custom_field_definitions SET label='案内表示',is_active=0 WHERE id=31")
   sql("UPDATE custom_field_definitions SET label='旧案内板' WHERE id=45")

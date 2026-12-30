@@ -11,6 +11,7 @@ const sources = [
   'migrations/0016_facility_import.sql',
   'migrations/0015_facility_report.sql',
   'migrations/0013_park_report.sql', 'src/park-report.php', 'templates/park-report.php',
+  'public/assets/park-report.css', 'public/assets/park-report.js',
   'migrations/0012_park_csv.sql', 'src/park-csv.php', 'templates/park-csv.php', 'public/assets/park-csv.js',
   'public/assets/park-csv.css',
   'migrations/0014_park_import.sql', 'src/park-import.php',

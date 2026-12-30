@@ -110,6 +110,7 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'history'): ?><link rel="stylesheet" href="/assets/history.css"><?php endif ?>
   <link rel="stylesheet" href="/assets/app.css">
   <?php if ($ledgerForm): ?><link rel="stylesheet" href="/assets/ledger-form.css"><?php endif ?>
+  <?php if ($page === 'park-report'): ?><link rel="stylesheet" href="/assets/park-report.css"><script src="/assets/park-report.js" defer></script><?php endif ?>
   <?php if ($page === 'domain-settings'): ?><script src="/assets/domain-settings.js" defer></script><?php endif ?>
   <?php if ($page === 'work-log'): ?>
     <link rel="stylesheet" href="/assets/work-log.css">
