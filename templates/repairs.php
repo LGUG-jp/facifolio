@@ -22,8 +22,10 @@ $canAdd = array_filter($editable, fn($item) => $item['status'] !== 'retired');
   <?php if ($summary): ?>
     <h2>最近の修繕（<?= html($recent['name']) ?>）</h2>
     <p>修繕日　<?= html($recent['from']) ?> ～ <?= html($recent['to']) ?>（30日間）</p>
-    <p id="total"></p>
-    <a id="all-repairs">同じ条件で明細を開く</a>
+    <div class="repair-summary">
+      <strong id="total"></strong>
+      <a class="button" id="all-repairs">同じ条件で明細を開く</a>
+    </div>
     <h3 id="recent-count"></h3>
     <ol id="recent-list" class="fields"></ol>
   <?php else: ?>
@@ -40,8 +42,11 @@ $canAdd = array_filter($editable, fn($item) => $item['status'] !== 'retired');
     <label class="field wide">語句（対象・理由・内容・業者など）<input type="search" name="q"></label>
     <div class="search wide"><button>検索</button><button class="secondary" type="reset">条件を解除</button></div>
   </form>
-  <h2 id="total" role="status" tabindex="-1"></h2>
-  <div class="inspection-table" id="results">
+  <div class="repair-summary" role="status" tabindex="-1" id="total">
+    <span id="range"></span>
+    <h2 id="amount"></h2>
+  </div>
+  <div class="inspection-table" id="results" role="region" aria-label="有効な修繕明細" tabindex="0">
     <table aria-label="有効な修繕明細">
       <thead><tr>
         <th scope="col">修繕日</th><th scope="col"><?= html($labelDomain) ?>・当時の所管</th>
@@ -63,13 +68,13 @@ $canAdd = array_filter($editable, fn($item) => $item['status'] !== 'retired');
     <div id="errors" class="alert" role="alert" tabindex="-1" hidden></div>
     <section id="conflict" class="fields" hidden>
       <h2>保存された最新値と入力値を比較してください</h2>
-      <div class="comparison">
-        <div><h2>最新値</h2><dl id="latest"></dl></div>
-        <div><h2>入力値</h2><dl id="draft"></dl></div>
-      </div>
+      <table aria-label="先行更新との比較">
+        <thead><tr><th scope="col">項目</th><th scope="col" id="latest"></th><th scope="col">入力値</th></tr></thead>
+        <tbody id="differences"></tbody>
+      </table>
       <div class="search">
         <button type="button" id="rebase">最新の版を基に入力値を再編集</button>
-        <button type="button" class="secondary" id="discard">入力を破棄して再読込</button>
+        <button type="button" class="secondary" id="discard">入力を破棄して最新の記録を表示</button>
       </div>
     </section>
     <fieldset id="inputs" class="repair-grid">
@@ -84,7 +89,7 @@ $canAdd = array_filter($editable, fn($item) => $item['status'] !== 'retired');
       <label class="field wide"><span>理由<span class="required">必須</span></span><textarea name="reason" id="reason" rows="3" maxlength="500" required></textarea></label>
       <label class="field wide"><span>修繕内容<span class="required">必須</span></span><textarea name="content" id="content" rows="3" maxlength="1000" required></textarea></label>
       <label class="field wide">業者（任意）<select name="vendor_id" id="vendor_id"></select></label>
-      <label class="field wide"><span>費用（円・半角整数）<span class="required">必須</span></span><input name="amount_yen" id="amount_yen" inputmode="numeric" required></label>
+      <label class="field wide"><span>費用（半角整数）<span class="required">必須</span></span><span class="repair-cost"><input name="amount_yen" id="amount_yen" inputmode="numeric" required>円</span></label>
       <fieldset class="full fields" id="source" tabindex="-1">
         <legend>修繕当時の所管・種別の根拠</legend>
         <div class="search">
@@ -115,7 +120,8 @@ $canAdd = array_filter($editable, fn($item) => $item['status'] !== 'retired');
     <h2 id="review-title"></h2>
     <dl id="summary"></dl>
     <div class="actions">
-      <button class="secondary" id="revise">入力に戻る</button>
+      <button class="repair-danger" id="void-save" hidden>取消を確定</button>
+      <button class="secondary" id="revise" autofocus>入力に戻る</button>
       <button class="secondary" id="again">保存して続けて登録</button>
       <button id="save">保存</button>
     </div>

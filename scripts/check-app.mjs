@@ -61,9 +61,9 @@ const groups = [
   [process.execPath, 'tests/utility-contracts.mjs', 'utility-contracts', 44],
   [process.execPath, 'tests/utility-history.mjs', 'utility-history', 20],
   [process.execPath, 'tests/repair-grants.mjs', 'repair-grants', 27],
-  [process.execPath, 'tests/repairs.mjs', 'repairs', 86],
+  [process.execPath, 'tests/repairs.mjs', 'repairs', 87],
   [process.execPath, 'tests/recent-repairs.mjs', 'recent-repairs', 35],
-  [process.execPath, 'tests/repair-form.mjs', 'repair-form', 27],
+  [process.execPath, 'tests/repair-form.mjs', 'repair-form', 40],
   [process.execPath, 'tests/recovery.mjs', 'recovery', 22],
 ]
 
