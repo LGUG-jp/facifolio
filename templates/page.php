@@ -43,6 +43,7 @@ function renderPage(string $page, array $v): void
   $newPage = $domain === 'park' ? 'new' : 'facility-new';
   $editPage = $domain === 'park' ? 'edit' : 'facility-edit';
   $steps = ['setup' => '開始認証', 'organization' => '自治体と権限', 'standard' => '標準設定', 'confirm' => '確認と確定'];
+  $hasReceipt = $page === 'error' && (isset($v['submittedName']) || !empty($v['submitted']) || isset($v['submittedCsv']));
   $title = match ($page) {
     'complete' => '初期設定が完了しました',
     'activate' => '初回パスワード設定',
@@ -81,7 +82,13 @@ function renderPage(string $page, array $v): void
     'equipment' => match ($v['mode']) {
       'new' => '設備の新設登録', 'incoming' => '移設元を記録しない移設登録', 'move' => '別の公園へ移設',
     },
-    'error' => '処理を完了できませんでした',
+    'error' => match (true) {
+      isset($v['retry']) => '処理結果と再試行',
+      $v['error']->status === 401 => '認証が必要です',
+      $v['error']->status === 403 => 'この操作は許可されていません',
+      $v['error']->status === 500 => '処理結果を確認してください',
+      default => '処理を完了できませんでした',
+    },
     default => '初期設定：' . $steps[$page],
   };
   $ledger = $page === 'parks' && $v['department'] !== '';
@@ -135,6 +142,8 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'utility-summary'): ?><link rel="stylesheet" href="/assets/utility-summary.css"><?php endif ?>
   <?php if (in_array($page, ['new', 'equipment', 'fields'], true)): ?><script src="/assets/fields.js" defer></script><?php endif ?>
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
+  <?php // edit.js はエラー応答の body だけを差し替えるため、送信元でも読み込む。 ?>
+  <?php if ($page === 'error' || in_array($page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv'], true)): ?><link rel="stylesheet" href="/assets/recovery.css"><?php endif ?>
   <?php if ($page === 'attachments'): ?><link rel="stylesheet" href="/assets/attachments.css"><?php endif ?>
   <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv', 'utility', 'attachments'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
@@ -221,6 +230,7 @@ function renderPage(string $page, array $v): void
     $ledger => 'ledger',
     $ledgerForm => 'sheet ledger-form',
     $page === 'login' => 'login',
+    $page === 'error' => 'sheet recovery',
     isset($v['catalog']), in_array($page, ['equipment-batch', 'utility-batch', 'utility-summary', 'work-history', 'work-summary', 'repairs', 'inspection-coverage'], true) => 'sheet inspections',
     default => 'sheet',
   } ?>" tabindex="-1">
@@ -245,18 +255,54 @@ function renderPage(string $page, array $v): void
     </div>
     <?php if ($error !== null): ?>
       <div class="alert" role="alert" tabindex="-1" autofocus<?= (($ledgerForm && !$error->unchanged)
-        || ($page === 'error' && (isset($v['submittedName']) || !empty($v['submitted']) || isset($v['retry'])))) ? ' data-retained-input' : '' ?>>
-        <?php if ($error->field !== '' && $page !== 'error'): ?>
+        || $hasReceipt || ($page === 'error' && isset($v['retry']))) ? ' data-retained-input' : '' ?>>
+        <?php if ($page === 'error' && $error->status === 500): ?>
+          処理結果が分かりません。再登録する前に、一覧や履歴、設定画面で反映状況を確認してください。
+        <?php elseif ($error->field !== '' && $page !== 'error'): ?>
           <a href="#<?= html($error->field) ?>"><?= html($error->getMessage()) ?></a>
         <?php else: ?>
           <?= html($error->getMessage()) ?>
         <?php endif ?>
       </div>
     <?php endif ?>
-    <?php if (in_array($v['retryPage'] ?? $page, ['park-csv', 'facility-csv'], true)): ?>
+    <?php if ($page === 'error' && isset($v['retry'])): ?>
+      <div class="alert" id="unknown" role="alert" hidden tabindex="-1">
+        <p>処理結果が分かりません。再送前に一覧や履歴で登録状況を確認してください。</p>
+        <?php if (in_array($v['retryPage'], ['new', 'facility-new'], true)): ?>
+          <a href="/?page=<?= html($listPage) ?>&amp;department_id=<?= html($v['retry']['department_id']) ?>" target="_blank" rel="noopener">別のタブで<?= html($labelDomain) ?>一覧を確認</a>
+        <?php endif ?>
+      </div>
+    <?php elseif (in_array($page, ['park-csv', 'facility-csv'], true)): ?>
       <div class="alert" id="unknown" role="alert" hidden tabindex="-1">
         保存結果が未確定です。入力は保持しています。同じ内容で再送するか、台帳で登録状況を確認してください。確認前に新しく取り込まないでください。
       </div>
+    <?php endif ?>
+    <?php if ($error?->status === 500): ?>
+      <p>保存結果を確認し、解決しない場合は管理者に障害識別子 <code><?= html(requestId()) ?></code> をお知らせください。</p>
+    <?php endif ?>
+    <?php if ($page === 'error'): ?>
+      <?php if ($hasReceipt): ?>
+        <p>画面を離れる前に、下の「入力控え」から必要な内容をコピーしてください。</p>
+      <?php endif ?>
+      <div class="actions">
+        <?php if (!empty($v['returnSettings'])): ?>
+          <a class="button secondary" href="/?page=domain-settings">現在の設定を確認する</a>
+        <?php elseif ($error->status === 401): ?>
+          <a class="button" href="/">開始画面から認証し直す</a>
+        <?php else: ?>
+          <a class="button secondary" href="/">開始画面へ戻る</a>
+        <?php endif ?>
+        <?php if (isset($v['retry'])): ?>
+          <form class="fields" method="post" action="/?page=<?= html($v['retryPage']) ?>">
+            <?php csrfInput() ?>
+            <?php foreach ($v['retry'] as $field => $value): ?>
+              <input type="hidden" name="<?= html($field) ?>" value="<?= html($value) ?>">
+            <?php endforeach ?>
+            <button>同じ内容で再試行</button>
+          </form>
+        <?php endif ?>
+      </div>
+      <?php if ($hasReceipt): ?><h2>入力控え</h2><?php endif ?>
     <?php endif ?>
     <?php if (isset($v['submittedType'])): ?>
       <p>送信した施設種別：<?= $v['submittedType'] === '' ? '未設定' : 'ID ' . html($v['submittedType']) ?></p>
@@ -268,9 +314,6 @@ function renderPage(string $page, array $v): void
           <?php endforeach ?>
         </dl>
       <?php endif ?>
-    <?php endif ?>
-    <?php if ($error?->status === 500): ?>
-      <p>保存結果を確認し、解決しない場合は管理者に障害識別子 <code><?= html(requestId()) ?></code> をお知らせください。</p>
     <?php endif ?>
     <?php if ($ledger): ?>
       <?php require __DIR__ . '/parks.php' ?>
@@ -327,37 +370,19 @@ function renderPage(string $page, array $v): void
     <?php elseif ($page === 'edit'): ?>
       <?php require __DIR__ . '/edit.php' ?>
     <?php elseif ($page === 'error'): ?>
+      <?php if (isset($v['submittedName'])): ?>
+        <dl><dt>入力した<?= html($labelDomain) ?>名</dt><dd><?= html($v['submittedName']) ?></dd></dl>
+      <?php endif ?>
       <?php if (isset($v['submittedCsv'])): ?>
-        <label for="submitted-csv">送信したCSVです。必要な内容を控えてください。</label>
+        <label for="submitted-csv">送信したCSV</label>
         <textarea id="submitted-csv" rows="8" readonly><?= html($v['submittedCsv']) ?></textarea>
       <?php endif ?>
       <?php if (!empty($v['submitted'])): ?>
-        <p>送信した内容です。必要な項目を控えてください。</p>
         <dl>
           <?php foreach ($v['submitted'] as $field => $label): ?>
             <dt><?= html($label) ?></dt><dd><?= html($input[$field]) ?></dd>
           <?php endforeach ?>
         </dl>
-      <?php endif ?>
-      <?php if (isset($v['submittedName'])): ?>
-        <p>送信した<?= html($labelDomain) ?>名を控え、登録状況を確認してください。</p>
-        <dl><dt>入力した<?= html($labelDomain) ?>名</dt><dd><?= html($v['submittedName']) ?></dd></dl>
-      <?php endif ?>
-      <?php if (isset($v['retry'])): ?>
-        <form class="fields" method="post" action="/?page=<?= html($v['retryPage']) ?>">
-          <?php csrfInput() ?>
-          <?php foreach ($v['retry'] as $field => $value): ?>
-            <input type="hidden" name="<?= html($field) ?>" value="<?= html($value) ?>">
-          <?php endforeach ?>
-          <button>同じ内容で再試行</button>
-        </form>
-      <?php endif ?>
-      <?php if (!empty($v['returnSettings'])): ?>
-        <a href="/?page=domain-settings">現在の設定を確認する</a>
-      <?php elseif ($error->status === 401): ?>
-        <a href="/">開始画面から認証し直す</a>
-      <?php else: ?>
-        <a href="/">開始画面へ戻る</a>
       <?php endif ?>
     <?php else: ?>
       <?php require __DIR__ . '/form.php' ?>

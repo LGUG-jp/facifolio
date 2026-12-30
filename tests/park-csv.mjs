@@ -138,8 +138,12 @@ try {
   const otherTab = await preview()
   const key = await preview()
   sql("CREATE TRIGGER stop_second BEFORE UPDATE ON facilities WHEN OLD.id=205 BEGIN SELECT RAISE(ABORT,'stop'); END")
-  check((await post('save', { key })).status === 500 && state() === '3,3' && value(101, 23) === ''
+  const failure = await post('save', { key })
+  check(failure.status === 500 && state() === '3,3' && value(101, 23) === ''
     && sql('SELECT count(*) FROM park_csv_mappings') === '0', '途中失敗で値と列設定を全件取消')
+  check(/再登録する前に[\s\S]*障害識別子 <code>[0-9a-f]{32}<\/code>[\s\S]*送信したCSV/.test(failure.body)
+    && !failure.body.includes('同じ内容で再試行') && !failure.body.includes(key),
+    '結果不明なら控えより先に確認を案内し再送キーを返さない')
   sql('DROP TRIGGER stop_second')
   sql('UPDATE auth_sessions SET last_seen_at=unixepoch()-2 WHERE user_id=2')
   for (const [mode, group] of [['IMMEDIATE', 'area'], ['EXCLUSIVE', 'type']]) {

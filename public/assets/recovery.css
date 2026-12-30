@@ -1,0 +1,26 @@
+.recovery {
+  width: min(48rem, 100% - 2 * var(--gutter));
+}
+.recovery .actions {
+  border-top: 0;
+  padding-top: 0;
+}
+.recovery h2 {
+  border-top: var(--line);
+  padding-top: var(--ff-space-4);
+}
+.recovery code {
+  display: inline-block;
+  max-width: 100%;
+  padding-inline: var(--ff-space-2);
+  background: var(--ff-mist);
+  user-select: all;
+}
+.recovery dd {
+  white-space: pre-wrap;
+}
+.recovery textarea {
+  width: 100%;
+  font-family: var(--ff-mono);
+  resize: vertical;
+}
