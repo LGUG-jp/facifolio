@@ -61,8 +61,8 @@ $metrics = ['amount_yen' => '料金（円）', 'usage_amount' => '使用量（' 
       <?php endforeach ?>
     </defs>
   </svg>
-  <h2>年度集計：<?= html($context) ?></h2>
-  <p>検針日が4月から翌3月までの判明分だけを合計します。表の「—」は値なし、0 は登録されたゼロです。検針日未確認の契約は当月の対象と確定していないため、種別ごとの集計には含めません。</p>
+  <h2><?= $years['current'] ?>年度 ／ <?= html($context) ?></h2>
+  <div class="summary-charts">
   <?php foreach (['annual' => [0 => $s['totals']], 'monthly' => $s['months']] as $period => $groups):
     $annual = $period === 'annual';
     // 棒の尺度は年度計と月計で分け、月計は両年度の全月で共通にする。
@@ -75,9 +75,11 @@ $metrics = ['amount_yen' => '料金（円）', 'usage_amount' => '使用量（' 
       }
     }
     ?>
-    <?php if (!$annual): ?>
-      <h2 id="comparison" tabindex="-1">前年同月比較：<?= html($context) ?></h2>
-      <p>月を選ぶと両年度の明細を確認できます。棒の長さは料金・使用量それぞれの両年度の月別最大値を基準にしています。</p>
+    <section class="<?= $period ?>">
+    <?php if ($annual): ?>
+      <h2>年度計（検針日が4月から翌3月までの判明分）</h2>
+    <?php else: ?>
+      <h2 id="comparison" tabindex="-1">前年同月比較（月を選んで明細を表示）</h2>
     <?php endif ?>
     <div class="inspection-table" role="region" aria-label="<?= $annual ? '年度計' : '月別比較' ?>" tabindex="0">
       <table>
@@ -99,7 +101,7 @@ $metrics = ['amount_yen' => '料金（円）', 'usage_amount' => '使用量（' 
             <tr>
               <?php if (!$annual && $series === 'current'):
                 $url = '/?' . http_build_query($query + ['month' => $month], '', '&', PHP_QUERY_RFC3986) . '#details'; ?>
-                <th scope="rowgroup" rowspan="2"><a id="month-<?= $month ?>" href="<?= html($url) ?>"><?= $month ?>月明細</a></th>
+                <th scope="rowgroup" rowspan="2"><a id="month-<?= $month ?>"<?= (string) $month === $s['month'] ? ' aria-current="true"' : '' ?> href="<?= html($url) ?>"><?= $month ?>月明細</a></th>
               <?php endif ?>
               <th scope="row"><?= $annual ? $year . '年度' : html($ym) ?></th>
               <?php foreach ($metrics as $key => $label): ?>
@@ -128,10 +130,23 @@ $metrics = ['amount_yen' => '料金（円）', 'usage_amount' => '使用量（' 
         <?php endforeach ?>
       </table>
     </div>
+    <?php if ($annual): ?>
+      <div class="summary-notes">
+        <p>「—」は値なし、0 は登録済みのゼロです。使用量が不明でも、判明した料金は合計に含めます。</p>
+        <p>検針日未確認の契約は対象月が確定していないため、種別ごとの集計には含めません。</p>
+        <p>棒の長さは料金と使用量ごとに、年度計では両年度の最大値、月別では両年度の全月の最大値を基準にしています。</p>
+      </div>
+    <?php endif ?>
+    </section>
   <?php endforeach ?>
+  </div>
   <?php if ($s['month'] !== ''):
+    $calendarYear = $years['current'] + ((int) $s['month'] < 4 ? 1 : 0);
     $sources = ['historical' => '当時の履歴', 'confirmed' => '原資料確認', 'unknown' => '所管または種別が不明', 'estimated' => '最古の履歴から推定']; ?>
-    <h2 id="details" tabindex="-1"><?= html($s['month']) ?>月の明細：<?= html($context) ?></h2>
+    <div class="summary-heading">
+      <h2 id="details" tabindex="-1"><?= $calendarYear ?>年<?= html($s['month']) ?>月・<?= $calendarYear - 1 ?>年<?= html($s['month']) ?>月の明細 ／ <?= html($context) ?></h2>
+      <a href="#month-<?= html($s['month']) ?>"><?= html($s['month']) ?>月の比較に戻る</a>
+    </div>
     <?php if (!$s['details']): ?>
       <p>両年度とも対象なし</p>
     <?php else: ?>

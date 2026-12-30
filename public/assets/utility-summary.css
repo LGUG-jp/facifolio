@@ -3,13 +3,58 @@
 .summary-search [aria-invalid=true]:focus-visible { outline-color: var(--ff-accent); }
 #condition-error { color: var(--ff-red); }
 .utility-summary { display: grid; min-width: 0; gap: var(--ff-space-2); }
-.utility-summary h2:not(:first-child) { margin-top: var(--ff-space-4); }
+.utility-summary > h2 {
+  padding: var(--ff-space-2) var(--ff-space-3);
+  background: var(--ff-tint);
+  border-inline-start: var(--ff-space-1) solid var(--ff-teal);
+}
+.summary-charts, .summary-notes {
+  display: grid;
+  gap: var(--ff-space-4);
+  align-items: start;
+}
+.summary-charts h2 { margin-bottom: var(--ff-space-2); }
+.summary-notes {
+  margin-top: var(--ff-space-3);
+  gap: var(--ff-space-2);
+  color: var(--ff-secondary);
+}
+.summary-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-3);
+  margin-top: var(--ff-space-3);
+}
+.summary-heading a { padding-block: var(--ff-space-2); }
+@media screen and (min-width: 80rem) {
+  .summary-charts { grid-template-columns: minmax(31rem, 2fr) 3fr; }
+  .summary-search .field:has(#category) { max-width: 30rem; }
+}
+@media screen {
+  .monthly .inspection-table {
+    max-height: 58dvh;
+    scroll-padding-block-start: calc(var(--ff-row) + var(--ff-space-2));
+  }
+  .monthly table { border-collapse: separate; border-spacing: 0; }
+  .monthly thead { position: sticky; top: 0; z-index: 1; }
+  .monthly tbody:has(:focus-visible) tr,
+  .monthly tbody:has([aria-current]) tr { background: var(--ff-tint); }
+  .monthly [aria-current] {
+    padding-inline-start: var(--ff-space-1);
+    border-inline-start: var(--ff-space-1) solid currentColor;
+  }
+}
 .utility-summary :is(h2, a) { scroll-margin-block: var(--ff-space-4); }
 .utility-summary table {
   table-layout: fixed;
   min-width: 44rem;
   font-variant-numeric: tabular-nums;
 }
+.summary-charts .annual table { min-width: 30rem; }
+.utility-summary .summary-charts .period { width: 5.5rem; }
+.summary-charts tr { height: var(--ff-control-height); }
+.summary-charts tbody tr:first-child .metric { font-weight: bold; }
 .utility-summary caption {
   text-align: left;
   padding-bottom: var(--ff-space-2);
@@ -58,10 +103,12 @@
   margin-top: var(--ff-space-1);
 }
 @media print {
-  header, .skip, .summary-search, .utility-summary .actions { display: none; }
+  header, .skip, .summary-heading a, .summary-search, .utility-summary .actions { display: none; }
   .sheet.inspections { display: block; width: 100%; margin: 0; border: none; padding: 0; }
-  .utility-summary, .utility-summary .inspection-table { display: block; overflow: visible; }
-  .utility-summary table { min-width: 0; font-size: var(--ff-xs); }
+  .utility-summary, .summary-charts, .summary-notes, .summary-heading, .utility-summary .inspection-table { display: block; overflow: visible; }
+  .summary-charts section { margin-block: var(--ff-space-3); }
+  .summary-charts tr { height: auto; }
+  .utility-summary table, .summary-charts .annual table { min-width: 0; font-size: var(--ff-xs); }
   .utility-summary :is(h2, caption) { break-after: avoid; }
   .utility-summary tbody:has([rowspan]), .utility-summary tr { break-inside: avoid; }
   .utility-summary th[data-metric]::before { display: none; }
