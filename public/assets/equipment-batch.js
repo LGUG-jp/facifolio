@@ -245,6 +245,7 @@ function setupBatch() {
   }
 
   function uncertain(message) {
+    byId('summary').textContent = '登録対象　全' + rows.rows.length + '件（保存結果不明）'
     problem(message + ' 入力は保持しています。公園詳細で反映状況を確認し、未反映の場合だけ同じ内容を再送してください。')
     byId('lookup').hidden = byId('retry').hidden = false
     byId('registration').hidden = true
@@ -324,6 +325,7 @@ function setupBatch() {
         return uncertain(message)
       }
       if (data.reason === 'IDEMPOTENCY_CONFLICT') {
+        byId('summary').textContent = '登録対象　全' + rows.rows.length + '件（前回の結果を要確認）'
         problem(message + ' 前回の結果を確認してから公園詳細で登録をやり直してください。')
         byId('lookup').hidden = false
         byId('registration').hidden = true
