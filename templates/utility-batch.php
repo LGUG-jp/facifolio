@@ -130,7 +130,8 @@ $stateOptions = static function (): void { ?>
         <strong><?= html($context) ?>（<?= html($unit) ?>・円）</strong>
         <span>選択した未登録行のみ、1 回 50 件まで。次の画面で登録を確定します。</span>
       </div>
-      <button id="preview">登録内容を確認</button>
+      <span id="selection-summary"></span>
+      <button type="submit" id="preview">登録内容を確認</button>
     </div>
   </section>
   <div class="search">

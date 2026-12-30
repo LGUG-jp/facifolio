@@ -61,6 +61,7 @@ function setupBatch() {
   function counts() {
     const picks = rows.filter(selected)
     const shown = picks.filter(visible).length
+    byId('selection-summary').textContent = `選択 ${picks.length}件（表示中 ${shown}件・非表示 ${picks.length - shown}件）`
     byId('counts').textContent = `表示 ${rows.filter(visible).length} / ${rows.length}件　選択 ${picks.length}件（表示中 ${shown}件・非表示 ${picks.length - shown}件）`
     include.disabled = shown === picks.length || !!retry
     if (include.disabled) include.checked = false

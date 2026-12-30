@@ -86,6 +86,7 @@ accept = true
 narrow.value = '東'
 narrow.oninput()
 check(get('counts').textContent.includes('表示中 3件・非表示 7件') && get('preview').textContent.includes('3件'))
+check(get('selection-summary').textContent.includes('表示中 3件・非表示 7件'))
 get('bulk').value = 'unknown'
 click('apply')
 check(rows.filter(row => row.inputs[0]?.value === 'unknown').length === 3)
