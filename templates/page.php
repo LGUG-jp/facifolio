@@ -123,6 +123,7 @@ function renderPage(string $page, array $v): void
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
   <?php if ($page === 'park-csv'): ?><script src="/assets/park-csv.js" defer></script><?php endif ?>
+  <?php if ($page === 'equipment-batch'): ?><link rel="stylesheet" href="/assets/equipment-batch.css"><?php endif ?>
   <?php if ($page === 'equipment-batch'): ?><script src="/assets/equipment-batch.js" defer></script><?php endif ?>
   <?php if ($page === 'utility-batch'): ?><script src="/assets/utility-batch.js" defer></script><?php endif ?>
   <?php if ($page === 'utility-summary'): ?><link rel="stylesheet" href="/assets/utility-summary.css"><?php endif ?>

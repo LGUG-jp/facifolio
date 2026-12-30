@@ -30,6 +30,13 @@ try {
     ('timer','equipment',2,'タイマー','boolean','','standard',0,2)`)
   sql("INSERT INTO departments(name,effective_from) VALUES ('別課','2020-01-01')")
   sql("UPDATE facilities SET department_id=2,name='所管外公園' WHERE id=3")
+  const table = (await request(entry)).body
+  check(table.includes('新設する設備（最大50件）') && table.includes('aria-label="新設する設備の一括操作"')
+    && table.includes('id="count" role="status"') && table.includes('id="preview" disabled'),
+    '入力表に上限と全件の確認操作、件数の通知欄を表示')
+  check(table.includes('data-label="設備名 必須"') && table.includes('data-label="設備種別 必須"')
+    && table.includes('data-label="数量 必須"') && table.includes('用） 必須"') && table.includes('用）（個）"'),
+    '入力欄の読み上げに必須と単位を含めるための見出し')
   const initial = await payload([bench, lamp])
   check((await save(initial)).status === 409 && !count(), '確認を省いて確定できない')
   check((await post({ ...initial, csrf: '' })).status === 403, '確認時のCSRF対策')
@@ -63,6 +70,13 @@ try {
   const repeated = Array(50).fill({ ...lamp, management_no: '' })
   check((await invalid([])).status === 422 && (await invalid([...repeated, lamp])).status === 422, '空の表と51件を拒否')
   check((await invalid(repeated)).status === 200 && !count(), '番号なしの同名設備50件を確認しても登録しない')
+  const middle = await invalid(repeated.with(24, { ...repeated[24], installed_on: '2025-02-29' }))
+  const correctionKey = JSON.parse(middle.body).key
+  check(middle.status === 422 && JSON.parse(middle.body).field === 'row_25_installed_on' && correctionKey
+    && correctionKey !== initial.key && !count(), '50件中25行目の日付を特定し全件未保存')
+  const fixed = repeated.with(24, { ...repeated[24], installed_on: '2025-02-28' })
+  const corrected = await post({ ...initial, key: correctionKey, rows: JSON.stringify(fixed) })
+  check(corrected.status === 200 && JSON.parse(corrected.body).checked === 50 && !count(), '日付を直して全50件を再確認し、未確定を維持')
   const duplicate = await invalid([bench, { ...lamp, management_no: bench.management_no }])
   check(duplicate.status === 422 && duplicate.error === 'BUSINESS_DUPLICATE' && JSON.parse(duplicate.body).field === 'row_2_management_no',
     '表内で種別をまたぐ番号重複')

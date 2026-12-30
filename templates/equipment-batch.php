@@ -37,7 +37,10 @@ foreach ($equipment['fieldForm']['definitions'] as $id => $d) {
   $columns["field_$id"] = $column;
 }
 ?>
-<p>新設先：<?= html($park['name']) ?>（台帳ID <?= html($park['id']) ?> ／ <?= html($park['department']) ?>）</p>
+<p class="batch-destination">新設先
+  <strong id="park-name"><?= html($park['name']) ?></strong>
+  <span>台帳ID <?= html($park['id']) ?> ／ <span id="department-name"><?= html($park['department']) ?></span></span>
+</p>
 <?php if (!$types): ?>
   <p class="alert">選べる設備種別がありません。管理者に登録を依頼してください。</p>
   <a href="<?= html($detail) ?>">公園詳細に戻る</a>
@@ -57,7 +60,7 @@ foreach ($equipment['fieldForm']['definitions'] as $id => $d) {
     </p>
     <button id="reload" type="button" class="secondary" hidden>入力を破棄して最新の設定を読み込む</button>
   </div>
-  <p id="progress" role="status"></p>
+  <p id="progress" class="ff-progress" role="status"></p>
   <form id="equipment-batch" method="post" action="/?page=equipment-batch" class="fields" autocomplete="off" novalidate
     data-actor="<?= html($v['user']['id']) ?>">
     <?php csrfInput() ?>
@@ -66,11 +69,11 @@ foreach ($equipment['fieldForm']['definitions'] as $id => $d) {
       <input type="hidden" name="<?= html($key) ?>" value="<?= html($value) ?>">
     <?php endforeach ?>
     <div class="heading">
-      <h2>新設する設備（全行を登録・最大50件）</h2>
-      <button type="button" class="secondary" id="add">行を追加</button>
+      <h2>新設する設備（最大50件）</h2>
+      <p>Tab・Enter で次へ、Shift を押しながらで前へ。複製時は管理番号を引き継ぎません。</p>
+      <button type="button" class="secondary add" id="add">行を追加</button>
     </div>
-    <p>Tab・Enter で次の欄へ、Shift を押しながらで前の欄へ移動します。複製時は管理番号を引き継ぎません。</p>
-    <details><summary>Excel からの貼り付けと入力方法</summary>
+    <details class="batch-help"><summary>Excel からの貼り付けと入力方法</summary>
       <p>見出しを除き、左上の入力欄に貼り付けます。選択欄には表示名を使い、種別の対象外の列は空欄にしてください。足りない行は追加します。セル内の改行・タブは使えません。</p>
       <p>設備名・管理番号・備考は各100文字以内。当初設置日が不明なら空欄にします。追加項目で状態を「不明」「なし」にしたときは値を空にします。種別を変更して対象外になった欄は送信しません。</p>
     </details>
@@ -78,7 +81,12 @@ foreach ($equipment['fieldForm']['definitions'] as $id => $d) {
       <table>
         <thead><tr><th scope="col">行</th>
           <?php foreach ($columns as $key => $column): ?>
-            <th scope="col" data-label="<?= html($column['label']) ?>"><?= html($column['label']) ?>
+            <?php
+              $label = $column['label'];
+              if (!empty($column['required'])) $label .= ' 必須';
+              if (!empty($column['unit'])) $label .= '（' . $column['unit'] . '）';
+            ?>
+            <th scope="col" data-label="<?= html($label) ?>"><?= html($column['label']) ?>
               <?php if (!empty($column['required'])): ?><span class="required">必須</span><?php endif ?>
               <?php if (!empty($column['unit'])): ?>（<?= html($column['unit']) ?>）<?php endif ?>
               <?php if (!empty($column['hint'])): ?><br><small><?= html($column['hint']) ?></small><?php endif ?>
@@ -113,15 +121,17 @@ foreach ($equipment['fieldForm']['definitions'] as $id => $d) {
         <td><button type="button" class="secondary remove">削除</button></td>
       </tr>
     </template>
-    <div class="actions">
+    <div class="ff-selection-bar" role="group" aria-label="新設する設備の一括操作">
+      <div><strong id="count" role="status"></strong></div>
       <a href="<?= html($detail) ?>">公園詳細に戻る</a>
-      <button id="preview" disabled>全件の登録内容を確認</button>
+      <button type="submit" id="preview" disabled>全件の登録内容を確認</button>
     </div>
   </form>
   <section id="review" class="fields" hidden>
     <h2 id="summary" tabindex="-1"></h2>
     <div class="inspection-table batch-table" role="region" aria-label="登録内容" tabindex="0"><table id="confirmed"></table></div>
-    <div class="actions">
+    <div class="ff-selection-bar" id="registration" role="group" aria-label="一括登録の確定">
+      <div>1件でもエラーがあれば全件を取り消します。</div>
       <button type="button" class="secondary" id="revise">入力に戻って修正</button>
       <button type="button" id="save">全件を登録</button>
     </div>
