@@ -37,18 +37,43 @@ settings.addEventListener('submit', event => {
     event.preventDefault()
     return
   }
-  form.ariaBusy = 'true'
   const button = form.querySelector('button:not(.secondary)')
+  const label = button.textContent
+  form.querySelector('[data-save-unknown]')?.remove()
+  form.ariaBusy = 'true'
   button.disabled = true
-  button.dataset.label = button.textContent
   button.textContent = '設定を保存中…'
-})
 
-window.addEventListener('pageshow', () => {
-  for (const button of settings.querySelectorAll('button[data-label]')) {
-    button.form.removeAttribute('aria-busy')
+  // 読み込みの中止では元の文書に留まり、pageshow は発生しない。
+  function restore() {
+    clearTimeout(timer)
+    window.navigation?.removeEventListener('navigateerror', interrupted)
+    window.removeEventListener('pagehide', restore)
+    form.removeAttribute('aria-busy')
     button.disabled = false
-    button.textContent = button.dataset.label
-    delete button.dataset.label
+    button.textContent = label
   }
+
+  function interrupted() {
+    restore()
+    form.elements.confirm.checked = false
+    const notice = document.createElement('p')
+    notice.className = 'alert'
+    notice.dataset.saveUnknown = ''
+    notice.setAttribute('role', 'alert')
+    notice.tabIndex = -1
+    notice.textContent = '保存結果が未確定です。入力は保持しています。再送する前に、別のタブで現在の設定を確認してください。'
+    const link = document.createElement('a')
+    link.href = form.getAttribute('action')
+    link.target = '_blank'
+    link.rel = 'noopener'
+    link.textContent = '現在の設定を確認（別タブ）'
+    notice.append(link)
+    form.elements.confirm.closest('label').before(notice)
+    notice.focus()
+  }
+
+  const timer = setTimeout(interrupted, 30000)
+  window.navigation?.addEventListener('navigateerror', interrupted)
+  window.addEventListener('pagehide', restore)
 })

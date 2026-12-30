@@ -171,7 +171,7 @@ function settingsFields(array $state, string $action, string $domain = '', int $
       <?php endforeach ?>
       <?php if ($unit): ?>
       <h3><?= html($name) ?>管理 ／ <?= html($unitName) ?>の職員別権限</h3>
-      <p>この部署で有効な機能だけが対象です。兼務先の権限は変わりません。</p>
+      <p>権限変更は停止中の機能にも適用されます。兼務先の権限は変わりません。</p>
       <?php if (!$state['users']): ?><p>変更できる職員はいません。</p><?php endif ?>
       <?php foreach ($state['users'] as $uid => $login):
         $current = $state['roles'][$code][$unit][$uid] ?? 'none';
