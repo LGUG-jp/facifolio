@@ -109,6 +109,17 @@ async function scenario(choice) {
       return
     }
 
+    const settings = async () => (await admin('domains')).body
+    sql(`INSERT INTO feature_limits VALUES ('park','equipment',NULL), ('park','work_log',NULL), ('park','utility',NULL)`)
+    const partial = await settings()
+    check(partial.includes('page=equipment-settings') && partial.includes('page=utility-settings')
+      && !partial.includes('page=work-settings'), '点検か施設の光熱費が有効なら対応する設定を残す')
+    sql("INSERT INTO feature_limits VALUES ('park','inspection',NULL), ('facility','utility',NULL)")
+    check(!/page=(equipment|work|utility)-settings/.test(await settings()), '自治体で停止中の業務は設定の入口を隠す')
+    sql("DELETE FROM feature_limits WHERE department_id IS NULL AND feature IN ('equipment','inspection','work_log','utility')")
+    const resumed = await settings()
+    check(['equipment', 'work', 'utility'].every(key => resumed.includes('page=' + key + '-settings')), '再開後は各設定を表示する')
+
     const menu = await staff('domains')
     check(menu.body.includes('公園管理') && menu.body.includes('施設管理'), '両領域を選択可能')
     check((await staff('domain-settings')).status === 403 && (await staff('domain-settings',
