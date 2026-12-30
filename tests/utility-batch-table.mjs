@@ -46,12 +46,17 @@ const rows = Array.from({ length: 11 }, (_, i) => {
     cells: Array.from({ length: 8 }, () => element()), select, copy, inputs,
     querySelectorAll: () => inputs, querySelector: selector => refs[selector] }
 })
+get('editor').querySelector = () => ({
+  addEventListener() {},
+  querySelector: () => ({ rows: [{ cells: [{}] }] }),
+})
 get('editor').querySelectorAll = () => rows
 let accept = false
 let leave
 const requests = []
 const replies = []
 runInNewContext(readFileSync('public/assets/utility-batch.js', 'utf8'), {
+  ResizeObserver: class { observe() {} },
   document: { getElementById: get, createElement: () => element() },
   window: { addEventListener(type, handler) { if (type === 'beforeunload') leave = handler } },
   FormData: class extends Map { constructor(form) { super([['key', form.elements.key.value]]) } },
@@ -80,13 +85,18 @@ check(!narrow.value && rows.every(row => !row.hidden))
 accept = true
 narrow.value = '東'
 narrow.oninput()
+check(get('counts').textContent.includes('表示中 3件・非表示 7件') && get('preview').textContent.includes('3件'))
+check(get('selection-summary').textContent.includes('表示中 3件・非表示 7件'))
 get('bulk').value = 'unknown'
 click('apply')
 check(rows.filter(row => row.inputs[0]?.value === 'unknown').length === 3)
 get('include').checked = true
+get('include').onchange()
+check(get('preview').textContent.includes('10件'))
 click('apply')
 check(review.open && get('review-title').textContent.includes('7件') && get('summary').children.length === 10)
 proceed()
+check(get('preview').textContent.includes('3件'))
 check(!get('include').checked && rows[9].inputs[0].value === 'unknown')
 const [first, second, third] = rows
 paste(first.inputs[0], '実測\t0.00\t0\r\n請求なし\t\t\r\n')
@@ -112,7 +122,7 @@ replies.push({ status: 422, key: 'retry', message: '確認してください', l
 ] } })
 const notice = get('notice')
 const preview = click('preview')
-check(notice.role === 'status' && notice.className === 'info' && notice.children[0].includes('確認中'))
+check(notice.role === 'status' && notice.className === 'ff-progress' && notice.children[0].includes('確認中'))
 await preview
 check(submitted().length === 3 && submitted()[0].grant_revision === 'g1' && submitted()[0].department_name_at_event === '旧所管')
 assert.deepEqual(submitted()[1], { contract_key: '2', facility_id: '12', facility_version: '4', version: '2', reading_date: '2026-03-01',
@@ -128,17 +138,23 @@ replies.push({ checked: 3 })
 await click('preview')
 check(requests.at(-1).key === 'retry' && submitted().length === 3 && submitted()[2].version === '3' && submitted()[2].reading_date === '2026-03-02')
 check(review.open && get('summary').children[0].textContent.includes('資料1') && get('summary').children[1].textContent.includes('12.30 m³'))
+check(focused === get('preview'))
+click('revise')
+check(!review.open && second.inputs[1].value === '12.30' && get('preview').textContent.includes('3件'))
+replies.push({ checked: 3 })
+await click('preview')
+check(submitted().map(row => row.contract_key).join() === '1,2,3')
 replies.push({ status: 422, key: 'next', message: '登録済み', latest: { errors: [
   { line: 2, field: 'contract_key', reason: 'BUSINESS_DUPLICATE', message: '先行登録' },
 ] } })
 await Promise.all([proceed(), proceed()])
-check(requests.length === 3 && requests.at(-1).action === 'save')
+check(requests.length === 4 && requests.at(-1).action === 'save')
 notice.children[1].children.at(-1).onclick()
 replies.push({ checked: 2 })
 await click('preview')
 check(submitted().map(row => row.contract_key).join() === '1,3' && requests.at(-1).key === 'next')
 const saving = proceed()
-check(notice.role === 'status' && notice.className === 'info' && notice.children[0].includes('登録中'))
+check(notice.role === 'status' && notice.className === 'ff-progress' && notice.children[0].includes('登録中'))
 await saving
 check(get('editor').inert && notice.children[0].includes('保存結果がわかりません'))
 check(notice.role === 'alert' && notice.className === 'alert')

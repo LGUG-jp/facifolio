@@ -8,6 +8,20 @@ function setupBatch() {
   const notice = byId('notice')
   const narrow = byId('narrow')
   const include = byId('include')
+  const table = editor.querySelector('.batch-table')
+  const head = table.querySelector('thead')
+  const resize = new ResizeObserver(() => {
+    table.classList.toggle('pin-head', head.offsetHeight < table.clientHeight / 2)
+    table.style.setProperty('--head-height', head.offsetHeight + 'px')
+    table.style.setProperty('--first-width', head.rows[0].cells[0].offsetWidth + 'px')
+  })
+  resize.observe(table)
+  resize.observe(head)
+  resize.observe(head.rows[0].cells[0])
+  table.addEventListener('focusin', event => {
+    if (event.target !== table) event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  })
+
   const columns = ['usage_state', 'usage_amount', 'amount_yen']
   const labels = ['使用量の状態', '使用量', '料金']
   const states = new Map(Array.from(byId('bulk').options, option => [option.value, option.textContent]))
@@ -28,11 +42,11 @@ function setupBatch() {
   let uncertain = false
 
   function message(text, state = 'alert') {
-    notice.className = state
+    notice.className = state === 'info' ? 'ff-progress' : state
     notice.setAttribute('role', state === 'alert' ? 'alert' : 'status')
     notice.replaceChildren(text)
     notice.hidden = false
-    notice.focus()
+    if (state !== 'info') notice.focus()
   }
 
   function button(parent, text, action) {
@@ -47,11 +61,15 @@ function setupBatch() {
   function counts() {
     const picks = rows.filter(selected)
     const shown = picks.filter(visible).length
+    byId('selection-summary').textContent = `選択 ${picks.length}件（表示中 ${shown}件・非表示 ${picks.length - shown}件）`
     byId('counts').textContent = `表示 ${rows.filter(visible).length} / ${rows.length}件　選択 ${picks.length}件（表示中 ${shown}件・非表示 ${picks.length - shown}件）`
     include.disabled = shown === picks.length || !!retry
     if (include.disabled) include.checked = false
-    byId('preview').textContent = retry ? `元の対象 ${retry.length}件を再確認` : '登録内容を確認'
+    byId('include-label').textContent = `非表示の選択 ${picks.length - shown}件も含める`
+    const target = include.checked ? picks.length : shown
+    byId('preview').textContent = retry ? `元の対象 ${retry.length}件を再確認` : `登録内容を確認（${target}件）`
   }
+  include.onchange = counts
 
   function display(matches, text = '') {
     const hiding = rows.filter(row => visible(row) && dirty(row) && !matches(row))
@@ -96,6 +114,7 @@ function setupBatch() {
   function operate(action, run, except = null) {
     const list = rows.filter(row => row !== except && selected(row) && (visible(row) || include.checked))
     include.checked = false
+    counts()
     if (!list.length) return message('対象の入力可能な行を選択してください。')
     const hidden = list.filter(row => !visible(row))
     if (!hidden.length) return run(list)
@@ -114,7 +133,7 @@ function setupBatch() {
         values[i].forEach((value, j) => { row.fields[columns[start + j]].value = value })
         if (overwrites[i]) row.overwritten = true
       })
-      list[0].fields[columns[start]].focus()
+      list.find(visible)?.fields[columns[start]].focus()
     }
     if (!count && operation === '適用') return apply()
     dialog(`${operation}先を確認`, `${list.length}件のうち既入力の上書き ${count}件。空欄は消去します。`,
@@ -212,6 +231,7 @@ function setupBatch() {
     const detail = `選択：表示中 ${selectedShown}件・非表示 ${picks.length - selectedShown}件。保存：表示中 ${shown}件・非表示 ${list.length - shown}件。` +
       `対象外の入力・選択 ${rows.filter(dirty).length - list.length}件。未入力 ${rows.filter(row => editable(row) && !entered(row)).length}件。` +
       `入力の上書き ${list.filter(row => row.overwritten).length}件。${results.join(' ／ ')}。登録後は検針日と明細を変更できません。`
+    byId('preview').focus({ preventScroll: true })
     dialog(`登録対象 ${list.length}件`, detail, list.map((row, i) => [visible(row) ? '表示中' : '非表示', row.title,
       row.date.textContent, ...amounts(records[i]), history(row, records[i])].join(' ／ ')), '登録を確定', () => {
       body.set('action', 'save')
@@ -375,6 +395,7 @@ function setupBatch() {
     recovery([])
     clearErrors()
     notice.hidden = true
+    byId('show').focus()
   }
 
   function saved(list, data) {
@@ -402,7 +423,7 @@ function setupBatch() {
     editor.setAttribute('aria-busy', 'true')
     const saving = body.get('action') === 'save'
     byId('reauth').hidden = true
-    message(saving ? '登録中です。' : '確認中です。', 'info')
+    message(`対象 ${list.length}件を${saving ? '登録中' : '確認中'}です。`, 'info')
     let response, data
     try {
       response = await fetch(form.action, { method: 'POST', body, mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(30000) })
