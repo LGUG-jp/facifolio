@@ -5,7 +5,9 @@
   justify-content: space-between;
   gap: var(--ff-space-3);
 }
-.history-tools #year { width: 7rem; }
+.history-tools { align-items: end; }
+.history-tools form.search { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ff-space-2); }
+.history-tools form.search #year { flex: 0 1 7rem; width: 7rem; min-width: 0; }
 .history-scope, .history-body { display: grid; gap: var(--ff-space-4); }
 .history-scope {
   grid-template-columns: 1fr 2fr 1fr;
@@ -26,7 +28,7 @@
 .history-body table { width: 100%; table-layout: fixed; border-spacing: 0; }
 .history-body :is(td, th) { text-align: start; border-bottom: var(--line); padding: var(--ff-space-3) var(--ff-space-2); }
 .history-body th { position: sticky; top: 0; background: var(--ff-tint); }
-.history-body th:first-child { width: 7rem; }
+.history-body th:first-child { flex: 0 1 7rem; width: 7rem; }
 .history-body th:nth-child(3) { width: 5rem; }
 .history-body tr:hover { background: var(--ff-mist); }
 @media (max-width: 48rem) {
