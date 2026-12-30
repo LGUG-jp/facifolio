@@ -127,7 +127,8 @@ function parkPicker(html) {
   const node = () => ({
     dataset: {}, style: {}, children: [], value: '', nextElementSibling: {},
     addEventListener(name, handler) { this[name] = handler },
-    setAttribute() {}, removeAttribute() {}, scrollIntoView() {}, focus() {},
+    setAttribute(name, value) { this[name] = value }, getAttribute(name) { return this[name] },
+    after(item) { this.following = item }, removeAttribute() {}, scrollIntoView() {}, focus() { controls.focused = this },
     getBoundingClientRect: () => ({}), querySelector: () => ({}), querySelectorAll: () => [],
     replaceChildren(...nodes) { this.children = nodes },
     add(item) { this.children.push(item) },
@@ -175,9 +176,17 @@ function parkPicker(html) {
     'キーボードで同名公園を確定し新公園だけの設備に切替')
   select.value = '11'
   tbody.paste({ target: input, preventDefault() {}, clipboardData: { getData: () => '#300\t\r\n#1\t#9\r\n' } })
+  const time = tbody.rows[0].fields.duration_minutes
+  tbody.paste({ target: time, preventDefault() {}, clipboardData: { getData: () => '30\t清掃\n1441\t除草' } })
+  const invalid = tbody.rows[1].fields.duration_minutes
+  const link = get('notice').children.find(child => child.href === '#row_2_duration_minutes')
+  link?.onclick({ preventDefault() {} })
   check(tbody.rows.length === 2 && tbody.rows[0].fields.facility_id.dataset.id === '300'
-    && !tbody.rows[0].fields.equipment_id.value && tbody.rows[1].fields.equipment_id.value === '9',
-  'Excel形式で2行2列を貼り付け、公園変更後は前の設備を残さない')
+    && !tbody.rows[0].fields.equipment_id.value && tbody.rows[1].fields.equipment_id.value === '9'
+    && controls.focused === invalid && invalid.value === '1441' && invalid['aria-describedby'] === invalid.following.id
+    && tbody.rows[0].fields.duration_minutes.value === '30' && tbody.rows[0].fields.content.value === '清掃'
+    && tbody.rows[1].fields.content.value === '除草',
+  'Excel貼り付けで旧設備を解除し、両行の入力を保って時間の誤りへ移動')
 }
 
 async function inspect() {

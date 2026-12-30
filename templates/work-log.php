@@ -28,8 +28,10 @@ $columns = ['facility_id' => '公園'];
 if ($equipmentEnabled) $columns['equipment_id'] = '設備';
 $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人', 'content' => '作業内容', 'status' => '作業状態'];
 ?>
-<div class="heading">
-  <h2><?= html($park['department']) ?> ／ <?= $log ? '日誌ID ' . html($log['id']) . ' の訂正・取消' : '1日分の作業を入力' ?></h2>
+<div class="heading work-context">
+  <h2>所管：<?= html($park['department']) ?> ／ <?= $log
+    ? '日誌ID ' . html($log['id']) . '　' . html($log['work_on']) . '　' . html($log['facility_name']) . '（台帳ID ' . html($park['id']) . '）'
+    : ($batch ? '1日分の表入力（最大50行）' : '1件ずつ登録') ?></h2>
   <a id="lookup" href="/?page=work-history&amp;<?= html(http_build_query($scope)) ?>" target="_blank" rel="noopener">別のタブで作業履歴を確認</a>
 </div>
 <noscript>日誌の入力と保存には JavaScript が必要です。</noscript>
@@ -44,8 +46,13 @@ $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人'
   <input type="hidden" name="id" value="<?= html($park['id']) ?>">
   <input type="hidden" name="log_id" value="<?= html($log['id'] ?? '') ?>">
   <input type="hidden" name="version" value="<?= html($log['version'] ?? '') ?>">
-  <div class="search">
-    <label class="field">作業日（必須）<input type="date" id="work_on" name="work_on" required value="<?= html($log['work_on'] ?? substr(nowJst(), 0, 10)) ?>"></label>
+  <section class="work-common">
+    <div class="heading">
+      <h2><?= $batch ? '全行に共通の条件' : '作業日と作業員' ?></h2>
+      <strong id="work-count" role="status"></strong>
+    </div>
+    <div class="search">
+    <label class="field" for="work_on">作業日（必須）<input type="date" id="work_on" name="work_on" required value="<?= html($log['work_on'] ?? substr(nowJst(), 0, 10)) ?>"></label>
     <fieldset id="workers" tabindex="-1">
       <legend>作業員（必須・複数選択可）</legend>
       <div class="search">
@@ -56,12 +63,21 @@ $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人'
       </div>
       <?php if (!$workers && !$people): ?><p class="alert">作業員を選べません。管理者に登録を依頼してください。</p><?php endif ?>
     </fieldset>
-  </div>
+    </div>
+  </section>
   <?php if (!$types): ?><p class="alert">作業種別を選べません。管理者に登録を依頼してください。</p><?php endif ?>
+  <div class="heading work-detail">
+    <h2><?= $log ? '訂正する内容' : ($batch ? '行ごとの作業' : '作業内容') ?></h2>
+    <p>時間は1人あたり0～1440分。不明なら空欄にします。</p>
+    <?php if ($batch): ?><button type="button" class="secondary add" id="add">行を追加</button><?php endif ?>
+  </div>
   <?php if ($log): ?>
-    <label class="field">訂正・取消の理由（必須・100文字以内）<input id="reason" name="reason" required></label>
-    <p>公園と年度は変更できません。取り消すと、元の記録が集計対象から外れます。</p>
+    <p>公園と年度は変更できません。</p>
   <?php else: ?>
+  <p>公園名・よみ・別名・管理番号で検索し、上下キーと Enter で選びます。<?= $equipmentEnabled ? '公園を変えると、その行の設備は「指定なし」に戻ります。' : '' ?></p>
+  <?php endif ?>
+  <div class="work-tools">
+  <?php if (!$log): ?>
   <details class="filters">
     <summary>公園候補を絞り込む</summary>
     <div class="search" id="park-filters">
@@ -78,16 +94,13 @@ $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人'
     </div>
   </details>
   <?php endif ?>
-  <div class="heading">
-    <p><?php if (!$log): ?>公園名・よみ・別名・管理番号で検索し、上下キーと Enter で選びます。<?php endif ?>時間は1人あたり0～1440分、不明なら空欄にします。</p>
-    <?php if ($batch): ?><button type="button" class="secondary" id="add">行を追加</button><?php endif ?>
-  </div>
   <details class="filters"><summary>キー操作<?= $batch ? 'と Excel からの貼り付け' : '' ?></summary>
     <p>Tab または Enter で次の欄へ、Shift を押しながらで前の欄へ移動します。内容欄は Ctrl＋Enter で改行できます。</p>
     <?php if ($batch): ?>
     <p>見出しを除いて左上の欄に貼り付けます。公園<?= $equipmentEnabled ? '・設備' : '' ?>・作業種別は名称または「#」に続けてID、作業状態は表示名を使います。同名の場合はIDを指定してください。セル内の改行・タブ・先頭の引用符は使えません。</p>
     <p>最大50行です。複製時に作業状態は引き継ぎません。</p><?php endif ?>
   </details>
+  </div>
   <div class="inspection-table batch-table" tabindex="0" role="region" aria-label="作業の入力表">
     <table>
       <thead><tr><th scope="col">行</th>
@@ -106,7 +119,7 @@ $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人'
       <td><select data-key="work_type_id" required><option value="">選択</option>
         <?php foreach ($types as $id => $name): ?><option value="<?= html($id) ?>" data-name="<?= html($name) ?>"><?= html($name) ?>（ID <?= html($id) ?>）</option><?php endforeach ?>
       </select></td>
-      <td><input data-key="duration_minutes" inputmode="numeric" size="5"></td>
+      <td><div class="field-value"><input data-key="duration_minutes" inputmode="numeric" size="5">分</div></td>
       <td>
         <textarea data-key="content" rows="2" required></textarea>
         <details class="evidence">
@@ -135,8 +148,14 @@ $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人'
       <?php if ($batch): ?><td><div class="row-actions"><button type="button" class="secondary copy">複製</button><button type="button" class="secondary remove">削除</button></div></td><?php endif ?>
     </tr>
   </template>
+  <?php if ($log): ?>
+    <div class="work-reason">
+      <label class="field" for="reason">訂正・取消の理由（必須・100文字以内）<input id="reason" name="reason" required></label>
+      <p>取消では訂正中の値を保存せず、元の日誌を集計対象から外します。</p>
+    </div>
+  <?php endif ?>
   <div class="actions">
-    <?php if ($log): ?><button type="button" class="secondary danger" id="cancel">この日誌を取り消す</button><?php endif ?>
+    <?php if ($log): ?><button type="button" class="secondary danger" id="cancel">取消対象を確認</button><?php endif ?>
     <a id="return" href="<?= html($back) ?>"><?= $filters !== null ? '作業履歴に戻る' : '公園詳細に戻る' ?></a>
     <button id="preview" disabled><?= $log ? '訂正内容を確認' : '登録内容を確認' ?></button>
   </div>
@@ -145,9 +164,10 @@ $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人'
 <section id="review" class="fields" hidden>
   <h2 id="summary" tabindex="-1"></h2>
   <p id="participants"></p>
+  <?php if ($log): ?><p class="alert" id="cancel-impact" hidden>この日誌を集計対象から外します。訂正中の値は保存されません。</p><?php endif ?>
   <div class="inspection-table batch-table" tabindex="0" role="region" aria-label="確定する作業"><table id="confirmed"></table></div>
   <div class="actions">
-    <button type="button" class="secondary" id="revise">修正に戻る</button>
+    <button type="button" class="secondary" id="revise">入力に戻る</button>
     <?php if (!$log): ?><button type="button" class="secondary" id="again">保存して続けて登録</button><?php endif ?>
     <button type="button" id="save">保存</button>
   </div>

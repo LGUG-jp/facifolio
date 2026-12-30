@@ -69,8 +69,14 @@ function valuesOf(row) {
   return values
 }
 
+function updateCount() {
+  const count = byId('workers').querySelectorAll(':checked').length
+  byId('work-count').textContent = '作業員 ' + count + '人 ／ 作業 ' + rows.rows.length + '件'
+}
+
 function renumber() {
   clearNotice()
+  updateCount()
   if (byId('add')) byId('add').disabled = rows.rows.length >= limit
   for (const row of rows.rows) {
     const number = row.sectionRowIndex + 1
@@ -208,6 +214,7 @@ form.addEventListener('input', event => {
   dirty = true
   const input = event.target
   byId('progress').textContent = ''
+  if (input.closest('#workers')) updateCount()
   if (input.id === 'work_on') {
     for (const row of rows.rows) evidence(row, true)
   }
@@ -272,7 +279,7 @@ function clearNotice() {
   }
 }
 
-function problem(message, input) {
+function problem(message, input, detail = message) {
   clearNotice()
   const line = document.createElement('p')
   line.textContent = message
@@ -282,12 +289,19 @@ function problem(message, input) {
     if (details) details.open = true
     const link = document.createElement('a')
     link.href = '#' + input.id
-    link.textContent = (input.getAttribute('aria-label') || '該当欄') + 'へ移動'
+    const common = { work_on: '作業日', workers: '作業員', reason: '訂正・取消の理由' }
+    link.textContent = (input.getAttribute('aria-label') || common[input.id]) + 'へ移動'
+    link.onclick = event => {
+      event.preventDefault()
+      if (details) details.open = true
+      input.focus()
+      input.scrollIntoView({ block: 'center', inline: 'nearest' })
+    }
     notice.append(link)
     const error = document.createElement('strong')
     error.id = 'input-error'
     error.className = 'invalid'
-    error.textContent = message
+    error.textContent = detail
     const after = input.dataset.key === 'facility_id' ? input.nextElementSibling : input
     after.after(error)
     input.setAttribute('aria-invalid', 'true')
@@ -334,6 +348,7 @@ rows.addEventListener('paste', event => {
     return problem('表内の50行まで、列数を揃え、セル内改行・タブ・先頭の引用符を除いてください。', anchor)
   }
   const planned = []
+  let invalidTime
   let overwrite = 0
   for (const [i, line] of grid.entries()) {
     const row = rows.rows[start + i]
@@ -358,7 +373,8 @@ rows.addEventListener('paste', event => {
         value = choiceId(options.map(o => ({ id: o.value, name: o.dataset.name || o.textContent })), raw)
       }
       if (value === null) return error('候補を確認し、同名の場合は #ID を使ってください。')
-      if (key === 'duration_minutes' && value && (!/^\d{1,4}$/.test(value) || Number(value) > 1440)) return error('0～1440の整数か空欄にしてください。')
+      // 時間は入力欄に原文を残せるため、追加行も含めて反映した後に修正を案内する。
+      if (key === 'duration_minutes' && value && (!/^\d{1,4}$/.test(value) || Number(value) > 1440)) invalidTime ??= i
       if (values[key] && values[key] !== value) overwrite++
       values[key] = value
     }
@@ -385,6 +401,11 @@ rows.addEventListener('paste', event => {
   }
   dirty = true
   renumber()
+  if (invalidTime !== undefined) {
+    const detail = '0～1440の整数か空欄にしてください。'
+    return problem('貼り付けました。' + (start + invalidTime + 1) + '行目の時間は' + detail,
+      field(planned[invalidTime], 'duration_minutes'), detail)
+  }
   field(planned[0], columns[first]).focus()
 })
 
@@ -398,7 +419,12 @@ function showReview(data) {
     '人・分 ／ 時間未入力 ' + data.missing + '件 ／ エラー 0件'
   byId('participants').textContent = (cancel ? log.work_on : body.get('work_on')) + ' ／ ' +
     workers.map((id, i) => personLabel(data.people[i], id)).join('、') +
-    (log ? ' ／ 理由 ' + body.get('reason') : '') + (cancel ? '（訂正中の値は保存されません）' : '')
+    (log ? ' ／ 理由 ' + body.get('reason') : '')
+  if (log) {
+    byId('cancel-impact').hidden = !cancel
+    if (cancel) byId('revise').before(byId('save'))
+    else byId('revise').after(byId('save'))
+  }
   const table = byId('confirmed')
   const header = form.querySelector('thead').cloneNode(true)
   if (limit > 1) header.rows[0].lastElementChild.remove()
@@ -422,7 +448,7 @@ function showReview(data) {
     row.insertCell().textContent = i + 1
     for (const key of columns) row.insertCell().textContent = display[key]
   }
-  byId('save').textContent = cancel ? '取消を確定' : operation[mode] + 'を確定'
+  byId('save').textContent = operation[mode] + 'を確定'
   byId('save').classList.toggle('danger', cancel)
   form.hidden = true
   review.hidden = false
@@ -430,12 +456,13 @@ function showReview(data) {
 }
 
 function edit() {
+  const trigger = pending.mode === 'cancel' ? 'cancel' : 'preview'
   clearNotice()
   pending = null
   review.inert = false
   review.hidden = true
   form.hidden = false
-  byId('preview').focus()
+  byId(trigger).focus()
 }
 
 function assist(text, action) {
@@ -543,7 +570,7 @@ function failure(status, data, saving) {
   edit()
   if (data.key) form.elements.key.value = data.key
   const input = /^(work_on|workers|reason|row_\d+_\w+)$/.test(data.field) ? byId(data.field) : null
-  problem('全件未保存です。' + text + ' 入力を保持しています。', input)
+  problem('全件未保存です。' + text + ' 入力を保持しています。', input, text.replace(/^\d+行目：/, ''))
   if (status === 409 || status === 404) {
     if (data.latest?.log?.record_status === 'cancelled') {
       notice.prepend('この日誌は取消済みです。')
@@ -568,7 +595,7 @@ async function request(saving) {
   const panel = saving ? review : form
   panel.inert = true
   panel.setAttribute('aria-busy', 'true')
-  byId('progress').textContent = saving ? '保存中です。' : '全件を確認しています。'
+  byId('progress').textContent = operation[mode] + '対象 ' + list.length + (saving ? '件を保存中です。' : '件を確認しています。')
   body.set('action', saving ? 'save' : 'preview')
   let response, data
   try {

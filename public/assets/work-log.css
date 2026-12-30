@@ -1,21 +1,58 @@
+#main:has(#work-log) { gap: var(--ff-space-3); }
+.work-context { color: var(--ff-secondary); }
+#progress:empty { position: absolute; }
+.work-common {
+  background: var(--ff-mist);
+  border-radius: var(--ff-panel-radius);
+  padding: var(--ff-space-3);
+}
+#work-count { color: var(--ff-accent); }
+.work-common > .search { align-items: start; margin-top: var(--ff-space-2); }
+.work-tools, .work-reason {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-2) var(--ff-space-4);
+}
+.work-tools .filters[open] { flex-basis: 100%; }
+.work-reason .field { flex: 1 1 24rem; }
+.work-reason p { color: var(--ff-red); }
+.work-detail { justify-content: flex-start; }
+#add { margin-inline-start: auto; }
+#work-log .batch-table, #review .batch-table { border: var(--line); border-radius: var(--ff-radius); }
+#work-log tbody tr:focus-within { background: var(--ff-tint); }
+#work-log tbody tr:has([aria-invalid]) > th { background: var(--ff-danger-bg); color: var(--ff-red); }
+#work-log .field-value .invalid { order: 1; flex-basis: 100%; }
+#work-log [aria-invalid=true]:focus-visible { outline-color: var(--ff-accent); }
+#work-log .field-value { flex-wrap: wrap; }
+#work-log [data-key=duration_minutes] { text-align: end; }
+#work-log [data-key=facility_id]:read-only { background: var(--ff-neutral-bg); }
 #workers {
   flex: 1 1 24rem;
   border: var(--line);
   border-radius: var(--ff-radius);
 }
 #workers .search { max-height: 8rem; overflow: auto; }
-#workers label { padding-block: var(--ff-space-1); }
+#workers label { padding: var(--ff-space-1) var(--ff-space-2); cursor: pointer; }
+#workers label:has(:checked) { background: var(--ff-tint); color: var(--ff-accent); }
 #work-log td { vertical-align: top; }
 #work-log td:has([data-key=facility_id]) { width: 23%; min-width: 11rem; }
 #work-log td:has(textarea) { width: 24%; min-width: 9rem; }
 #work-log textarea { width: 100%; padding: var(--ff-space-1); resize: vertical; }
-#work-log select[data-key] { min-width: 6rem; width: 100%; max-width: 13rem; }
-#work-log td:has(select) { max-width: 10rem; }
-#work-log td:has([data-key=duration_minutes]) { width: 5rem; }
+#work-log select[data-key] { min-width: 6rem; width: 100%; max-width: none; }
+#work-log td:has(> select) { max-width: 10rem; }
+#work-log select[data-key=equipment_id] { min-width: 9rem; }
+#work-log select[data-key=work_type_id] { min-width: 7rem; }
+#work-log td:has([data-key=duration_minutes]) { width: 6rem; min-width: 6rem; }
 #work-log .row-actions { display: flex; gap: var(--ff-space-1); }
 #work-log .row-actions button { min-width: 3rem; }
+@media (max-width: 68rem) {
+  #work-log .row-actions { flex-direction: column; }
+  #work-log td:has(.row-actions) { min-width: 4rem; }
+}
 #work-log :is(small, .invalid) { display: block; }
 #work-log .danger, #save.danger { color: var(--ff-red); background: var(--ff-danger-bg); border-color: currentColor; margin-right: auto; }
+#save.danger { background: var(--ff-red); color: var(--ff-paper); }
 #park-picker { position: fixed; inset: auto; width: min(31rem, 95vw); overflow: auto; }
 #park-picker ul { max-height: none; }
 #notice button { margin: var(--ff-space-1); }
