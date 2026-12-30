@@ -22,6 +22,11 @@ async function candidates(actor, page, filters = {}) {
   return JSON.parse(r.body).parks
 }
 
+function showsKind(response, scene, label) {
+  const kind = response.body.match(/<div class="record-kind">([^]*?)<\/div>/)?.[1]
+  return response.status === 200 && response.body.includes('#scene-' + scene + '"') && kind?.includes(label)
+}
+
 function only(rows, ...ids) {
   return rows.length === ids.length && ids.every(id => rows.some(row => Number(row.id) === id))
 }
@@ -65,11 +70,10 @@ try {
       && sql(`SELECT CAST(area_sqm AS TEXT) FROM facilities WHERE id=${id}`) === '0', `${domain} 詳細に原文・分類、面積0は未入力と区別`)
     const scene = domain === 'park' ? 'green' : 'office'
     const typeName = domain === 'park' ? '緑地' : '庁舎'
-    check(initial.body.includes('#scene-' + scene + '"') && initial.body.includes('<span class="record-type">' + typeName + '</span>')
-      && initial.body.split('class="record-kind"')[1]?.split('</div>')[0].includes(typeName), `${domain} 一覧と詳細見出しの種別と標準絵を照合`)
+    check(showsKind(initial, scene, typeName) && initial.body.includes('<span class="record-type">' + typeName + '</span>'), `${domain} 一覧と詳細見出しの種別と標準絵を照合`)
     sql(`UPDATE master_items SET name='改名<東>' WHERE id=${type}`)
     const renamed = await request(detail)
-    check(renamed.body.includes('#scene-' + scene + '"') && renamed.body.includes('改名&lt;東&gt;')
+    check(showsKind(renamed, scene, '改名&lt;東&gt;')
       && (await candidates(request, page, { q: '001-A' }))[0]?.type_master_id_name === '改名<東>', `${domain} 改名後も絵を維持して候補には新名称を返す`)
     sql(`UPDATE master_items SET name='${typeName}' WHERE id=${type}`)
     const second = { ...await form(request, create), name, management_no: '001-A', area_sqm: '' }
@@ -81,7 +85,7 @@ try {
     check(sql(`SELECT coalesce(area_sqm,'') FROM facilities WHERE id=${twinId}`) === '', `${domain} 未入力面積は0にしない`)
     const twinDetail = `${page}&department_id=1&id=${twinId}`
     const unset = await request(twinDetail)
-    check(unset.body.includes('#scene-' + domain + '"') && unset.body.includes('種別未設定'), `${domain} 種別未設定は基本絵`)
+    check(showsKind(unset, domain, '種別未設定'), `${domain} 種別未設定は基本絵`)
     const stale = { ...await form(other, edit, id), name: '後発', note: '別職員の入力' }
     const change = { ...await form(request, edit, id), name, management_no: '003-C', reading: 'みどりがおか',
       alias: '北ｶﾞｰﾃﾞﾝ', address: '西町二丁目', area_sqm: '10.25', installed_on: '2025-01-02',
@@ -193,7 +197,7 @@ try {
     sql(`INSERT INTO master_items(domain,template_key,category,name) VALUES ('${domain}','${domain}.local.fixture','facility_type','独自種別')`)
     sql(`UPDATE facilities SET type_master_id=(SELECT id FROM master_items WHERE domain='${domain}' AND name='独自種別') WHERE id=${twinId}`)
     const custom = await request(twinDetail)
-    check(custom.body.includes('#scene-' + domain + '"') && custom.body.includes('独自種別'), `${domain} 独自種別は基本絵と名称で表示`)
+    check(showsKind(custom, domain, '独自種別'), `${domain} 独自種別は基本絵と名称で表示`)
     sql(`DELETE FROM user_department_roles WHERE user_id=2 AND domain='${domain}'`)
     const lost = await other(edit, pending)
     check(lost.status === 404 && lost.body.includes(pending.note) && !lost.body.includes('003-C')
