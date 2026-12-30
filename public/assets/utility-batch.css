@@ -35,8 +35,8 @@
   border-inline-end: var(--line);
   text-align: center;
 }
-.batch-table .choice { min-height: 2rem; cursor: pointer; }
-.batch-table tbody tr:has(input[type=checkbox]:checked) th { background: var(--ff-tint); }
+.batch-table .choice { min-height: 2rem; cursor: pointer; color: inherit; }
+.batch-table tbody tr:has(:where(input[type=checkbox]):checked) th { background: var(--ff-tint); }
 .batch-table tbody tr:focus-within { background: var(--ff-tint); }
 .batch-table tbody tr:focus-within th { background: var(--ff-accent); color: var(--ff-paper); }
 .batch-table td[data-reading] { white-space: nowrap; }
