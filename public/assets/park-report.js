@@ -17,6 +17,12 @@ if (report) {
     showScope()
   })
 
+  // 他の欄を編集しても、サーバーから返ったエラーを消さない。
+  const rejected = new Map()
+  for (const input of report.querySelectorAll('.report-columns [aria-invalid=true]')) {
+    rejected.set(input, document.getElementById('error_' + input.id).textContent)
+    input.addEventListener('input', () => rejected.delete(input), { once: true })
+  }
   function explain(input, message) {
     input.setCustomValidity(message)
     document.getElementById('error_' + input.id).textContent = message
@@ -34,7 +40,7 @@ if (report) {
       const invalid = input.value && !/^[1-9][0-9]{0,5}$/.test(input.value)
       explain(input, invalid ? '1～999999の整数で入力してください。'
         : counts.get(input.value) > 1 ? '列順が重複しています。' : '')
-      explain(heading, input.value && !heading.value.trim() ? '出力列名を入力してください。' : '')
+      explain(heading, input.value ? rejected.get(heading) || (!heading.value.trim() ? '出力列名を入力してください。' : '') : '')
       if (input.value) names.push({ position: Number(input.value), title: heading.value })
     }
     const invalid = report.querySelector('.report-columns :invalid')
