@@ -221,6 +221,13 @@ function editLedgerContext(PDO $db, array &$view, array $input): array
 function ledger(PDO $db, string $page, bool $post, array $user, array &$view): string
 {
   $view['user'] = $user;
+  $view['accountDepartments'] = [];
+  $domains = [];
+  foreach (LEDGERS as $area => $route) {
+    $roles = domainAccess($db, $user['id'], $area);
+    if ($roles) $domains[$area] = $route;
+    $view['accountDepartments'] += array_column($roles, 'name', 'id');
+  }
   $domain = $view['domain'];
   if ($page === 'inspection-coverage' && !$post) {
     inspectionCoverage($db, $view, $_GET);
@@ -340,9 +347,10 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     return $page;
   }
   if (!$post && in_array($page, ['parks', 'domains'], true)) {
-    $view['domains'] = availableDomains($db, $user['id']);
+    $view['domains'] = $domains;
     $view['equipmentSettings'] = canManageDomains($user) && (featureEnabled($db, null, 'park', 'equipment')
       || featureEnabled($db, null, 'park', 'inspection'));
+    $view['utilitySettings'] = canManageDomains($user) && hasUtilitySettings($db);
     $view['workSettings'] = canManageDomains($user) && featureEnabled($db, null, 'park', 'work_log');
     $view['masterSettings'] = canManageDomains($user) && featureEnabled($db, null, 'park', 'ledger');
     if ($page === 'domains') {

@@ -32,7 +32,7 @@ const groups = [
   [process.execPath, 'tests/facility-report.mjs', 'facility-report', 39],
   [process.execPath, 'tests/ledger.mjs', 'ledger', 82],
   [process.execPath, 'tests/registration.mjs', 'registration', 69],
-  [process.execPath, 'tests/domains.mjs', 'domains', 100],
+  [process.execPath, 'tests/domains.mjs', 'domains', 107],
   [process.execPath, 'tests/edit.mjs', 'edit', 38],
   [process.execPath, 'tests/equipment.mjs', 'equipment', 76],
   [process.execPath, 'tests/equipment-batch.mjs', 'equipment-batch', 54],

@@ -85,7 +85,9 @@ header {
   border-radius: var(--ff-radius);
   font-size: var(--ff-label);
 }
-#account-toggle { margin-inline-start: auto; max-width: 18rem; }
+#settings-toggle, .app-bar:not(:has(#settings-toggle)) #account-toggle { margin-inline-start: auto; }
+#settings-toggle { flex: none; }
+#account-toggle { max-width: 18rem; }
 #account-toggle .menu-icon { width: var(--ff-space-6); height: var(--ff-space-6); }
 #menu-toggle { flex: none; width: var(--ff-control-height); padding: 0; }
 #menu-toggle .menu-icon { width: var(--ff-space-6); height: var(--ff-space-6); }
@@ -97,14 +99,14 @@ header {
   overflow: auto;
 }
 .bar-panel strong { display: block; font-size: var(--ff-md); }
-.bar-panel h2 {
+.bar-panel > h2 {
   border-top: var(--line);
   margin-top: var(--ff-space-3);
   padding-block: var(--ff-space-3) var(--ff-space-1);
   color: var(--ff-muted);
   font-size: var(--ff-label);
 }
-.bar-panel a {
+.bar-panel a, .management a, .domain-choices a {
   display: flex;
   align-items: center;
   gap: var(--ff-space-2);
@@ -114,8 +116,37 @@ header {
   font-weight: bold;
   text-decoration: none;
 }
-.bar-panel a:hover { text-decoration: underline; background: var(--ff-tint); }
-.account button { width: 100%; margin-top: var(--ff-space-4); }
+.bar-panel a:hover, .management a:hover, .domain-choices a:hover { text-decoration: underline; background: var(--ff-tint); }
+.account button { display: flex; width: 100%; margin-top: var(--ff-space-6); }
+#settings-options { width: min(38rem, 100vw - 2 * var(--gutter)); }
+.management, .domain-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: var(--ff-space-4);
+}
+.management h2 {
+  padding: var(--ff-space-2);
+  border-bottom: var(--line);
+  font-size: var(--ff-sm);
+  color: var(--ff-secondary);
+}
+.management a, .domain-choices a { justify-content: space-between; }
+.management a::after, .domain-choices a::after {
+  content: "";
+  flex: none;
+  width: .45rem;
+  height: .45rem;
+  border-block-start: var(--ring) solid currentColor;
+  border-inline-end: var(--ring) solid currentColor;
+  transform: rotate(45deg);
+}
+.domain-choices a {
+  border: 1px solid var(--ff-edge);
+  padding: var(--ff-space-4);
+  font-size: var(--ff-md);
+}
+.domain-choices svg { width: 42%; }
+
 @supports (position-area: bottom) {
   .app-bar .bar-panel:popover-open {
     inset: auto;
