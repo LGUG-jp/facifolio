@@ -83,10 +83,15 @@ document.addEventListener('submit', async event => {
       form.closest('.media-item').querySelector('h3').textContent,
       reason && `削除理由：${reason}`,
     ].filter(Boolean).join('\n')
-    dialog.returnValue = ''
-    dialog.showModal()
-    await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }))
-    if (dialog.returnValue !== 'confirm') return
+    // close は遅れて届くので、Esc 直後に開き直した別の確認と混同しない。
+    const confirmation = dialog.querySelector('form')
+    const confirmed = await new Promise(resolve => {
+      dialog.oncancel = () => resolve(false)
+      confirmation.onsubmit = event => resolve(event.submitter?.value === 'confirm')
+      dialog.showModal()
+    })
+    dialog.oncancel = confirmation.onsubmit = null
+    if (!confirmed) return
   }
   if (inlineSave) {
     // 別の保存が未確定の間に画面遷移して、再送用の入力を失わない。
