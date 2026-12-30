@@ -36,7 +36,12 @@ document.addEventListener('submit', event => {
     status.tabIndex = -1
     status.textContent = '応答を確認できませんでした。処理結果は不明です。再送する前に別のタブで現在の設定を確認してください。'
     const link = document.createElement('a')
-    link.href = form.getAttribute('action') ?? location.href
+    const target = new URL(form.getAttribute('action') ?? location.href, location.href)
+    const type = form.elements.namedItem('type_master_id')
+    if (target.searchParams.get('page') === 'equipment-type' && type) {
+      target.searchParams.set('type_master_id', type.value)
+    }
+    link.href = target.href
     link.target = '_blank'
     link.rel = 'noopener'
     link.textContent = '現在の設定を確認'
