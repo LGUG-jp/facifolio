@@ -11,7 +11,7 @@ function setupBatch() {
   const typeOf = row => row.querySelector('[data-key="type_master_id"]')
   const label = cell => headers[cell.cellIndex].dataset.label
   const limit = 50
-  let lastInput = null
+  let lastEdit = null
   let dirty = false
   let busy = false
   let pending = null
@@ -31,7 +31,6 @@ function setupBatch() {
   }
 
   rows.addEventListener('focusin', event => {
-    if (event.target.matches('[data-key]')) lastInput = event.target
     event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   })
 
@@ -110,25 +109,31 @@ function setupBatch() {
     return row
   }
 
+  function focusRow(row) {
+    lastEdit = row.cells[1].firstElementChild
+    lastEdit.focus()
+  }
+
   add()
   byId('add').onclick = () => {
     dirty = true
-    add().cells[1].firstElementChild.focus()
+    focusRow(add())
   }
   rows.onclick = event => {
     const row = event.target.closest('tr')
     if (event.target.matches('.copy')) {
       dirty = true
-      add(row).cells[1].firstElementChild.focus()
+      focusRow(add(row))
     } else if (event.target.matches('.remove') && confirm(row.sectionRowIndex + 1 + '行目の入力を削除しますか？')) {
       const next = row.nextElementSibling || row.previousElementSibling
       row.remove()
       refresh()
-      next.cells[1].firstElementChild.focus()
+      focusRow(next)
     }
   }
   rows.oninput = event => {
     dirty = true
+    lastEdit = event.target
     if (event.target.dataset.key === 'type_master_id') applicability(event.target.closest('tr'))
     if (event.target.hasAttribute('aria-invalid') && byId('conflict').hidden) clearNotice()
   }
@@ -192,6 +197,7 @@ function setupBatch() {
     for (const row of rows.rows) applicability(row)
     dirty = true
     refresh()
+    lastEdit = anchor
     anchor.focus()
     byId('count').textContent += '　' + (start + 1) + '～' + (start + grid.length) + '行目に貼り付けました'
   }
@@ -240,7 +246,7 @@ function setupBatch() {
     pending = null
     review.hidden = true
     form.hidden = false
-    if (lastInput?.isConnected && !lastInput.disabled) lastInput.focus({ preventScroll: true })
+    if (lastEdit?.isConnected && !lastEdit.disabled) lastEdit.focus({ preventScroll: true })
     else byId('preview').focus()
   }
 
