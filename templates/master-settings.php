@@ -52,7 +52,7 @@ $detailsFor = static function (array $row, array $hidden) use ($kind, $choices, 
     if ($key === 'department_id' && !in_array($kind, ['person', 'work_type'], true)) continue;
     if (array_key_exists($column, $row)) {
       $value = $row[$column] ?? '';
-      $details[$key] = $choices[$key][$value] ?? ($value === '' ? 'なし' : $value);
+      $details[$key] = $choices[$key][$value] ?? ($value === '' ? 'なし' : (string) $value);
     }
   }
   if ($state['scope']) {
@@ -215,8 +215,10 @@ $control = static function (string $key, bool $required = true, string $hint = '
           foreach ($current as $key => $value) {
             if ($key === 'hidden') {
               $unit = $input['scope_department'] ?? '';
-              $submitted[$key] = $unit === '' ? '変更しない'
-                : ($choices['scope_department'][$unit] ?? $unit) . '：' . ($choices['hidden'][$input['hidden'] ?? ''] ?? '未選択');
+              $submitted[$key] = $value;
+              if ($unit !== '') {
+                $submitted[$key] = ($choices['scope_department'][$unit] ?? $unit) . '：' . ($choices['hidden'][$input['hidden'] ?? ''] ?? '未選択');
+              }
             } elseif (array_key_exists($key, $input)) {
               $submitted[$key] = $choices[$key][$input[$key]] ?? ($input[$key] === '' ? 'なし' : $input[$key]);
             }

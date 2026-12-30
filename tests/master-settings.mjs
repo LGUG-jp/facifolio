@@ -76,6 +76,7 @@ try {
   check((await prepare({ kind: 'area', name: '南', parent_id: '4' })).status === 422, '4階層目を拒否')
   const moved = await prepare({ kind: 'area', id: '3', name: '東', parent_id: '', expected_version: '1' })
   check(moved.status === 422 && moved.body.includes('href="#parent_id"')
+    && (moved.body.match(/class="master-difference"/g) ?? []).length === 1
     && /親地域<\/th>\s*<td>緑地（ID 2）<\/td>\s*<td>上位の地域なし<\/td>/.test(moved.body),
     '変更できない親地域の現在値と入力を区別し、欄へ戻れる')
   check((await prepare({ kind: 'area', id: '2', expected_version: '1', active: '0' })).status === 422, '有効な子地域を孤立させない')
