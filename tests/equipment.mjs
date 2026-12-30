@@ -177,6 +177,11 @@ try {
     WHERE old.facility_id=1 AND old.status='retired' AND old.version=2 AND e.facility_id=2 AND e.installed_on='2024-02-29'
     AND e.transferred_on=old.retired_on AND e.status='active'`) === '1', '撤去した個体の所属と当初設置日を保持')
   sql('UPDATE master_items SET active=0 WHERE id=1')
+  const disabledRule = await admin(settings, { ...rule, expected_version: '2', transfer_rule: 'optional' })
+  check(disabledRule.status === 409 && disabledRule.error === 'VERSION_CONFLICT'
+    && disabledRule.body.includes('送信した設定：任意。無効な種別には設定できません。')
+    && !disabledRule.body.includes('id="rule-1"') && sql('SELECT transfer_rule FROM master_items WHERE id=1') === 'required',
+    '無効化された設備種別に移設ルールを保存せず、送信内容だけ見直せる')
   check((await save(transfer)).location === saved.location && (await request(form(1, 'move', 2))).status === 409, '種別無効化後は確定済み再送だけを許可')
   sql('UPDATE master_items SET active=1 WHERE id=1')
   const conflict = await save({ ...transfer, key: key(await request(form(1, 'new'))) })

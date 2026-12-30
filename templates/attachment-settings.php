@@ -1,42 +1,51 @@
 <?php
 declare(strict_types=1);
 
+require __DIR__ . '/grant-controls.php';
 $state = $v['attachmentSettings'];
 ?>
 <a href="/?page=domain-settings">領域・部署と権限の設定に戻る</a>
-<?php if ($v['saved']): ?><p class="success" role="status">設定を保存しました。</p><?php endif ?>
 <h2>自治体共通の上限</h2>
 <p>1 ファイル当たりの上限です。変更は新規登録と差替えに適用し、既存の版の閲覧・復元は制限しません。</p>
-<form class="fields" method="post" action="/?page=attachment-settings">
+<form class="fields" method="post" action="/?page=attachment-settings"<?= ($input['action'] ?? '') === 'limits' ? ' id="grant-review" tabindex="-1"' : '' ?>>
   <?php csrfInput() ?>
   <input type="hidden" name="revision" value="<?= html($state['revision']) ?>">
   <input type="hidden" name="action" value="limits">
   <?php foreach (ATTACHMENT_KINDS as $kind => $label): $field = $kind . '_bytes'; ?>
-    <label class="field"><?= html($label) ?>（バイト・必須）<input type="number" id="<?= html($field) ?>" name="<?= html($field) ?>" min="1" value="<?= html($input[$field] ?? $state['limits'][$field]) ?>" required></label>
+    <div class="field">
+      <label for="<?= html($field) ?>"><?= html($label) ?>（バイト）<span class="required">必須</span></label>
+      <small>現在：<?= html(number_format($state['limits'][$field])) ?> バイト</small>
+      <input type="text" inputmode="numeric" id="<?= html($field) ?>" name="<?= html($field) ?>" value="<?= html($input[$field] ?? $state['limits'][$field]) ?>" required<?php $invalid($field) ?>>
+      <?php $message($field) ?>
+    </div>
   <?php endforeach ?>
-  <label><input type="checkbox" name="confirm" value="1" required> 現在の上限（写真 <?= html($state['limits']['photo_bytes']) ?>、図面 <?= html($state['limits']['drawing_bytes']) ?> バイト）と変更内容を確認しました</label>
-  <button>上限を保存</button>
+  <?php $confirmation('confirm-limits', '写真と図面の現在の上限と変更内容を確認しました') ?>
+  <div class="actions"><button>上限を保存</button></div>
 </form>
-<h2>公園の添付の削除・復元</h2>
+<h2>職員ごとの公園の添付の削除・復元</h2>
 <p>所管部署の公園で削除と復元を許可します。自分には設定できません。</p>
 <?php if (!$state['targets']): ?><p class="empty">対象の職員がいません。</p><?php endif ?>
 <?php foreach ($state['targets'] as $key => $row):
-  $retry = ($input['target'] ?? '') === $key;
+  $retry = ($input['action'] ?? '') === 'grant' && ($input['target'] ?? '') === $key;
   $operation = $row['allowed'] ? '解除' : '許可'; ?>
-  <details class="defaults"<?= $retry ? ' open' : '' ?>>
-    <summary><?= html($row['name']) ?> ／ <?= html($row['login']) ?>：<?= $row['allowed'] ? '許可済み' : '未許可' ?></summary>
+  <details class="defaults"<?= $retry ? ' open id="grant-review" tabindex="-1"' : '' ?>>
+    <?php $grantSummary($row, '公園の添付の削除・復元', (bool) $row['allowed']) ?>
     <form class="fields" method="post" action="/?page=attachment-settings">
       <?php csrfInput() ?>
       <input type="hidden" name="revision" value="<?= html($state['revision']) ?>">
       <input type="hidden" name="action" value="grant">
       <input type="hidden" name="target" value="<?= html($key) ?>">
       <input type="hidden" name="allow" value="<?= 1 - $row['allowed'] ?>">
-      <label class="field">変更理由（必須）<input id="reason-<?= html($key) ?>" name="reason" required maxlength="100" value="<?= html($retry ? ($input['reason'] ?? '') : '') ?>"></label>
-      <?php if (!$row['allowed']): ?>
-        <label class="field">終了条件（必須）<input id="end_condition-<?= html($key) ?>" name="end_condition" required maxlength="100" value="<?= html($retry ? ($input['end_condition'] ?? '') : '') ?>"></label>
+      <?php if ($retry && $error?->status === 409): ?>
+        <p class="review">送信時の操作：<?= ($input['allow'] ?? '') === '1' ? '許可' : '解除' ?>。現在の操作：<?= html($operation) ?></p>
+        <?php if ($row['allowed'] && isset($input['end_condition'])): ?><p>送信時の終了条件：<?= html($input['end_condition']) ?></p><?php endif ?>
       <?php endif ?>
-      <label><input type="checkbox" name="confirm" value="1" required> 所管・職員と<?= html($operation) ?>内容を確認しました</label>
-      <button>削除・復元の権限を<?= html($operation) ?></button>
+      <?php $grantReasons($key, $retry, true, !$row['allowed']) ?>
+      <?php $confirmation("confirm-$key", "所管・職員と{$operation}内容を確認しました") ?>
+      <div class="actions"><button<?= $row['allowed'] ? ' class="revoke"' : '' ?>>部署ID <?= html($row['department_id']) ?> ／ <?= html($row['login']) ?>の削除・復元の権限を<?= html($operation) ?></button></div>
     </form>
   </details>
 <?php endforeach ?>
+<?php if ($error && ($input['action'] ?? '') === 'grant' && !isset($state['targets'][$input['target'] ?? ''])): ?>
+  <p class="review" id="grant-review" tabindex="-1">送信した対象は現在選択できません。変更理由：<?= html($input['reason'] ?? '') ?> ／ 終了条件：<?= html($input['end_condition'] ?? '') ?></p>
+<?php endif ?>

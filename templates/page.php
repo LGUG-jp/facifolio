@@ -60,7 +60,7 @@ function renderPage(string $page, array $v): void
     'work-log' => isset($v['log']) ? '作業日誌の訂正・取消' : '日誌を登録',
     'work-history' => '作業履歴・集計',
     'work-summary' => '所管の作業日誌集計',
-    'repair-grants' => '修繕履歴の訂正・取消・原資料確認権限と光熱費の原資料確認権限',
+    'repair-grants' => '台帳・年度ごとの権限設定',
     'repairs' => $labelDomain . 'の修繕履歴',
     'utility' => $labelDomain . 'の光熱費契約',
     'utility-batch' => $labelDomain . 'の光熱費の月次一括入力',
@@ -90,6 +90,7 @@ function renderPage(string $page, array $v): void
   $error = $v['error'];
   $onboarding = isset($steps[$page]) || $page === 'complete' || $page === 'activate';
   $input = $v['input'];
+  $grantPage = in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'repair-grants', 'attachment-settings'], true);
   $ledgerForm = in_array($page, ['new', 'edit'], true)
     || ($page === 'fields' && $v['fields']['entity'] === 'facility');
   if ($ledger && $v['canCreate']) {
@@ -133,6 +134,10 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'inspections'): ?><script src="/assets/inspections.js" defer></script><?php endif ?>
   <?php if ($hasAccount): ?><script src="/assets/header.js" defer></script><?php endif ?>
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
+  <?php if ($grantPage || $page === 'equipment-type'): ?>
+    <link rel="stylesheet" href="/assets/operation-grants.css">
+    <script src="/assets/operation-grants.js" defer></script>
+  <?php endif ?>
   <?php if ($page === 'equipment'): ?><link rel="stylesheet" href="/assets/equipment-entry.css"><?php endif ?>
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
   <?php if ($page === 'park-csv'): ?><link rel="stylesheet" href="/assets/park-csv.css"><?php endif ?>
@@ -339,7 +344,7 @@ function renderPage(string $page, array $v): void
       <?php require __DIR__ . '/equipment-batch.php' ?>
     <?php elseif ($page === 'equipment-type'): ?>
       <?php require __DIR__ . '/equipment-type.php' ?>
-    <?php elseif (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings'], true)): ?>
+    <?php elseif ($grantPage): ?>
       <?php require __DIR__ . '/equipment-settings.php' ?>
     <?php elseif ($page === 'edit'): ?>
       <?php require __DIR__ . '/edit.php' ?>

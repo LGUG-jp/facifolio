@@ -7,8 +7,10 @@ $preview = $v['preview'] ?? null;
 $values = $input + ($type ?? []) + ['name' => '', 'sort_order' => 0, 'active' => 1];
 $stateName = static fn(int $status): string => $status ? '有効' : '無効';
 ?>
+<h2>自治体共通｜公園の全所管</h2>
 <?php if ($type !== null): ?>
   <p>現在：<?= html($type['name']) ?>（<?= html($stateName($type['active'])) ?>、表示順 <?= html($type['sort_order']) ?>、版 <?= html($type['version']) ?>）</p>
+  <?php if ($error?->status === 409): ?><a href="/?page=equipment-type&amp;type_master_id=<?= html($type['id']) ?>">入力を破棄して最新の設定を開く</a><?php endif ?>
   <?php if ($type['semantic_role'] === 'playground_target'): ?><p>名前を変更しても遊具として扱います。</p><?php endif ?>
 <?php else: ?>
   <p>公園の全所管で使う一般設備の種別を追加します。移設元の記録方法は追加後に設定してください。</p>

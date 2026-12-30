@@ -31,6 +31,29 @@ function repairGrantState(PDO $db, array $user): array
   return compact('targets', 'grants', 'revision');
 }
 
+// 新しい付与は有効な業務だけ。停止後も管理者が解除できる既存の割当は別に扱う。
+function repairGrantDisplay(PDO $db, array $user): array
+{
+  $state = repairGrantState($db, $user);
+  $assigned = [];
+  foreach ($state['grants'] as $grant) {
+    $key = $grant['user_id'] . '-' . $grant['department_id'] . '-' . $grant['domain'];
+    if (isset($state['targets'][$key])) $assigned[$key][$grant['operation']][] = $grant;
+  }
+  $available = [];
+  $operations = [];
+  foreach ($state['targets'] as $key => $person) {
+    $unit = $person['department_id'];
+    $domain = $person['domain'];
+    foreach (GRANT_OPERATIONS as $code => $label) {
+      $feature = $code === 'utility_confirm' ? 'utility' : 'repair';
+      $enabled = $available[$unit][$domain][$feature] ??= featureEnabled($db, $unit, $domain, $feature);
+      if ($enabled || isset($assigned[$key][$code])) $operations[$code][$key] = $enabled;
+    }
+  }
+  return ['targets' => $state['targets'], 'revision' => $state['revision'], 'assigned' => $assigned, 'operations' => $operations];
+}
+
 function changeRepairGrant(PDO $db, array $input): void
 {
   transaction($db, function () use ($db, $input) {

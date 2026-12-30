@@ -1,28 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require __DIR__ . '/grant-controls.php';
 $settings = $v['settings'];
-$invalid = static function (string $id) use ($error): void {
-  if ($error?->field === $id) {
-    echo ' aria-invalid="true" aria-describedby="error-' . html($id) . '"';
-  }
-};
-$message = static function (string $id) use ($error): void {
-  if ($error?->field === $id) {
-    ?>
-    <span class="invalid" id="error-<?= html($id) ?>"><?= html($error->getMessage()) ?></span>
-    <?php
-  }
-};
-$confirmation = static function (string $id, string $label) use ($invalid, $message): void {
-  ?>
-  <div class="choice">
-    <label for="<?= html($id) ?>"><?= html($label) ?><span class="required">必須</span></label>
-    <input type="checkbox" name="confirm" value="1" id="<?= html($id) ?>" required<?php $invalid($id) ?>>
-    <?php $message($id) ?>
-  </div>
-  <?php
-};
 ?>
 <a href="/?page=domains">利用領域に戻る</a>
 <?php if ($v['settingsSaved'] ?? false): ?>
@@ -36,7 +16,7 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
 <p>変更する項目を開いて保存します。他の欄の入力は保存されません。</p>
 <?php if (isset($settings['targets']['grant'])): ?>
 <div class="heading">
-  <h2>設備種別と移設元の記録</h2>
+  <h2>自治体共通｜設備種別と移設元の記録</h2>
   <a class="button" href="/?page=equipment-type">設備種別を追加</a>
 </div>
 <p>未設定の種別は新設のみ登録できます。「任意」で移設元を省略した場合や「不要」の場合、過去の個体とのつながりはたどれません。</p>
@@ -53,15 +33,21 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
   $submitted = ($input['action'] ?? '') === 'rule' && ($input['type_master_id'] ?? '') === (string) $id;
   $usage = $settings['usage'][$id] ?? null;
   ?>
-  <details class="defaults"<?= $submitted ? ' open' : '' ?>>
+  <details class="defaults"<?= $submitted ? ' open id="grant-review" tabindex="-1"' : '' ?>>
     <summary><?= html($type['name']) ?> ／ <?= $type['active'] ? '移設元の記録：' . html(EQUIPMENT_RULE_LABELS[$type['transfer_rule']] ?? '未設定') : '無効' ?></summary>
     <p><a href="/?page=equipment-type&amp;type_master_id=<?= html($id) ?>">名称・表示順・利用状態を編集</a></p>
+    <?php if (!$type['active'] && $submitted): ?>
+      <p class="review">送信した設定：<?= html(EQUIPMENT_RULE_LABELS[$input['transfer_rule'] ?? ''] ?? '未選択') ?>。無効な種別には設定できません。</p>
+    <?php endif ?>
     <?php if ($type['active']): ?>
     <form method="post" action="/?page=<?= html($page) ?>" class="fields">
       <?php csrfInput() ?>
       <input type="hidden" name="action" value="rule">
       <input type="hidden" name="type_master_id" value="<?= html($id) ?>">
       <input type="hidden" name="expected_version" value="<?= html($type['version']) ?>">
+      <?php if ($submitted && $error?->status === 409): ?>
+        <p class="review">送信した設定：<?= html(EQUIPMENT_RULE_LABELS[$input['transfer_rule'] ?? ''] ?? '未選択') ?>。現在：<?= html(EQUIPMENT_RULE_LABELS[$type['transfer_rule']] ?? '未設定') ?></p>
+      <?php endif ?>
       <?php if ($settings['usage'] !== null): ?>
         <p>登録済み設備：<?= html($usage['total'] ?? 0) ?>件（うち移設元の記録がない移設：<?= html($usage['missing'] ?? 0) ?>件）</p>
       <?php endif ?>
@@ -70,7 +56,7 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
         <select id="<?= html($field) ?>" name="transfer_rule" required<?php $invalid($field) ?>>
           <option value="">変更後の設定を選択</option>
           <?php foreach (EQUIPMENT_RULE_LABELS as $value => $label): ?>
-            <option value="<?= html($value) ?>"<?= $submitted && ($input['transfer_rule'] ?? '') === $value ? ' selected' : '' ?>><?= html($label) ?></option>
+            <option value="<?= html($value) ?>"<?= $submitted && $error?->status !== 409 && ($input['transfer_rule'] ?? '') === $value ? ' selected' : '' ?>><?= html($label) ?></option>
           <?php endforeach ?>
         </select>
         <?php $message($field) ?>
@@ -117,8 +103,8 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
   $submitted = ($input['action'] ?? '') === $action && ($input['user_id'] ?? '') === (string) $userId
     && ($input['department_id'] ?? '') === (string) $department;
   ?>
-  <details class="defaults"<?= $submitted ? ' open' : '' ?>>
-    <summary><?= html($target['department']) ?>（部署ID <?= html($department) ?>）／ ログイン名：<?= html($target['login']) ?> ／ <?= html($permission) ?>：<?= $target['allowed'] ? '許可済み' : '未許可' ?></summary>
+  <details class="defaults"<?= $submitted ? ' open id="grant-review" tabindex="-1"' : '' ?>>
+    <?php $grantSummary($target, $permission, (bool) $target['allowed']) ?>
     <form method="post" action="/?page=<?= html($page) ?>" class="fields">
       <?php csrfInput() ?>
       <input type="hidden" name="action" value="<?= html($action) ?>">
@@ -132,6 +118,9 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
       <?php if ($action === 'work-correction-grant'): ?>
         <?php if ($target['allowed']): ?>
           <p>対象の台帳ID <?= html($target['facility_id']) ?> ／ <?= html($target['fiscal_year']) ?>年度</p>
+          <?php if ($submitted && isset($input['facility_id'], $input['fiscal_year'])): ?>
+            <p>送信時の台帳ID <?= html($input['facility_id']) ?> ／ <?= html($input['fiscal_year']) ?>年度</p>
+          <?php endif ?>
         <?php else: ?>
           <?php foreach (['facility_id' => '公園の台帳ID', 'fiscal_year' => '作業年度（西暦4桁）'] as $name => $label):
             $field = $submitted ? $name : "$name-$suffix"; ?>
@@ -143,17 +132,9 @@ $confirmation = static function (string $id, string $label) use ($invalid, $mess
           <?php endforeach ?>
         <?php endif ?>
       <?php endif ?>
-      <?php foreach (['reason' => '職務上の理由', 'end_condition' => '終了条件'] as $name => $label):
-        $field = $submitted ? $name : "$name-$suffix";
-        ?>
-        <div class="field">
-          <label for="<?= html($field) ?>"><?= html($label) ?>（100文字以内）<span class="required">必須</span></label>
-          <input id="<?= html($field) ?>" name="<?= html($name) ?>" value="<?= html($submitted ? ($input[$name] ?? '') : '') ?>" required<?php $invalid($field) ?>>
-          <?php $message($field) ?>
-        </div>
-      <?php endforeach ?>
+      <?php $grantReasons($submitted ? '' : $suffix, $submitted, true) ?>
       <?php $confirmation("confirm-$suffix", "申請者と対象職員の本人確認を行い、{$operation}の範囲と終了条件を確認しました") ?>
-      <div class="actions"><button><?= html($target['login']) ?>の<?= html($permission) ?>を<?= html($operation) ?>する</button></div>
+      <div class="actions"><button<?= $target['allowed'] ? ' class="revoke"' : '' ?>>部署ID <?= html($department) ?> ／ <?= html($target['login']) ?>の<?= html($permission) ?>を<?= html($operation) ?>する</button></div>
     </form>
   </details>
 <?php endforeach ?>

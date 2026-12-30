@@ -133,18 +133,20 @@ function saveEquipmentSettings(PDO $db, array $input): void
     if ($action === 'rule') {
       requireEquipmentAdmin($db, $user);
       $id = positiveId($input['type_master_id'] ?? '');
-      $query = $db->prepare("SELECT transfer_rule, version FROM master_items
-        WHERE id = ? AND domain = 'park' AND category = 'equipment_type' AND active = 1");
+      $query = $db->prepare("SELECT transfer_rule, version, active FROM master_items
+        WHERE id = ? AND domain = 'park' AND category = 'equipment_type'");
       $query->execute([$id]);
       $type = $query->fetch();
       if (!$type) {
         throw new HttpError(404, '対象が見つかりません。');
       }
-      if (($input['expected_version'] ?? '') !== (string) $type['version']) {
+      if (!$type['active'] || ($input['expected_version'] ?? '') !== (string) $type['version']) {
         audit($db, $actor, 'equipment.transfer_rule_conflict', $id, [
           'expected_version' => (int) ($input['expected_version'] ?? 0), 'version' => $type['version'],
         ]);
-        return new HttpError(409, '設備種別の設定が変わりました。現在の設定を確認して再度選択してください。', reason: 'VERSION_CONFLICT');
+        return new HttpError(409, $type['active']
+          ? '設備種別の設定が変わりました。現在の設定を確認して再度選択してください。'
+          : '設備種別が無効になったため、移設元の設定を保存できませんでした。', reason: 'VERSION_CONFLICT');
       }
       $rule = $input['transfer_rule'] ?? '';
       if (!isset(EQUIPMENT_RULE_LABELS[$rule]) || $rule === $type['transfer_rule']) {
