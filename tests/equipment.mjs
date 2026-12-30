@@ -160,7 +160,7 @@ try {
   sql(`CREATE TRIGGER audit_failure BEFORE INSERT ON audit_events WHEN NEW.action='equipment.create'
     BEGIN SELECT RAISE(ABORT,'audit error'); END`)
   const failure = await save(transfer)
-  check(failure.status === 500 && key(failure) === transfer.key && failure.body.includes(transfer.reason)
+  check(failure.status === 500 && failure.body.includes('id="entry-dirty" hidden') && key(failure) === transfer.key && failure.body.includes(transfer.reason)
     && sql("SELECT status FROM equipments WHERE id=1") === 'active' && sql("SELECT count(*) FROM audit_events WHERE action='equipment.retire'") === '0'
     && sql('SELECT count(*) FROM equipments') === '2', '監査失敗時は撤去から一括取消')
   sql('DROP TRIGGER audit_failure')

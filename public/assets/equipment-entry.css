@@ -15,7 +15,12 @@
 .equipment-context dl { grid-template-columns: 7rem 1fr; }
 .equipment-input .field { align-content: start; }
 .equipment-input .actions .discard { margin-inline-end: auto; }
-#entry-dirty { color: var(--ff-red); }
+#entry-dirty {
+  color: var(--ff-amber);
+  background: var(--ff-warning-bg);
+  padding: var(--ff-space-1) var(--ff-space-3);
+  border-radius: var(--ff-radius);
+}
 #chosen-park { color: var(--ff-accent); }
 #chosen-park:empty { display: none; }
 @media (min-width: 60rem) {

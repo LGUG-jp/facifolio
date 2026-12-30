@@ -9,7 +9,7 @@ window.addEventListener('beforeunload', event => {
 document.addEventListener('input', event => {
   if (!event.target.closest('form[action="/?page=equipment"]')) return
   unsaved = true
-  document.querySelector('#entry-dirty').hidden = false
+  document.querySelector('#entry-dirty')?.removeAttribute('hidden')
   if (event.target.id === 'destination_id') {
     document.querySelector('#chosen-park').textContent = event.target.value ? event.target.selectedOptions[0].textContent : ''
   }
@@ -33,7 +33,7 @@ document.addEventListener('submit', event => {
   const form = event.target
   if (!form.matches('form[action="/?page=equipment"]')) return
   unsaved = true
-  document.querySelector('#entry-dirty').hidden = true
+  document.querySelector('#entry-dirty')?.setAttribute('hidden', '')
   const destination = form.elements.namedItem('destination_id')?.value
   const link = document.querySelector('#unknown a')
   if (destination && link) {

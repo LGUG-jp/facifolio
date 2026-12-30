@@ -110,7 +110,7 @@ if ($move) {
       <?php endforeach ?>
       <div class="heading">
         <h2><?= $move ? '移設先と移設内容' : '登録する設備' ?></h2>
-        <strong role="status" id="entry-dirty"<?= $error && !$error->unchanged ? '' : ' hidden' ?>>未保存</strong>
+        <strong role="status" id="entry-dirty"<?= $error && !$error->unchanged && $error->status !== 500 && $error->reason !== 'IDEMPOTENCY_CONFLICT' ? '' : ' hidden' ?>>未保存</strong>
       </div>
       <?php foreach ($fields as $name => $label):
         $value = $input[$name] ?? (!$input && $name === 'quantity' ? '1' : '');
