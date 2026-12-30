@@ -292,6 +292,12 @@ try {
     && (await request(play)).status === 404, '設備停止後は集計と明細の両方から設備を除外')
   const parkForm = await request(entry)
   const parkReport = await request(history)
+  check((await request(history + '&group=play')).status === 404
+    && (await request(history + '&group=other')).status === 404
+    && (await request(history + '&status=retired')).status === 404
+    && (await request(history + '&status=active')).status === 404
+    && (await request(history + '&group=park')).body.includes('公園全体　1 / 1件'),
+  '設備停止後は履歴画面で変更できない設備条件付きの旧URLを拒否し公園全体は表示')
   check(parkForm.status === 200 && parkForm.body.includes('data-target="0"') && !parkForm.body.includes('設備名')
     && parkReport.body.includes('公園全体　1 / 1件') && !parkReport.body.includes('すべり台')
     && !parkReport.body.includes('移設先の点検員') && !parkReport.body.includes('摩耗')
