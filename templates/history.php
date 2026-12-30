@@ -13,7 +13,7 @@ $total = array_sum(array_map('count', $groups));
       <input type="hidden" name="<?= html($param) ?>" value="<?= html($value) ?>">
     <?php endforeach ?>
     <input type="hidden" name="domain" value="<?= html($domain) ?>">
-    <label for="year">登録年度（西暦）</label>
+    <label for="year">登録年度（西暦）<span class="required">必須</span></label>
     <input type="number" name="year" id="year" min="1000" max="<?= html($history['current']) ?>" required value="<?= html($year) ?>">
     <button class="find">集計する</button>
   </form>
@@ -45,7 +45,7 @@ $total = array_sum(array_map('count', $groups));
             <a href="#units">部署別件数に戻る</a>
           </div>
           <table aria-label="部署ID <?= html($unit) ?> の登録明細">
-            <thead><tr><th>登録日</th><th>登録時の部署</th><th>台帳ID</th><th>登録時の<?= html($labelDomain) ?>名</th></tr></thead>
+            <thead><tr><th scope="col">登録日</th><th scope="col">登録時の部署</th><th scope="col">台帳ID</th><th scope="col">登録時の<?= html($labelDomain) ?>名</th></tr></thead>
             <tbody>
               <?php foreach ($rows as $row): ?>
                 <tr>
