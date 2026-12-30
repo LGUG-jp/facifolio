@@ -190,6 +190,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
             <a class="record-row" id="park-<?= html($park['id']) ?>" href="<?= html($listUrl . '&id=' . $park['id']) ?>#detail"<?= $current ? ' aria-current="true"' : '' ?>>
               <strong><?= html($park['name']) ?><?php if ($park['status'] !== 'active'): ?>（<?= html(LEDGER_STATUSES[$park['status']]) ?>）<?php endif ?>
                 <?php if ($current): ?><span class="selected">選択中</span><?php endif ?>
+                <span class="record-type"><?= html($park['type_master_id_name'] ?? '種別未設定') ?></span>
               </strong>
               <small>管理番号 <code><?= html(($park['management_no'] ?? '') === '' ? '未設定' : $park['management_no']) ?></code></small>
               <span><?= html(($park['address'] ?? '') === '' ? ($park['area_master_id_name'] ?? '所在地未設定') : $park['address']) ?></span>
@@ -231,10 +232,16 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       if (isset($v['attachmentRows'])) $tabs['attachments'] = '写真・図面';
       ?>
       <div class="detail-heading">
-        <svg class="record-scene" aria-hidden="true" viewBox="0 0 132 72"><use href="/assets/icons/ui.svg#scene-<?= html($domain) ?>"/></svg>
-        <div class="record-title">
-          <h3><?= html($selected['name']) ?></h3>
-          <span class="record-state <?= html($selected['status']) ?>"><?= html(LEDGER_STATUSES[$selected['status']]) ?></span>
+        <svg class="record-scene" aria-hidden="true" viewBox="0 0 132 72"><use href="/assets/icons/ui.svg#scene-<?= html($v['scene']) ?>"/></svg>
+        <div class="record-summary">
+          <div class="record-kind">
+            <span><?= html($labelDomain) ?>台帳</span>
+            <?= html($selected['type_master_id_name'] ?? '種別未設定') ?>
+          </div>
+          <div class="record-title">
+            <h3><?= html($selected['name']) ?></h3>
+            <span class="record-state <?= html($selected['status']) ?>"><?= html(LEDGER_STATUSES[$selected['status']]) ?></span>
+          </div>
         </div>
         <form id="preference" method="post" action="/?page=ledger-preference">
           <?php csrfInput() ?>
@@ -414,7 +421,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           <?php if ($v['canCreate']): ?><a data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a><?php endif ?>
         <?php else: ?>
           <h3>一覧から<?= html($labelDomain) ?>を選択してください</h3>
-          <p>同じ名称の場合は、管理番号と所在地で見分けられます。</p>
+          <p>同じ名称の場合は、種別・管理番号・所在地で見分けられます。</p>
           <a href="#q">名称や管理番号で検索</a>
         <?php endif ?>
       </div>

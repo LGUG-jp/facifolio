@@ -38,4 +38,90 @@
     <path stroke="#007C79" stroke-width="8" stroke-dasharray="8 6" d="M33 36h50m-50 14h10m24 0h14"/>
     <path stroke="#112F47" stroke-width="3" d="M18 61h79"/>
   </symbol>
+  <g id="elm">
+    <path fill="#007C79" d="M0 0C-24 0-19-22-12-24C-9-45 11-45 13-24C24-12 15 0 0 0Z"/>
+    <path fill="#41B99B" d="M-13-8Q-20-16-12-24Q-9-40 4-38Q6-15-13-8Z"/>
+    <path stroke="#112F47" stroke-width="2.5" d="M0 8V-22m0 16-7-9m7 3 6-7"/></g>
+  <g id="pine">
+    <path fill="#007C79" d="M0-43-16-16h6L-20 0h40L10-16h6Z"/>
+    <path fill="#41B99B" d="M0-43-16-16h6L-20 0H0Z"/>
+    <path stroke="#112F47" stroke-width="2.5" d="M0 7V-19m0 14 7-9"/></g>
+  <symbol id="scene-block" viewBox="0 0 132 72">
+    <use href="#landscape"/>
+    <use href="#elm" x="29" y="53"/>
+    <path stroke="#112F47" stroke-width="3" fill="none" d="M48 60 60 26H86L98 60M65 27V47m15 0V27"/>
+    <path stroke="#C66532" stroke-width="5" d="M59 47H86M56 25H90"/>
+  </symbol>
+  <symbol id="scene-neighborhood" viewBox="0 0 132 72">
+    <use href="#landscape"/>
+    <use href="#elm" x="24" y="53"/>
+    <path fill="#FFF2D8" d="M44 30h46v30H44Z"/>
+    <path fill="#9DD9C1" d="M53 59V44q14-9 28 0v15Z"/>
+    <path stroke="#112F47" stroke-width="3" d="M45 60V34m44 26V34M37 60h60M67 21V12"/>
+    <path fill="#C66532" d="M34 35 67 14l33 21Z"/>
+    <path fill="#FFCD64" d="M67 14 54 35h26Z"/>
+    <path stroke="#005F5E" stroke-width="4" d="M34 35h66M55 53h24"/>
+  </symbol>
+  <symbol id="scene-district" viewBox="0 0 132 72">
+    <use href="#landscape"/>
+    <use href="#pine" transform="translate(25 53) scale(.86)"/>
+    <ellipse cx="67" cy="58" rx="38" ry="7" fill="#87DAEE"/>
+    <path fill="none" stroke="#087DC1" stroke-width="3.5" stroke-linecap="round" d="M66 49Q62 11 42 29M66 50Q73 11 90 29M66 49V13M60 45Q49 30 44 40M72 45Q82 29 89 39"/>
+    <path fill="#112F47" d="M40 45h52q-1 9-20 10v4H60v-4Q42 54 40 45Z"/>
+    <path stroke="#007C79" stroke-width="4" d="M36 45h60M51 59h30"/>
+  </symbol>
+  <symbol id="scene-playground" viewBox="0 0 132 72">
+    <use href="#landscape"/>
+    <path stroke="#112F47" stroke-width="3" fill="none" d="M36 61V24m23 35V24M21 61l15-26M26 53H36m-5-9h5m0-9h23"/>
+    <path fill="#C66532" d="M26 25 47 7l22 18Z"/>
+    <path fill="#FFCD64" d="M47 7v18h22Z"/>
+    <path fill="none" stroke="#C66532" stroke-width="8" d="M50 37h11c12 0 12 20 30 20h7"/>
+    <path fill="none" stroke="#FFCD64" stroke-width="5" d="M50 34h11c12 0 12 20 30 20h7"/>
+  </symbol>
+  <symbol id="scene-green" viewBox="0 0 132 72">
+    <use href="#landscape"/>
+    <use href="#elm" x="27" y="51"/>
+    <use href="#pine" transform="translate(57 54) scale(1.14)"/>
+    <use href="#elm" transform="translate(84 54) scale(.83)"/>
+    <path fill="#41B99B" d="M8 61q3-17 16-9 8-16 23 9Zm64 1q6-19 12-8 17-18 19 8Z"/>
+    <path stroke="#FFF2D8" stroke-width="3" fill="none" d="M43 67q32-4 14-10"/>
+  </symbol>
+  <symbol id="scene-community_center" viewBox="0 0 132 72">
+    <use href="#landscape"/>
+    <path fill="#007C79" d="M14 60V32h83v28Z"/>
+    <path fill="white" d="M20 36h73v12H20ZM35 60V23h43v37Z"/>
+    <path stroke="#007C79" stroke-width="3" d="M26 36v12m60-12v12"/>
+    <path fill="#112F47" d="M26 26 56 6l31 20ZM46 61V42h21v19Z"/>
+    <path stroke="#112F47" stroke-width="3" d="M10 61h92"/>
+    <circle fill="#FFCD64" cx="56" cy="18" r="5"/>
+    <path stroke="#112F47" stroke-width="1.5" d="M56 14v4h3"/>
+    <path stroke="#007C79" stroke-width="4" d="M39 36h35"/>
+  </symbol>
+  <symbol id="scene-meeting_hall" viewBox="0 0 132 72">
+    <use href="#landscape"/>
+    <path fill="#FFF2D8" d="M19 33h72v27H19Z"/>
+    <path fill="#C66532" d="M9 36 26 17h57l17 19Z"/>
+    <path fill="#112F47" d="M12 33h85v4H12Zm32 28V42h21v19Z"/>
+    <path stroke="#007C79" stroke-width="9" d="M24 48h14m33 0h14"/>
+    <path stroke="#FFF" stroke-width="2" d="M31 42v12m47-12v12M55 42v18"/>
+    <path stroke="#112F47" stroke-width="3" d="M14 61h82"/>
+  </symbol>
+  <symbol id="scene-sports" viewBox="0 0 132 72">
+    <use href="#landscape"/>
+    <path fill="#FFF" d="M16 60V34q39-40 78 0v26Z"/>
+    <path stroke="#007C79" stroke-width="7" fill="none" d="M11 36q44-47 88 0"/>
+    <path fill="#112F47" d="M14 35h82v5H14ZM44 60V46h22v14Z"/>
+    <path stroke="#112F47" stroke-width="3" d="M12 60h86"/>
+    <circle cx="30" cy="48" r="16" fill="#FFCD64" stroke="#C66532" stroke-width="2"/>
+    <path stroke="#92400E" fill="none" stroke-width="2" d="M15 43l30 10M25 63l10-30M17 56Q30 51 24 34M36 62Q30 46 45 42"/>
+  </symbol>
+  <symbol id="scene-office" viewBox="0 0 132 72">
+    <use href="#landscape"/>
+    <path fill="#007C79" d="M14 61V29h82v32Z"/>
+    <path fill="#FFF" d="M30 61V11h50v50Z"/>
+    <path stroke="#112F47" stroke-width="4" d="M25 12h60M11 61h89"/>
+    <path stroke="#007C79" stroke-width="6" stroke-dasharray="7 4" d="M35 22h41M35 33h41M35 44h41"/>
+    <path stroke="#FFF" stroke-width="5" d="M18 38h8m-8 10h8m58-10h8m-8 10h8"/>
+    <path fill="#112F47" d="M43 60V51h24v9Z"/>
+  </symbol>
 </svg>

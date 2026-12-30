@@ -38,8 +38,8 @@ try {
     ('park',1,'2026-01-01','setup',2,'fixture'), ('facility',1,'2026-01-01','setup',1,'fixture')`)
   sql(`INSERT INTO master_items(domain,template_key,category,name) VALUES
     ('common','common.east','area','東地区'),('common','common.west','area','西地区'),
-    ('common','common.direct','management_type','直営'),('park','park.green','facility_type','緑地'),
-    ('facility','facility.office','facility_type','庁舎'),('park','park.bench','equipment_type','ベンチ')`)
+    ('common','common.direct','management_type','直営'),('park','park.ftype.green','facility_type','緑地'),
+    ('facility','facility.ftype.office','facility_type','庁舎'),('park','park.bench','equipment_type','ベンチ')`)
   sql("INSERT INTO user_department_roles VALUES (1,1,'facility','staff'),(2,1,'facility','staff')")
   sql('UPDATE facilities SET area_master_id=1')
   sql("INSERT INTO departments(name,effective_from) VALUES ('別所管','2020-01-01')")
@@ -63,6 +63,15 @@ try {
     check(initial.status === 200 && [name, '001-A', 'なかの', '旧広場', '東町一丁目', '入口&lt;東&gt;', '西地区', '直営',
       domain === 'park' ? '緑地' : '庁舎'].every(text => initial.body.includes(text))
       && sql(`SELECT CAST(area_sqm AS TEXT) FROM facilities WHERE id=${id}`) === '0', `${domain} 詳細に原文・分類、面積0は未入力と区別`)
+    const scene = domain === 'park' ? 'green' : 'office'
+    const typeName = domain === 'park' ? '緑地' : '庁舎'
+    check(initial.body.includes('#scene-' + scene + '"') && initial.body.includes('<span class="record-type">' + typeName + '</span>')
+      && initial.body.split('class="record-kind"')[1]?.split('</div>')[0].includes(typeName), `${domain} 一覧と詳細見出しの種別と標準絵を照合`)
+    sql(`UPDATE master_items SET name='改名<東>' WHERE id=${type}`)
+    const renamed = await request(detail)
+    check(renamed.body.includes('#scene-' + scene + '"') && renamed.body.includes('改名&lt;東&gt;')
+      && (await candidates(request, page, { q: '001-A' }))[0]?.type_master_id_name === '改名<東>', `${domain} 改名後も絵を維持して候補には新名称を返す`)
+    sql(`UPDATE master_items SET name='${typeName}' WHERE id=${type}`)
     const second = { ...await form(request, create), name, management_no: '001-A', area_sqm: '' }
     const duplicate = await request(create, second)
     check(duplicate.status === 422 && duplicate.error === 'BUSINESS_DUPLICATE', `${domain} 同一領域の管理番号重複`)
@@ -70,6 +79,9 @@ try {
     check(twin.status === 303, `${domain} 同名別番号を許可`)
     const twinId = Number(new URL(twin.location, app.actors[0].host).searchParams.get('id'))
     check(sql(`SELECT coalesce(area_sqm,'') FROM facilities WHERE id=${twinId}`) === '', `${domain} 未入力面積は0にしない`)
+    const twinDetail = `${page}&department_id=1&id=${twinId}`
+    const unset = await request(twinDetail)
+    check(unset.body.includes('#scene-' + domain + '"') && unset.body.includes('種別未設定'), `${domain} 種別未設定は基本絵`)
     const stale = { ...await form(other, edit, id), name: '後発', note: '別職員の入力' }
     const change = { ...await form(request, edit, id), name, management_no: '003-C', reading: 'みどりがおか',
       alias: '北ｶﾞｰﾃﾞﾝ', address: '西町二丁目', area_sqm: '10.25', installed_on: '2025-01-02',
@@ -176,6 +188,12 @@ try {
     check(list.status === 200 && /一覧（0\s*件）/.test(list.body) && !list.body.includes('他部署限定名')
       && only(await candidates(other, page, { q: '限定' }))
       && (await prefer('favorite', outside)).status === 404, `${domain} 他部署の件数・候補・個人設定を拒否`)
+    check(list.body.includes('#scene-' + domain + '"') && !/id="favorite"|class="detail-tabs"/.test(list.body),
+      `${domain} 検索結果なしでは基本絵を表示し、個別の操作を残さない`)
+    sql(`INSERT INTO master_items(domain,template_key,category,name) VALUES ('${domain}','${domain}.local.fixture','facility_type','独自種別')`)
+    sql(`UPDATE facilities SET type_master_id=(SELECT id FROM master_items WHERE domain='${domain}' AND name='独自種別') WHERE id=${twinId}`)
+    const custom = await request(twinDetail)
+    check(custom.body.includes('#scene-' + domain + '"') && custom.body.includes('独自種別'), `${domain} 独自種別は基本絵と名称で表示`)
     sql(`DELETE FROM user_department_roles WHERE user_id=2 AND domain='${domain}'`)
     const lost = await other(edit, pending)
     check(lost.status === 404 && lost.body.includes(pending.note) && !lost.body.includes('003-C')
