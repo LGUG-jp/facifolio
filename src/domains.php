@@ -26,6 +26,11 @@ function featureEnabled(PDO $db, ?int $department, string $domain, string $featu
   return (bool) $check->fetchColumn();
 }
 
+function hasUtilitySettings(PDO $db): bool
+{
+  return featureEnabled($db, null, 'park', 'utility') || featureEnabled($db, null, 'facility', 'utility');
+}
+
 function domainAccess(PDO $db, int $userId, string $domain, string $feature = 'ledger'): array
 {
   $query = $db->prepare('SELECT d.id, d.name, r.role FROM user_department_roles r
@@ -173,7 +178,7 @@ function settingsState(PDO $db, array $user): array
   $preview = templatePreview($db, $templates);
   $state = compact('departments', 'users', 'roles', 'limits', 'applications', 'templates', 'preview');
   $state['grants'] = domainRoleGrants($db);
-  $state['utilitySettings'] = featureEnabled($db, null, 'park', 'utility') || featureEnabled($db, null, 'facility', 'utility');
+  $state['utilitySettings'] = hasUtilitySettings($db);
   $state['impact'] = featureImpact($db, $user['id']);
   $revision = $db->query('SELECT revision FROM settings_revision')->fetchColumn();
   $state['revision'] = hash('sha256', $revision . json_encode($state, JSON_THROW_ON_ERROR));

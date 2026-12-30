@@ -13,6 +13,28 @@ function csrfInput(): void
   <?php
 }
 
+function managementLinks(array $v): void
+{
+  ?>
+  <nav aria-label="管理設定" class="management">
+    <section>
+      <h2>自治体の基本設定</h2>
+      <a href="/?page=domain-settings">領域・部署と権限</a>
+      <?php if ($v['masterSettings']): ?><a href="/?page=master-settings">分類と追加項目</a><?php endif ?>
+      <?php if ($v['equipmentSettings']): ?><a href="/?page=equipment-settings">設備種別・移設・原資料確認</a><?php endif ?>
+      <a href="/?page=attachment-settings">写真・図面の容量と権限</a>
+    </section>
+    <section>
+      <h2>業務別の権限</h2>
+      <a href="/?page=csv-settings">台帳のCSV登録・更新・出力</a>
+      <?php if ($v['workSettings']): ?><a href="/?page=work-settings">作業日誌</a><?php endif ?>
+      <a href="/?page=repair-grants">修繕履歴・光熱費の原資料確認等</a>
+      <?php if ($v['utilitySettings']): ?><a href="/?page=utility-settings">光熱費の一括登録</a><?php endif ?>
+    </section>
+  </nav>
+  <?php
+}
+
 function renderPage(string $page, array $v): void
 {
   $domain = $v['domain'] ?? 'park';
@@ -63,6 +85,7 @@ function renderPage(string $page, array $v): void
     default => '初期設定：' . $steps[$page],
   };
   $ledger = $page === 'parks' && $v['department'] !== '';
+  $management = in_array($page, ['parks', 'domains'], true) && canManageDomains($v['user']);
   $hasAccount = $page !== 'error' && $v['user'] !== null;
   $error = $v['error'];
   $input = $v['input'];
@@ -154,6 +177,12 @@ function renderPage(string $page, array $v): void
         </div>
       <?php endif ?>
     <?php endif ?>
+    <?php if ($ledger && $management): ?>
+      <button type="button" class="secondary bar-trigger" id="settings-toggle" popovertarget="settings-options">管理設定</button>
+      <div id="settings-options" class="ff-guide bar-panel" popover>
+        <?php managementLinks($v) ?>
+      </div>
+    <?php endif ?>
     <?php if ($hasAccount): ?>
       <button type="button" class="secondary bar-trigger" id="account-toggle" popovertarget="account-options"
         aria-label="アカウント：<?= html($v['user']['login']) ?>">
@@ -162,10 +191,15 @@ function renderPage(string $page, array $v): void
       </button>
       <form id="account-options" class="account ff-guide bar-panel" popover action="/?page=logout" method="post">
         <?php csrfInput() ?>
-        <small>ログイン中</small>
+        <small>ログイン名</small>
         <strong><?= html($v['user']['login']) ?></strong>
         <?php if ($v['municipality'] !== ''): ?><p><?= html($v['municipality']) ?></p><?php endif ?>
-        <?php if ($ledger): ?><p><?= html($v['department']) ?> ／ <?= html($labelDomain) ?>管理</p><?php endif ?>
+        <h2>所属部署</h2>
+        <?= $v['accountDepartments'] ? html(implode('、', $v['accountDepartments'])) : '利用できる部署なし' ?>
+        <?php if ($ledger): ?>
+          <h2>現在の所管・領域</h2>
+          <?= html($v['department']) ?> ／ <?= html($labelDomain) ?>管理
+        <?php endif ?>
         <button class="secondary">
           <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-logout"/></svg>ログアウト
         </button>
@@ -187,15 +221,8 @@ function renderPage(string $page, array $v): void
     <?php endif ?>
     <div class="heading">
       <h1><?= html($title) ?></h1>
-      <?php if (in_array($page, ['parks', 'domains'], true) && canManageDomains($v['user'])): ?>
-        <a class="button secondary" href="/?page=domain-settings">領域・部署と権限の設定</a>
-        <?php if (!empty($v['masterSettings'])): ?><a class="button secondary" href="/?page=master-settings">分類と追加項目の設定</a><?php endif ?>
-      <?php endif ?>
-      <?php if (!empty($v['equipmentSettings']) && $page !== 'error'): ?>
+      <?php if ($page === 'master-settings' && !empty($v['equipmentSettings'])): ?>
         <a class="button secondary" href="/?page=equipment-settings">設備種別・移設・原資料確認の設定</a>
-      <?php endif ?>
-      <?php if (!empty($v['workSettings']) && $page !== 'error'): ?>
-        <a class="button secondary" href="/?page=work-settings">作業日誌の権限設定</a>
       <?php endif ?>
       <?php if ($ledger && $v['canCreate']): ?>
         <a class="button add" data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a>
@@ -235,14 +262,22 @@ function renderPage(string $page, array $v): void
       <?php require __DIR__ . '/domain-settings.php' ?>
     <?php elseif ($page === 'history'): ?>
       <?php require __DIR__ . '/history.php' ?>
-    <?php elseif ($page === 'domains' && $v['domains']): ?>
-      <div class="actions">
-        <?php foreach ($v['domains'] as $id => $url): ?>
-          <a class="button" href="/?page=<?= html($url) ?>"><?= html(DOMAIN_NAMES[$id]) ?>管理</a>
-        <?php endforeach ?>
-      </div>
     <?php elseif ($page === 'parks' || $page === 'domains'): ?>
-      <p>利用できる業務領域がありません。業務権限が必要な場合は管理者に連絡してください。</p>
+      <?php if ($page === 'domains' && $v['domains']): ?>
+        <nav class="domain-choices" aria-label="利用領域">
+          <?php foreach ($v['domains'] as $id => $url): ?>
+            <a href="/?page=<?= html($url) ?>">
+              <svg aria-hidden="true" viewBox="0 0 132 72"><use href="/assets/icons/ui.svg#scene-<?= html($id) ?>"/></svg>
+              <?= html(DOMAIN_NAMES[$id]) ?>管理
+            </a>
+          <?php endforeach ?>
+        </nav>
+      <?php elseif ($management): ?>
+        <p>利用できる業務領域がありません。自治体の管理設定は以下から開けます。</p>
+      <?php else: ?>
+        <p>利用できる業務領域がありません。業務権限が必要な場合は管理者に連絡してください。</p>
+      <?php endif ?>
+      <?php if ($management) managementLinks($v) ?>
     <?php elseif ($page === 'complete'): ?>
       <p>初期設定は閉鎖されました。次の初回認証情報はこの画面でのみ確認できます。</p>
       <p>本人確認のうえ、各自のログイン名と初回認証情報だけを個別に渡してください。画面全体を共有しないでください。</p>

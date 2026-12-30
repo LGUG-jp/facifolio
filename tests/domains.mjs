@@ -47,6 +47,13 @@ async function scenario(choice) {
       const expected = i ? { park: 'parks', facility: 'facilities', both: 'domains' }[choice] : 'domains'
       check(r.location === '/?page=' + expected, '有効な領域数ごとのログイン先')
     }
+    const landing = await admin('domains')
+    check(landing.body.includes('利用できる業務領域がありません') && landing.body.includes('aria-label="管理設定"')
+      && landing.body.includes('page=domain-settings') && !landing.body.includes('管理者に連絡'), '管理専任者は案内から設定を開ける')
+    const entry = await staff(choice === 'both' ? 'domains' : choice === 'park' ? 'parks' : 'facilities')
+    const account = entry.body.match(/<form id="account-options"[^]*?<\/form>/)?.[0]
+    check(account?.includes('member') && account.includes('管理課') && account.includes('ログアウト')
+      && !/管理設定|page=domain-settings|page=csv-settings/.test(entry.body), '一般職員の所属と個人操作のみを表示')
     async function payload(input) {
       const r = await admin('domain-settings')
       return { csrf: csrf(r), revision: hidden(r.body, 'revision'), confirm: 1, ...input }
@@ -101,6 +108,22 @@ async function scenario(choice) {
         && sql('SELECT count(*) FROM user_department_roles') === '1', '両順序で標準更新後も独自設定と権限を維持')
       return
     }
+
+    const settings = async () => {
+      const response = await admin('domains')
+      assert.equal(response.status, 200)
+      assert.match(response.body, /aria-label="管理設定"/)
+      return response.body
+    }
+    sql(`INSERT INTO feature_limits VALUES ('park','equipment',NULL), ('park','work_log',NULL), ('park','utility',NULL)`)
+    const partial = await settings()
+    check(partial.includes('page=equipment-settings') && partial.includes('page=utility-settings')
+      && !partial.includes('page=work-settings'), '点検か施設の光熱費が有効なら対応する設定を残す')
+    sql("INSERT INTO feature_limits VALUES ('park','inspection',NULL), ('facility','utility',NULL)")
+    check(!/page=(equipment|work|utility)-settings/.test(await settings()), '自治体で停止中の業務は設定の入口を隠す')
+    sql("DELETE FROM feature_limits WHERE department_id IS NULL AND feature IN ('equipment','inspection','work_log','utility')")
+    const resumed = await settings()
+    check(['equipment', 'work', 'utility'].every(key => resumed.includes('page=' + key + '-settings')), '再開後は各設定を表示する')
 
     const menu = await staff('domains')
     check(menu.body.includes('公園管理') && menu.body.includes('施設管理'), '両領域を選択可能')
@@ -174,13 +197,15 @@ async function scenario(choice) {
     sql("UPDATE departments SET name='改名後の部署' WHERE id=1")
     const year = 'history&domain=facility&year=2022&department_id='
     const moved = await staff(year + '2')
-    check(moved.body.includes('過年度の登録') && moved.body.includes('管理課（部署ID 1） 1件')
-      && !moved.body.includes('改名後の部署') && !moved.body.includes('現在の名称') && !(await staff(year + '1')).body.includes('過年度の登録'), '現所管で年度を絞り登録時所管で集計')
+    // ヘッダーの現在の所属と、履歴本文の登録時所管を区別する。
+    const history = moved.body.split('<main')[1]
+    check(moved.body.includes('改名後の部署、移管先') && history.includes('過年度の登録') && moved.body.includes('管理課（部署ID 1） 1件')
+      && !history.includes('改名後の部署') && !moved.body.includes('現在の名称') && !(await staff(year + '1')).body.includes('過年度の登録'), '現所管で年度を絞り登録時所管で集計')
     sql("INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at) VALUES ('facility',1,'同年度の登録','同年度',2,'2023-03-31T23:59:59+09:00')")
     sql("UPDATE facilities SET department_id=2 WHERE id=4")
     const renamed = await staff(year + '2')
     check(renamed.body.includes('部署名は明細に表示（部署ID 1） 2件') && renamed.body.includes('管理課')
-      && renamed.body.includes('改名後の部署'), '同一部署の改名前後を合算して登録時の名称を個別に表示')
+      && renamed.body.split('<main')[1].includes('改名後の部署'), '同一部署の改名前後を合算して登録時の名称を個別に表示')
     await change(role('facility', 'none', 2))
     check((await staff(year + '2')).status === 404 && !(await staff('facilities')).body.includes('移管先'), '失効した兼務先の候補・集計を拒否')
     await change(role('facility', 'none'))
@@ -199,6 +224,9 @@ async function scenario(choice) {
     check(!(await admin('domain-settings')).body.includes('点検実績'), '設定資格だけでは点検件数を開示しない')
     sql('INSERT INTO memberships VALUES (1,1,1) ON CONFLICT DO UPDATE SET active=1')
     sql("INSERT INTO user_department_roles VALUES (1,1,'park','viewer')")
+    const ledger = await admin('parks')
+    check(ledger.body.includes('popovertarget="settings-options"') && ledger.body.includes('page=domain-settings')
+      && !ledger.body.match(/<form id="account-options"[^]*?<\/form>/)[0].includes('page=domain-settings'), '台帳の管理設定を個人操作から分離')
     const limited = await admin('domain-settings')
     check(limited.body.includes('点検実績 1件') && !limited.body.includes('点検実績 2件') && !limited.body.includes('設備点検'),
       '設備停止中は現所管の公園全体の点検だけを集計')

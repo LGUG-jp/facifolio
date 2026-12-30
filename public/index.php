@@ -138,7 +138,9 @@ function route(PDO $db, string $page, bool $post, array &$view): string
       if ($page === 'attachment-settings' && $error instanceof HttpError && in_array($error->status, [409, 422, 503], true)) {
         $db->beginTransaction();
         try {
-          $view['attachmentSettings'] = attachmentSettings($db, currentUser($db));
+          $view['user'] = currentUser($db);
+          loadAccountScope($db, $view);
+          $view['attachmentSettings'] = attachmentSettings($db, $view['user']);
           $view['saved'] = false;
           $view['input'] = $_POST;
           if (in_array($error->field, ['reason', 'end_condition'], true)) {
@@ -172,6 +174,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
       $db->beginTransaction();
       try {
         $view['user'] = currentUser($db);
+        loadAccountScope($db, $view);
         if ($page === 'edit') {
           $view['original'] = editLedgerContext($db, $view, $_POST);
         } elseif (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings'], true)) {
@@ -218,9 +221,22 @@ function editLedgerContext(PDO $db, array &$view, array $input): array
   return $park;
 }
 
+// 入力を再表示するときも、所属と業務画面を同じ権限の読取時点でそろえる。
+function loadAccountScope(PDO $db, array &$view): void
+{
+  $view['accountDepartments'] = [];
+  $view['domains'] = [];
+  foreach (LEDGERS as $area => $route) {
+    $roles = domainAccess($db, $view['user']['id'], $area);
+    if ($roles) $view['domains'][$area] = $route;
+    $view['accountDepartments'] += array_column($roles, 'name', 'id');
+  }
+}
+
 function ledger(PDO $db, string $page, bool $post, array $user, array &$view): string
 {
   $view['user'] = $user;
+  loadAccountScope($db, $view);
   $domain = $view['domain'];
   if ($page === 'inspection-coverage' && !$post) {
     inspectionCoverage($db, $view, $_GET);
@@ -340,9 +356,9 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     return $page;
   }
   if (!$post && in_array($page, ['parks', 'domains'], true)) {
-    $view['domains'] = availableDomains($db, $user['id']);
     $view['equipmentSettings'] = canManageDomains($user) && (featureEnabled($db, null, 'park', 'equipment')
       || featureEnabled($db, null, 'park', 'inspection'));
+    $view['utilitySettings'] = canManageDomains($user) && hasUtilitySettings($db);
     $view['workSettings'] = canManageDomains($user) && featureEnabled($db, null, 'park', 'work_log');
     $view['masterSettings'] = canManageDomains($user) && featureEnabled($db, null, 'park', 'ledger');
     if ($page === 'domains') {

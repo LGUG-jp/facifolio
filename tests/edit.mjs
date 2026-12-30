@@ -72,11 +72,21 @@ try {
   // 先着を固定せず、両者が同じ版を取得してから別サーバーに同時送信する。
   const actors = [a, b]
   const drafts = await Promise.all([open(a, 1, '東<広場>'), open(b, 1, '西<広場>')])
+  // 競合の記録から再表示までの間に兼務解除が反映される状況を、待ち時間に頼らず作る。
+  sql("INSERT INTO departments(id,name,effective_from) VALUES (91,'兼務先','2020-01-01')")
+  sql('INSERT INTO memberships VALUES (1,91,1),(2,91,1)')
+  sql("INSERT INTO user_department_roles VALUES (1,91,'park','viewer'),(2,91,'park','viewer')")
+  sql(`CREATE TRIGGER revoke_secondary_on_conflict AFTER INSERT ON audit_events
+    WHEN NEW.action='park.conflict' AND NEW.target_id=1
+    BEGIN UPDATE memberships SET active=0 WHERE department_id=91; END`)
+  check((await a.request(edit(1))).body.includes('兼務先'), '編集時に利用可能な兼務先を表示')
   const responses = await Promise.all(actors.map((actor, i) => actor.request('edit', drafts[i])))
   const first = responses.findIndex(r => saved(r, 1))
   const last = 1 - first
   check(first >= 0 && error(responses[last], 409, 'VERSION_CONFLICT') && state(1, drafts[first].name, 2),
     '同一版からの保存は一方だけ確定し、他方は版競合')
+  const account = responses[last].body.match(/<form id="account-options"[^]*?<\/form>/)?.[0]
+  check(account?.includes('公園課') && !account.includes('兼務先'), '競合後の所属に解除済みの兼務先を残さない')
   const audit = JSON.parse(sql("SELECT details FROM audit_events WHERE action='park.update' AND target_id=1"))
   check(isDeepStrictEqual(audit, { department_id: 1, before: { name: '公園1', version: 1 },
     after: { name: drafts[first].name, version: 2 } })
