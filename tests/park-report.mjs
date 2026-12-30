@@ -48,6 +48,8 @@ try {
   const page = await request(url)
   check(page.status === 200 && page.body.includes('0012') && !page.body.includes('東公園'), '所管と検索語')
   check(!page.body.includes('設備専用'), '設備の項目を表示しない')
+  check(page.body.includes('id="report-count"') && page.body.includes('id="report-order"')
+    && page.body.includes('台帳ID 101') && page.body.includes('台帳ID 205'), '出力件数と列順を照合し台帳IDで識別')
   const input = { csrf: hidden(page.body, 'csrf'), department_id: '1', q: '中央', scope: 'all', purpose: '架空帳票',
     order_field_31: '2', heading_field_31: '@案内', order_management_no: '1', heading_management_no: '番号',
     order_field_23: '3', heading_field_23: '台数', revision: '', action: 'export' }
