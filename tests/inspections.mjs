@@ -51,6 +51,8 @@ try {
   const form = await request(entry + '&q=公園&layout=01-123')
   check(form.status === 200 && form.body.includes('layout=01-123') && form.body.includes('公園1')
     && !form.body.includes('設備名12') && !form.body.includes('class="panes"'), '点検専用画面と復帰情報')
+  check(form.body.includes('選択行の共通項目') && form.body.includes('対象ごとの入力')
+    && form.body.includes('<th scope="col">実施した対象</th>'), '共通項目と対象ごとの列見出し')
   check((form.body.match(/data-group="play"/g) || []).length === 10 && !form.body.includes('value="normal" selected')
     && !form.body.includes(' checked'), '名称と数量に依存せず10件、初期値なし')
   check((await viewer(entry)).status === 403 && !(await viewer('parks' + scope)).body.includes('点検を登録'), '閲覧者への登録拒否')
@@ -135,6 +137,8 @@ try {
     && dashboard.body.includes('公園2') && dashboard.body.includes('8 / 10件') && dashboard.body.includes('80%')
     && !dashboard.body.includes('権限外公園'), '閲覧者が所管内の公園と遊具の点検率を別に確認')
   check(dashboard.body.includes('aria-label="遊具の点検済み 8 / 10件、全対象を表示"'), '読み上げでも点検済みと分母を区別')
+  check(dashboard.body.includes('絞り込み中') && dashboard.body.includes('2026-03-31 ～ 2026-03-31')
+    && dashboard.body.includes('公園全体の未点検 1件を表示" aria-current="true"'), '期間と明細の選択を明示')
   const drill = dashboard.body.match(/href="([^"]+)" aria-label="遊具の未点検 2件を表示"/)[1]
     .replaceAll('&amp;', '&').split('#')[0].split('?page=')[1]
   const pending = (await viewer(drill)).body
@@ -145,6 +149,9 @@ try {
     && pending.includes('設備名9（') && pending.includes('設備名10（') && !pending.includes('設備名1（')
     && !pending.includes('設備名12'), '件数リンクで日付を引き継ぎ未点検の2件だけを表示')
   const targetLink = pending.match(/href="\/\?page=(inspection-history[^"]+)"/)[1].replaceAll('&amp;', '&')
+  const missing = (await viewer(targetLink)).body
+  check(missing.includes('対象：設備名9（設備ID 9）') && missing.includes('2026-03-31 ～ 2026-03-31')
+    && missing.includes('未点検（条件に合う記録なし）'), '所管から開いた個別履歴で対象と期間を照合')
   check(targetLink.includes('target=9') && targetLink.includes(period) && (await viewer(targetLink)).body.includes('点検履歴（0件）'),
     '明細から同じ条件で点検履歴を照合')
   const completed = (await request(play + '&show=all')).body
@@ -152,6 +159,8 @@ try {
     && completed.includes('8 / 10件'), '同日再点検は最後の結果だけを表示し分子は増やさない')
   check((await request(coverage + '&group=other')).body.includes('その他の設備の未点検（0件）')
     && (await request(play + '&from=2026-04-01')).body.includes('遊具の未点検（10件）'), '一般設備の点検と年度境界')
+  check((await request(coverage + '&group=other')).body.includes('すべて点検済み')
+    && (await request(play + '&status=retired')).body.includes('条件に合う台帳はありません'), '全件点検済みと分母ゼロの区別')
   check((await request(play + '&status=retired')).body.includes('対象なし')
     && !(await request(play + '&status=retired')).body.includes('0 / 0'), '撤去済み設備がない場合の分母0')
   const invalidPeriod = await request(play + '&from=2026-04-01&to=2026-03-31')

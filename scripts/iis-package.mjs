@@ -34,7 +34,7 @@ const sources = [
   'templates/master-settings.php', 'templates/fields.php', 'templates/fields-form.php',
   'templates/fields-detail.php', 'templates/field-history.php', 'templates/sharing.php',
   'templates/inspection-coverage.php',
-  'migrations/0005_inspections.sql', 'public/assets/inspections.js', 'src/inspections.php', 'templates/inspections.php',
+  'migrations/0005_inspections.sql', 'public/assets/inspections.js', 'public/assets/inspections.css', 'src/inspections.php', 'templates/inspections.php',
   'public/index.php', 'public/web.config', 'public/assets/app.css', 'public/assets/ledger-form.css', 'public/assets/edit.js',
   'public/assets/tokens.css', 'public/assets/controls.css',
   'public/assets/brand/FaciFolio-A5-dark.svg', 'public/assets/brand/FaciFolio-A5-light.svg', 'public/assets/brand/FaciFolio-A5-favicon.svg',

@@ -24,8 +24,12 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
 </div>
 <?php if ($page === 'inspection-history'):
   $records = $v['records'] ?? null;
+  $conditions = [];
+  if (($input['from'] ?? '') !== '' || ($input['to'] ?? '') !== '') {
+    $conditions[] = ($input['from'] ?? '') . ' ～ ' . ($input['to'] ?? '');
+  }
   ?>
-  <form class="search" role="search" method="get" action="/">
+  <form class="search defaults history-filters" role="search" method="get" action="/">
     <input type="hidden" name="page" value="inspection-history">
     <?php foreach ($scope as $field => $value): ?>
       <input type="hidden" name="<?= $field ?>" value="<?= html($value) ?>">
@@ -39,6 +43,8 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       'status' => ['台帳の状態', ['active' => '稼働中のみ', 'retired' => '撤去済みのみ']],
     ] as $field => [$label, $items]):
       if (!$equipmentEnabled && in_array($field, ['group', 'target', 'playground', 'status'], true)) continue;
+      $value = $input[$field] ?? '';
+      if (isset($items[$value])) $conditions[] = $label . '：' . $items[$value];
       ?>
       <label class="field"><?= $label ?><select name="<?= $field ?>">
         <option value="<?= $field === 'group' ? 'all' : '' ?>">すべて</option>
@@ -49,7 +55,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       <label class="field"><?= $label ?><input type="date" id="<?= $key ?>" name="<?= $key ?>" value="<?= html($input[$key] ?? '') ?>"
         <?= $error?->field === $key ? 'aria-invalid="true" aria-describedby="period-error"' : '' ?>></label>
     <?php endforeach ?>
-    <button>検索</button>
+    <button class="find">検索</button>
     <a href="/?page=inspection-history&amp;<?= html(http_build_query($scope)) ?>">条件を解除</a>
   </form>
   <?php if ($records === null): ?>
@@ -58,8 +64,13 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
   <?php endif ?>
   <?php $targets = $records['targets']; $latest = $records['latest']; ?>
   <h2>検索条件に合う最新結果と点検率</h2>
-  <p>期間の指定がない場合は全期間で集計します。<?php if ($equipmentEnabled): ?>台帳の状態が「すべて」の場合は撤去済みも含め、設備は台帳の1行を1件と数えます。<?php endif ?></p>
-  <div class="search">
+  <p class="inspection-context">
+    <strong><?= $conditions ? '絞り込み中' : 'すべての対象' ?></strong>
+    <?php if (empty($input['from']) && empty($input['to'])): ?>全期間<?php endif ?>
+    <?= html(implode(' ／ ', $conditions)) ?>
+  </p>
+  <div class="search inspection-rates">
+    <span>点検済み / 対象</span>
     <?php foreach ($groups as $key => $name):
       $set = array_filter($targets, fn($t) => $t['group'] === $key);
       $count = count(array_intersect_key($latest, $set));
@@ -67,27 +78,32 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       <strong><?= $name ?>　<?= !$set ? '対象なし' : $count . ' / ' . count($set) . '件（' . round(100 * $count / count($set), 1) . '%）' ?></strong>
     <?php endforeach ?>
   </div>
-  <div class="inspection-table" tabindex="0" role="region" aria-label="最新結果">
-    <table>
-      <thead><tr><th>対象</th><th>種別</th><th>点検日</th><th>点検種別</th><th>最新結果</th></tr></thead>
-      <tbody>
-        <?php foreach ($targets as $id => $target): ?>
-          <tr><th scope="row"><?= html($target['label']) ?><?= $target['status'] === 'retired' ? '（撤去済み）' : '' ?></th>
-            <td><?= html($catalog['playgrounds'][$target['playground_type_id']]['name'] ?? $target['type_name'] ?? '—') ?></td>
-            <?php if (isset($latest[$id])): ?>
-              <td><?= html($latest[$id]['inspected_on']) ?></td><td><?= html($latest[$id]['inspection_type_name']) ?></td>
-              <td><?= INSPECTION_RESULTS[$latest[$id]['result_code']] ?></td>
-            <?php else: ?><td colspan="3">未点検</td><?php endif ?>
-          </tr>
-        <?php endforeach ?>
-      </tbody>
-    </table>
-  </div>
+  <?php if ($equipmentEnabled): ?><small>台帳の状態が「すべて」の場合は撤去済みも含め、設備は台帳の1行を1件と数えます。</small><?php endif ?>
+  <?php if (!$targets): ?>
+    <p class="empty">条件に合う対象はありません。</p>
+  <?php else: ?>
+    <div class="inspection-table" tabindex="0" role="region" aria-label="最新結果">
+      <table>
+        <thead><tr><th scope="col">対象</th><th scope="col">種別</th><th scope="col">点検日</th><th scope="col">点検種別</th><th scope="col">最新結果</th></tr></thead>
+        <tbody>
+          <?php foreach ($targets as $id => $target): ?>
+            <tr><th scope="row"><?= html($target['label']) ?><?= $target['status'] === 'retired' ? '（撤去済み）' : '' ?></th>
+              <td><?= html($catalog['playgrounds'][$target['playground_type_id']]['name'] ?? $target['type_name'] ?? '—') ?></td>
+              <?php if (isset($latest[$id])): ?>
+                <td><?= html($latest[$id]['inspected_on']) ?></td><td><?= html($latest[$id]['inspection_type_name']) ?></td>
+                <td><?= INSPECTION_RESULTS[$latest[$id]['result_code']] ?></td>
+              <?php else: ?><td colspan="3">未点検（条件に合う記録なし）</td><?php endif ?>
+            </tr>
+          <?php endforeach ?>
+        </tbody>
+      </table>
+    </div>
+  <?php endif ?>
   <h2>点検履歴（<?= count($records['history']) ?>件）</h2>
   <?php if (!$records['history']): ?><p class="empty">条件に合う点検履歴はありません。</p><?php else: ?>
     <div class="inspection-table" tabindex="0" role="region" aria-label="点検履歴">
       <table>
-        <thead><tr><th>点検日</th><th>対象</th><th>当時の所管・種別</th><th>点検種別</th><th>点検者</th><th>時間（分）</th><th>結果</th><th>指摘</th><th>対応</th></tr></thead>
+        <thead><tr><th scope="col">点検日</th><th scope="col">対象</th><th scope="col">当時の所管・種別</th><th scope="col">点検種別</th><th scope="col">点検者</th><th scope="col">時間（分）</th><th scope="col">結果</th><th scope="col">指摘</th><th scope="col">対応</th></tr></thead>
         <tbody>
           <?php foreach ($records['history'] as $item): ?>
             <tr>
@@ -118,7 +134,8 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
     <?php foreach ($scope as $field => $value): ?>
       <input type="hidden" name="<?= $field ?>" value="<?= html($value) ?>">
     <?php endforeach ?>
-    <div class="search">
+    <div class="search defaults" role="group" aria-labelledby="common-title">
+      <h2 id="common-title">選択行の共通項目</h2>
       <label class="field">点検日（必須）<input type="date" id="inspected_on" name="inspected_on" required></label>
       <label class="field">点検種別（必須）<select id="type" name="type" required>
         <option value="">選択</option><?php $options($active($catalog['types'])) ?>
@@ -130,6 +147,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
     </div>
     <small>点検当時の所管<?= $equipmentEnabled ? '・設備種別' : '' ?>は履歴から自動適用します。履歴がない場合は各行で根拠を選択してください。推定には履歴のない項目の最古の値を使います。</small>
     <div class="search">
+      <h2>対象ごとの入力</h2>
       <label>表示 <select id="filter"><?php $options($groups) ?><option value="">すべて</option></select></label>
       <label>絞り込み <input type="search" id="narrow" placeholder="<?= $equipmentEnabled ? '名称・管理番号・遊具種別' : '名称' ?>"></label>
       <button type="button" class="secondary" id="errors" hidden>エラー行のみ</button>
@@ -149,10 +167,15 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
     </div>
     <?php if ($equipmentEnabled): ?><small>遊具種別を指定すると未設定の台帳にも反映します。</small><?php endif ?>
     <div id="notice" hidden role="alert" tabindex="-1" class="alert"></div>
+    <p id="no-targets" class="empty" hidden>条件に合う対象はありません。「全行を表示」で絞り込みを解除できます。</p>
     <div id="targets" tabindex="0" role="region" aria-label="点検表" class="inspection-table"
          data-departments="<?= html(json_encode($catalog['departments'], JSON_THROW_ON_ERROR)) ?>">
       <table>
-        <thead><tr><th>実施した対象</th><th>種別</th><th>時間（分）</th><th>結果（必須）</th><th>指摘</th><th>対応</th><th>複製</th><th>点検当時の所管<?= $equipmentEnabled ? '・設備種別' : '' ?></th></tr></thead>
+        <colgroup>
+          <col class="target"><col class="kind"><col class="minutes"><col class="result">
+          <col span="2"><col class="duplicate"><col class="snapshot">
+        </colgroup>
+        <thead><tr><th scope="col">実施した対象</th><th scope="col">種別</th><th scope="col">時間（分）</th><th scope="col">結果（必須）</th><th scope="col">指摘</th><th scope="col">対応</th><th scope="col">複製</th><th scope="col">点検当時の所管<?= $equipmentEnabled ? '・設備種別' : '' ?></th></tr></thead>
         <tbody>
           <?php foreach ($catalog['targets'] as $id => $target):
             if ($target['status'] !== 'active') continue;
