@@ -119,7 +119,17 @@ $submit = match ($page) {
       <?php foreach ($v['types'] as $group): ?><p><?= html($group) ?></p><?php endforeach ?>
     </section>
   <?php endif ?>
-  <?php if ($page === 'confirm'): ?><p class="info">確定後は初期設定に戻れません。管理者と職員の初回認証情報を一度だけ表示します。本人に個別に渡す準備をしてください。</p><?php endif ?>
+  <?php if ($page === 'confirm'): ?>
+    <p class="info">確定後は初期設定に戻れません。管理者と職員の初回認証情報を一度だけ表示します。本人に個別に渡す準備をしてください。応答が途切れたら、再送せず開始画面で確定結果を確認してください。</p>
+    <div id="setup-unknown" class="alert" role="alert" tabindex="-1" hidden>
+      <strong>初期設定の確定結果を確認できません。</strong>
+      再送せず、<a href="/" target="_blank" rel="noopener">開始画面を開いて確認してください（別タブ）</a>。
+      <ul>
+        <li>ログイン画面が開いた場合は確定済みです。初回認証情報を受け取れなかった場合は、サーバー管理者に初回パスワードを設定していない方の分だけ再発行を依頼してください。</li>
+        <li>初期設定が開いた場合は、開いた画面で設定を続けてください。</li>
+      </ul>
+    </div>
+  <?php endif ?>
   <?php if ($page === 'new') require __DIR__ . '/ledger-attributes.php' ?>
   <?php if (isset($v['fieldForm'])): ?>
     <?php $fieldForm = $v['fieldForm']; require __DIR__ . '/fields-form.php' ?>
