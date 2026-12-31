@@ -492,7 +492,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       : $detail($id, $view['layout']);
     if ($page === 'equipment' || $page === 'equipment-batch') {
       // 登録・移設先の確認では新しい設備を隠さない。入力を破棄した場合だけ元の条件に戻す。
-      $resultLayout = preg_replace('/-equipment-[a-z]+\z/', '-equipment', $view['layout']);
+      $resultLayout = preg_replace('/-equipment.*\z/', '-equipment', $view['layout']);
       $view['equipmentResult'] = $detail($id, $resultLayout);
     }
     if ($page === 'work-log' || $page === 'work-history') {

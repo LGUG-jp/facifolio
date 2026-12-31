@@ -98,7 +98,8 @@ function ledgerLayout(array $input): string
 {
   $layout = $input['layout'] ?? '';
   // 左ナビ・一覧の開閉、スクロール位置、閉じたグループの ID、業務分類、詳細タブ。
-  return preg_match('/\A[01]{2}-[0-9]{1,9}(?:\.[0-9]{1,19}){0,300}(?:-(?:ledger|work|repair|utility|csv|none)(?:-(?:equipment(?:-active|-missing|-repair)?|work|repair|utility|attachments))?)?\z/', $layout) ? $layout : '';
+  // 設備タブの末尾だけに、検索語（最大32文字）のUTF-8バイト列を16進表記で保持する。
+  return preg_match('/\A[01]{2}-[0-9]{1,9}(?:\.[0-9]{1,19}){0,300}(?:-(?:ledger|work|repair|utility|csv|none)(?:-(?:equipment(?:-active|-missing|-repair)?(?:\.(?:[a-f0-9]{2}){1,96})?|work|repair|utility|attachments))?)?\z/', $layout) ? $layout : '';
 }
 
 function ledgerSuffix(array $params): string
