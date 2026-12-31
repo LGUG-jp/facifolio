@@ -119,6 +119,9 @@ try {
   const overview = (await viewer('parks' + scope)).body
   check(overview.includes('稼働中の設備 11件を表示') && overview.includes('未点検 2件を表示')
     && overview.includes('直近で要修繕 1件を表示'), '設備の台帳件数だけを数え、数量、公園全体、同日再点検を重複加算しない')
+  const equipmentResult = (body, id) => body.split(`id="equipment-${id}"`)[1].split('</summary>')[0]
+  check(equipmentResult(overview, 11).includes('要修繕') && equipmentResult(overview, 1).includes('異常なし'),
+    '設備ごとの表示は公園全体や他の設備の判定と混ぜない')
   const initialProgress = progress()
   check(initialProgress[1].done === 9 && initialProgress[1].total === 11
     && initialProgress[2].done === 0 && initialProgress[2].total === 0 && !initialProgress[3],
@@ -128,9 +131,14 @@ try {
   sql("UPDATE inspections SET record_status='void' WHERE equipment_id=11")
   const afterVoid = (await viewer('parks' + scope)).body
   check(afterVoid.includes('直近で要修繕 0件を表示') && afterVoid.includes('未点検 3件を表示'), '取消後の設備を未点検に戻す')
+  check(equipmentResult(afterVoid, 11).includes('未点検'), '取消済みの判定を設備の最新状態に残さない')
   check(progress()[1].done === 8, '取消した設備を一覧でも未点検に戻す')
   sql("UPDATE inspections SET result_code='observe' WHERE id=1")
   sql("UPDATE inspections SET record_status='active' WHERE equipment_id=11")
+  const equipmentLayout = '11-220-ledger-equipment.' + Buffer.from('遊具&1').toString('hex')
+  const narrowed = await viewer(history + '&layout=' + equipmentLayout)
+  check(narrowed.body.includes('layout=' + equipmentLayout + '#detail')
+    && narrowed.body.includes(`name="layout" value="${equipmentLayout}"`), '点検履歴の再検索と詳細への復帰で設備の検索語を保持')
   const restored = await viewer(history + '&layout=11-220-ledger-equipment-repair')
   check(restored.body.includes('layout=11-220-ledger-equipment-repair#detail'), '点検履歴から要修繕の絞り込みに戻れる')
   const summary = (await request(history)).body

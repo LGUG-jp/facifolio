@@ -141,6 +141,10 @@ try {
     '設備の再送も追加項目を照合')
   const eqEdit = edit + '&equipment_id=1'
   const eqFields = { ...credentials(await request(eqEdit)), department_id: '1', id: '3', equipment_id: '1', expected_version: '1', field_9: '2', revision_9: '1' }
+  const layout = '11-30-ledger-equipment.' + Buffer.from('便所').toString('hex')
+  const locked = await a.withLock('EXCLUSIVE', () => post({ ...eqFields, layout }))
+  check(locked.status === 503 && locked.body.includes(`name="layout" value="${layout}"`) && hidden(locked.body, 'key') === eqFields.key,
+    '設備の追加項目を再試行するときも同じ検索語と登録キーを保つ')
   sql("CREATE TRIGGER audit_fail BEFORE INSERT ON audit_events WHEN NEW.action='fields.update' BEGIN SELECT RAISE(ABORT, 'audit'); END")
   check((await post(eqFields)).status === 500 && sql("SELECT COUNT(*) FROM field_value_history WHERE field_id=9") === '1'
     && sql('SELECT version FROM equipments WHERE id=1') === '1', '監査失敗なら親と値と履歴を巻き戻す')

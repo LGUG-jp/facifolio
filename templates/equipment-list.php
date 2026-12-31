@@ -6,17 +6,27 @@ $equipmentUrl = '/?page=equipment' . $equipmentScope . '&mode=';
 $today = substr(nowJst(), 0, 10);
 ?>
 <h2>設備（<?= count($v['equipmentRows']) ?>件）</h2>
-<?php if ($v['equipmentRows']): ?>
-  <div class="equipment-filter" hidden>
-    <strong></strong>
-    <button type="button" class="secondary">全設備を表示</button>
-  </div>
-<?php endif ?>
 <?php if ($v['canCreate'] && $selected['status'] !== 'retired'): ?>
   <div class="actions">
     <a class="button secondary" href="<?= html($equipmentUrl . 'incoming') ?>">移設元を記録せずに登録</a>
     <a class="button secondary" href="<?= html('/?page=equipment-batch' . $equipmentScope) ?>">設備を一括登録</a>
     <a class="button" href="<?= html($equipmentUrl . 'new') ?>">設備を新設</a>
+  </div>
+<?php endif ?>
+<?php if ($v['equipmentRows']): ?>
+  <?php if ($v['inspectionRole']): ?>
+    <p class="equipment-caption">稼働中の設備ごとに、全期間の最新の点検判定を表示します。</p>
+    <?php if ($counts['active'] > 5): ?>
+      <section class="equipment-matrix" aria-label="稼働中の設備の最新判定" hidden></section>
+    <?php endif ?>
+  <?php endif ?>
+  <div class="equipment-filter" hidden>
+    <?php if (count($v['equipmentRows']) > 15): ?>
+      <label>設備を絞る <input type="search" maxlength="32" id="equipment-search" placeholder="設備名・ID・管理番号"></label>
+    <?php endif ?>
+    <strong></strong>
+    <output></output>
+    <button type="button" class="secondary">全設備を表示</button>
   </div>
 <?php endif ?>
 <?php if (!$v['equipmentRows']): ?><p class="empty">登録された設備はありません。</p><?php endif ?>
@@ -28,11 +38,12 @@ $today = substr(nowJst(), 0, 10);
     <?php if ($v['inspectionRole']): ?>data-result="<?= html($row['latest_result'] ?? 'missing') ?>"<?php endif ?>>
     <details>
     <summary>
-      <?= html($row['name']) ?> ／ <?= $retired ? '撤去済み' : '稼働中' ?>
+      <span class="equipment-name"><?= html($row['name']) ?></span>
+      <span class="equipment-status"><?= $retired ? '撤去済み' : '稼働中' ?></span>
       <?php if ($v['inspectionRole'] && !$retired): ?>
-        ／ <?= html(INSPECTION_RESULTS[$row['latest_result']] ?? '未点検') ?>
+        <span class="equipment-result"><?= html(INSPECTION_RESULTS[$row['latest_result']] ?? '未点検') ?></span>
       <?php endif ?>
-      <small><?= html($row['type_name']) ?><?= $row['active'] ? '' : '（種別無効）' ?> ／ 設備ID <?= html($row['id']) ?> ／ 管理番号 <?= html($row['management_no'] ?? '未登録') ?></small>
+      <small><?= html($row['type_name']) ?><?= $row['active'] ? '' : '（種別無効）' ?> ／ 設備ID <?= html($row['id']) ?> ／ 管理番号 <?php if ($row['management_no'] === null): ?>未登録<?php else: ?><span class="equipment-number"><?= html($row['management_no']) ?></span><?php endif ?></small>
     </summary>
     <div class="equipment-body">
     <dl>

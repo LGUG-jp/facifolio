@@ -319,7 +319,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           <?php foreach ($metrics as $key => $label): ?>
             <button type="button" class="secondary" data-metric="<?= $key ?>" aria-controls="panel-equipment"
               aria-label="<?= $label ?> <?= $counts[$key] ?>件を表示">
-              <?= $label ?><strong><?= $counts[$key] ?></strong>
+              <span><?= $label ?></span><strong><?= $counts[$key] ?></strong>
             </button>
           <?php endforeach ?>
           <?php if ($v['inspectionRole']): ?><small>稼働中の設備のみ · 全期間の最新点検結果</small><?php endif ?>
@@ -370,30 +370,58 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         <div id="panel-equipment"><?php require __DIR__ . '/equipment-list.php' ?></div>
       <?php endif ?>
       <?php if (isset($tabs['work'])): ?>
-        <div id="panel-work" class="actions">
-          <?php if (($v['inspectionRole'] ?? null) === 'staff'): ?>
-            <a class="button" href="<?= html('/?page=inspections' . $inspectionScope) ?>">点検を登録</a>
+        <div id="panel-work" class="record-work">
+          <h4><?= html($selected['name']) ?>（台帳ID <?= html($selected['id']) ?>）の記録</h4>
+          <?php if ($v['inspectionRole']): ?>
+            <section>
+              <h5>点検</h5>
+              <p>この公園の点検判定と指摘事項を確認します。</p>
+              <div class="actions">
+                <?php if ($v['inspectionRole'] === 'staff'): ?>
+                  <a class="button" href="<?= html('/?page=inspections' . $inspectionScope) ?>">点検を登録</a>
+                <?php endif ?>
+                <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope) ?>">点検履歴</a>
+              </div>
+            </section>
           <?php endif ?>
-          <?php if (!empty($v['inspectionRole'])): ?>
-            <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope) ?>">点検履歴</a>
+          <?php if ($v['workRole']): ?>
+            <section>
+              <h5>作業日誌</h5>
+              <p>この公園での作業内容・対応状況・作業時間を確認します。</p>
+              <div class="actions">
+                <?php if ($v['workRole'] === 'staff' && $selected['status'] !== 'retired'): ?>
+                  <a class="button" href="<?= html('/?page=work-log' . $inspectionScope) ?>">日誌を登録</a>
+                <?php endif ?>
+                <a class="button secondary" href="<?= html('/?page=work-history' . $inspectionScope . '&facility_id=' . $selected['id']) ?>">作業履歴・集計</a>
+              </div>
+            </section>
           <?php endif ?>
-          <?php if (($v['workRole'] ?? null) === 'staff' && $selected['status'] !== 'retired'): ?>
-            <a class="button" href="<?= html('/?page=work-log' . $inspectionScope) ?>">日誌を登録</a>
-          <?php endif ?>
-          <?php if (!empty($v['workRole'])): ?>
-            <a class="button secondary" href="<?= html('/?page=work-history' . $inspectionScope) ?>">作業履歴・集計</a>
-          <?php endif ?>
+          <div class="department-totals">
+            <strong><?= html($selected['department']) ?>の全公園</strong>
+            <?php if ($v['inspectionRole']): ?>
+              <a data-register href="<?= html('/?page=inspection-coverage' . $inspectionScope) ?>">点検率と未点検一覧</a>
+            <?php endif ?>
+            <?php if ($v['workRole']): ?>
+              <a data-register href="<?= html('/?page=work-summary' . $inspectionScope) ?>">作業日誌集計</a>
+            <?php endif ?>
+          </div>
         </div>
       <?php endif ?>
       <?php if (isset($tabs['repair'])):
         $repairUrl = '/?page=repairs&domain=' . $domain . '&facility_id=' . $selected['id']
           . '&department_id=' . $v['departmentId'] . '&q=' . rawurlencode($v['q']) . $v['filterSuffix'];
         ?>
-        <div id="panel-repair" class="actions">
-          <?php if ($v['repairRole'] === 'staff' && $selected['status'] !== 'retired'): ?>
-            <a class="button" href="<?= html($repairUrl . '&new=1') ?>">修繕を登録</a>
-          <?php endif ?>
-          <a class="button secondary" href="<?= html($repairUrl) ?>">修繕履歴</a>
+        <div id="panel-repair" class="record-work">
+          <h4><?= html($selected['name']) ?>（台帳ID <?= html($selected['id']) ?>）の修繕記録</h4>
+          <section>
+            <p>修繕した日付・対象・内容・費用を確認します。<?php if (!empty($v['inspectionRole'])): ?>点検の「要修繕」は判定であり、修繕の進捗を示すものではありません。<?php endif ?></p>
+            <div class="actions">
+              <?php if ($v['repairRole'] === 'staff' && $selected['status'] !== 'retired'): ?>
+                <a class="button" href="<?= html($repairUrl . '&new=1') ?>">修繕を登録</a>
+              <?php endif ?>
+              <a class="button secondary" href="<?= html($repairUrl) ?>">修繕履歴</a>
+            </div>
+          </section>
         </div>
       <?php endif ?>
       <?php if (isset($tabs['utility'])): ?>

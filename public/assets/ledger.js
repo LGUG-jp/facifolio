@@ -20,7 +20,7 @@ if (params.has('from_domain')) {
   }
   history.replaceState(null, '', clean)
 }
-const layout = params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)(?:-([a-z]+)(?:-([a-z]+)(?:-(active|missing|repair))?)?)?$/)
+const layout = params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)(?:-([a-z]+)(?:-([a-z]+)(?:-(active|missing|repair))?(?:\.((?:[0-9a-f]{2}){1,96}))?)?)?$/)
 // 収納式ではリンクから戻っても本文を覆わない。広い画面の開閉は別に保持する。
 let expanded = !layout || layout[1] === '1'
 function syncMenu() {
@@ -91,16 +91,35 @@ if (tablist) {
 }
 const metrics = document.querySelector('.equipment-metrics')
 const equipmentFilter = document.querySelector('.equipment-filter')
+const equipmentRows = document.querySelectorAll('.equipment')
+const equipmentSearch = document.querySelector('#equipment-search')
+const matrix = document.querySelector('.equipment-matrix')
 let equipmentScope = ''
-function filterEquipment(button) {
-  equipmentScope = button?.dataset.metric ?? ''
-  for (const row of document.querySelectorAll('.equipment')) {
-    row.hidden = Boolean(button) && (row.dataset.status !== 'active' ||
+function equipmentKey(value) {
+  return value.normalize('NFKC').toLowerCase().replace(/[ぁ-ゖ]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 96))
+}
+function updateEquipment() {
+  const term = equipmentKey(equipmentSearch?.value.trim() ?? '')
+  let visible = 0
+  for (const row of equipmentRows) {
+    row.hidden = (equipmentScope !== '' && row.dataset.status !== 'active') ||
       (equipmentScope === 'missing' && row.dataset.result !== 'missing') ||
-      (equipmentScope === 'repair' && row.dataset.result !== 'repair_needed'))
+      (equipmentScope === 'repair' && row.dataset.result !== 'repair_needed') ||
+      (term !== '' && !equipmentKey(row.querySelector('.equipment-name').textContent).includes(term) &&
+        !row.id.slice('equipment-'.length).includes(term) &&
+        !equipmentKey(row.querySelector('.equipment-number')?.textContent ?? '').includes(term))
+    if (!row.hidden) visible++
   }
-  equipmentFilter.hidden = !button
-  if (button) equipmentFilter.querySelector('strong').textContent = button.getAttribute('aria-label')
+  // 状態一覧は稼働中の全件。絞り込んだ行と混在させない。
+  if (matrix) matrix.hidden = Boolean(term || equipmentScope)
+  equipmentFilter.hidden = !term && !equipmentScope && !equipmentSearch
+  equipmentFilter.querySelector('output').textContent = visible + '件'
+}
+function filterEquipment(button, term = '') {
+  equipmentScope = button?.dataset.metric ?? ''
+  if (equipmentSearch) equipmentSearch.value = term
+  equipmentFilter.querySelector('strong').textContent = button?.querySelector('span').textContent ?? ''
+  updateEquipment()
 }
 if (metrics) {
   metrics.hidden = false
@@ -110,11 +129,53 @@ if (metrics) {
       document.querySelector('#tab-equipment').click()
       equipmentFilter.querySelector('button').focus()
     }
-    if (currentTab === 'equipment' && layout?.[7] === button.dataset.metric) filterEquipment(button)
   }
   equipmentFilter.querySelector('button').onclick = () => {
     filterEquipment(null)
     document.querySelector('#tab-equipment').focus()
+  }
+  if (equipmentSearch) equipmentSearch.oninput = updateEquipment
+  const restore = currentTab === 'equipment'
+  const metric = restore && layout?.[7] ? metrics.querySelector(`[data-metric="${layout[7]}"]`) : null
+  const encoded = restore && layout?.[8]
+  const term = encoded ? new TextDecoder().decode(Uint8Array.from(encoded.match(/../g), byte => parseInt(byte, 16))) : ''
+  filterEquipment(metric, term.slice(0, 32))
+}
+
+// 設備名・判定・操作先は同じ行から取得する。撤去済みの設備は履歴の照会用に一覧に残す。
+function buildMatrix(openEquipment) {
+  const active = [...equipmentRows].filter(row => row.dataset.status === 'active')
+  const size = active.length > 30 ? 25 : active.length
+  for (let start = 0; start < active.length; start += size) {
+    const rows = active.slice(start, start + size)
+    const grid = document.createElement('div')
+    grid.className = 'equipment-cells'
+    const counts = new Map()
+    for (const row of rows) {
+      const button = row.querySelector('.equipment-open')
+      const cell = document.createElement('button')
+      cell.type = 'button'
+      cell.className = 'secondary'
+      cell.dataset.result = row.dataset.result
+      const result = row.querySelector('.equipment-result').textContent
+      cell.textContent = 'ID ' + row.id.slice('equipment-'.length) + ' ' + result
+      cell.title = button.textContent.trim().replace(/\s+/g, ' ')
+      cell.setAttribute('aria-label', cell.textContent + ' ' + row.querySelector('.equipment-name').textContent)
+      cell.setAttribute('aria-haspopup', 'dialog')
+      cell.onclick = () => openEquipment(row, cell)
+      grid.append(cell)
+      if (row.dataset.result !== 'normal') counts.set(result, (counts.get(result) ?? 0) + 1)
+    }
+    if (size === active.length) {
+      matrix.append(grid)
+      return
+    }
+    const group = document.createElement('details')
+    const summary = document.createElement('summary')
+    const labels = [...counts].map(([label, count]) => `${label} ${count}件`)
+    summary.textContent = `${start + 1}〜${start + rows.length}件目　${labels.join(' ／ ') || '全件異常なし'}`
+    group.append(summary, grid)
+    matrix.append(group)
   }
 }
 // 読み込めない場合も details のまま閲覧できる。表示する設備の内容だけを移動する。
@@ -131,7 +192,19 @@ if (equipmentDrawer) {
     restoreEquipment()
     button.focus()
   }
-  for (const row of document.querySelectorAll('.equipment')) {
+  function openEquipment(row, button) {
+    if (current?.button === button && equipmentDrawer.open) return
+    if (current) restoreEquipment()
+    const details = row.querySelector('details')
+    const body = details.querySelector('.equipment-body')
+    current = { details, body, button }
+    equipmentDrawer.querySelector('h3').textContent = row.querySelector('.equipment-open').textContent.trim().replace(/\s+/g, ' ')
+    equipmentDrawer.append(body)
+    if (!equipmentDrawer.open) equipmentDrawer.showModal()
+    else equipmentDrawer.querySelector('button').focus()
+    equipmentDrawer.scrollTop = 0
+  }
+  for (const row of equipmentRows) {
     const details = row.querySelector('details')
     const summary = details.querySelector('summary')
     const button = document.createElement('button')
@@ -141,19 +214,9 @@ if (equipmentDrawer) {
     button.append(...summary.childNodes)
     details.before(button)
     details.hidden = true
-    button.onclick = () => {
-      // 履歴から別の設備のアンカーへ移ったとき、前の設備の操作を残さない。
-      if (current?.button === button && equipmentDrawer.open) return
-      if (current) restoreEquipment()
-      const body = details.querySelector('.equipment-body')
-      current = { details, body, button }
-      equipmentDrawer.querySelector('h3').textContent = button.textContent.trim()
-      equipmentDrawer.append(body)
-      if (!equipmentDrawer.open) equipmentDrawer.showModal()
-      else equipmentDrawer.querySelector('button').focus()
-      equipmentDrawer.scrollTop = 0
-    }
+    button.onclick = () => openEquipment(row, button)
   }
+  if (matrix) buildMatrix(openEquipment)
 }
 const preview = document.querySelector('#photo-preview')
 for (const button of document.querySelectorAll('.open-preview')) {
@@ -477,7 +540,13 @@ function withLayout(url, keepTab = true) {
   const section = nav.querySelector('details[open]')
   state += '-' + (section?.dataset.section ?? 'none')
   if (keepTab && currentTab && currentTab !== 'basic') state += '-' + currentTab
-  if (keepTab && currentTab === 'equipment' && equipmentScope) state += '-' + equipmentScope
+  const destination = url.searchParams.get('back_id') || url.searchParams.get('id')
+  if (keepTab && currentTab === 'equipment' && destination === params.get('id')) {
+    if (equipmentScope) state += '-' + equipmentScope
+    // 復帰専用の layout にまとめる。UTF-8 の16進表記なら区切りや URL の予約文字と衝突しない。
+    const term = equipmentSearch?.value.trim()
+    if (term) state += '.' + Array.from(new TextEncoder().encode(term), b => b.toString(16).padStart(2, '0')).join('')
+  }
   url.searchParams.set('layout', state)
   return url
 }
