@@ -8,7 +8,7 @@
   --ff-teal: #007C79;
   --ff-mint: #4DE0C5;
   --ff-paper: #FFFFFF;
-  --ff-page: #F7F9FB;
+  --ff-page: #EEF2F6;
   --ff-mist: #F1F6F9;
   --ff-sky: #DCF4FC;
   --ff-tint: #DDF5F0;
@@ -37,7 +37,7 @@
   --ff-space-4: 1.0rem;
   --ff-space-5: 1.25rem;
   --ff-space-6: 1.5rem;
-  --ff-font: "BIZ UDPGothic", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, sans-serif;
+  --ff-font: "Noto Sans JP", "BIZ UDPGothic", "Yu Gothic UI", "Noto Sans CJK JP", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
   --ff-mono: "BIZ UDGothic", Consolas, monospace;
   --ff-xs: .75rem;
   --ff-label: .8125rem;
@@ -48,6 +48,38 @@
   --ff-panel-radius: 10px;
   --ff-row: 3rem;
   --ff-control-height: 2.5rem;
+}
+:root, [data-theme] {
+  --ff-nav-bg: linear-gradient(180deg, #143754, #0E273C);
+  --ff-nav-text: #C4D7E8;
+  --ff-nav-strong: #FFFFFF;
+  --ff-nav-muted: #9BB8D3;
+  --ff-nav-border: #91ADC5;
+  --ff-nav-hover: rgba(255, 255, 255, 0.08);
+  --ff-nav-active: rgba(77, 224, 197, 0.15);
+  --ff-nav-bar: #4DE0C5;
+  --ff-nav-focus: #4DE0C5;
+  --ff-nav-halo: #0E273C;
+  --ff-nav-switch: #091E2F;
+  --ff-nav-selected: #1C4B70;
+  --ff-nav-logo-dark: block;
+  --ff-nav-logo-light: none;
+}
+[data-theme="slate"] {
+  --ff-nav-bg: linear-gradient(180deg, #EAF0F5, #E1E8F0);
+  --ff-nav-text: #374151;
+  --ff-nav-strong: #112F47;
+  --ff-nav-muted: #475569;
+  --ff-nav-border: #576B7F;
+  --ff-nav-hover: rgba(17, 47, 71, 0.06);
+  --ff-nav-active: #FFFFFF;
+  --ff-nav-bar: #005F5E;
+  --ff-nav-focus: #005F5E;
+  --ff-nav-halo: #E6ECF2;
+  --ff-nav-switch: #D3DEE8;
+  --ff-nav-selected: #FFFFFF;
+  --ff-nav-logo-dark: none;
+  --ff-nav-logo-light: block;
 }
 </style>
 <style data-file="components.css">
@@ -96,6 +128,45 @@
 :where(.ff-kit, .ff-app) :is(input, select, textarea)[aria-invalid=true] {
   border-color: var(--ff-red);
   box-shadow: inset 0 0 0 1px var(--ff-red);
+}
+.ff-nav {
+  background: var(--ff-nav-bg);
+  color: var(--ff-nav-text);
+}
+.ff-nav .ff-logo-dark { display: var(--ff-nav-logo-dark); }
+.ff-nav .ff-logo-light { display: var(--ff-nav-logo-light); }
+@media (forced-colors: active) {
+  /* SVG 内の文字色は Canvas に追従しないため、ロゴにだけ対応する下地を敷く。 */
+  .ff-nav .ff-logo-dark { forced-color-adjust: none; background: var(--ff-ink); }
+  .ff-nav .ff-logo-light { forced-color-adjust: none; background: var(--ff-paper); }
+}
+.ff-nav .ff-nav-item {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ff-nav-text);
+}
+.ff-nav .ff-nav-item:hover:not(:disabled) {
+  background: var(--ff-nav-hover);
+  border-color: transparent;
+  color: var(--ff-nav-strong);
+}
+.ff-nav .ff-nav-item[aria-current]:not([aria-current="false"]) {
+  position: relative;
+  background: var(--ff-nav-active);
+  color: var(--ff-nav-strong);
+  font-weight: bold;
+}
+.ff-nav .ff-nav-item[aria-current]:not([aria-current="false"])::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-inline-start: 3px solid var(--ff-nav-bar);
+}
+.ff-nav :is(a, button, summary):focus-visible:not(:where([popover] *)) {
+  outline: 3px solid var(--ff-nav-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--ff-nav-halo);
 }
 /* ここまで controls.css */
 :where(.ff-kit) * {box-sizing:border-box;min-width:0}
@@ -191,20 +262,15 @@
   --ff-pad: clamp(1.5rem,3.3vw,3.75rem);
   --ff-bar: 3.75rem;
 }
-.ff-sidebar {position:fixed;inset:0 auto 0 0;z-index:4;width:var(--ff-nav);background:var(--ff-paper);border-right:1px solid var(--ff-line);display:flex;flex-direction:column}
+.ff-sidebar {position:fixed;inset:0 auto 0 0;z-index:4;width:var(--ff-nav);border-right:1px solid var(--ff-nav-border);display:flex;flex-direction:column}
 .ff-identity {height:5.25rem;display:flex;align-items:center;padding:0 26px;flex:none}
 .ff-identity img {width:9rem;display:block}
 .ff-navgroup {margin:var(--ff-space-1) 0 var(--ff-space-5)}
-.ff-groupname {font-size:var(--ff-xs);font-weight:bold;letter-spacing:.06em;color:var(--ff-muted);margin:0 var(--ff-space-3) 6px}
-.ff-nav {padding:0 14px;overflow:auto;scroll-padding:var(--ff-space-2);flex:auto}
-.ff-nav a {display:flex;align-items:center;gap:var(--ff-space-3);padding:var(--ff-space-2) var(--ff-space-3);min-height:40px;margin:2px 0;color:var(--ff-secondary);text-decoration:none;border-radius:var(--ff-radius);position:relative}
-.ff-nav a .ff-ico {color:var(--ff-muted)}
-.ff-nav a:hover {background:var(--ff-mist)}
-.ff-nav a[aria-current] {color:var(--ff-accent);background:var(--ff-tint);font-weight:700}
-.ff-nav a[aria-current] .ff-ico {color:var(--ff-teal)}
-.ff-nav a[aria-current]:after {content:'';background:var(--ff-teal);position:absolute;right:var(--ff-space-3);width:6px;height:6px;border-radius:100%}
-.ff-asidefoot {border-top:1px solid var(--ff-line);padding:var(--ff-space-4) var(--ff-space-6);color:var(--ff-muted);display:flex;align-items:center;gap:9px;font-size:var(--ff-xs)}
-.ff-asidefoot .ff-ico {color:var(--ff-teal)}
+.ff-groupname {font-size:var(--ff-xs);font-weight:bold;letter-spacing:.06em;color:var(--ff-nav-muted);margin:0 var(--ff-space-3) 6px}
+.ff-chapters {padding:5px 14px;overflow:auto;scroll-padding:var(--ff-space-2);flex:auto}
+.ff-chapters a {display:flex;align-items:center;gap:var(--ff-space-3);padding:var(--ff-space-2) var(--ff-space-3);min-height:40px;margin:2px 0;text-decoration:none;border-radius:var(--ff-radius);position:relative}
+.ff-asidefoot {border-top:1px solid var(--ff-nav-border);padding:var(--ff-space-4) var(--ff-space-6);color:var(--ff-nav-muted);display:flex;align-items:center;gap:9px;font-size:var(--ff-xs)}
+.ff-asidefoot .ff-ico {color:var(--ff-nav-bar)}
 :where(.ff-kit) :is(#menu,#hideNav,#shade) {display:none}
 .ff-stage {margin-left:var(--ff-nav)}
 .ff-toolbar {position:sticky;top:0;z-index:2;height:var(--ff-bar);background:var(--ff-paper);border-bottom:1px solid var(--ff-line);display:flex;align-items:center;gap:10px;padding:0 var(--ff-pad);font-size:var(--ff-label);white-space:nowrap}
@@ -296,7 +362,7 @@
 :root {--ff-nav:12.75rem;--ff-pad:var(--ff-space-6)}
 .ff-identity {padding-inline:22px}
 .ff-identity img {width:8.4rem}
-.ff-nav {padding-inline:10px}
+.ff-chapters {padding-inline:10px}
 .ff-asidefoot {padding-inline:var(--ff-space-4)}
 .ff-covercopy {padding:var(--ff-space-6);width:60%}
 .ff-town {width:53%}
@@ -316,7 +382,7 @@
 
 .ff-identity {height:4.4rem}
 .ff-navgroup {margin-bottom:var(--ff-space-2)}
-.ff-nav a {min-height:36px;padding-block:6px}
+.ff-chapters a {min-height:36px;padding-block:6px}
 .ff-asidefoot {padding-block:var(--ff-space-3)}
 }
 @media(max-width:980px) {
@@ -508,12 +574,12 @@
 .ff-stat strong{font-size:1.625rem;font-variant-numeric:tabular-nums;line-height:1.4}.ff-stat span{font-weight:700}
 .ff-skeleton{display:grid;gap:var(--ff-space-4);padding-block:var(--ff-space-4)}.ff-skeleton i{background:var(--ff-line);height:1rem;width:95%;border-radius:var(--ff-radius)}.ff-skeleton i:nth-child(odd){width:64%}
 .ff-board{padding-top:var(--ff-space-4)}.ff-board .ff-notice{align-items:center;flex-wrap:wrap}.ff-board .ff-notice .ff-btn{margin-left:auto;color:var(--ff-ink)}
-.ff-kit .ff-sidebar .ff-nav{min-height:0}.ff-nav .ff-groupname{margin-bottom:var(--ff-space-1)}
+.ff-kit .ff-sidebar .ff-chapters{min-height:0}.ff-chapters .ff-groupname{margin-bottom:var(--ff-space-1)}
 @media(min-width:981px){
- .ff-folded{--ff-nav:4.5rem}.ff-folded .ff-navgroup{margin-block:var(--ff-space-2)}.ff-folded .ff-navgroup+.ff-navgroup{border-top:1px solid var(--ff-line);padding-top:var(--ff-space-2)}
- .ff-folded .ff-nav a{justify-content:center;padding:var(--ff-space-2)}.ff-folded .ff-nav{padding-inline:var(--ff-space-3)}
- .ff-folded .ff-nav span,.ff-folded .ff-groupname,.ff-folded .ff-asidefoot span,.ff-folded .ff-identity .ff-wordmark,.ff-folded .ff-nav a:after{display:none}
- .ff-folded .ff-identity,.ff-folded .ff-asidefoot{justify-content:center;padding-inline:0}.ff-kit.ff-folded .ff-identity .ff-mini{width:2rem;display:block}
+ .ff-folded{--ff-nav:4.5rem}.ff-folded .ff-navgroup{margin-block:var(--ff-space-2)}.ff-folded .ff-navgroup+.ff-navgroup{border-top:1px solid var(--ff-nav-border);padding-top:var(--ff-space-2)}
+ .ff-folded .ff-chapters a{justify-content:center;padding:var(--ff-space-2)}.ff-folded .ff-chapters{padding-inline:var(--ff-space-3)}
+ .ff-folded .ff-chapters span,.ff-folded .ff-groupname,.ff-folded .ff-asidefoot span,.ff-folded .ff-identity .ff-wordmark{display:none}
+ .ff-folded .ff-identity,.ff-folded .ff-asidefoot{justify-content:center;padding-inline:0}.ff-kit.ff-folded .ff-identity .ff-mini{width:2rem;display:block;background:var(--ff-paper);border-radius:var(--ff-radius)}
 }
 @media(max-width:980px){#fold{display:none}}
 @media(max-width:760px){.ff-shell{grid-template-columns:1fr}.ff-sign{gap:var(--ff-space-2)}.ff-sign img{width:10rem}.ff-stat{padding:var(--ff-space-2);font-size:var(--ff-label)}.ff-stats{gap:var(--ff-space-1)}.ff-stat strong{font-size:var(--ff-lg)}.ff-tab{padding-inline:var(--ff-space-2)}.ff-tab[aria-selected=true]{background:var(--ff-tint)}}
@@ -567,7 +633,7 @@
   <symbol id="i-account" viewBox="0 0 24 24"><path d="M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM15.5 9.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0ZM5.5 19a7.5 7.5 0 0 1 13 0"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M9 12h12m-5-5 5 5-5 5"/></symbol>
 </defs></svg><a class="ff-skip" href="#top">本文へ移動</a>
-<div id="shade"></div><aside class="ff-sidebar" id="side" aria-label="見本帳の目次"><div class="ff-identity"><a href="#top"><img class="ff-wordmark" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNjcgNjAiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iRmFjaUZvbGlvIj48cGF0aCBmaWxsPSIjMTEyRjQ3IiBkPSJNMyA1NVYxNkE5IDkgMCAwIDEgMTIgN0gyOVYxNi41SDEyLjVWNTAuMjVaIi8+PHBhdGggZmlsbD0iIzAwN0M3OSIgZD0iTTMyIDdMNDEuNSAxNi41SDMyWiBNMTUuNSAyNS41SDMwTDI1LjUgMzQuNUgxNS41WiIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDggMCkiPjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwN0M3OSIgc3Ryb2tlLXdpZHRoPSI4LjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgZD0iTTEyNi42IDMwSDE0MS41Ii8+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTEyRjQ3IiBzdHJva2Utd2lkdGg9IjguNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBkPSJNNTYgMzcuNWExMi41IDEyLjUgMCAxIDAgLTI1IDBhMTIuNSAxMi41IDAgMSAwIDI1IDAgTTU2IDI1VjUwIE05MS44NjQgMjguMjExQTEyLjUgMTIuNSAwIDEgMCA5MS44NjQgNDYuNzg5IE0xMDYuNSAyNVY1MCBNMTIzLjUgNTBWMTlBNyA3IDAgMCAxIDEzMC41IDEySDE0Ny41IE0xNzkuNSAzNy41YTEyLjUgMTIuNSAwIDEgMCAtMjUgMGExMi41IDEyLjUgMCAxIDAgMjUgMCBNMTk0LjUgMTBWNTAgTTIwOS41IDI1VjUwIE0yNTEuNSAzNy41YTEyLjUgMTIuNSAwIDEgMCAtMjUgMGExMi41IDEyLjUgMCAxIDAgMjUgMCIvPjxjaXJjbGUgY3g9IjEwNi41IiBjeT0iMTIuMiIgcj0iNC43IiBmaWxsPSIjMTEyRjQ3Ii8+PGNpcmNsZSBjeD0iMjA5LjUiIGN5PSIxMi4yIiByPSI0LjciIGZpbGw9IiMxMTJGNDciLz48L2c+PC9zdmc+Cg==" alt="FaciFolio"><img class="ff-mini" aria-hidden="true" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJGYWNpRm9saW8iPjxwYXRoIGZpbGw9IiMxMTJGNDciIGQ9Ik02IDYwVjE0QTEwIDEwIDAgMCAxIDE2IDRINDNWMThIMjBWNTNaIi8+PHBhdGggZmlsbD0iIzAwN0M3OSIgZD0iTTQ3IDRMNjEgMThINDdaIE0yNSAyNkg1Mkw0NSAzOUgyNVoiLz48L3N2Zz4K"></a><button id="hideNav" class="ff-btn ff-ghost ff-square" aria-label="目次を閉じる"><svg class="ff-ico" aria-hidden="true"><use href="#i-close"/></svg></button></div><nav class="ff-nav" aria-label="章を選択"><div class="ff-navgroup"><div class="ff-groupname">はじめに</div><a href="#top" title="概要" aria-label="概要"><svg class="ff-ico" aria-hidden="true"><use href="#i-home"/></svg><span>概要</span></a></div><div class="ff-navgroup"><div class="ff-groupname">基本スタイル</div><a href="#brand" title="ブランド" aria-label="ブランド"><svg class="ff-ico" aria-hidden="true"><use href="#i-brand"/></svg><span>ブランド</span></a><a href="#colors" title="カラー" aria-label="カラー"><svg class="ff-ico" aria-hidden="true"><use href="#i-color"/></svg><span>カラー</span></a><a href="#type" title="文字と余白" aria-label="文字と余白"><svg class="ff-ico" aria-hidden="true"><use href="#i-type"/></svg><span>文字と余白</span></a><a href="#icons" title="アイコン" aria-label="アイコン"><svg class="ff-ico" aria-hidden="true"><use href="#i-grid"/></svg><span>アイコン</span></a></div><div class="ff-navgroup"><div class="ff-groupname">コンポーネント</div><a href="#actions" title="ボタンと操作" aria-label="ボタンと操作"><svg class="ff-ico" aria-hidden="true"><use href="#i-click"/></svg><span>ボタンと操作</span></a><a href="#forms" title="フォーム" aria-label="フォーム"><svg class="ff-ico" aria-hidden="true"><use href="#i-edit"/></svg><span>フォーム</span></a><a href="#states" title="状態と通知" aria-label="状態と通知"><svg class="ff-ico" aria-hidden="true"><use href="#i-bell"/></svg><span>状態と通知</span></a></div><div class="ff-navgroup"><div class="ff-groupname">画面パターン</div><a href="#ledger" title="台帳と詳細" aria-label="台帳と詳細"><svg class="ff-ico" aria-hidden="true"><use href="#i-ledger"/></svg><span>台帳と詳細</span></a><a href="#charts" title="グラフと数値表" aria-label="グラフと数値表"><svg class="ff-ico" aria-hidden="true"><use href="#i-summary"/></svg><span>グラフと数値表</span></a></div><div class="ff-navgroup"><div class="ff-groupname">業務の流れ</div><a href="#homeview" title="ログインと概要" aria-label="ログインと概要"><svg class="ff-ico" aria-hidden="true"><use href="#i-home"/></svg><span>ログインと概要</span></a><a href="#batch" title="点検の一括入力" aria-label="点検の一括入力"><svg class="ff-ico" aria-hidden="true"><use href="#i-inspection"/></svg><span>点検の一括入力</span></a><a href="#files" title="写真と図面" aria-label="写真と図面"><svg class="ff-ico" aria-hidden="true"><use href="#i-facility"/></svg><span>写真と図面</span></a></div></nav><div class="ff-asidefoot"><svg class="ff-ico" aria-hidden="true"><use href="#i-ok"/></svg><span>オフライン対応</span></div></aside>
+<div id="shade"></div><aside class="ff-sidebar ff-nav" id="side" aria-label="見本帳の目次"><div class="ff-identity"><a href="#top" aria-label="FaciFolio 見本帳の先頭"><img class="ff-wordmark ff-logo-dark" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNjcgNjAiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iRmFjaUZvbGlvIj48cGF0aCBmaWxsPSJ3aGl0ZSIgZD0iTTMgNTVWMTZBOSA5IDAgMCAxIDEyIDdIMjlWMTYuNUgxMi41VjUwLjI1WiIvPjxwYXRoIGZpbGw9IiM0REUwQzUiIGQ9Ik0zMiA3TDQxLjUgMTYuNUgzMlogTTE1LjUgMjUuNUgzMEwyNS41IDM0LjVIMTUuNVoiLz48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg4IDApIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0REUwQzUiIHN0cm9rZS13aWR0aD0iOC40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIGQ9Ik0xMjYuNiAzMEgxNDEuNSIvPjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iOC40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIGQ9Ik01NiAzNy41YTEyLjUgMTIuNSAwIDEgMCAtMjUgMGExMi41IDEyLjUgMCAxIDAgMjUgMCBNNTYgMjVWNTAgTTkxLjg2NCAyOC4yMTFBMTIuNSAxMi41IDAgMSAwIDkxLjg2NCA0Ni43ODkgTTEwNi41IDI1VjUwIE0xMjMuNSA1MFYxOUE3IDcgMCAwIDEgMTMwLjUgMTJIMTQ3LjUgTTE3OS41IDM3LjVhMTIuNSAxMi41IDAgMSAwIC0yNSAwYTEyLjUgMTIuNSAwIDEgMCAyNSAwIE0xOTQuNSAxMFY1MCBNMjA5LjUgMjVWNTAgTTI1MS41IDM3LjVhMTIuNSAxMi41IDAgMSAwIC0yNSAwYTEyLjUgMTIuNSAwIDEgMCAyNSAwIi8+PGNpcmNsZSBjeD0iMTA2LjUiIGN5PSIxMi4yIiByPSI0LjciIGZpbGw9IndoaXRlIi8+PGNpcmNsZSBjeD0iMjA5LjUiIGN5PSIxMi4yIiByPSI0LjciIGZpbGw9IndoaXRlIi8+PC9nPjwvc3ZnPgo=" alt=""><img class="ff-wordmark ff-logo-light" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNjcgNjAiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iRmFjaUZvbGlvIj48cGF0aCBmaWxsPSIjMTEyRjQ3IiBkPSJNMyA1NVYxNkE5IDkgMCAwIDEgMTIgN0gyOVYxNi41SDEyLjVWNTAuMjVaIi8+PHBhdGggZmlsbD0iIzAwN0M3OSIgZD0iTTMyIDdMNDEuNSAxNi41SDMyWiBNMTUuNSAyNS41SDMwTDI1LjUgMzQuNUgxNS41WiIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDggMCkiPjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwN0M3OSIgc3Ryb2tlLXdpZHRoPSI4LjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgZD0iTTEyNi42IDMwSDE0MS41Ii8+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTEyRjQ3IiBzdHJva2Utd2lkdGg9IjguNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBkPSJNNTYgMzcuNWExMi41IDEyLjUgMCAxIDAgLTI1IDBhMTIuNSAxMi41IDAgMSAwIDI1IDAgTTU2IDI1VjUwIE05MS44NjQgMjguMjExQTEyLjUgMTIuNSAwIDEgMCA5MS44NjQgNDYuNzg5IE0xMDYuNSAyNVY1MCBNMTIzLjUgNTBWMTlBNyA3IDAgMCAxIDEzMC41IDEySDE0Ny41IE0xNzkuNSAzNy41YTEyLjUgMTIuNSAwIDEgMCAtMjUgMGExMi41IDEyLjUgMCAxIDAgMjUgMCBNMTk0LjUgMTBWNTAgTTIwOS41IDI1VjUwIE0yNTEuNSAzNy41YTEyLjUgMTIuNSAwIDEgMCAtMjUgMGExMi41IDEyLjUgMCAxIDAgMjUgMCIvPjxjaXJjbGUgY3g9IjEwNi41IiBjeT0iMTIuMiIgcj0iNC43IiBmaWxsPSIjMTEyRjQ3Ii8+PGNpcmNsZSBjeD0iMjA5LjUiIGN5PSIxMi4yIiByPSI0LjciIGZpbGw9IiMxMTJGNDciLz48L2c+PC9zdmc+Cg==" alt="FaciFolio"><img class="ff-mini" aria-hidden="true" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJGYWNpRm9saW8iPjxwYXRoIGZpbGw9IiMxMTJGNDciIGQ9Ik02IDYwVjE0QTEwIDEwIDAgMCAxIDE2IDRINDNWMThIMjBWNTNaIi8+PHBhdGggZmlsbD0iIzAwN0M3OSIgZD0iTTQ3IDRMNjEgMThINDdaIE0yNSAyNkg1Mkw0NSAzOUgyNVoiLz48L3N2Zz4K"></a><button id="hideNav" class="ff-btn ff-nav-item ff-square" aria-label="目次を閉じる"><svg class="ff-ico" aria-hidden="true"><use href="#i-close"/></svg></button></div><nav class="ff-chapters" aria-label="章を選択"><div class="ff-navgroup"><div class="ff-groupname">はじめに</div><a class="ff-nav-item" href="#top" title="概要" aria-label="概要"><svg class="ff-ico" aria-hidden="true"><use href="#i-home"/></svg><span>概要</span></a></div><div class="ff-navgroup"><div class="ff-groupname">基本スタイル</div><a class="ff-nav-item" href="#brand" title="ブランド" aria-label="ブランド"><svg class="ff-ico" aria-hidden="true"><use href="#i-brand"/></svg><span>ブランド</span></a><a class="ff-nav-item" href="#colors" title="カラー" aria-label="カラー"><svg class="ff-ico" aria-hidden="true"><use href="#i-color"/></svg><span>カラー</span></a><a class="ff-nav-item" href="#type" title="文字と余白" aria-label="文字と余白"><svg class="ff-ico" aria-hidden="true"><use href="#i-type"/></svg><span>文字と余白</span></a><a class="ff-nav-item" href="#icons" title="アイコン" aria-label="アイコン"><svg class="ff-ico" aria-hidden="true"><use href="#i-grid"/></svg><span>アイコン</span></a></div><div class="ff-navgroup"><div class="ff-groupname">コンポーネント</div><a class="ff-nav-item" href="#actions" title="ボタンと操作" aria-label="ボタンと操作"><svg class="ff-ico" aria-hidden="true"><use href="#i-click"/></svg><span>ボタンと操作</span></a><a class="ff-nav-item" href="#forms" title="フォーム" aria-label="フォーム"><svg class="ff-ico" aria-hidden="true"><use href="#i-edit"/></svg><span>フォーム</span></a><a class="ff-nav-item" href="#states" title="状態と通知" aria-label="状態と通知"><svg class="ff-ico" aria-hidden="true"><use href="#i-bell"/></svg><span>状態と通知</span></a></div><div class="ff-navgroup"><div class="ff-groupname">画面パターン</div><a class="ff-nav-item" href="#ledger" title="台帳と詳細" aria-label="台帳と詳細"><svg class="ff-ico" aria-hidden="true"><use href="#i-ledger"/></svg><span>台帳と詳細</span></a><a class="ff-nav-item" href="#charts" title="グラフと数値表" aria-label="グラフと数値表"><svg class="ff-ico" aria-hidden="true"><use href="#i-summary"/></svg><span>グラフと数値表</span></a></div><div class="ff-navgroup"><div class="ff-groupname">業務の流れ</div><a class="ff-nav-item" href="#homeview" title="ログインと概要" aria-label="ログインと概要"><svg class="ff-ico" aria-hidden="true"><use href="#i-home"/></svg><span>ログインと概要</span></a><a class="ff-nav-item" href="#batch" title="点検の一括入力" aria-label="点検の一括入力"><svg class="ff-ico" aria-hidden="true"><use href="#i-inspection"/></svg><span>点検の一括入力</span></a><a class="ff-nav-item" href="#files" title="写真と図面" aria-label="写真と図面"><svg class="ff-ico" aria-hidden="true"><use href="#i-facility"/></svg><span>写真と図面</span></a></div></nav><div class="ff-asidefoot"><svg class="ff-ico" aria-hidden="true"><use href="#i-ok"/></svg><span>オフライン対応</span></div></aside>
 <div class="ff-stage"><header class="ff-toolbar"><button id="menu" aria-controls="side" aria-expanded="false" aria-label="目次を開く" class="ff-btn ff-square ff-ghost"><svg class="ff-ico" aria-hidden="true"><use href="#i-menu"/></svg></button><button type="button" id="fold" class="ff-btn ff-ghost ff-square" aria-controls="side" aria-expanded="true" title="目次を縮小" aria-label="目次を縮小"><svg class="ff-ico" aria-hidden="true"><use href="#i-panel"/></svg></button><a class="ff-muted" href="#top">デザインシステム</a><svg class="ff-ico" aria-hidden="true"><use href="#i-forward"/></svg><b id="here">概要</b><div class="ff-tools ff-push"><button class="ff-btn ff-ghost ff-small" id="resetAll" aria-label="見本を初期化"><svg class="ff-ico" aria-hidden="true"><use href="#i-reset"/></svg><span>見本を初期化</span></button><span class="ff-divider"></span><button class="ff-btn ff-ghost ff-small" id="print" aria-label="印刷"><svg class="ff-ico" aria-hidden="true"><use href="#i-print"/></svg><span>印刷</span></button></div></header>
 <main class="ff-content" id="top" tabindex="-1"><div class="ff-cover"><div class="ff-covercopy"><div class="ff-eyebrow">FACIFOLIO &nbsp; / &nbsp; UI KIT &nbsp; 02</div><h1>デザインシステム</h1><p>施設の記録を、次の担当者へ。</p><div class="ff-row"><a class="ff-btn ff-main" href="#batch">一括入力を試す <svg class="ff-ico" aria-hidden="true"><use href="#i-arrow"/></svg></a><a class="ff-btn ff-ghost" href="#homeview">業務画面を見る <svg class="ff-ico" aria-hidden="true"><use href="#i-forward"/></svg></a></div></div><svg class="ff-town" viewBox="0 0 600 260" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
 <defs>
@@ -604,9 +670,18 @@
 <details class="ff-source"><summary>クラス・仕様</summary><code>.ff-identity</code><code>.ff-wordmark</code><code>.ff-mini</code><code>.ff-ico</code></details>
 <div class="ff-surface ff-logos"><figure><div class="ff-specimen"><img class="ff-word" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNjcgNjAiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iRmFjaUZvbGlvIj48cGF0aCBmaWxsPSIjMTEyRjQ3IiBkPSJNMyA1NVYxNkE5IDkgMCAwIDEgMTIgN0gyOVYxNi41SDEyLjVWNTAuMjVaIi8+PHBhdGggZmlsbD0iIzAwN0M3OSIgZD0iTTMyIDdMNDEuNSAxNi41SDMyWiBNMTUuNSAyNS41SDMwTDI1LjUgMzQuNUgxNS41WiIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDggMCkiPjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwN0M3OSIgc3Ryb2tlLXdpZHRoPSI4LjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgZD0iTTEyNi42IDMwSDE0MS41Ii8+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTEyRjQ3IiBzdHJva2Utd2lkdGg9IjguNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBkPSJNNTYgMzcuNWExMi41IDEyLjUgMCAxIDAgLTI1IDBhMTIuNSAxMi41IDAgMSAwIDI1IDAgTTU2IDI1VjUwIE05MS44NjQgMjguMjExQTEyLjUgMTIuNSAwIDEgMCA5MS44NjQgNDYuNzg5IE0xMDYuNSAyNVY1MCBNMTIzLjUgNTBWMTlBNyA3IDAgMCAxIDEzMC41IDEySDE0Ny41IE0xNzkuNSAzNy41YTEyLjUgMTIuNSAwIDEgMCAtMjUgMGExMi41IDEyLjUgMCAxIDAgMjUgMCBNMTk0LjUgMTBWNTAgTTIwOS41IDI1VjUwIE0yNTEuNSAzNy41YTEyLjUgMTIuNSAwIDEgMCAtMjUgMGExMi41IDEyLjUgMCAxIDAgMjUgMCIvPjxjaXJjbGUgY3g9IjEwNi41IiBjeT0iMTIuMiIgcj0iNC43IiBmaWxsPSIjMTEyRjQ3Ii8+PGNpcmNsZSBjeD0iMjA5LjUiIGN5PSIxMi4yIiByPSI0LjciIGZpbGw9IiMxMTJGNDciLz48L2c+PC9zdmc+Cg==" alt="FaciFolio 白背景用"></div><figcaption><b>明るい背景</b><a href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNjcgNjAiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iRmFjaUZvbGlvIj48cGF0aCBmaWxsPSIjMTEyRjQ3IiBkPSJNMyA1NVYxNkE5IDkgMCAwIDEgMTIgN0gyOVYxNi41SDEyLjVWNTAuMjVaIi8+PHBhdGggZmlsbD0iIzAwN0M3OSIgZD0iTTMyIDdMNDEuNSAxNi41SDMyWiBNMTUuNSAyNS41SDMwTDI1LjUgMzQuNUgxNS41WiIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDggMCkiPjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwN0M3OSIgc3Ryb2tlLXdpZHRoPSI4LjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgZD0iTTEyNi42IDMwSDE0MS41Ii8+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTEyRjQ3IiBzdHJva2Utd2lkdGg9IjguNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBkPSJNNTYgMzcuNWExMi41IDEyLjUgMCAxIDAgLTI1IDBhMTIuNSAxMi41IDAgMSAwIDI1IDAgTTU2IDI1VjUwIE05MS44NjQgMjguMjExQTEyLjUgMTIuNSAwIDEgMCA5MS44NjQgNDYuNzg5IE0xMDYuNSAyNVY1MCBNMTIzLjUgNTBWMTlBNyA3IDAgMCAxIDEzMC41IDEySDE0Ny41IE0xNzkuNSAzNy41YTEyLjUgMTIuNSAwIDEgMCAtMjUgMGExMi41IDEyLjUgMCAxIDAgMjUgMCBNMTk0LjUgMTBWNTAgTTIwOS41IDI1VjUwIE0yNTEuNSAzNy41YTEyLjUgMTIuNSAwIDEgMCAtMjUgMGExMi41IDEyLjUgMCAxIDAgMjUgMCIvPjxjaXJjbGUgY3g9IjEwNi41IiBjeT0iMTIuMiIgcj0iNC43IiBmaWxsPSIjMTEyRjQ3Ii8+PGNpcmNsZSBjeD0iMjA5LjUiIGN5PSIxMi4yIiByPSI0LjciIGZpbGw9IiMxMTJGNDciLz48L2c+PC9zdmc+Cg==" download="FaciFolio-A5-light.svg" aria-label="明るい背景用ロゴをSVGで保存"><svg class="ff-ico" aria-hidden="true"><use href="#i-download"/></svg>SVG</a></figcaption></figure><figure><div class="ff-specimen ff-dark"><img class="ff-word" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNjcgNjAiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iRmFjaUZvbGlvIj48cGF0aCBmaWxsPSJ3aGl0ZSIgZD0iTTMgNTVWMTZBOSA5IDAgMCAxIDEyIDdIMjlWMTYuNUgxMi41VjUwLjI1WiIvPjxwYXRoIGZpbGw9IiM0REUwQzUiIGQ9Ik0zMiA3TDQxLjUgMTYuNUgzMlogTTE1LjUgMjUuNUgzMEwyNS41IDM0LjVIMTUuNVoiLz48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg4IDApIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0REUwQzUiIHN0cm9rZS13aWR0aD0iOC40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIGQ9Ik0xMjYuNiAzMEgxNDEuNSIvPjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iOC40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIGQ9Ik01NiAzNy41YTEyLjUgMTIuNSAwIDEgMCAtMjUgMGExMi41IDEyLjUgMCAxIDAgMjUgMCBNNTYgMjVWNTAgTTkxLjg2NCAyOC4yMTFBMTIuNSAxMi41IDAgMSAwIDkxLjg2NCA0Ni43ODkgTTEwNi41IDI1VjUwIE0xMjMuNSA1MFYxOUE3IDcgMCAwIDEgMTMwLjUgMTJIMTQ3LjUgTTE3OS41IDM3LjVhMTIuNSAxMi41IDAgMSAwIC0yNSAwYTEyLjUgMTIuNSAwIDEgMCAyNSAwIE0xOTQuNSAxMFY1MCBNMjA5LjUgMjVWNTAgTTI1MS41IDM3LjVhMTIuNSAxMi41IDAgMSAwIC0yNSAwYTEyLjUgMTIuNSAwIDEgMCAyNSAwIi8+PGNpcmNsZSBjeD0iMTA2LjUiIGN5PSIxMi4yIiByPSI0LjciIGZpbGw9IndoaXRlIi8+PGNpcmNsZSBjeD0iMjA5LjUiIGN5PSIxMi4yIiByPSI0LjciIGZpbGw9IndoaXRlIi8+PC9nPjwvc3ZnPgo=" alt="FaciFolio 濃色背景用"></div><figcaption><b>濃い背景</b><a href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNjcgNjAiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iRmFjaUZvbGlvIj48cGF0aCBmaWxsPSJ3aGl0ZSIgZD0iTTMgNTVWMTZBOSA5IDAgMCAxIDEyIDdIMjlWMTYuNUgxMi41VjUwLjI1WiIvPjxwYXRoIGZpbGw9IiM0REUwQzUiIGQ9Ik0zMiA3TDQxLjUgMTYuNUgzMlogTTE1LjUgMjUuNUgzMEwyNS41IDM0LjVIMTUuNVoiLz48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg4IDApIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0REUwQzUiIHN0cm9rZS13aWR0aD0iOC40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIGQ9Ik0xMjYuNiAzMEgxNDEuNSIvPjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iOC40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIGQ9Ik01NiAzNy41YTEyLjUgMTIuNSAwIDEgMCAtMjUgMGExMi41IDEyLjUgMCAxIDAgMjUgMCBNNTYgMjVWNTAgTTkxLjg2NCAyOC4yMTFBMTIuNSAxMi41IDAgMSAwIDkxLjg2NCA0Ni43ODkgTTEwNi41IDI1VjUwIE0xMjMuNSA1MFYxOUE3IDcgMCAwIDEgMTMwLjUgMTJIMTQ3LjUgTTE3OS41IDM3LjVhMTIuNSAxMi41IDAgMSAwIC0yNSAwYTEyLjUgMTIuNSAwIDEgMCAyNSAwIE0xOTQuNSAxMFY1MCBNMjA5LjUgMjVWNTAgTTI1MS41IDM3LjVhMTIuNSAxMi41IDAgMSAwIC0yNSAwYTEyLjUgMTIuNSAwIDEgMCAyNSAwIi8+PGNpcmNsZSBjeD0iMTA2LjUiIGN5PSIxMi4yIiByPSI0LjciIGZpbGw9IndoaXRlIi8+PGNpcmNsZSBjeD0iMjA5LjUiIGN5PSIxMi4yIiByPSI0LjciIGZpbGw9IndoaXRlIi8+PC9nPjwvc3ZnPgo=" download="FaciFolio-A5-dark.svg" aria-label="濃い背景用ロゴをSVGで保存"><svg class="ff-ico" aria-hidden="true"><use href="#i-download"/></svg>SVG</a></figcaption></figure><figure><div class="ff-specimen ff-variants"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJGYWNpRm9saW8iPjxwYXRoIGZpbGw9IiMxMTJGNDciIGQ9Ik02IDYwVjE0QTEwIDEwIDAgMCAxIDE2IDRINDNWMThIMjBWNTNaIi8+PHBhdGggZmlsbD0iIzAwN0M3OSIgZD0iTTQ3IDRMNjEgMThINDdaIE0yNSAyNkg1Mkw0NSAzOUgyNVoiLz48L3N2Zz4K" alt="シンボル"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PHJlY3Qgd2lkdGg9IjE2IiBoZWlnaHQ9IjE2IiByeD0iMy41IiBmaWxsPSIjMTEyRjQ3Ii8+PHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0zIDE0VjRRMyAyIDUgMkgxMFY1SDZWMTIuNVoiLz48cGF0aCBmaWxsPSIjNERFMEM1IiBkPSJNMTEgMkwxNCA1SDExWiBNNyA3SDEyTDEwLjUgMTBIN1oiLz48L3N2Zz4K" alt="ブラウザタブのアイコン"></div><figcaption><b>単独表示</b><span class="ff-tools"><a href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJGYWNpRm9saW8iPjxwYXRoIGZpbGw9IiMxMTJGNDciIGQ9Ik02IDYwVjE0QTEwIDEwIDAgMCAxIDE2IDRINDNWMThIMjBWNTNaIi8+PHBhdGggZmlsbD0iIzAwN0M3OSIgZD0iTTQ3IDRMNjEgMThINDdaIE0yNSAyNkg1Mkw0NSAzOUgyNVoiLz48L3N2Zz4K" download="FaciFolio-A5-symbol.svg" aria-label="マークをSVGで保存"><svg class="ff-ico" aria-hidden="true"><use href="#i-download"/></svg>マーク</a><a href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PHJlY3Qgd2lkdGg9IjE2IiBoZWlnaHQ9IjE2IiByeD0iMy41IiBmaWxsPSIjMTEyRjQ3Ii8+PHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0zIDE0VjRRMyAyIDUgMkgxMFY1SDZWMTIuNVoiLz48cGF0aCBmaWxsPSIjNERFMEM1IiBkPSJNMTEgMkwxNCA1SDExWiBNNyA3SDEyTDEwLjUgMTBIN1oiLz48L3N2Zz4K" download="FaciFolio-A5-favicon.svg" aria-label="タブ用アイコンをSVGで保存"><svg class="ff-ico" aria-hidden="true"><use href="#i-download"/></svg>タブ</a></span></figcaption></figure></div></section>
 <section id="colors" tabindex="-1" aria-labelledby="h-colors"><div class="ff-sect"><h2 id="h-colors"><span class="ff-idx">02</span>カラー</h2><p>色見本を押すと現在の色番号をコピーできます。比率は下記の組み合わせで計算し、通常文字 4.5:1、操作枠 3:1 を下限とします。</p></div>
-<details class="ff-source"><summary>クラス・仕様</summary><code>--ff-teal</code><code>--ff-accent</code><code>--ff-edge</code><code>--ff-line</code><code>--ff-tint</code></details>
+<details class="ff-source"><summary>クラス・仕様</summary><code>--ff-teal</code><code>--ff-accent</code><code>--ff-edge</code><code>--ff-line</code><code>--ff-tint</code><code>.ff-nav</code><code>.ff-nav-item</code><code>.ff-logo-dark</code><code>.ff-logo-light</code></details>
+<div class="ff-surface ff-pad">
+<label for="navTheme"><b>目次の配色を検証</b></label>
+<select class="ff-control" id="navTheme" autocomplete="off">
+  <option value="navy">Navy（標準）</option>
+  <option value="slate">Slate（明色検証用）</option>
+</select>
+<p>目次のロゴと文字、現在の章の線、ポインターを重ねたときの背景、Tab キーで移動したときの輪郭を比較できます。狭い画面では「目次を開く」を押してください。選んだ配色は保存しません。</p>
+<details><summary>ナビの役割別トークンと現在値</summary><dl id="navTokens"></dl></details>
+</div>
 <div class="ff-notice ff-info"><svg class="ff-ico" aria-hidden="true"><use href="#i-info"/></svg><div><b>リンクには Accent を使用</b><span id="contrastHint"></span> 入力枠は Edge、表の区切りは Line を使います。</div></div><div id="palette"></div><div class="ff-row ff-downloads"><b>見本帳の CSS を保存</b><span id="exports" class="ff-row"></span></div><small>読み込み順：tokens → components → layout。部品には親の <code>.ff-kit</code> と各クラスを指定します。layout は見本帳用です。</small></section>
-<section id="type" tabindex="-1" aria-labelledby="h-type"><div class="ff-sect"><h2 id="h-type"><span class="ff-idx">03</span>文字と余白</h2><p>日本語は端末の BIZ UDPゴシックを優先。管理番号には等幅書体を使い、金額は右揃えにします。</p></div>
+<section id="type" tabindex="-1" aria-labelledby="h-type"><div class="ff-sect"><h2 id="h-type"><span class="ff-idx">03</span>文字と余白</h2><p>日本語は端末の Noto Sans JP、BIZ UDPゴシックの順に優先します。管理番号には等幅書体を使い、金額は右揃えにします。</p></div>
 <details class="ff-source"><summary>クラス・仕様</summary><code>--ff-font</code><code>--ff-mono</code><code>--ff-xs</code><code>--ff-label</code><code>--ff-sm</code><code>--ff-md</code><code>--ff-lg</code><code>--ff-space-1</code><code>--ff-space-2</code><code>--ff-space-3</code><code>--ff-space-4</code><code>--ff-space-5</code><code>--ff-space-6</code><code>--ff-radius</code><code>--ff-panel-radius</code></details>
 <div class="ff-boxrow"><div class="ff-surface ff-pad ff-types"><h3>文字の階層</h3><div><code>20 px</code><b style="font-size:var(--ff-lg)">公園台帳</b></div><div><code>16 px</code><b style="font-size:var(--ff-md)">設備の点検状況</b></div><div><code>14 px</code>次の点検は 4 月 15 日です。</div><div><code>13 px</code><span class="ff-num">P-0012</span><span class="ff-push ff-num">128,640 円</span></div><div><code>12 px</code><small>最終更新：2026年4月1日</small></div></div>
 <div class="ff-surface ff-pad ff-measures"><h3>余白の基準</h3><div><code>4 px</code><i style="width:var(--ff-space-1)"></i><span>ラベルと補足</span></div><div><code>8 px</code><i style="width:var(--ff-space-2)"></i><span>アイコンと文字</span></div><div><code>12 px</code><i style="width:var(--ff-space-3)"></i><span>入力欄の間隔</span></div><div><code>16 px</code><i style="width:var(--ff-space-4)"></i><span>関連する項目</span></div><div><code>20 px</code><i style="width:var(--ff-space-5)"></i><span>区切り線の前後</span></div><div><code>24 px</code><i style="width:var(--ff-space-6)"></i><span>パネルの内側</span></div><p class="ff-caption" style="margin-top:10px">基本単位は 4 px。角丸はボタン 6 px、パネル 10 px。</p></div></div></section>
@@ -731,12 +806,25 @@ function notice(message){clearTimeout(timer);$('#toast').textContent=message;tim
 const groups=[
  ["ブランド", [["ink", "見出し・本文・濃色面", "paper"], ["teal", "主要ボタンの背景", "paper"], ["mint", "濃色面のロゴ・強調", "ink"]]],
  ["面と境界", [["paper", "表・入力面", "ink"], ["page", "ページ背景", "ink"], ["mist", "表見出し・補助面", "secondary"], ["sky", "ログインの空", "accent"], ["tint", "選択面・表紙", "accent"], ["line", "装飾罫線のみ", "paper"], ["edge", "操作できる枠", "paper"]]],
- ["文字・リンク", [["secondary", "ラベル・未選択ナビ", "mist"], ["muted", "補足・入力例", "mist"], ["accent", "リンク・選択文字・フォーカス", "tint"]]],
+ ["文字・リンク", [["secondary", "ラベル・補助文字", "mist"], ["muted", "補足・入力例", "mist"], ["accent", "リンク・選択文字・フォーカス", "tint"]]],
  ["光熱費のグラフ", [["power-usage", "電気使用量（kWh）", "mist"], ["power-cost", "電気料金（円）", "mist"], ["water-usage", "水道使用量（m³）", "mist"], ["water-cost", "水道料金（円）", "mist"]]],
  ["状態の文字と背景", [["green", "完了・供用中", "success-bg"], ["success-bg", "完了の背景", "green"], ["amber", "注意・未保存", "warning-bg"], ["warning-bg", "注意の背景", "amber"], ["red", "要修繕・エラー", "danger-bg"], ["danger-bg", "エラーの背景", "red"], ["blue", "案内", "info-bg"], ["info-bg", "案内の背景", "blue"], ["neutral", "未点検・対象外", "neutral-bg"], ["neutral-bg", "対象外の背景", "neutral"]]]
 ];
 const tokens=getComputedStyle(document.documentElement);
 const hex=k=>tokens.getPropertyValue('--ff-'+k).trim();
+const navRoles={bg:'背景',text:'通常文字',strong:'強調文字',muted:'補足文字',border:'境界',hover:'ホバー面',active:'現在の章',bar:'選択線',focus:'フォーカスの輪郭',halo:'輪郭の下地',switch:'領域切替の面',selected:'現在の領域', 'logo-dark':'濃色面用ロゴ', 'logo-light':'明色面用ロゴ'};
+function setNavTheme(theme){
+ if(theme==='slate')document.documentElement.dataset.theme=theme;
+ else delete document.documentElement.dataset.theme;
+ $('#navTheme').value=theme;
+ $('#navTokens').innerHTML=Object.entries(navRoles).map(([role,label])=>{
+   const key='nav-'+role;
+   return `<dt>${label} <code>--ff-${key}</code></dt><dd><code>${text(hex(key))}</code></dd>`;
+ }).join('');
+}
+$('#navTheme').onchange=event=>setNavTheme(event.target.value);
+document.addEventListener('ff-reset',()=>setNavTheme('navy'));
+setNavTheme('navy');
 function luminance(key){
  const channels=hex(key).slice(1).match(/../g).map(h=>parseInt(h,16)/255).map(f=>f<=.04045?f/12.92:((f+.055)/1.055)**2.4);
  return channels.reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0);
@@ -758,7 +846,7 @@ function foldMenu(collapsed){
 }
 $('#fold').onclick=()=>foldMenu(!document.body.classList.contains('ff-folded'));
 
-const links=$$('.ff-nav a'),sections=links.map(a=>$(a.hash));
+const links=$$('.ff-chapters a'),sections=links.map(a=>$(a.hash));
 function markSection(){
   const bar=$('.ff-toolbar').getBoundingClientRect().bottom+50;
   let selected=0;
@@ -766,7 +854,7 @@ function markSection(){
   if(scrollY+innerHeight>=document.documentElement.scrollHeight-2)selected=links.length-1;
   if(links[selected].hasAttribute('aria-current')) return;
   links.forEach(a=>a.removeAttribute('aria-current'));links[selected].setAttribute('aria-current','location');$('#here').textContent=links[selected].textContent;
-  const link=links[selected],nav=$('.ff-nav');if(link.offsetParent&&nav.scrollHeight>nav.clientHeight){const r=link.getBoundingClientRect(),nr=nav.getBoundingClientRect();if(r.bottom>nr.bottom||r.top<nr.top)nav.scrollTop+=(r.top-nr.top)-18}
+  const link=links[selected],nav=$('.ff-chapters');if(link.offsetParent&&nav.scrollHeight>nav.clientHeight){const r=link.getBoundingClientRect(),nr=nav.getBoundingClientRect();if(r.bottom>nr.bottom||r.top<nr.top)nav.scrollTop+=(r.top-nr.top)-18}
 }
 const narrow=matchMedia('(max-width:980px)');
 function setNav(open){document.body.classList.toggle('ff-navopen',open);$('.ff-stage').inert=open;$('#menu').setAttribute('aria-expanded',String(open));if(open)$('#hideNav').focus();else if(narrow.matches)$('#menu').focus()}

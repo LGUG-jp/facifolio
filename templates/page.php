@@ -100,6 +100,10 @@ function renderPage(string $page, array $v): void
   $grantPage = in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'repair-grants', 'attachment-settings'], true);
   $ledgerForm = in_array($page, ['new', 'edit'], true)
     || ($page === 'fields' && $v['fields']['entity'] === 'facility');
+  if ($ledger) {
+    $selected = $v['selected'];
+    $baseUrl = '/?page=' . $listPage . '&department_id=' . $v['departmentId'];
+  }
   if ($ledger && $v['canCreate']) {
     $newLink = '/?' . http_build_query([
       'page' => $newPage, 'department_id' => $v['departmentId'], 'back_department' => $v['departmentId'],
@@ -167,67 +171,36 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'attachments'): ?><link rel="stylesheet" href="/assets/attachments.css"><?php endif ?>
   <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv', 'utility', 'attachments'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
-<body class="ff-app<?= $page === 'login' ? ' sign-in' : '' ?>">
+<body class="ff-app<?= $ledger ? ' ledger-shell' : ($page === 'login' ? ' sign-in' : '') ?>">
   <a class="skip" href="#main">本文へ移動</a>
-  <header<?= $hasAccount ? ' class="app-bar"' : '' ?>>
-    <?php if ($ledger): ?>
-      <button type="button" class="secondary" id="menu-toggle" aria-label="メニュー" aria-controls="ledger-menu" hidden>
-        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-menu"/></svg>
-      </button>
-    <?php endif ?>
-    <picture class="brand">
-      <?php if ($hasAccount): ?><source media="(max-width: 44rem)" srcset="/assets/brand/FaciFolio-A5-favicon.svg" width="32" height="32"><?php endif ?>
-      <img src="/assets/brand/FaciFolio-A5-<?= $page === 'login' ? 'light' : 'dark' ?>.svg" width="267" height="60" alt="FaciFolio">
-    </picture>
-    <?php if ($page === 'login'): ?>
-      <span class="brand-caption">公園・施設管理システム</span>
-    <?php endif ?>
-    <?php if ($v['municipality'] !== ''): ?>
-      <span class="municipality"><?= html($v['municipality']) ?></span>
-    <?php endif ?>
-    <?php if ($ledger): ?>
-      <?php $otherDomains = array_diff_key($v['domains'], [$domain => true]); ?>
-      <?php $canSwitch = $otherDomains || count($v['departments']) > 1; ?>
-      <?php if ($canSwitch): ?><button type="button" class="secondary bar-trigger" id="scope-toggle" popovertarget="scope-options"><?php endif ?>
-      <span class="current-scope">
-        <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-<?= html($domain) ?>"/></svg>
-        <span class="bar-label"><?= html($v['department']) ?></span>
-        <span class="domain-name"><?= html($labelDomain) ?></span>
-      </span>
-      <?php if ($canSwitch): ?>
-        </button>
-        <div id="scope-options" class="ff-guide bar-panel" popover>
-          <small>現在の所管・領域</small>
-          <strong><?= html($v['department']) ?> ／ <?= html($labelDomain) ?>管理</strong>
-          <?php if (count($v['departments']) > 1): ?>
-            <h2>部署を切り替え</h2>
-            <?php foreach ($v['departments'] as $id => $name): ?>
-              <?php if ($id !== $v['departmentId']): ?>
-                <a href="/?page=<?= html($listPage) ?>&amp;department_id=<?= html($id) ?>"><?= html($name) ?></a>
-              <?php endif ?>
-            <?php endforeach ?>
-          <?php endif ?>
-          <?php foreach ($otherDomains as $other => $url): ?>
-            <h2>領域を切り替え</h2>
-            <a href="/?page=<?= html($url) ?>">
-              <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-<?= html($other) ?>"/></svg>
-              <?= html(DOMAIN_NAMES[$other]) ?>管理に切り替え
-            </a>
-          <?php endforeach ?>
+  <?php if ($ledger): ?>
+    <dialog id="menu-drawer" aria-label="業務メニュー"></dialog>
+    <header id="ledger-sidebar" class="ff-nav">
+      <?php require __DIR__ . '/ledger-menu.php' ?>
+      <?php if ($management): ?>
+        <button type="button" class="secondary ff-nav-item bar-trigger" id="settings-toggle" popovertarget="settings-options">管理設定</button>
+        <div id="settings-options" class="ff-guide bar-panel" popover>
+          <?php managementLinks($v) ?>
         </div>
       <?php endif ?>
-    <?php endif ?>
-    <?php if ($ledger && $management): ?>
-      <button type="button" class="secondary bar-trigger" id="settings-toggle" popovertarget="settings-options">管理設定</button>
-      <div id="settings-options" class="ff-guide bar-panel" popover>
-        <?php managementLinks($v) ?>
-      </div>
-    <?php endif ?>
+  <?php else: ?>
+    <header<?= $hasAccount ? ' class="app-bar"' : '' ?>>
+      <picture class="brand">
+        <?php if ($hasAccount): ?><source media="(max-width: 44rem)" srcset="/assets/brand/FaciFolio-A5-favicon.svg" width="32" height="32"><?php endif ?>
+        <img src="/assets/brand/FaciFolio-A5-<?= $page === 'login' ? 'light' : 'dark' ?>.svg" width="267" height="60" alt="FaciFolio">
+      </picture>
+      <?php if ($page === 'login'): ?>
+        <span class="brand-caption">公園・施設管理システム</span>
+      <?php endif ?>
+      <?php if ($v['municipality'] !== ''): ?>
+        <span class="municipality"><?= html($v['municipality']) ?></span>
+      <?php endif ?>
+  <?php endif ?>
     <?php if ($hasAccount): ?>
-      <button type="button" class="secondary bar-trigger" id="account-toggle" popovertarget="account-options"
+      <button type="button" class="secondary bar-trigger<?= $ledger ? ' ff-nav-item' : '' ?>" id="account-toggle" popovertarget="account-options"
         aria-label="アカウント：<?= html($v['user']['login']) ?>">
         <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-account"/></svg>
-        <span class="bar-label"><?= html($v['user']['login']) ?></span>
+        <span class="bar-label"><?= html($v['user']['login']) ?><?php if ($ledger): ?><small><?= html($v['municipality']) ?></small><?php endif ?></span>
       </button>
       <form id="account-options" class="account ff-guide bar-panel" popover action="/?page=logout" method="post">
         <?php csrfInput() ?>
@@ -263,7 +236,7 @@ function renderPage(string $page, array $v): void
       </ol>
     <?php endif ?>
     <div class="heading">
-      <h1><?= html($title) ?></h1>
+      <h1><?= html($title) ?><?php if ($ledger): ?><span class="ledger-department"><?= html($v['department']) ?></span><?php endif ?></h1>
       <?php if (isset($steps[$page])): ?><span class="info">導入担当者・未確定</span><?php endif ?>
       <?php if ($page === 'master-settings' && !empty($v['equipmentSettings'])): ?>
         <a class="button secondary" href="/?page=equipment-settings">設備種別・移設・原資料確認の設定</a>

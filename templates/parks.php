@@ -1,12 +1,7 @@
 <?php
 declare(strict_types=1);
 
-$selected = $v['selected'];
-$scope = ['department_id' => $v['departmentId'], 'id' => $selected['id'] ?? null, 'q' => $error ? '' : $v['q']] + $v['backFilters'];
-$domainScope = ledgerSuffix(['domain' => $domain] + $scope);
-$canReport = !empty($v['reportAvailable']) && !$error;
 $inResults = false;
-$baseUrl = '/?page=' . $listPage . '&department_id=' . $v['departmentId'];
 $filters = $v['filters'];
 $listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']))
   . ledgerSuffix($filters);
@@ -44,68 +39,10 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     <?php endforeach ?>
   </details>
 <?php endif ?>
-<dialog id="menu-drawer" aria-label="業務メニュー">
-  <button type="button" class="secondary">閉じる</button>
-</dialog>
 <div class="panes">
-  <nav id="ledger-menu" aria-label="<?= html($labelDomain) ?>台帳の操作">
-    <h2>所管全体</h2>
-    <details name="business" data-section="ledger" open>
-      <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-ledger"/></svg>台帳</summary>
-      <a href="<?= html($baseUrl) ?>" aria-current="page"><?= html($labelDomain) ?>台帳</a>
-      <?php if ($v['canCreate']): ?><a data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a><?php endif ?>
-      <a href="/?page=history<?= html($domainScope) ?>">年度別登録履歴</a>
-      <?php if ($selected): ?><a href="#detail">選択中の<?= html($labelDomain) ?>へ</a><?php endif ?>
-    </details>
-    <?php if (!empty($v['inspectionRole']) || !empty($v['workRole'])): ?>
-      <details name="business" data-section="work">
-        <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-inspection"/></svg>点検・作業</summary>
-        <?php if (!empty($v['inspectionRole'])): ?>
-          <a data-register href="/?page=inspection-coverage<?= html(ledgerSuffix($scope)) ?>">所管の点検率と未点検一覧</a>
-        <?php endif ?>
-        <?php if (!empty($v['workRole'])): ?>
-          <a data-register href="/?page=work-summary<?= html(ledgerSuffix($scope)) ?>">所管の作業日誌集計</a>
-        <?php endif ?>
-      </details>
-    <?php endif ?>
-    <?php if (!empty($v['repairRole']) || !empty($v['repairAvailable'])): ?>
-      <details name="business" data-section="repair">
-        <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-repair"/></svg>修繕</summary>
-        <?php if (!empty($v['repairRole'])): ?>
-          <a data-register href="/?page=repairs&amp;recent=summary<?= html($domainScope) ?>">最近の修繕</a>
-        <?php endif ?>
-        <?php if (!empty($v['repairAvailable'])): ?>
-          <a data-register href="/?page=repairs<?= html($domainScope) ?>">修繕履歴を横断検索</a>
-        <?php endif ?>
-      </details>
-    <?php endif ?>
-    <?php if (!empty($v['utilityAvailable'])): ?>
-      <details name="business" data-section="utility">
-        <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-utility"/></svg>光熱費</summary>
-        <?php if (!empty($v['utilityBatch'])): ?>
-          <a data-register href="/?page=utility-batch<?= html($domainScope) ?>">月次一括入力</a>
-        <?php endif ?>
-        <a data-register href="/?page=utility-summary<?= html($domainScope) ?>">年度集計・前年同月比較</a>
-      </details>
-    <?php endif ?>
-    <?php if ($canReport || !empty($v['importAvailable']) || $v['csvAvailable']): ?>
-      <details name="business" data-section="csv">
-        <summary><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-csv"/></svg>CSV入出力</summary>
-        <?php if ($canReport): ?>
-          <a data-register href="/?page=<?= $domain ?>-report<?= html(ledgerSuffix($scope)) ?>">帳票用CSVを出力</a>
-        <?php endif ?>
-        <?php if (!empty($v['importAvailable'])): ?>
-          <a data-register href="/?page=<?= $domain ?>-csv&amp;create=1<?= html(ledgerSuffix([
-            'layout' => $v['importLayout'] ?: null,
-          ] + $scope)) ?>"><?= html($labelDomain) ?>をCSVで新規登録</a>
-        <?php endif ?>
-        <?php if ($v['csvAvailable']): ?>
-          <a data-register href="/?page=park-csv<?= html(ledgerSuffix($scope)) ?>">追加項目をCSVで更新</a>
-        <?php endif ?>
-      </details>
-    <?php endif ?>
-    <p>個別の操作は、一覧で<?= html($labelDomain) ?>を選んでから詳細で行います。</p>
-  </nav>
+  <button type="button" class="secondary" id="menu-toggle" aria-label="メニューを開く" title="メニューを開く" aria-controls="ledger-sidebar" hidden>
+    <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-menu"/></svg>
+  </button>
   <details class="results" id="ledger-list" open>
     <summary id="results">
       <span><?= html($labelDomain) ?>一覧<?php if (!$error): ?>（<?= count($v['parks']) ?>件）<?php endif ?></span>

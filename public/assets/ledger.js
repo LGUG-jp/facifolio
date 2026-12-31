@@ -1,8 +1,9 @@
 // 詳細への移動・往復に開閉状態と一覧位置を引き継ぐ。部署切替や再検索には渡さない。
 const nav = document.querySelector('#ledger-menu')
-const panes = document.querySelector('.panes')
+const sidebar = document.querySelector('#ledger-sidebar')
 const drawer = document.querySelector('#menu-drawer')
 const menuButton = document.querySelector('#menu-toggle')
+const closeMenu = document.querySelector('#menu-close')
 const compact = matchMedia('(max-width: 68rem)')
 const results = document.querySelector('.results')
 const list = results.querySelector('.result-list')
@@ -12,33 +13,35 @@ const layout = params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)(
 // 収納式ではリンクから戻っても本文を覆わない。広い画面の開閉は別に保持する。
 let expanded = !layout || layout[1] === '1'
 function syncMenu() {
-  nav.hidden = !compact.matches && !expanded
-  const open = compact.matches ? drawer.open : expanded
-  menuButton.setAttribute('aria-expanded', String(open))
-  menuButton.title = open ? 'メニューを閉じる' : 'メニューを開く'
-  menuButton.setAttribute('aria-label', menuButton.title)
+  const docked = !compact.matches && expanded
+  sidebar.hidden = !compact.matches && !expanded
+  menuButton.hidden = docked
+  menuButton.setAttribute('aria-expanded', String(docked || drawer.open))
 }
 function placeMenu() {
-  if (compact.matches) {
-    if (nav.contains(document.activeElement)) menuButton.focus()
-    drawer.append(nav)
-  } else if (drawer.contains(nav)) {
-    drawer.close()
-    panes.prepend(nav)
-  }
+  const moveFocus = sidebar.contains(document.activeElement) || document.activeElement === menuButton
+  if (drawer.open) drawer.close()
+  if (compact.matches) drawer.append(sidebar)
+  else drawer.after(sidebar)
   syncMenu()
+  if (moveFocus) (menuButton.hidden ? closeMenu : menuButton).focus()
 }
-menuButton.hidden = false
+closeMenu.hidden = false
 menuButton.addEventListener('click', () => {
   if (compact.matches) drawer.showModal()
-  else expanded = !expanded
+  else expanded = true
   syncMenu()
-  if (!compact.matches && expanded) nav.querySelector('summary').focus()
+  closeMenu.focus()
 })
-drawer.querySelector('button').addEventListener('click', () => drawer.close())
+closeMenu.addEventListener('click', () => {
+  if (drawer.open) drawer.close()
+  else expanded = false
+  syncMenu()
+  menuButton.focus()
+})
 drawer.addEventListener('close', syncMenu)
-nav.addEventListener('click', event => {
-  if (drawer.open && event.target.closest('a')) drawer.close()
+drawer.addEventListener('click', event => {
+  if (event.target.closest('a')) drawer.close()
 })
 compact.addEventListener('change', placeMenu)
 placeMenu()
@@ -199,6 +202,8 @@ const summary = document.querySelector('#results')
 function syncList() {
   showList.hidden = results.open
   results.hidden = !results.open
+  if (results.open) results.before(menuButton)
+  else document.querySelector('.detail-bar').prepend(menuButton)
 }
 syncList()
 results.addEventListener('toggle', () => {
