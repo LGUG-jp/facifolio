@@ -80,7 +80,7 @@ $fields = static function (string $action, ?array $row = null) use ($state): voi
         <button aria-haspopup="dialog" disabled>添付 ID <?= html($id) ?> の復元を確認</button>
       </form>
     <?php else: ?>
-      <a href="<?= html($file . '&file=original') ?>" aria-label="添付 ID <?= html($id) ?> の原本をダウンロード">原本をダウンロード</a>
+      <a href="<?= html($file . '&file=original') ?>" download aria-label="添付 ID <?= html($id) ?> の原本をダウンロード">原本をダウンロード</a>
       <?php if ($state['write']): ?>
         <details>
           <summary aria-label="添付 ID <?= html($id) ?> を差し替える">差し替える</summary>

@@ -82,7 +82,7 @@ function setupEntryReturn() {
 setupEntryReturn()
 document.addEventListener('facifolio:form', setupEntryReturn)
 
-// 確認や保存のための送信は妨げず、新たに追加した画面移動で入力を失わないようにする。
+// ヘッダーと本文で同じ離脱確認を使う。確認・保存のためのフォーム送信は対象外。
 if (document.querySelector('[data-guard-navigation]')) {
   const retained = () => Boolean(document.querySelector('main[data-unsaved-input]'))
   let dirty = retained()
@@ -92,9 +92,14 @@ if (document.querySelector('[data-guard-navigation]')) {
   })
   document.addEventListener('click', async event => {
     if (!dirty || event.defaultPrevented) return
-    const link = event.target.closest('header a, .page-location a, [data-entry-return]')
+    const link = event.target.closest('header a, main a, [data-entry-return]')
     if (!link || link.dataset.entryReturn === 'main .discard > summary') return
-    if (link.matches('a') && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return
+    if (link.matches('a')) {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+      if (link.matches(':not([href]), [download]') || (link.target && link.target !== '_self')) return
+      if (link.href.includes('#') && link.origin === location.origin
+        && link.pathname === location.pathname && link.search === location.search) return
+    }
     event.preventDefault()
     const destination = link.href || document.querySelector(link.dataset.entryReturn).href
     if (await confirmAction('入力内容の破棄', '未保存の入力を破棄して移動しますか？', '破棄して移動')) {

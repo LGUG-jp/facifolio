@@ -219,12 +219,15 @@ document.addEventListener('submit', async event => {
       if (alreadyRecorded || (page === 'utility' && failure.reason === 'DELETED_CONFLICT')) button.disabled = true
       if (alreadyRecorded || response.status === 409 || response.status >= 500) {
         const reload = document.createElement('a')
-        reload.href = location.href
+        // 添付はフラグメント移動ではなく、共通の離脱確認を経て同じ一覧を再取得する。
+        reload.href = attachment ? location.pathname + location.search : location.href
         reload.textContent = '入力を破棄して最新値を再読込'
-        reload.onclick = event => {
-          event.preventDefault()
-          if (form === billing) form.dataset.discard = 'true'
-          location.reload()
+        if (!attachment) {
+          reload.onclick = event => {
+            event.preventDefault()
+            if (form === billing) form.dataset.discard = 'true'
+            location.reload()
+          }
         }
         alert.append(' ', reload)
       }
