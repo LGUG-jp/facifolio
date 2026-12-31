@@ -176,7 +176,16 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
           <col class="target"><col class="kind"><col class="previous"><col class="minutes"><col class="result">
           <col span="2"><col class="duplicate"><col class="snapshot">
         </colgroup>
-        <thead><tr><th scope="col">実施した対象</th><th scope="col">種別</th><th scope="col">前回結果</th><th scope="col">分</th><th scope="col">今回の結果<span class="required">必須</span></th><th scope="col">指摘</th><th scope="col">対応</th><th scope="col">複製</th><th scope="col">当時の所管<?= $equipmentEnabled ? '・種別' : '' ?></th></tr></thead>
+        <thead>
+          <tr class="print-context">
+            <th colspan="9">
+              <?= html($park['name']) ?>（台帳ID <?= html($park['id']) ?> ／ <?= html($park['department']) ?>）
+              ／ 管理番号：<?= ($park['management_no'] ?? '') !== '' ? html($park['management_no']) : '未登録' ?>
+              ／ 点検日：<span id="print-inspected-on"></span>
+            </th>
+          </tr>
+          <tr><th scope="col">実施した対象</th><th scope="col">種別</th><th scope="col">前回結果</th><th scope="col">分</th><th scope="col">今回の結果<span class="required">必須</span></th><th scope="col">指摘</th><th scope="col">対応</th><th scope="col">複製</th><th scope="col">当時の所管<?= $equipmentEnabled ? '・種別' : '' ?></th></tr>
+        </thead>
         <tbody>
           <?php foreach ($catalog['targets'] as $id => $target):
             if ($target['status'] !== 'active') continue;

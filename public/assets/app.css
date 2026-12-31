@@ -1012,6 +1012,9 @@ summary:hover { background: var(--ff-tint); }
 .inspection-table table { width: 100%; border-collapse: collapse; font-size: var(--ff-label); font-variant-numeric: tabular-nums; }
 .inspection-table tr { height: var(--ff-row); }
 .inspection-table thead { color: var(--ff-secondary); }
+@media not print {
+  .inspection-table .print-context { display: none; }
+}
 .inspection-table :is(th, td) { text-align: left; border-bottom: var(--line); padding: var(--ff-space-1); }
 .inspection-table thead, .inspection-table tbody tr:nth-child(even) { background: var(--ff-mist); }
 .inspection-table tr:has(:checked[type=checkbox]) { background: var(--ff-tint); }
