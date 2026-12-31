@@ -65,7 +65,18 @@ function ledgerFilters(array $input, string $prefix = ''): array
   $filters = [];
   foreach (LEDGER_CLASSES as $key => $_) {
     $id = $input[$prefix . $key] ?? '';
-    if ($id !== '') $filters[$key] = positiveId($id);
+    if ($id === '') continue;
+    // 点区切りは URL エンコードしても 1 バイト。単一 ID の旧リンクも同じ条件で扱う。
+    if ($key === 'area' && str_contains($id, '.')) {
+      $areas = [];
+      foreach (explode('.', $id) as $value) {
+        $area = positiveId($value);
+        $areas[$area] = $area;
+      }
+      $filters[$key] = count($areas) === 1 ? reset($areas) : implode('.', $areas);
+    } else {
+      $filters[$key] = positiveId($id);
+    }
   }
   foreach (ledgerFilterChoices() as $key => $choices) {
     $value = $input[$prefix . $key] ?? '';
@@ -109,6 +120,49 @@ function parkLedgerReturn(array $input, int $department, string $domain = 'park'
   ];
 }
 
+const LEDGER_SEARCH_MATCH = 'instr(f.search_name, :q) OR instr(f.search_reading, :q)
+  OR instr(f.search_alias, :q) OR instr(f.search_management_no, :q)';
+
+function searchLedgers(PDO $db, int $user, string $q): array
+{
+  $q = mb_trim(searchName($q));
+  $empty = ['parks' => [], 'count' => 0];
+  if ($q === '') return $empty;
+
+  // 領域ごとに閲覧可能な所管を限定してから、総件数と表示対象を決める。
+  $scope = [];
+  $params = ['q' => $q];
+  foreach (LEDGERS as $domain => $_) {
+    $slots = [];
+    foreach (domainAccess($db, $user, $domain) as $unit => $row) {
+      $key = $domain . $unit;
+      $slots[] = ":$key";
+      $params[$key] = $unit;
+    }
+    if ($slots) $scope[] = "(f.domain = '$domain' AND f.department_id IN (" . implode(',', $slots) . '))';
+  }
+  if (!$scope) return $empty;
+
+  // 所在地には正規化済みの検索列がないため、横断検索時だけ同じ変換を適用する。
+  $db->createFunction('ledger_search_name', 'searchName', 1);
+  $query = $db->prepare("SELECT f.id, f.domain, f.department_id, d.name AS department, f.name,
+      f.management_no, f.address, f.status, c.type_name AS type_master_id_name, c.area_name AS area_master_id_name,
+      count(*) OVER () AS total
+    FROM facilities f JOIN departments d ON d.id = f.department_id
+    LEFT JOIN park_classification c ON c.id = f.id
+    WHERE (" . implode(' OR ', $scope) . ') AND (' . LEDGER_SEARCH_MATCH . " OR instr(ledger_search_name(f.address), :q))
+    ORDER BY f.search_name, f.domain != 'park', f.id LIMIT 30");
+  $query->execute($params);
+  $parks = [];
+  $count = 0;
+  foreach ($query as $row) {
+    $count = $row['total'];
+    unset($row['total']);
+    $parks[] = $row;
+  }
+  return ['parks' => $parks, 'count' => $count];
+}
+
 // 一覧と入力中の候補は同じ認可・検索条件を使う。個人設定を起点に権限を広げない。
 function listParks(PDO $db, int $user, string $domain, int $department, string $q, array $filters, array $options): array
 {
@@ -116,9 +170,14 @@ function listParks(PDO $db, int $user, string $domain, int $department, string $
   $params = ['domain' => $domain, 'department' => $department];
   foreach (LEDGER_CLASSES as $key => $column) {
     if (!isset($filters[$key])) continue;
-    if (!isset($options[$key][$filters[$key]])) return [];
-    $where[] = "f.$column = :$key";
-    $params[$key] = $filters[$key];
+    $ids = $key === 'area' ? explode('.', (string) $filters[$key]) : [$filters[$key]];
+    $slots = [];
+    foreach ($ids as $index => $id) {
+      if (!isset($options[$key][$id])) return [];
+      $slots[] = ":$key$index";
+      $params[$key . $index] = $id;
+    }
+    $where[] = "f.$column IN (" . implode(',', $slots) . ')';
   }
   if (isset($filters['daily'])) $where[] = 'f.daily = 1';
   if (isset($filters['status'])) {
@@ -126,7 +185,7 @@ function listParks(PDO $db, int $user, string $domain, int $department, string $
     $params['status'] = $filters['status'];
   }
   if ($q !== '') {
-    $where[] = '(instr(f.search_name, :q) OR instr(f.search_reading, :q) OR instr(f.search_alias, :q) OR instr(f.search_management_no, :q))';
+    $where[] = '(' . LEDGER_SEARCH_MATCH . ')';
     $params['q'] = searchName($q);
   }
   $join = '';

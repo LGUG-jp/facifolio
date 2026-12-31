@@ -30,6 +30,15 @@ try {
     INSERT INTO master_items(domain,template_key,category,name) VALUES
       ('park','park.first','facility_type','街区公園'),('park','park.second','facility_type','児童公園');
     UPDATE facilities SET type_master_id=1 WHERE id=101;
+    INSERT INTO template_applications VALUES ('common',1,'2026-01-01','setup',3,'fixture');
+    INSERT INTO master_items(id,domain,template_key,category,name) VALUES
+      (3,'common','common.east','area','東部'),(4,'common','common.north','area','北部'),
+      (5,'common','common.west','area','西部');
+    UPDATE facilities SET area_master_id=3 WHERE id=206;
+    INSERT INTO facilities(id,domain,department_id,name,search_name,area_master_id,management_no,created_by,created_at) VALUES
+      (401,'park',1,'みどり公園','ミドリ公園',3,'E01',2,'2025-04-01'),
+      (402,'park',1,'みどり公園','ミドリ公園',4,'N01',2,'2025-04-01'),
+      (403,'park',1,'みどり公園','ミドリ公園',5,'W01',2,'2025-04-01');
     INSERT INTO custom_field_definitions(id,template_key,target_entity,label,data_type,value_state_mode) VALUES
       (23,'bench','facility','ベンチ数','integer','extended'),
       (31,'sign','facility','旧案内板','text','extended'),
@@ -54,6 +63,50 @@ try {
     order_field_31: '2', heading_field_31: '@案内', order_management_no: '1', heading_management_no: '番号',
     order_field_23: '3', heading_field_23: '台数', revision: '', action: 'export' }
   const post = (patch = {}) => request('park-report', { ...input, ...patch })
+  const search = 'parks&department_id=1&q=ミドリ&area='
+  const candidates = async area => {
+    const response = await request(search + area + '&suggest=1')
+    assert.equal(response.status, 200)
+    return JSON.parse(response.body).parks.map(row => Number(row.id)).sort()
+  }
+  const regionExport = back_area => post({ q: 'ミドリ', back_area })
+  check((await candidates('4')).join() === '402' && (await regionExport('4')).body === "番号,'@案内,台数\r\nN01,,\r\n",
+    '単一地域の旧URLと帳票条件は北部だけ')
+  const regions = (await request(search + '3.4')).body
+  check(/一覧（2\s*件）/.test(regions) && regions.includes('E01') && regions.includes('N01') && !regions.includes('W01')
+    && (await candidates('3.4')).join() === '401,402', '一覧と候補は東部・北部のいずれかでミドリに一致する公園だけ')
+  function link(body, expected) {
+    for (const [, href] of body.matchAll(/href="\/\?([^"#]+)/g)) {
+      const params = new URLSearchParams(href.replaceAll('&amp;', '&'))
+      if (Object.entries(expected).every(([key, value]) => params.get(key) === value)) return params.toString().slice('page='.length)
+    }
+    throw Error(`リンクがありません: ${JSON.stringify(expected)}`)
+  }
+  const back = { department_id: '1', q: 'ミドリ', back_area: '3.4' }
+  const report = await request(link(regions, { page: 'park-report', ...back }))
+  const origin = { page: 'parks', department_id: '1', q: 'ミドリ', area: '3.4' }
+  check(report.body.includes('name="back_area" value="3.4"') && report.body.includes('すべて（2件）')
+    && (await request(link(report.body, origin))).body.includes('N01'), '帳票フォームと台帳への復帰で両地域を保持')
+  const history = await request('history&domain=park&id=401&' + new URLSearchParams(back))
+  check(history.status === 200 && link(history.body, { ...origin, id: '401' }), '登録履歴から両地域と公園の選択を保持して復帰')
+  check((await regionExport('3.4')).body === "番号,'@案内,台数\r\nE01,,\r\nN01,,\r\n", '帳票も同じ2件だけを出力')
+  for (const [change, restore] of [
+    ['UPDATE master_items SET active=0 WHERE id=4', 'UPDATE master_items SET active=1 WHERE id=4'],
+    ['INSERT INTO master_hidden VALUES (4,1)', 'DELETE FROM master_hidden WHERE master_id=4'],
+  ]) {
+    sql(change)
+    const unavailable = await request(search + '3.4')
+    check(unavailable.body.includes('利用できない条件') && !unavailable.body.includes('E01')
+      && (await candidates('3.4')).length === 0 && (await regionExport('3.4')).status === 422,
+    '北部が無効・非表示なら東部だけに置き換えず一覧・候補・出力を空にする')
+    sql(restore)
+  }
+  check((await candidates('3.999')).length === 0 && (await regionExport('3.999')).status === 422, '存在しない地域の混在も対象なし')
+  for (const area of ['3.0', '3..4', '3.4x']) {
+    for (const response of [await request(search + area), await request(search + area + '&suggest=1'), await regionExport(area)]) {
+      check(response.status >= 400 && response.status < 500, `不正な地域指定を拒否 ${area}`)
+    }
+  }
   const saved = await post({ action: 'save', scope: 'selected', row_101: '1' })
   const savedPage = saved.location.slice('/?page='.length)
   const resumed = (await request(savedPage)).body

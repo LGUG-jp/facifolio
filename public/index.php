@@ -204,7 +204,25 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   // 利用時刻の更新後、認証・権限・一覧・詳細を同じ読取時点で判定する。
   $db->beginTransaction();
   try {
-    return ledger($db, $page, false, currentUser($db), $view);
+    $user = currentUser($db);
+    return ledger($db, $page, false, $user, $view);
+  } catch (HttpError $error) {
+    // 横断候補の再照合後、詳細の取得までに移動先が失効した場合も一覧条件を失わない。
+    if ($error->status !== 404 || $page !== 'parks' || !isset($_GET['from_domain'], $_GET['id'])) throw $error;
+    $from = $_GET['from_domain'];
+    $unit = positiveId($_GET['from_department_id'] ?? '');
+    if (!isset(LEDGERS[$from]) || !isset(domainAccess($db, $user['id'], $from)[$unit])) throw $error;
+    $back = ['department_id' => $unit, 'jump_failed' => 1] + ledgerFilters($_GET, 'from_');
+    if (isset($_GET['from_q'])) $back['q'] = textField($_GET, 'from_q', '検索語', 100, false);
+    $layout = ledgerLayout(['layout' => $_GET['from_layout'] ?? '']);
+    if ($layout !== '') $back['layout'] = $layout;
+    if (isset($_GET['from_id'])) {
+      $id = positiveId($_GET['from_id']);
+      $visible = $db->prepare('SELECT 1 FROM facilities WHERE department_id=? AND domain=? AND id=?');
+      $visible->execute([$unit, $from, $id]);
+      if ($visible->fetchColumn()) $back['id'] = $id;
+    }
+    redirectTo(LEDGERS[$from] . ledgerSuffix($back) . '#results');
   } finally {
     $db->rollBack();
   }
@@ -240,6 +258,21 @@ function loadAccountScope(PDO $db, array &$view): void
 function ledger(PDO $db, string $page, bool $post, array $user, array &$view): string
 {
   $view['user'] = $user;
+  if ($page === 'ledger-search') {
+    if ($post) throw new HttpError(404, '対象が見つかりません。');
+    if (isset($_GET['q'])) {
+      $q = textField($_GET, 'q', '検索語', 100, false);
+      $view['search'] = searchLedgers($db, $user['id'], $q);
+    } else {
+      $domain = $_GET['domain'] ?? '';
+      $department = positiveId($_GET['department_id'] ?? '');
+      if (!isset(LEDGERS[$domain]) || !isset(domainAccess($db, $user['id'], $domain)[$department])) {
+        throw new HttpError(404, '対象が見つかりません。');
+      }
+      findPark($db, $department, positiveId($_GET['id'] ?? ''), $domain);
+    }
+    return $page;
+  }
   loadAccountScope($db, $view);
   $domain = $view['domain'];
   if ($page === 'inspection-coverage' && !$post) {
@@ -640,6 +673,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   if (!$department && $view['domains']) {
     throw new HttpError(404, '対象が見つかりません。');
   }
+  $view['jumpFailed'] = isset($_GET['jump_failed']);
   $view['filters'] = ledgerFilters($_GET);
   $view['backFilters'] = ledgerBackFilters($view['filters']);
   $view['filterSuffix'] = ledgerSuffix($view['backFilters']);
@@ -730,9 +764,13 @@ try {
   }
   $db = connectDb($config);
   $page = route($db, $_GET['page'] ?? '', $_SERVER['REQUEST_METHOD'] === 'POST', $view);
-  if ($page === 'suggest') {
+  if ($page === 'ledger-search' && !isset($view['search'])) {
+    http_response_code(204);
+    exit;
+  }
+  if ($page === 'suggest' || $page === 'ledger-search') {
     header('Content-Type: application/json; charset=UTF-8');
-    echo json_encode(['parks' => $view['parks']], JSON_THROW_ON_ERROR);
+    echo json_encode($view['search'] ?? ['parks' => $view['parks']], JSON_THROW_ON_ERROR);
     exit;
   }
 } catch (Throwable $failure) {
@@ -755,7 +793,8 @@ try {
   }
   if (($_GET['page'] ?? '') === 'utility-batch') $event .= ':utility.batch:' . $reason;
   securityLog($event, $view['user']['id'] ?? null);
-  if (in_array($_GET['page'] ?? '', ['parks', 'facilities'], true) && ($_GET['suggest'] ?? '') === '1') {
+  if (($_GET['page'] ?? '') === 'ledger-search'
+      || (in_array($_GET['page'] ?? '', ['parks', 'facilities'], true) && ($_GET['suggest'] ?? '') === '1')) {
     header('Content-Type: application/json; charset=UTF-8');
     echo json_encode(['message' => $error->getMessage(), 'reason' => $reason], JSON_THROW_ON_ERROR);
     exit;

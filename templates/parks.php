@@ -3,8 +3,8 @@ declare(strict_types=1);
 
 $inResults = false;
 $filters = $v['filters'];
-$listUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']))
-  . ledgerSuffix($filters);
+$queryUrl = $baseUrl . ($v['q'] === '' ? '' : '&q=' . rawurlencode($v['q']));
+$listUrl = $queryUrl . ledgerSuffix($filters);
 $classifications = [
   'area' => ['area_master_id', '地域'],
   'type' => ['type_master_id', $labelDomain . '種別'],
@@ -12,10 +12,11 @@ $classifications = [
 ];
 $groupOptions = [];
 $choices = [];
+$areas = isset($filters['area']) ? explode('.', (string) $filters['area']) : [];
 foreach ($classifications as $name => [, $label]) {
   $options = $v['options'][$name] ?? [];
-  if (isset($filters[$name]) && !isset($options[$filters[$name]])) {
-    $options[$filters[$name]] = '利用できない条件（選び直してください）';
+  foreach ($name === 'area' ? $areas : (array) ($filters[$name] ?? []) as $id) {
+    if (!isset($options[$id])) $options[$id] = '利用できない条件（ID ' . $id . '・選び直してください）';
   }
   if ($options) $choices[$name] = [$label, $options];
   if ($options || ($filters['group'] ?? '') === $name) $groupOptions[$name] = $label;
@@ -73,6 +74,26 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
   </form>
 </dialog>
 <p id="display-message" role="status"></p>
+<?php if ($v['jumpFailed']): ?>
+  <p class="alert" role="alert">移動先を表示できません。元の条件で一覧を表示しました。</p>
+<?php endif ?>
+<dialog id="ledger-jump" class="ledger-dialog" aria-labelledby="jump-title" aria-describedby="jump-hint">
+  <div class="dialog-bar">
+    <h2 id="jump-title">台帳の横断検索</h2>
+    <button type="button" class="secondary" id="jump-close">閉じる</button>
+  </div>
+  <p id="jump-hint">閲覧できる公園・施設を探します。候補を選んで移動すると、現在の検索語と絞り込みを解除します。</p>
+  <form class="picker" role="search" action="/" method="get">
+    <input type="hidden" name="page" value="ledger-search">
+    <label for="jump-q">名称・よみ・別名・管理番号・所在地（100文字以内）</label>
+    <input id="jump-q" type="search" name="q" role="combobox" autocomplete="off" autofocus
+      aria-autocomplete="list" aria-controls="jump-options" aria-expanded="false">
+    <div class="popup" hidden>
+      <p role="status"></p>
+      <ul id="jump-options" role="listbox" aria-label="移動先の候補"></ul>
+    </div>
+  </form>
+</dialog>
 <dialog id="record-peek" class="ledger-dialog" aria-labelledby="detail-title"></dialog>
 <div class="panes">
   <button type="button" class="secondary" id="menu-toggle" aria-label="メニューを開く" title="メニューを開く" aria-controls="ledger-sidebar" hidden>
@@ -88,7 +109,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <input type="hidden" name="department_id" value="<?= html($v['departmentId']) ?>">
       <label for="q"><?= html($labelDomain) ?>名・よみ・別名・管理番号（100文字以内）</label>
       <div class="picker">
-        <input type="search" name="q" id="q" value="<?= html($v['q']) ?>" autocomplete="off" placeholder="名称・よみ・別名・管理番号"
+        <input type="search" name="q" id="q" value="<?= html($v['q']) ?>" autocomplete="off" placeholder="一覧内を検索"
           role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions"
           <?php if ($error?->field === 'q'): ?>aria-invalid="true" aria-describedby="error-q"<?php endif ?>>
         <div class="popup" hidden>
@@ -96,8 +117,26 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           <ul id="suggestions" role="listbox" aria-label="<?= html($labelDomain) ?>の候補"></ul>
         </div>
       </div>
-      <button class="find">検索</button>
-      <button type="button" class="secondary" id="filter-toggle" popovertarget="ledger-filters" aria-haspopup="dialog"><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-filter"/></svg>絞り込み<?= $filters ? ' ' . count($filters) : '' ?></button>
+      <button class="find" aria-label="検索" title="検索"><span>検索</span></button>
+      <p id="search-limit" class="invalid" role="alert" hidden>検索条件が長すぎます。地域の選択数か検索語を減らしてください。</p>
+      <?php if (isset($choices['area'])): ?>
+        <button type="button" class="secondary" id="area-toggle" popovertarget="area-options" aria-haspopup="dialog" hidden>地域<?= $areas ? ' ' . count($areas) : '' ?></button>
+        <dialog id="area-options" class="ff-guide" popover aria-labelledby="area-title">
+          <h2 id="area-title">地域（複数選択）</h2>
+          <p>選んだ地域のいずれかに一致する対象を表示します。未選択なら全地域です。</p>
+          <div class="area-choices">
+            <?php foreach ($choices['area'][1] as $id => $text): ?>
+              <label class="choice"><input type="checkbox" value="<?= html($id) ?>"<?= in_array((string) $id, $areas, true) ? ' checked' : '' ?>><?= html($text) ?></label>
+            <?php endforeach ?>
+          </div>
+          <div class="actions">
+            <button type="button" class="secondary" id="area-clear">地域のみ解除</button>
+            <button type="button" class="secondary" id="area-cancel">キャンセル</button>
+            <button id="area-done">完了</button>
+          </div>
+        </dialog>
+      <?php endif ?>
+      <button type="button" class="secondary" id="filter-toggle" aria-label="絞り込み" title="絞り込み" popovertarget="ledger-filters" aria-haspopup="dialog"><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-filter"/></svg> <span>絞り込み</span></button>
       <dialog id="ledger-filters" class="ff-guide" popover aria-labelledby="filter-title">
         <h2 id="filter-title">絞り込み</h2>
         <div class="fields">
@@ -105,6 +144,9 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
             <label class="field" for="filter-<?= $name ?>"><?= html($label) ?>
               <select name="<?= $name ?>" id="filter-<?= $name ?>">
                 <option value=""><?= $name === 'group' ? 'グループなし' : 'すべて' ?></option>
+                <?php if ($name === 'area' && count($areas) > 1): ?>
+                  <option value="<?= html($filters['area']) ?>" selected>選択中の<?= count($areas) ?>地域</option>
+                <?php endif ?>
                 <?php foreach ($options as $value => $text): ?>
                   <option value="<?= html($value) ?>"<?= (string) ($filters[$name] ?? '') === (string) $value ? ' selected' : '' ?>><?= html($text) ?></option>
                 <?php endforeach ?>
@@ -125,13 +167,20 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <?php if ($v['q'] !== '' || $filters): ?>
         <div class="filter-chips">
           <?php foreach ($filters as $name => $value):
-            $text = $name === 'daily' ? '日常管理対象のみ' : $choices[$name][0] . '：' . $choices[$name][1][$value];
-            $remaining = array_diff_key($filters, [$name => true]);
-            $url = $baseUrl . ledgerSuffix(($v['q'] === '' ? [] : ['q' => $v['q']]) + $remaining);
-            ?>
-            <a href="<?= html($url) ?>" aria-label="<?= html($text) ?>を解除"><?= html($text) ?><span aria-hidden="true">×</span></a>
+            $other = array_diff_key($filters, [$name => true]);
+            foreach ($name === 'area' ? $areas : [$value] as $id):
+              $text = $name === 'daily' ? '日常管理対象のみ' : $choices[$name][0] . '：' . $choices[$name][1][$id];
+              $remaining = $other;
+              if ($name === 'area' && count($areas) > 1) $remaining['area'] = implode('.', array_diff($areas, [$id]));
+              ?>
+              <a href="<?= html($queryUrl . ledgerSuffix($remaining)) ?>" aria-label="<?= html($text) ?>を解除"><?= html($text) ?><span aria-hidden="true">×</span></a>
+            <?php endforeach ?>
           <?php endforeach ?>
-          <a href="<?= html($baseUrl) ?>">条件を解除</a>
+          <?php if (count($areas) > 1): ?>
+            <a href="<?= html($queryUrl . ledgerSuffix(array_diff_key($filters, ['area' => true]))) ?>">地域のみ解除</a>
+          <?php endif ?>
+          <?php if ($filters): ?><a href="<?= html($queryUrl) ?>">絞込を解除</a><?php endif ?>
+          <?php if ($v['q'] !== ''): ?><a href="<?= html($baseUrl) ?>" data-clear-all>全解除</a><?php endif ?>
         </div>
       <?php endif ?>
     </form>

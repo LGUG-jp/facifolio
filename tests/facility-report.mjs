@@ -24,6 +24,9 @@ try {
     UPDATE park_report_grants SET allowed=1 WHERE user_id=3;
     INSERT INTO departments(name,effective_from) VALUES ('他課','2020-01-01');
     INSERT INTO memberships VALUES (2,2,1);
+    INSERT INTO template_applications VALUES ('common',1,'2026-01-01','setup',2,'fixture');
+    INSERT INTO master_items(domain,template_key,category,name) VALUES
+      ('common','common.east','area','東部'),('common','common.north','area','北部');
     INSERT INTO user_department_roles VALUES (2,1,'facility','staff'),(3,1,'facility','viewer'),(2,2,'facility','staff');
     INSERT INTO facilities(id,domain,department_id,name,search_name,version,management_no,created_by,created_at) VALUES
       (101,'facility',1,'中央','中央',1,'0012',2,'2025-04-01'),
@@ -31,6 +34,8 @@ try {
       (103,'facility',1,'東','東',1,'13',2,'2025-04-01'),
       (104,'facility',2,'中央','中央',1,'14',2,'2025-04-01'),
       (105,'park',1,'中央','中央',1,'15',2,'2025-04-01');
+    UPDATE facilities SET area_master_id=1 WHERE id IN (101,103,104,105);
+    UPDATE facilities SET area_master_id=2 WHERE id=102;
     INSERT INTO custom_field_definitions(id,domain,template_key,target_entity,label,data_type) VALUES
       (21,'facility','sign','facility','案内','text'),(22,'park','park.sign','facility','公園専用','text'),
       (23,'facility','other','facility','他の項目','text');
@@ -53,6 +58,15 @@ try {
   const selected = { scope: 'selected', row_101: '1' }
   const first = "番号,\"'@案内,\"\"欄\"\"\"\r\n0012,\"東, \"\"緑\"\"\n入口\"\r\n"
   const all = first + "12,'=1+2\r\n"
+  const filtered = await request(url + '&back_area=1.2')
+  check(filtered.status === 200 && filtered.body.includes('name="back_area" value="1.2"')
+    && filtered.body.includes('すべて（2件）') && (await post({ back_area: '1.2' })).body === all
+    && (await post({ back_area: '1' })).body === first, '複数地域でも検索語・所管・施設領域を維持し単一地域にも戻せる')
+  sql('INSERT INTO master_hidden VALUES (2,1)')
+  const unavailable = await request('facilities&department_id=1&q=中央&area=1.2&suggest=1')
+  check(unavailable.status === 200 && JSON.parse(unavailable.body).parks.length === 0
+    && (await post({ back_area: '1.2' })).status === 422, '非表示の地域が混じった施設の候補と帳票は対象なし')
+  sql('DELETE FROM master_hidden WHERE master_id=2')
   async function compare() {
     check((await post()).body === all, '全件の順序・引用符・改行・式・先頭ゼロ')
     check((await post(selected)).body === first, '選択した管理番号0012だけを出力')

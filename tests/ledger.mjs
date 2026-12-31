@@ -22,6 +22,16 @@ async function candidates(actor, page, filters = {}) {
   return JSON.parse(r.body).parks
 }
 
+async function search(actor, q) {
+  const r = await actor(`ledger-search&${new URLSearchParams({ q })}`)
+  if (r.status !== 200) throw Error(`横断検索: ${r.status}`)
+  return JSON.parse(r.body)
+}
+
+function destination(domain, department, id) {
+  return `ledger-search&domain=${domain}&department_id=${department}&id=${id}`
+}
+
 function showsKind(response, scene, label) {
   const kind = response.body.match(/<div class="record-kind">([^]*?)<\/div>/)?.[1]
   return response.status === 200 && response.body.includes('#scene-' + scene + '"') && kind?.includes(label)
@@ -261,7 +271,25 @@ try {
     sql(`UPDATE facilities SET type_master_id=(SELECT id FROM master_items WHERE domain='${domain}' AND name='独自種別') WHERE id=${twinId}`)
     const custom = await request(twinDetail)
     check(showsKind(custom, domain, '独自種別'), `${domain} 独自種別は基本絵と名称で表示`)
+    const found = await search(other, 'aサク')
+    const record = found.parks.find(row => Number(row.id) === id)
+    check(found.count === 2 && only(found.parks, id, twinId)
+      && found.parks.every(row => row.domain === domain && Number(row.department_id) === 1 && row.department === '公園課' && row.name === name)
+      && record.management_no === '003-C' && record.address === '西町二丁目' && record.status === 'retired'
+      && record.type_master_id_name === typeName && record.area_master_id_name === (domain === 'park' ? '西地区' : '東地区')
+      && !('note' in record), `${domain} 横断検索は閲覧できる同名の台帳だけを識別情報付きで返す`)
+    const target = destination(domain, 1, twinId)
+    const allowed = await other(target)
+    check(allowed.status === 204 && allowed.body === '', `${domain} 閲覧者も同名の2件目へ移動できる`)
+    const wrong = await request(destination(domain === 'park' ? 'facility' : 'park', 1, twinId))
+    const hiddenTarget = await other(destination(domain, 2, outside))
+    check(wrong.status === 404 && hiddenTarget.status === 404 && wrong.body === hiddenTarget.body
+      && !wrong.body.includes(name) && !hiddenTarget.body.includes('他部署限定名'), `${domain} 誤領域と権限外の移動先を区別せず拒否`)
     sql(`DELETE FROM user_department_roles WHERE user_id=2 AND domain='${domain}'`)
+    const revoked = await other(target)
+    const empty = await search(other, 'aサク')
+    check(revoked.status === 404 && revoked.body === wrong.body && empty.count === 0 && only(empty.parks),
+      `${domain} 候補取得後の権限失効を移動前と再検索で反映`)
     const lost = await other(edit, pending)
     check(lost.status === 404 && lost.body.includes(pending.note) && !lost.body.includes('003-C')
       && !lost.body.includes('name="key"'), `${domain} 閲覧失効時は送信した入力だけ転記可能`)
@@ -273,6 +301,43 @@ try {
     check((await apply()).status === 404 && (await apply({ reset: 1 })).status === 404,
       `${domain} 閲覧失効後は表示設定の保存・初期化を拒否`)
   }
+  const both = await search(request, 'がーで')
+  check(both.count === 2 && both.parks.length === 2 && new Set(both.parks.map(row => row.domain)).size === 2
+    && both.parks.every(row => row.management_no === '003-C'), '横断検索は別領域の同名・同番号を統合しない')
+  for (const q of ['', '　 ']) {
+    const empty = await search(request, q)
+    check(empty.count === 0 && only(empty.parks), `横断検索の空欄は全件を返さない ${JSON.stringify(q)}`)
+  }
+  check((await request('ledger-search&q[]=1')).status === 400, '横断検索も配列入力を拒否')
+  sql('INSERT INTO memberships VALUES (2,2,1)')
+  sql("INSERT INTO user_department_roles VALUES (2,2,'facility','viewer')")
+  sql(`INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at)
+    SELECT 'facility',2,'追加公園'||id,'追加公園'||id,1,'2026-01-01' FROM facilities WHERE id <= 31`)
+  const limited = await search(other, '公園')
+  check(limited.count === 31 && limited.parks.length === 30 && new Set(limited.parks.map(row => row.id)).size === 30
+    && limited.parks.every(row => row.domain === 'facility' && row.department === '別所管' && Number(row.department_id) === 2),
+    '先行する権限外の公園298件を除いてから総数と上限30件を決める')
+  const moved = limited.parks[0].id
+  const elsewhere = both.parks.find(row => row.domain === 'facility').id
+  check((await other(destination('facility', 2, moved))).status === 204
+    && (await other(destination('facility', 2, elsewhere))).status === 404, '所管に権限があっても別所管の施設IDでは移動できない')
+  sql('UPDATE memberships SET active=0 WHERE user_id=2 AND department_id=2')
+  const from = new URLSearchParams({ from_domain: 'park', from_department_id: 1, from_q: 'ミドリ',
+    from_area: '1.2', from_layout: '11-52-ledger', from_id: '1' })
+  const late = `facilities&department_id=2&id=${moved}&${from}`
+  check((await other(late)).status === 404, '移動元の閲覧権限も失った場合に元一覧を再表示しない')
+  sql("INSERT INTO user_department_roles VALUES (2,1,'park','viewer')")
+  const fallback = await other(late)
+  const returned = new URL(fallback.location, app.actors[0].host)
+  check(fallback.status === 303 && returned.hash === '#results'
+    && Object.entries({ page: 'parks', department_id: '1', id: '1', area: '1.2', q: 'ミドリ', layout: '11-52-ledger' })
+      .every(([k, v]) => returned.searchParams.get(k) === v)
+    && (await other(returned.search.slice('?page='.length))).body.includes('元の条件で一覧を表示'),
+    '候補の照合後に移動先が失効しても再認可した元一覧へ条件を保って戻る')
+  sql("DELETE FROM user_department_roles WHERE user_id=2 AND domain='park'")
+  const inactive = await search(other, '公園')
+  check(inactive.count === 0 && only(inactive.parks) && (await other(destination('facility', 2, moved))).status === 404,
+    '役割が残っていても所属失効後は件数・候補・移動先を非開示')
   sql('ALTER TABLE ledger_display RENAME TO unavailable_display')
   const unavailable = await request('parks&department_id=1')
   check(unavailable.status === 200 && displays(unavailable)

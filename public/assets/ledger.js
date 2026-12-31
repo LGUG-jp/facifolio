@@ -9,6 +9,17 @@ const results = document.querySelector('.results')
 const list = results.querySelector('.result-list')
 const groups = results.querySelectorAll('[data-group]')
 const params = new URLSearchParams(location.search)
+// 戻り条件は移動先が開けなかった時だけサーバーが使う。正常な詳細の URL に残さない。
+if (params.has('from_domain')) {
+  const clean = new URL(location.href)
+  for (const key of Array.from(params.keys())) {
+    if (key.startsWith('from_')) {
+      clean.searchParams.delete(key)
+      params.delete(key)
+    }
+  }
+  history.replaceState(null, '', clean)
+}
 const layout = params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)(?:-([a-z]+)(?:-([a-z]+)(?:-(active|missing|repair))?)?)?$/)
 // 収納式ではリンクから戻っても本文を覆わない。広い画面の開閉は別に保持する。
 let expanded = !layout || layout[1] === '1'
@@ -224,9 +235,20 @@ function setWidth(width) {
   resizer.setAttribute('aria-valuenow', widthInput.value)
   panes.style.setProperty('--list-width', widthValue.value)
 }
+// 広い一覧では、同じ状態選択欄を検索欄の横に出す。送信する項目は増やさない。
+const statusField = document.querySelector('#filter-status').closest('label')
+const statusHome = statusField.parentElement
+const statusNext = statusField.nextElementSibling
+const wideList = matchMedia('(min-width: 55rem)')
+function placeStatus() {
+  if (two && wideList.matches) document.querySelector('#filter-toggle').before(statusField)
+  else statusHome.insertBefore(statusField, statusNext)
+}
+wideList.addEventListener('change', placeStatus)
 function applyDisplay() {
   two = fields.panes.value === '2'
   panes.classList.toggle('two-panes', two)
+  placeStatus()
   panes.classList.toggle('dense-list', fields.density.value === 'compact')
   panes.classList.toggle('with-progress', Boolean(fields.progress?.checked))
   document.body.classList.toggle('reduce-motion', fields.motion.checked)
@@ -249,7 +271,8 @@ function focusSelection() {
   const group = selectedRow?.closest('[data-group]')
   if (group) group.open = true
   const target = selectedRow || document.querySelector('#q')
-  target.focus()
+  target.focus({ preventScroll: true })
+  target.scrollIntoView({ block: 'nearest' })
 }
 const notices = document.querySelectorAll('.ledger > .success, #display-message')
 function showDetail() {
@@ -432,17 +455,18 @@ if (list) {
     if (tracking && results.open) position = Math.max(0, Math.round(list.scrollTop))
   })
   document.querySelector('#detail a[href^="#park-"]')?.addEventListener('click', event => {
+    // 通常のアンカー移動は見えている選択行まで先頭に寄せる。必要な距離だけスクロールする。
+    event.preventDefault()
     if (peek.open) {
-      event.preventDefault()
       peek.close()
       return
     }
-    const row = document.querySelector(event.currentTarget.hash)
     openList()
-    const group = row.closest('[data-group]')
-    if (group) group.open = true
-    row.focus()
+    focusSelection()
     position = Math.max(0, Math.round(list.scrollTop))
+    const url = withLayout(new URL(location.href))
+    url.hash = event.currentTarget.hash
+    history.replaceState(null, '', url)
   })
 }
 function withLayout(url, keepTab = true) {
@@ -501,156 +525,302 @@ filters.addEventListener('beforetoggle', event => {
   daily.checked = daily.defaultChecked
 })
 filters.addEventListener('toggle', event => {
-  if (event.newState === 'open') filters.querySelector('select').focus()
+  if (event.newState === 'open') filters.querySelector('label:not([hidden]) select').focus()
 })
 document.addEventListener('focusin', event => {
   if (event.target !== filterButton && !filters.contains(event.target) && filters.matches(':popover-open')) filters.hidePopover()
 })
-const popup = document.querySelector('.popup')
-const message = popup.querySelector('[role=status]')
-const options = document.querySelector('#suggestions')
-const statusLabels = new Map(Array.from(input.form.elements.status.options, option => [option.value, option.textContent]))
-let active = -1
-let timer
-let request
-let composing = false
-let pendingMove = 0
-function closePicker() {
-  clearTimeout(timer)
-  request?.abort()
-  request = null
-  pendingMove = 0
-  active = -1
-  input.removeAttribute('aria-activedescendant')
-  input.setAttribute('aria-expanded', 'false')
-  popup.hidden = true
-  message.textContent = ''
-  options.replaceChildren()
-}
-function describeCandidates(long = false) {
-  const count = options.childElementCount
-  const hint = long ? 'PageDown・PageUpで長い候補をスクロール。' : '上下キーで移動、Enterで選択。'
-  const text = count ? `候補 ${count}件。${hint}` : '候補がありません。'
-  if (message.textContent !== text) message.textContent = text
-}
-function move(direction) {
-  const rows = options.children
-  if (active !== -1) rows[active].setAttribute('aria-selected', 'false')
-  active = active === -1 && direction < 0 ? rows.length - 1 : (active + direction + rows.length) % rows.length
-  const row = rows[active]
-  row.setAttribute('aria-selected', 'true')
-  input.setAttribute('aria-activedescendant', row.id)
-  const long = row.offsetHeight > options.clientHeight
-  describeCandidates(long)
-  row.scrollIntoView({ block: long ? 'start' : 'nearest', container: 'nearest' })
-  popup.scrollIntoView({ block: 'nearest' })
-}
-function choose(row) {
-  const url = new URL(input.form.action)
-  url.search = new URLSearchParams(new FormData(input.form))
-  url.searchParams.set('id', row.dataset.id)
-  url.hash = 'detail'
-  closePicker()
-  location.assign(withLayout(url, false))
-}
-async function suggest(direction = 0) {
-  closePicker()
-  const url = new URL(input.form.action)
-  url.search = new URLSearchParams(new FormData(input.form))
-  url.searchParams.set('suggest', '1')
-  request = new AbortController()
-  pendingMove = direction
-  const { signal } = request
-  popup.hidden = false
-  input.setAttribute('aria-expanded', 'true')
-  message.textContent = '候補を検索中です。'
-  try {
-    const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) })
-    if (!response.ok) throw new Error()
-    const { parks } = await response.json()
-    if (signal.aborted) return
-    const rows = document.createDocumentFragment()
-    for (const park of parks) {
-      const row = document.createElement('li')
-      row.id = `candidate-${park.id}`
-      row.dataset.id = park.id
-      row.setAttribute('role', 'option')
-      row.setAttribute('aria-selected', 'false')
-      row.className = 'record-row'
-      const name = document.createElement('strong')
-      name.textContent = park.status === 'active' ? park.name : `${park.name}（${statusLabels.get(park.status)}）`
-      const type = document.createElement('span')
-      type.className = 'record-type'
-      type.textContent = park.type_master_id_name ?? '種別未設定'
-      name.append(' ', type)
-      const number = document.createElement('small')
-      const code = document.createElement('code')
-      code.textContent = park.management_no || '未設定'
-      number.append('管理番号 ', code)
-      const address = document.createElement('span')
-      address.textContent = park.address || park.area_master_id_name || '所在地未設定'
-      const info = document.createElement('small')
-      info.textContent = `${park.department} · 台帳ID ${park.id}`
-      row.append(name, number, address, info)
-      rows.append(row)
+const areaOptions = document.querySelector('#area-options')
+if (areaOptions) {
+  const toggle = document.querySelector('#area-toggle')
+  const area = document.querySelector('#filter-area')
+  const boxes = areaOptions.querySelectorAll('input')
+  area.closest('label').hidden = true
+  toggle.hidden = false
+  areaOptions.addEventListener('beforetoggle', event => {
+    if (event.newState === 'open') {
+      searchLimit.hidden = true
+      for (const box of boxes) box.checked = box.defaultChecked
     }
-    options.append(rows)
-    if (pendingMove && parks.length) move(pendingMove)
-    else describeCandidates()
-  } catch {
-    if (!signal.aborted) message.textContent = '候補を取得できません。検索ボタンで確認してください。'
-  } finally {
-    if (!signal.aborted) request = null
+  })
+  areaOptions.addEventListener('toggle', event => {
+    if (event.newState === 'open') boxes[0].focus()
+  })
+  document.querySelector('#area-cancel').onclick = () => {
+    areaOptions.hidePopover()
+    toggle.focus()
+  }
+  document.querySelector('#area-clear').onclick = () => {
+    for (const box of boxes) box.checked = false
   }
 }
-function onInput() {
-  closePicker()
-  if (!composing && document.activeElement === input && input.value) timer = setTimeout(suggest, 200)
+// IIS の既定値 2048 バイトのうち、往復時の台帳ID・業務別条件・接頭辞用に余裕を残す。
+const searchLimit = document.querySelector('#search-limit')
+function fitsSearch(query, choosingAreas = false) {
+  if (choosingAreas) areaOptions.querySelector('.actions').before(searchLimit)
+  else if (searchLimit.parentElement !== input.form) filterButton.after(searchLimit)
+  const url = new URL(input.form.action)
+  url.search = query
+  searchLimit.hidden = withLayout(url).search.length - 1 <= 2048 - 384
+  return searchLimit.hidden
 }
-input.addEventListener('compositionstart', () => {
-  composing = true
-  closePicker()
-})
-input.addEventListener('compositionend', () => {
-  composing = false
-  onInput()
-})
-input.addEventListener('input', onInput)
-input.addEventListener('keydown', event => {
-  if (composing || event.isComposing || event.keyCode === 229) return
-  if (event.key === 'Escape') {
+input.form.addEventListener('submit', event => {
+  const query = new URLSearchParams(new FormData(input.form))
+  const done = event.submitter?.id === 'area-done'
+  if (done) {
+    const ids = Array.from(areaOptions.querySelectorAll('input:checked'), box => box.value)
+    query.set('area', ids.join('.'))
+  }
+  if (!fitsSearch(query, done)) {
     event.preventDefault()
+    if (done) {
+      searchLimit.scrollIntoView({ block: 'nearest' })
+      return
+    }
+    if (filters.open || filters.matches(':popover-open')) cancelFilters()
+    input.focus()
+  } else if (done) {
+    input.form.addEventListener('formdata', e => e.formData.set('area', query.get('area')), { once: true })
+  }
+})
+for (const link of document.querySelectorAll('.filter-chips a:not([data-clear-all])')) {
+  link.addEventListener('click', event => {
+    const url = new URL(link.href)
+    if (input.value) url.searchParams.set('q', input.value)
+    else url.searchParams.delete('q')
+    if (fitsSearch(url.searchParams)) link.href = url.href
+    else {
+      event.preventDefault()
+      input.focus()
+    }
+  })
+}
+const jump = document.querySelector('#ledger-jump')
+const openJump = document.querySelector('#jump-open')
+const jumpInput = document.querySelector('#jump-q')
+openJump.hidden = false
+openJump.onclick = () => jump.showModal()
+document.querySelector('#jump-close').onclick = () => jump.close()
+jump.addEventListener('close', () => { jumpInput.value = '' })
+// 台帳にだけ入口を置く。点検入力など別画面の入力操作を奪わない。
+document.addEventListener('keydown', event => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing || event.key.toLowerCase() !== 'k') return
+  if (document.querySelector('dialog:modal:not(#menu-drawer, #record-peek, #ledger-jump)')) return
+  event.preventDefault()
+  if (!jump.open) jump.showModal()
+  jumpInput.focus()
+})
+const statusLabels = new Map(Array.from(input.form.elements.status.options, option => [option.value, option.textContent]))
+attachPicker(input, false)
+attachPicker(jumpInput, true)
+
+function attachPicker(input, cross) {
+  const popup = input.closest('.picker').querySelector('.popup')
+  const message = popup.querySelector('[role=status]')
+  const options = popup.querySelector('[role=listbox]')
+  let total = 0
+  function requestError(status) {
+    if (status === 401) return 'ログインの有効期限が切れました。再度ログインしてください。'
+    if (status === 422) return '検索語を確認し、100文字以内で入力してください。'
+    if (status === 404 || status === 403) return '移動先を確認できません。元の一覧を維持しました。再検索してください。'
+    return '通信できません。しばらくしてから再検索してください。'
+  }
+  let active = -1
+  let timer
+  let request
+  let composing = false
+  let pendingMove = null
+  function closePicker() {
+    clearTimeout(timer)
+    request?.abort()
+    request = null
+    pendingMove = null
+    active = -1
+    input.removeAttribute('aria-activedescendant')
+    input.setAttribute('aria-expanded', 'false')
+    popup.hidden = true
+    message.textContent = ''
+    options.replaceChildren()
+  }
+  function describeCandidates(long = false) {
+    const count = options.childElementCount
+    const hint = long ? 'PageDown・PageUpで長い候補をスクロール。' : '上下キーで移動、Enterで選択。'
+    const text = count ? `候補 ${total}件${total > count ? `のうち先頭${count}件` : ''}。${hint}` : '候補がありません。'
+    if (message.textContent !== text) message.textContent = text
+  }
+  function move(index) {
+    const rows = options.children
+    if (active !== -1) rows[active].setAttribute('aria-selected', 'false')
+    active = ((index % rows.length) + rows.length) % rows.length
+    const row = rows[active]
+    row.setAttribute('aria-selected', 'true')
+    input.setAttribute('aria-activedescendant', row.id)
+    const long = row.offsetHeight > options.clientHeight
+    describeCandidates(long)
+    row.scrollIntoView({ block: long ? 'start' : 'nearest', container: 'nearest' })
+    popup.scrollIntoView({ block: 'nearest' })
+  }
+  async function choose(row) {
     closePicker()
-  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault()
-    const direction = event.key === 'ArrowDown' ? 1 : -1
-    if (options.childElementCount) move(direction)
-    else if (request) pendingMove = direction
-    else suggest(direction)
-  } else if (active !== -1 && (event.key === 'PageDown' || event.key === 'PageUp')) {
-    const row = options.children[active]
-    if (row.offsetHeight <= options.clientHeight) return
-    event.preventDefault()
-    const start = row.getBoundingClientRect().top - options.getBoundingClientRect().top + options.scrollTop
-    const end = start + row.offsetHeight - options.clientHeight
-    const step = options.clientHeight * .9 * (event.key === 'PageDown' ? 1 : -1)
-    options.scrollTop = Math.max(start, Math.min(end, options.scrollTop + step))
-  } else if (event.key === 'Enter' && active !== -1) {
-    event.preventDefault()
-    choose(options.children[active])
+    const url = new URL(input.form.action)
+    if (!cross) {
+      url.search = new URLSearchParams(new FormData(input.form))
+      url.searchParams.set('id', row.dataset.id)
+      url.hash = 'detail'
+      location.assign(withLayout(url, false))
+      return
+    }
+    // 現在の一覧を残したまま、候補の領域・所管・台帳 ID を再照合する。
+    const { domain, department, id } = row.dataset
+    url.search = new URLSearchParams({ page: 'ledger-search', domain, department_id: department, id })
+    request = new AbortController()
+    const { signal } = request
+    popup.hidden = false
+    message.textContent = '移動先を確認しています。'
+    try {
+      const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) })
+      if (signal.aborted) return
+      if (response.status !== 204) {
+        message.textContent = requestError(response.status)
+        return
+      }
+      url.search = new URLSearchParams({ page: domain === 'park' ? 'parks' : 'facilities', department_id: department, id })
+      url.hash = 'detail'
+      const origin = withLayout(new URL(location.href)).searchParams
+      url.searchParams.set('from_domain', params.get('page') !== 'facilities' ? 'park' : 'facility')
+      url.searchParams.set('from_department_id', document.querySelector('.ledger-search [name=department_id]').value)
+      for (const key of ['id', 'q', 'area', 'type', 'management', 'group', 'status', 'daily', 'show', 'layout']) {
+        if (origin.get(key)) url.searchParams.set('from_' + key, origin.get(key))
+      }
+      if (url.search.length - 1 > 2048) {
+        message.textContent = '一覧の条件が長すぎます。閉じて検索語や絞り込みを減らしてください。'
+        return
+      }
+      jump.close()
+      location.assign(url)
+    } catch {
+      if (!signal.aborted) message.textContent = requestError()
+    } finally {
+      if (!signal.aborted) request = null
+    }
   }
-})
-options.addEventListener('mousedown', event => event.preventDefault())
-options.addEventListener('click', event => {
-  const row = event.target.closest('[role=option]')
-  if (row) choose(row)
-})
-input.addEventListener('blur', closePicker)
-document.addEventListener('pointerdown', event => {
-  if (!popup.hidden && !event.target.closest('.picker')) closePicker()
-})
-input.form.addEventListener('submit', closePicker)
-window.addEventListener('pagehide', closePicker)
+  async function suggest(direction = 0) {
+    closePicker()
+    const url = new URL(input.form.action)
+    url.search = new URLSearchParams(new FormData(input.form))
+    if (!cross && !fitsSearch(url.searchParams)) return
+    if (!cross) url.searchParams.set('suggest', '1')
+    request = new AbortController()
+    pendingMove = direction ? (direction > 0 ? 0 : -1) : null
+    const { signal } = request
+    popup.hidden = false
+    input.setAttribute('aria-expanded', 'true')
+    message.textContent = '候補を検索中です。'
+    try {
+      const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) })
+      if (signal.aborted) return
+      if (!response.ok) {
+        message.textContent = requestError(response.status)
+        return
+      }
+      const { parks, count } = await response.json()
+      if (signal.aborted) return
+      total = count ?? parks.length
+      const rows = document.createDocumentFragment()
+      for (const park of parks) {
+        const row = document.createElement('li')
+        row.id = `${options.id}-${park.id}`
+        row.dataset.id = park.id
+        const domain = cross ? park.domain : (input.form.elements.page.value === 'parks' ? 'park' : 'facility')
+        if (cross) {
+          row.dataset.domain = domain
+          row.dataset.department = park.department_id
+        }
+        row.setAttribute('role', 'option')
+        row.setAttribute('aria-selected', 'false')
+        row.className = 'record-row'
+        const name = document.createElement('strong')
+        name.textContent = park.status === 'active' ? park.name : `${park.name}（${statusLabels.get(park.status)}）`
+        const type = document.createElement('span')
+        type.className = 'record-type'
+        type.textContent = park.type_master_id_name ?? '種別未設定'
+        name.append(' ', type)
+        const number = document.createElement('small')
+        const code = document.createElement('code')
+        code.textContent = park.management_no || '未設定'
+        number.append('管理番号 ', code)
+        const address = document.createElement('span')
+        address.textContent = park.address || park.area_master_id_name || '所在地未設定'
+        const info = document.createElement('small')
+        info.textContent = `${domain === 'park' ? '公園' : '施設'} · ${park.department} · 台帳ID ${park.id}`
+        row.append(name, number, address, info)
+        rows.append(row)
+      }
+      options.append(rows)
+      if (pendingMove !== null && parks.length) move(pendingMove)
+      else describeCandidates()
+    } catch {
+      if (!signal.aborted) message.textContent = requestError()
+    } finally {
+      if (!signal.aborted) request = null
+    }
+  }
+  function onInput() {
+    closePicker()
+    if (!composing && document.activeElement === input && input.value) timer = setTimeout(suggest, 200)
+  }
+  input.addEventListener('compositionstart', () => {
+    composing = true
+    closePicker()
+  })
+  input.addEventListener('compositionend', () => {
+    composing = false
+    onInput()
+  })
+  input.addEventListener('input', onInput)
+  input.addEventListener('keydown', event => {
+    if (composing || event.isComposing || event.keyCode === 229) return
+    if (event.key === 'Escape' && !popup.hidden) {
+      event.preventDefault()
+      closePicker()
+    } else if (cross && event.key === 'Escape') {
+      event.preventDefault()
+      jump.close()
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      const direction = event.key === 'ArrowDown' ? 1 : -1
+      if (options.childElementCount) move(active === -1 && direction < 0 ? -1 : active + direction)
+      else if (request) pendingMove = pendingMove === null ? (direction > 0 ? 0 : -1) : pendingMove + direction
+      else suggest(direction)
+    } else if (active !== -1 && (event.key === 'PageDown' || event.key === 'PageUp')) {
+      const row = options.children[active]
+      if (row.offsetHeight <= options.clientHeight) return
+      event.preventDefault()
+      const start = row.getBoundingClientRect().top - options.getBoundingClientRect().top + options.scrollTop
+      const end = start + row.offsetHeight - options.clientHeight
+      const step = options.clientHeight * .9 * (event.key === 'PageDown' ? 1 : -1)
+      options.scrollTop = Math.max(start, Math.min(end, options.scrollTop + step))
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      if (active !== -1) choose(options.children[active])
+      else if (!cross && input.value) input.form.requestSubmit()
+    }
+  })
+  options.addEventListener('mousedown', event => event.preventDefault())
+  options.addEventListener('click', event => {
+    const row = event.target.closest('[role=option]')
+    if (row) choose(row)
+  })
+  input.addEventListener('blur', closePicker)
+  document.addEventListener('pointerdown', event => {
+    if (!popup.hidden && !event.target.closest('.picker')) closePicker()
+  })
+  if (cross) {
+    input.form.addEventListener('submit', event => event.preventDefault())
+    jump.addEventListener('close', closePicker)
+  } else input.form.addEventListener('submit', closePicker)
+  window.addEventListener('pagehide', closePicker)
+}
 
 const preference = document.querySelector('#preference')
 if (preference) {
