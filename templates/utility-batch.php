@@ -70,7 +70,7 @@ $stateOptions = static function (): void { ?>
       <strong role="status" id="counts"></strong>
       <span>適用・複製・貼り付けでは登録されません。</span>
     </div>
-    <div class="inspection-table batch-table" tabindex="0" role="region" aria-label="光熱費入力表">
+    <div class="inspection-table batch-table batch-grid" tabindex="0" role="region" aria-label="光熱費入力表">
       <table>
         <thead><tr>
           <th scope="col">選択<br>契約 ID</th><th scope="col"><?= html($labelDomain) ?>・契約（別タブ）／ 管理主体</th><th scope="col">検針日</th>

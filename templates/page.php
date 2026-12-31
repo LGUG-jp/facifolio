@@ -219,7 +219,7 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'attachments'): ?><link rel="stylesheet" href="/assets/attachments.css"><?php endif ?>
   <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv', 'utility', 'attachments'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
-<body class="ff-app<?= $sidebar ? ' ledger-shell' : ($page === 'login' ? ' sign-in' : '') ?><?= $focused ? ' entry-shell' : '' ?>">
+<body class="ff-app<?= $sidebar ? ' ledger-shell' : ($page === 'login' ? ' sign-in' : '') ?><?= $focused ? ' entry-shell' : '' ?><?= !empty($v['display']['motion']) ? ' reduce-motion' : '' ?>">
   <a class="skip" href="#main">本文へ移動</a>
   <?php if ($sidebar): ?>
     <dialog id="menu-drawer" aria-label="業務メニュー"></dialog>

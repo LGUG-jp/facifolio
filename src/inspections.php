@@ -6,7 +6,7 @@ const INSPECTION_RESULTS = [
 ];
 
 // 一覧と詳細で、設備 e の全期間の最新の有効記録を参照する。
-const LATEST_EQUIPMENT_RESULT_SQL = "(SELECT i.result_code FROM inspections i
+const LATEST_EQUIPMENT_JOIN = "LEFT JOIN inspections latest ON latest.id=(SELECT i.id FROM inspections i
   WHERE i.facility_id=e.facility_id AND i.equipment_id=e.id AND i.record_status='active'
   ORDER BY i.inspected_on DESC,i.id DESC LIMIT 1)";
 
@@ -18,15 +18,20 @@ function inspectionAccess(PDO $db, int $user): array
 // 呼出側で所管の点検閲覧権限と設備の利用可否を確認する。公園全体の点検は含めない。
 function ledgerInspectionProgress(PDO $db, int $department): array
 {
-  $latest = LATEST_EQUIPMENT_RESULT_SQL;
-  $query = $db->prepare("SELECT f.id, count($latest) AS done, count(e.id) AS total
+  $latest = LATEST_EQUIPMENT_JOIN;
+  $query = $db->prepare("SELECT f.id, count(latest.id) AS done, count(e.id) AS total,
+      count(*) FILTER (WHERE latest.result_code='prohibited') AS prohibited,
+      count(*) FILTER (WHERE latest.result_code='repair_needed') AS repair_needed
     FROM facilities f LEFT JOIN equipments e ON e.facility_id=f.id AND e.status='active'
       AND e.type_master_id IN (SELECT id FROM master_items WHERE domain='park' AND category='equipment_type')
+    $latest
     WHERE f.department_id=? AND f.domain='park' GROUP BY f.id");
   $query->execute([$department]);
   $progress = [];
   foreach ($query as $row) {
-    $progress[$row['id']] = ['done' => $row['done'], 'total' => $row['total']];
+    $id = $row['id'];
+    unset($row['id']);
+    $progress[$id] = $row;
   }
   return $progress;
 }

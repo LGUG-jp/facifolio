@@ -43,7 +43,7 @@ function only(rows, ...ids) {
 
 function displays(response, panes = 3, density = 'standard', width = 400, motion = false, progress = false) {
   const form = response.body.match(/<form [^>]*id="display-form"[^>]*>([^]*?)<\/form>/)?.[1]
-  return form && form.includes(`name="panes" value="${panes}" checked`)
+  return form && new RegExp(`name="panes" value="${panes}"[^>]*\\schecked\\b`).test(form)
     && form.includes(`name="density" value="${density}" checked`)
     && new RegExp(`name="width"[^>]*value="${width}"`).test(form)
     && form.includes('name="motion" value="1" checked') === motion
@@ -171,6 +171,51 @@ try {
       const before = await request(detail)
       const after = await request(`${page}&department_id=1&id=${twinId}`)
       check(before.body.includes('旧対象だけの長椅子') && after.status === 200 && !after.body.includes('旧対象だけの長椅子'), '同名公園を切り替えても旧設備を表示しない')
+      sql("INSERT INTO persons(name,kind,can_work,can_inspect) VALUES ('点検員','internal',1,1)")
+      sql("INSERT INTO master_items(domain,template_key,category,name) VALUES ('park','park.itype.daily','inspection_type','日常点検')")
+      sql(`INSERT INTO equipments(facility_id,name,type_master_id,quantity,registration_kind,created_by,created_at)
+        VALUES (${id},'第二',6,3,'new',1,'2025-01-01'),(${id},'第三',6,1,'new',1,'2025-01-01'),
+          (${twinId},'同名別園',6,1,'new',1,'2025-01-01'),(1,'要修繕のみ',6,1,'new',1,'2025-01-01'),
+          (2,'未点検',6,1,'new',1,'2025-01-01')`)
+      sql(`INSERT INTO inspection_batches(id,created_by,department_id,facility_id,idempotency_key,request_hash,created_at)
+        SELECT id,1,1,facility_id,'batch'||id,'hash','2026-01-02' FROM equipments`)
+      sql(`INSERT INTO inspections(batch_id,facility_id,equipment_id,inspection_type_id,inspector_person_id,inspector_name,
+        inspected_on,result_code,finding,action_taken,inspection_type_name,snapshot_source,created_by,created_at)
+        SELECT id,facility_id,id,7,1,'点検員','2026-01-02',
+          CASE WHEN id IN (3,5) THEN 'repair_needed' ELSE 'prohibited' END,'','','日常点検','historical',1,'2026-01-02'
+        FROM equipments WHERE id<=5`)
+      const prohibited = { judgement: 'prohibited' }
+      const repair = { judgement: 'repair_needed' }
+      for (const [filter, expected] of [[prohibited, [id, twinId]], [repair, [id, 1]],
+        [{ ...prohibited, area: '1.2', q: 'aサク', status: 'suspended' }, [id]], [{ ...repair, q: '002-B' }, []]]) {
+        const list = await request(`parks&department_id=1&${new URLSearchParams(filter)}`)
+        const records = [...list.body.matchAll(/id="park-(\d+)"/g)].map(([, id]) => ({ id }))
+        check(list.status === 200 && only(records, ...expected) && only(await matches(filter), ...expected),
+          `300公園の一覧と候補で最新判定が一致 ${JSON.stringify(filter)}`)
+      }
+      const verifyEquipment = async (...ids) => {
+        const { body } = await request(detail)
+        const records = [...body.matchAll(/id="equipment-(\d+)"[^>]*data-status="active"[^>]*data-result="prohibited"/g)]
+          .map(([, id]) => ({ id }))
+        const metric = body.match(/data-metric="prohibited"[^>]*>[^]*?<\/button>/)?.[0]
+        check(only(records, ...ids) && (ids.length ? metric?.includes(`${ids.length}件`) : !metric),
+          `使用禁止の件数と稼働中の設備IDが一致 ${ids}`)
+      }
+      await verifyEquipment(1, 2)
+      sql("UPDATE inspections SET result_code='normal' WHERE equipment_id=2")
+      await verifyEquipment(1)
+      sql("UPDATE inspections SET record_status='void' WHERE equipment_id=1")
+      await verifyEquipment()
+      check(only(await matches(prohibited), twinId), '訂正・取消後の対象公園のみ残る')
+      sql("UPDATE inspections SET record_status='active' WHERE equipment_id=1")
+      const restored = await request(`history&domain=park&department_id=1&id=${id}&back_judgement=prohibited&layout=11-22-ledger-equipment-prohibited`)
+      check(returnsTo(restored.body, { page, id, ...prohibited, layout: '11-22-ledger-equipment-prohibited' }),
+        '履歴から判定と設備タブの使用禁止条件を復元')
+      for (const suffix of ['', '&suggest=1']) {
+        check((await request(`parks&department_id=1&judgement=unknown${suffix}`)).status === 422
+          && (await request(`facilities&department_id=1&judgement=prohibited${suffix}`)).status === 403,
+        '無効判定と施設台帳への直接指定で全件に戻さない')
+      }
     }
     const clear = { ...await form(request, edit, id), name, area_sqm: '', installed_on: '', daily: 0, status: 'retired' }
     const pending = { ...await form(other, edit, id), name: '失効後', note: '未保存の入力' }
@@ -179,6 +224,8 @@ try {
       check(rejected.status === 422 && rejected.body.includes('href="#status"') && only(await matches({ status: 'suspended' }), id),
         '未撤去設備があれば公園の廃止を拒否')
       sql(`UPDATE equipments SET status='retired' WHERE facility_id=${id}`)
+      check(only(await matches({ judgement: 'prohibited' }), twinId) && only(await matches({ judgement: 'repair_needed' }), 1),
+        '撤去した設備の判定を一覧条件に含めない')
     }
     check((await request(edit, clear)).status === 303 && only(await matches({ status: 'retired' }), id)
       && only(await matches({ daily: 1 })) && sql(`SELECT count(*) FROM facilities WHERE id=${id}
@@ -228,6 +275,10 @@ try {
       for (const feature of ['inspection', 'equipment']) {
         sql(`INSERT INTO feature_limits VALUES ('park','${feature}',1)`)
         const disabled = await other(detail)
+        for (const suffix of ['', '&suggest=1']) {
+          const denied = await other(`parks&department_id=1&judgement=prohibited${suffix}`)
+          check(denied.status === 403 && !denied.body.includes(name), `${feature} 無効時は判定で対象を推測できない`)
+        }
         check(disabled.status === 200 && !disabled.body.includes('name="progress"') && (await apply()).status === 403,
           `${feature} 無効時は点検進捗を要求できない`)
         const { progress, ...available } = display

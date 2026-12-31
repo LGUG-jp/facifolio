@@ -269,6 +269,15 @@ function editLedgerContext(PDO $db, array &$view, array $input): array
 // 入力を再表示するときも、所属と業務画面を同じ権限の読取時点でそろえる。
 function loadAccountScope(PDO $db, array &$view): void
 {
+  $page = $view['page'];
+  if (!in_array($page, ['parks', 'suggest', 'ledger-display', 'ledger-preference'], true)) {
+    $view['display'] = ledgerDisplay($db, $view['user']['id'], $view['domain'], false);
+    // 領域を選ばない共通画面では、本人がいずれかの領域で指定した軽減を優先する。
+    if (!$view['display']['motion'] && (str_ends_with($page, '-settings')
+        || in_array($page, ['domains', 'repair-grants', 'sharing', 'equipment-type'], true))) {
+      $view['display']['motion'] = ledgerDisplay($db, $view['user']['id'], 'facility', false)['motion'];
+    }
+  }
   $view['accountDepartments'] = [];
   $view['domains'] = [];
   foreach (LEDGERS as $area => $route) {
@@ -572,7 +581,10 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $q = textField($input, 'q', '検索語', 100, false);
     $view['q'] = $q;
     $view['layout'] = ledgerLayout($input);
-    if (in_array($page, ['inspection-history', 'work-history'], true) && (explode('-', $view['layout'])[3] ?? '') === 'work') {
+    $workTab = (explode('-', $view['layout'])[3] ?? '') === 'work';
+    if ($page === 'inspections') {
+      $view['historyAnchor'] = $workTab ? 'inspection-entry' : 'inspection-entry-basic';
+    } elseif ($workTab && in_array($page, ['inspection-history', 'work-history'], true)) {
       $view['historyAnchor'] = $page;
     }
     $filters = ledgerFilters($input, 'back_');
@@ -621,7 +633,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       if ($page === 'inspections') {
         $active = array_filter($view['catalog']['targets'], fn($target) => $target['status'] === 'active');
         $view['previous'] = previousInspections($db, $id, array_keys($active));
-        $view['density'] = ledgerDisplay($db, $user['id'], 'park', false)['density'];
+        $view['density'] = $view['display']['density'];
       }
       if ($page === 'inspection-history') {
         $view['input'] = $input;
@@ -792,6 +804,15 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   $view += ledgerMenuRights($db, $user, $domain, $access, $department);
   if ($view['inspectionRole'] && featureEnabled($db, $department, 'park', 'equipment')) {
     $view['progress'] = ledgerInspectionProgress($db, $department);
+    $view['recordCount'] = count($view['progress']);
+  } elseif (isset($view['filters']['judgement'])) {
+    throw new HttpError(403, 'この絞り込み条件は利用できません。');
+  } elseif ($department) {
+    $count = $db->prepare('SELECT count(*) FROM facilities WHERE domain=? AND department_id=?');
+    $count->execute([$domain, $department]);
+    $view['recordCount'] = $count->fetchColumn();
+  } else {
+    $view['recordCount'] = 0;
   }
   $view['display'] = $department
     ? ledgerDisplay($db, $user['id'], $domain, isset($view['progress'])) : LEDGER_DISPLAY_DEFAULTS;
@@ -830,7 +851,8 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     return 'parks';
   }
   $view['parks'] = $department
-    ? listParks($db, $user['id'], $domain, $department, $view['q'], $view['filters'], $view['options']) : [];
+    ? listParks($db, $user['id'], $domain, $department, $view['q'], $view['filters'], $view['options'],
+      $view['progress'] ?? null) : [];
   $view['missingFields'] = $department && $domain === 'park' ? missingLedgerFields($db, $department) : [];
   return 'parks';
 }
