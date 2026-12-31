@@ -129,6 +129,16 @@ async function scenario(choice) {
     check(menu.body.includes('公園管理') && menu.body.includes('施設管理'), '両領域を選択可能')
     check((await staff('domain-settings')).status === 403 && (await staff('domain-settings',
       { ...await payload(preset('park')), csrf: csrf(menu) })).status === 403, '一般職員の直接設定を拒否')
+    const pending = await payload({ ...role('park', 'viewer'), reason: '異動<予定>', password: '控えの対象外' })
+    sql('UPDATE users SET is_admin=0 WHERE id=1')
+    const denied = await admin('domain-settings', pending)
+    check(denied.status === 403 && denied.body.includes('入力控え') && denied.body.includes('対象職員ID</dt><dd>2</dd>')
+      && denied.body.includes('変更後の権限</dt><dd>閲覧</dd>') && denied.body.includes('異動&lt;予定&gt;') && denied.body.includes('担当終了')
+      && !/member|控えの対象外|現在の設定を確認する|同じ内容で再試行|name="revision"/.test(denied.body),
+    '設定権限を失った場合は対象職員名や再送手段を示さず、送信した変更内容だけを転記できる')
+    const unverified = await admin('domain-settings', { ...pending, csrf: 'invalid' })
+    check(unverified.status === 403 && !/入力控え|担当終了/.test(unverified.body), '送信元を確認できないときは控えを返さない')
+    sql('UPDATE users SET is_admin=1 WHERE id=1')
     check((await admin('domain-settings', await payload({ ...role('park', 'staff'), user_id: 1 }))).status === 403, '自己昇格を拒否')
     await create('new', '公園だけの名称')
     const facility = await create('facility-new', '施設だけの名称')

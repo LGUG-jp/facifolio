@@ -814,7 +814,7 @@ try {
   }
   $page = $view['page'] ?? 'error';
   if (($_GET['page'] ?? '') === 'domain-settings' && !isset($view['settings']) && isset($_SESSION['csrf'], $_POST['csrf'])
-      && hash_equals($_SESSION['csrf'], $_POST['csrf']) && in_array($error->status, [409, 422, 500, 503], true)) {
+      && in_array($error->status, [403, 409, 422, 500, 503], true) && hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
     // 初回の読取もできない場合は、送信値だけを表示し、現在の権限・氏名を推測しない。
     $labels = [
       'action' => '変更の種類', 'domain' => '領域', 'department_id' => '部署ID（0は自治体全体）',
@@ -828,7 +828,7 @@ try {
     }
     $view['submitted'] = array_intersect_key($labels, $_POST);
     $view['input'] = array_intersect_key($_POST, $view['submitted']);
-    $view['returnSettings'] = true;
+    $view['returnSettings'] = $error->status !== 403;
     if ($error->status === 503 && isset($_POST['revision'])) {
       $view['retryPage'] = 'domain-settings';
       $view['retry'] = array_intersect_key($_POST, $labels + ['revision' => true, 'confirm' => true]);
