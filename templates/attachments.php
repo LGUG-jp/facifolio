@@ -24,7 +24,7 @@ $fields = static function (string $action, ?array $row = null) use ($state): voi
   <p class="success" role="status">添付 ID <?= html($state['saved']['id']) ?> の<?= html(['create' => '登録', 'replace' => '差替え', 'delete' => '削除', 'restore' => '復元'][$state['saved']['action']]) ?>を受け付けました。</p>
 <?php endif ?>
 <template id="attachments-unknown">
-  保存結果がわかりません。<a href="<?= html($url) ?>" target="_blank" rel="noopener">別のタブで一覧を確認</a>し、未反映の場合に限り 24 時間以内に同じ内容で再送してください。
+  <span data-save-unknown>保存結果がわかりません。<a href="<?= html($url) ?>" target="_blank" rel="noopener">別のタブで一覧を確認</a>し、未反映の場合に限り 24 時間以内に同じ内容で再送してください。</span>
 </template>
 <?php if (!$state['write']): ?>
   <p>閲覧のみ。添付の登録・変更はできません。</p>
@@ -80,7 +80,7 @@ $fields = static function (string $action, ?array $row = null) use ($state): voi
         <button aria-haspopup="dialog" disabled>添付 ID <?= html($id) ?> の復元を確認</button>
       </form>
     <?php else: ?>
-      <a href="<?= html($file . '&file=original') ?>" aria-label="添付 ID <?= html($id) ?> の原本をダウンロード">原本をダウンロード</a>
+      <a href="<?= html($file . '&file=original') ?>" download aria-label="添付 ID <?= html($id) ?> の原本をダウンロード">原本をダウンロード</a>
       <?php if ($state['write']): ?>
         <details>
           <summary aria-label="添付 ID <?= html($id) ?> を差し替える">差し替える</summary>
