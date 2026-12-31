@@ -51,6 +51,9 @@ try {
   const detail = await request('parks' + scope + '&q=公園')
   check(detail.body.includes('点検を登録') && detail.body.includes('点検履歴'), '公園詳細から開始')
   const form = await request(entry + '&q=公園&layout=01-123')
+  check((await request(entry + '&layout=11-0-work')).body.includes('layout=11-0-work#inspection-entry-basic"')
+    && (await request(entry + '&layout=11-0-ledger-work')).body.includes('layout=11-0-ledger-work#inspection-entry"'),
+    '点検からの復帰先は左ナビの分類ではなく、開いていた詳細タブで決める')
   check(form.status === 200 && form.body.includes('layout=01-123') && form.body.includes('公園1')
     && !form.body.includes('設備名12') && !form.body.includes('class="panes"'), '点検専用画面と復帰情報')
   check(form.body.includes('選択行の共通項目') && form.body.includes('対象ごとの入力')
@@ -132,8 +135,16 @@ try {
     '設備ごとの表示は公園全体や他の設備の判定と混ぜない')
   const initialProgress = progress()
   check(initialProgress[1].done === 9 && initialProgress[1].total === 11
+    && initialProgress[1].repair_needed === 1 && initialProgress[1].prohibited === 0
     && initialProgress[2].done === 0 && initialProgress[2].total === 0 && !initialProgress[3],
   '一覧の進捗は詳細と同じ設備単位で、設備なしの公園を残し、別所管を除外する')
+  sql("UPDATE inspections SET result_code='prohibited' WHERE id=1")
+  check(progress()[1].prohibited === 0, '同日の後続の異常なしが使用禁止に優先')
+  sql("UPDATE inspections SET inspected_on='2026-04-01' WHERE id=1")
+  const later = progress()[1]
+  check(later.prohibited === 1 && later.repair_needed === 1 && later.done === 9,
+    '登録順より点検日を優先し、使用禁止と要修繕を別々に集計')
+  sql("UPDATE inspections SET inspected_on='2026-03-31' WHERE id=1")
   sql("UPDATE inspections SET result_code='repair_needed' WHERE id=1")
   check((await viewer('parks' + scope)).body.includes('直近で要修繕 1件を表示'), '同日の再点検で正常なら当初の要修繕を数えない')
   sql("UPDATE inspections SET record_status='void' WHERE equipment_id=11")

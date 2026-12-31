@@ -36,6 +36,8 @@ const rows = Array.from({ length: 10 }, (_, index) => {
 for (const id of ['no-targets', 'review', 'preview', 'counts', 'include', 'errors', 'narrow', 'show', 'all', 'bulk', 'apply',
   'notice', 'person', 'type', 'revise', 'again', 'save', 'progress', 'include-label', 'guide', 'help', 'dismiss',
   'confirm-selection', 'confirm-title', 'confirm-details', 'proceed', 'include-text']) field(id)
+const narrow = byId('narrow')
+narrow.addEventListener = (name, handler) => { narrow[name] = handler }
 field('filter', 'play')
 field('targets').dataset = { departments: JSON.stringify([{ effective_from: '2026-03-01', name: '旧公園課' }]) }
 field('inspected_on', '2026-03-31')
@@ -74,8 +76,32 @@ check(!byId('no-targets').hidden && byId('all').disabled)
 byId('filter').value = 'play'
 byId('filter').onchange()
 check(byId('no-targets').hidden && !byId('all').disabled)
-byId('all').onclick()
 byId('finding-1').value = '塗装の剥がれ'
+narrow.compositionstart()
+narrow.value = 'ひ'
+await narrow.oninput({ isComposing: true })
+check(rows.every(row => !row.hidden) && !confirmations.length)
+narrow.value = '東'
+await narrow.compositionend({ data: '東' })
+check(rows.filter(row => !row.hidden).length === 3 && !confirmations.length)
+narrow.compositionstart()
+narrow.value = 'に'
+await narrow.oninput({})
+await narrow.compositionend({ data: '' })
+check(narrow.value === '東' && !confirmations.length)
+accept = false
+narrow.compositionstart()
+narrow.value = '西'
+const decision = narrow.compositionend({ data: '西' })
+await narrow.oninput({})
+await decision
+check(confirmations.length === 1 && narrow.value === '東' && !rows[0].hidden && byId('finding-1').value === '塗装の剥がれ')
+let blocked = false
+narrow.onkeydown({ key: 'Enter', preventDefault() { blocked = true } })
+check(blocked)
+narrow.value = ''
+await narrow.oninput({})
+byId('all').onclick()
 accept = false
 byId('narrow').value = '東'
 byId('minutes-1').value = '10'
@@ -88,12 +114,12 @@ check(prevented)
 await paste
 check(byId('minutes-1').value === '10' && byId('minutes-2').value === '25' && byId('select-2').checked)
 byId('minutes-1').value = byId('minutes-2').value = ''
-await byId('narrow').oninput()
+await narrow.oninput({})
 check(byId('narrow').value === '')
 check(rows.filter(row => !row.hidden).length === 10)
 accept = true
 byId('narrow').value = '東'
-await byId('narrow').oninput()
+await narrow.oninput({})
 byId('bulk').value = 'normal'
 await byId('apply').onclick()
 check(rows.filter(row => byId('result-' + row.dataset.target).value).length === 3)

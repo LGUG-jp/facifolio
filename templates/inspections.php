@@ -20,7 +20,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
 ?>
 <div class="heading inspection-park">
   <h2><?= html($park['name']) ?><?php if ($page === 'inspections' && ($park['management_no'] ?? '') !== ''): ?> ／ <?= html($park['management_no']) ?><?php endif ?>（台帳ID <?= html($park['id']) ?> ／ <?= html($park['department']) ?>）</h2>
-  <a id="back" href="/?page=<?= html($v['detail']) ?>#<?= $page === 'inspections' ? 'inspection-entry' : ($v['historyAnchor'] ?? 'detail') ?>">公園詳細に戻る</a>
+  <a id="back" href="/?page=<?= html($v['detail']) ?>#<?= html($v['historyAnchor'] ?? 'detail') ?>">公園詳細に戻る</a>
 </div>
 <?php if ($page === 'inspection-history'):
   $records = $v['records'] ?? null;

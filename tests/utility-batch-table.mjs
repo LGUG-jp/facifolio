@@ -52,6 +52,9 @@ get('editor').querySelector = () => ({
 })
 get('editor').querySelectorAll = () => rows
 let accept = false
+const narrow = get('narrow')
+narrow.addEventListener = (name, handler) => { narrow[name] = handler }
+let confirmations = 0
 let leave
 const requests = []
 const replies = []
@@ -60,7 +63,7 @@ runInNewContext(readFileSync('public/assets/utility-batch.js', 'utf8'), {
   document: { getElementById: get, createElement: () => element() },
   window: { addEventListener(type, handler) { if (type === 'beforeunload') leave = handler } },
   FormData: class extends Map { constructor(form) { super([['key', form.elements.key.value]]) } },
-  AbortSignal, confirmAction: () => accept,
+  AbortSignal, confirmAction() { confirmations++; return accept },
   async fetch(url, { body }) {
     requests.push(Object.fromEntries(body))
     const response = replies.shift()
@@ -74,17 +77,44 @@ const paste = (input, text) => input.onpaste({ clipboardData: { getData: () => t
 const submitted = () => JSON.parse(requests.at(-1).rows)
 let checks = 0
 function check(condition) { assert.ok(condition); checks++ }
+rows[0].select.checked = true
+narrow.compositionstart()
+narrow.value = 'ひ'
+await narrow.oninput({ isComposing: true })
+check(rows.every(row => !row.hidden) && !confirmations)
+narrow.value = '東'
+await narrow.compositionend({ data: '東' })
+check(rows.filter(row => !row.hidden).length === 3 && !confirmations)
+narrow.compositionstart()
+narrow.value = 'に'
+await narrow.oninput({})
+await narrow.compositionend({ data: '' })
+check(narrow.value === '東' && !confirmations)
+narrow.compositionstart()
+narrow.value = '西'
+const decision = narrow.compositionend({ data: '西' })
+await narrow.oninput({})
+await decision
+check(confirmations === 1 && narrow.value === '東' && !rows[0].hidden && rows[0].select.checked)
+let blocked = false
+narrow.onkeydown({ key: 'Enter', preventDefault() { blocked = true } })
+check(blocked)
+narrow.value = ''
+await narrow.oninput({})
 click('all')
 let warned = false
 leave({ preventDefault() { warned = true } })
 check(warned)
-const narrow = get('narrow')
 narrow.value = '東'
-await narrow.oninput()
+await narrow.oninput({})
 check(!narrow.value && rows.every(row => !row.hidden))
 accept = true
+narrow.compositionstart()
 narrow.value = '東'
-await narrow.oninput()
+const retryFilter = narrow.compositionend({ data: '東' })
+await narrow.oninput({})
+await retryFilter
+check(confirmations === 3)
 check(get('counts').textContent.includes('表示中 3件・非表示 7件') && get('preview').textContent.includes('3件'))
 check(get('selection-summary').textContent.includes('表示中 3件・非表示 7件'))
 get('bulk').value = 'unknown'

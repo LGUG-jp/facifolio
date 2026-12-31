@@ -127,6 +127,19 @@ async function scenario(choice) {
 
     const menu = await staff('domains')
     check(menu.body.includes('公園管理') && menu.body.includes('施設管理'), '両領域を選択可能')
+    const reduceMotion = async (agent, page) => {
+      const response = await agent(page)
+      assert.equal(response.status, 200, page)
+      return /<body\b[^>]*class="[^"]*\breduce-motion\b/.test(response.body)
+    }
+    const display = { department_id: 1, display_version: 0, panes: 3, density: 'standard', width: 400, motion: 1 }
+    check((await staff('ledger-display', { ...display, csrf: csrf(menu), domain: 'facility' })).status === 204
+      && await reduceMotion(staff, 'facilities') && await reduceMotion(staff, 'facility-new')
+      && !await reduceMotion(staff, 'new'), '初回描画から施設台帳と施設登録だけに動きの軽減を反映')
+    check(await reduceMotion(staff, 'domains') && !await reduceMotion(admin, 'domain-settings'),
+      '領域選択では本人の施設側の軽減設定を使い、別の利用者には適用しない')
+    check((await staff('ledger-display', { csrf: csrf(menu), department_id: 1, domain: 'facility', display_version: 1, reset: 1 })).status === 204
+      && !await reduceMotion(staff, 'facility-new') && !await reduceMotion(staff, 'domains'), '初期化後は台帳外でも動きの軽減を解除')
     check((await staff('domain-settings')).status === 403 && (await staff('domain-settings',
       { ...await payload(preset('park')), csrf: csrf(menu) })).status === 403, '一般職員の直接設定を拒否')
     const pending = await payload({ ...role('park', 'viewer'), reason: '異動<予定>', password: '控えの対象外' })
@@ -241,6 +254,8 @@ async function scenario(choice) {
     const ledger = await admin('parks')
     check(ledger.body.includes('popovertarget="settings-options"') && ledger.body.includes('page=domain-settings')
       && !ledger.body.match(/<form id="account-options"[^]*?<\/form>/)[0].includes('page=domain-settings'), '台帳の管理設定を個人操作から分離')
+    check((await admin('ledger-display', { ...display, csrf: csrf(ledger), domain: 'park' })).status === 204
+      && await reduceMotion(admin, 'domain-settings'), '公園台帳で保存した動きの軽減を管理設定の初回描画にも反映')
     const limited = await admin('domain-settings')
     check(limited.body.includes('点検実績 1件') && !limited.body.includes('点検実績 2件') && !limited.body.includes('設備点検'),
       '設備停止中は現所管の公園全体の点検だけを集計')

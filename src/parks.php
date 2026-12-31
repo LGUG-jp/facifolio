@@ -83,7 +83,8 @@ function equipmentYears(?string $installed, ?string $until): ?int
 function parkEquipment(PDO $db, int $department, int $id, bool $inspection): array
 {
   // 所管の点検率と同じく、期間指定なしで対象ごとの最終結果を採る。
-  $latest = $inspection ? LATEST_EQUIPMENT_RESULT_SQL . ' AS latest_result,' : '';
+  $latest = $inspection ? 'latest.result_code AS latest_result, latest.inspected_on AS latest_inspected_on,' : '';
+  $join = $inspection ? LATEST_EQUIPMENT_JOIN : '';
   $query = $db->prepare("SELECT $latest e.id, e.type_master_id, e.name, e.management_no, e.quantity, e.installed_on, e.note,
       e.registration_kind, e.transferred_on, e.status, e.retired_on,
       m.name AS type_name, m.active, m.transfer_rule,
@@ -91,6 +92,7 @@ function parkEquipment(PDO $db, int $department, int $id, bool $inspection): arr
       origin.id AS origin_id, origin.name AS origin_name, old.id AS origin_equipment,
       target.id AS target_id, target.name AS target_name, next.id AS target_equipment
     FROM equipments e JOIN master_items m ON m.id = e.type_master_id
+    $join
     LEFT JOIN equipments old ON old.id = e.transferred_from_equipment_id
     LEFT JOIN facilities origin ON origin.id = old.facility_id AND origin.domain = 'park' AND origin.department_id = ?
     LEFT JOIN equipments next ON next.transferred_from_equipment_id = e.id

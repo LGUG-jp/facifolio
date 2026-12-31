@@ -56,7 +56,7 @@ function oldestLedgerSnapshot(PDO $db, array $facility): array
 function ledgerFilterChoices(): array
 {
   return ['group' => array_keys(LEDGER_CLASSES), 'daily' => ['1'], 'show' => ['recent', 'favorite'],
-    'status' => array_keys(LEDGER_STATUSES)];
+    'status' => array_keys(LEDGER_STATUSES), 'judgement' => ['prohibited', 'repair_needed']];
 }
 
 // 点検履歴の type・group・status や台帳の編集値と復帰条件を混ぜない。
@@ -99,7 +99,7 @@ function ledgerLayout(array $input): string
   $layout = $input['layout'] ?? '';
   // 左ナビ・一覧の開閉、スクロール位置、閉じたグループの ID、業務分類、詳細タブ。
   // 設備タブの末尾だけに、検索語（最大32文字）のUTF-8バイト列を16進表記で保持する。
-  return preg_match('/\A[01]{2}-[0-9]{1,9}(?:\.[0-9]{1,19}){0,300}(?:-(?:ledger|work|repair|utility|csv|none)(?:-(?:equipment(?:-active|-missing|-repair)?(?:\.(?:[a-f0-9]{2}){1,96})?|work|repair|utility|attachments))?)?\z/', $layout) ? $layout : '';
+  return preg_match('/\A[01]{2}-[0-9]{1,9}(?:\.[0-9]{1,19}){0,300}(?:-(?:ledger|work|repair|utility|csv|none)(?:-(?:equipment(?:-active|-missing|-repair|-prohibited)?(?:\.(?:[a-f0-9]{2}){1,96})?|work|repair|utility|attachments))?)?\z/', $layout) ? $layout : '';
 }
 
 function ledgerSuffix(array $params): string
@@ -165,10 +165,28 @@ function searchLedgers(PDO $db, int $user, string $q): array
 }
 
 // 一覧と入力中の候補は同じ認可・検索条件を使う。個人設定を起点に権限を広げない。
-function listParks(PDO $db, int $user, string $domain, int $department, string $q, array $filters, array $options): array
+function listParks(PDO $db, int $user, string $domain, int $department, string $q, array $filters, array $options,
+  ?array $progress = null): array
 {
   $where = ['f.domain = :domain', 'f.department_id = :department'];
   $params = ['domain' => $domain, 'department' => $department];
+  if (isset($filters['judgement'])) {
+    // 一覧は認可済みの集計を再利用。候補と帳票は判定指定時だけ同じ範囲を照合する。
+    if ($progress === null) {
+      if ($domain !== 'park' || !isset(inspectionAccess($db, $user)[$department])
+        || !featureEnabled($db, $department, 'park', 'equipment')) {
+        throw new HttpError(403, 'この絞り込み条件は利用できません。');
+      }
+      $progress = ledgerInspectionProgress($db, $department);
+    }
+    $ids = [];
+    foreach ($progress as $id => $counts) {
+      if ($counts[$filters['judgement']] > 0) $ids[] = $id;
+    }
+    if (!$ids) return [];
+    $where[] = 'f.id IN (SELECT value FROM json_each(:ids))';
+    $params['ids'] = json_encode($ids, JSON_THROW_ON_ERROR);
+  }
   foreach (LEDGER_CLASSES as $key => $column) {
     if (!isset($filters[$key])) continue;
     $ids = $key === 'area' ? explode('.', (string) $filters[$key]) : [$filters[$key]];

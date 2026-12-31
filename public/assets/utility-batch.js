@@ -82,9 +82,28 @@ function setupBatch() {
     for (const row of rows) row.tr.hidden = !matches(row)
     counts()
   }
-  narrow.oninput = () => {
+  let composing = false
+  let filtering = false
+  narrow.addEventListener('compositionstart', () => { composing = true })
+  narrow.addEventListener('compositionend', event => {
+    composing = false
+    if (event.data === '') narrow.value = filter
+    return narrow.oninput(event)
+  })
+  narrow.onkeydown = event => {
+    if (event.key === 'Enter' && !composing && !event.isComposing && event.keyCode !== 229) event.preventDefault()
+  }
+  narrow.oninput = async event => {
+    // 確定直後に同じ input が続いても、確認中の条件を巻き戻さない。
+    if (composing || event.isComposing || filtering || narrow.value === filter) return
     const text = narrow.value
-    return display(row => row.title.normalize('NFKC').includes(text.trim().normalize('NFKC')), text)
+    const term = text.trim().normalize('NFKC')
+    filtering = true
+    try {
+      await display(row => row.title.normalize('NFKC').includes(term), text)
+    } finally {
+      filtering = false
+    }
   }
   byId('show').onclick = () => display(() => true)
   byId('errors').onclick = () => display(row => !!row.error)

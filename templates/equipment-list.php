@@ -39,9 +39,11 @@ $today = substr(nowJst(), 0, 10);
     <details>
     <summary>
       <span class="equipment-name"><?= html($row['name']) ?></span>
-      <span class="equipment-status"><?= $retired ? '撤去済み' : '稼働中' ?></span>
+      <span class="equipment-status">台帳：<?= $retired ? '撤去済み' : '稼働中' ?></span>
       <?php if ($v['inspectionRole'] && !$retired): ?>
-        <span class="equipment-result"><?= html(INSPECTION_RESULTS[$row['latest_result']] ?? '未点検') ?></span>
+        <span>最新点検：<span class="equipment-result"><?= html(INSPECTION_RESULTS[$row['latest_result']] ?? '未点検') ?></span>
+          <?php if ($row['latest_result'] !== null): ?><time datetime="<?= html($row['latest_inspected_on']) ?>"><?= html($row['latest_inspected_on']) ?></time><?php endif ?>
+        </span>
       <?php endif ?>
       <small><?= html($row['type_name']) ?><?= $row['active'] ? '' : '（種別無効）' ?> ／ 設備ID <?= html($row['id']) ?> ／ 管理番号 <?php if ($row['management_no'] === null): ?>未登録<?php else: ?><span class="equipment-number"><?= html($row['management_no']) ?></span><?php endif ?></small>
     </summary>

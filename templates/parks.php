@@ -22,6 +22,12 @@ foreach ($classifications as $name => [, $label]) {
   if ($options || ($filters['group'] ?? '') === $name) $groupOptions[$name] = $label;
 }
 $choices['status'] = ['状態', LEDGER_STATUSES];
+if (isset($v['progress'])) {
+  $choices['judgement'] = ['稼働中の設備（全期間）', [
+    'prohibited' => '最新判定に使用禁止あり',
+    'repair_needed' => '最新判定に要修繕あり',
+  ]];
+}
 $choices['show'] = ['個人設定', ['favorite' => 'お気に入り', 'recent' => '最近使用']];
 if ($groupOptions) $choices['group'] = ['グループ表示', $groupOptions];
 $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
@@ -49,8 +55,8 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     <input type="hidden" name="display_version" value="<?= html($display['version']) ?>">
     <h2 id="display-title"><?= html($labelDomain) ?>台帳の表示設定</h2>
     <fieldset><legend>レイアウト</legend>
-      <label><input type="radio" name="panes" value="3"<?= $display['panes'] === 3 ? ' checked' : '' ?>> 3ペイン（一覧と詳細）</label>
-      <label><input type="radio" name="panes" value="2"<?= $display['panes'] === 2 ? ' checked' : '' ?>> 2ペイン（右側に詳細）</label>
+      <label><input type="radio" name="panes" value="3" aria-describedby="width-hint"<?= $display['panes'] === 3 ? ' checked' : '' ?>> 3ペイン（一覧と詳細）</label>
+      <label><input type="radio" name="panes" value="2" aria-describedby="width-hint"<?= $display['panes'] === 2 ? ' checked' : '' ?>> 2ペイン（右側に詳細）</label>
     </fieldset>
     <fieldset><legend>一覧の密度</legend>
       <label><input type="radio" name="density" value="standard"<?= $display['density'] === 'standard' ? ' checked' : '' ?>> 標準（52px）</label>
@@ -58,11 +64,12 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     </fieldset>
     <div class="field">
       <label for="list-width">3ペインの一覧幅　<output id="width-value" for="list-width"></output></label>
-      <input id="list-width" type="range" name="width" min="330" max="600" value="<?= html($display['width']) ?>">
-      <small>画面が狭いときは、詳細が読める幅に調整します。</small>
+      <input id="list-width" type="range" name="width" min="330" max="600" value="<?= html($display['width']) ?>" aria-describedby="width-hint">
+      <small id="width-hint">一覧幅は2ペインでも設定できますが、反映されるのは3ペインのときだけです。狭い画面では設定値を変えずに表示幅を調整します。</small>
     </div>
     <?php if (isset($v['progress'])): ?>
-      <label><input type="checkbox" name="progress" value="1"<?= $display['progress'] ? ' checked' : '' ?>> 一覧に点検進捗を表示（点検済み／稼働中の設備）</label>
+      <label><input type="checkbox" name="progress" value="1"<?= $display['progress'] ? ' checked' : '' ?>> 一覧に点検歴を表示（全期間の点検歴あり／稼働中の設備）</label>
+      <small>年度内の実績は「点検率と未点検一覧」で確認できます。</small>
     <?php endif ?>
     <label><input type="checkbox" name="motion" value="1"<?= $display['motion'] ? ' checked' : '' ?>> 動きを減らす</label>
     <small>ご本人の<?= html($labelDomain) ?>台帳に保存します。初期化しても検索条件は変わりません。</small>
@@ -95,6 +102,12 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     </div>
   </form>
 </dialog>
+<dialog id="record-retry" class="ledger-dialog" aria-labelledby="retry-title" aria-describedby="retry-message">
+  <h2 id="retry-title">台帳を読み込めません</h2>
+  <p id="retry-message"></p>
+  <button type="button">再試行</button>
+  <a href="<?= html($listUrl) ?>#results">一覧に戻る</a>
+</dialog>
 <dialog id="record-peek" class="ledger-dialog" aria-labelledby="detail-title"></dialog>
 <div class="panes">
   <button type="button" class="secondary" id="menu-toggle" aria-label="メニューを開く" title="メニューを開く" aria-controls="ledger-sidebar" hidden>
@@ -103,6 +116,9 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
   <details class="results" id="ledger-list" open>
     <summary id="results">
       <span><?= html($labelDomain) ?>一覧<?php if (!$error): ?>（<?= count($v['parks']) ?>件）<?php endif ?></span>
+      <?php if (isset($v['progress'])): ?>
+        <small class="progress-guide row-progress"><span>全期間の点検歴あり</span>／<span>稼働中の設備</span></small>
+      <?php endif ?>
       <span class="collapse-list"><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-panel"/></svg>一覧を隠す</span><span class="expand-list">一覧を表示</span>
     </summary>
     <form class="ledger-search" role="search" method="get" action="/">
@@ -154,6 +170,9 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
               </select>
             </label>
           <?php endforeach ?>
+          <?php if (isset($choices['judgement'])): ?>
+            <small>期間を指定して未点検の設備を探すには「点検率と未点検一覧」を開いてください。</small>
+          <?php endif ?>
           <div class="choice">
             <input type="checkbox" name="daily" id="daily" value="1"<?= isset($filters['daily']) ? ' checked' : '' ?>>
             <label for="daily">日常管理対象のみ</label>
@@ -165,6 +184,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         </div>
       </dialog>
       <?php if ($error?->field === 'q'): ?><strong class="invalid" id="error-q"><?= html($error->getMessage()) ?></strong><?php endif ?>
+      <p id="conditions-pending" role="status" hidden>検索条件が未適用です。検索すると一覧に反映されます。</p>
       <?php if ($v['q'] !== '' || $filters): ?>
         <div class="filter-chips">
           <?php foreach ($filters as $name => $value):
@@ -181,15 +201,28 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
             <a href="<?= html($queryUrl . ledgerSuffix(array_diff_key($filters, ['area' => true]))) ?>">地域のみ解除</a>
           <?php endif ?>
           <?php if ($filters): ?><a href="<?= html($queryUrl) ?>">絞込を解除</a><?php endif ?>
-          <?php if ($v['q'] !== ''): ?><a href="<?= html($baseUrl) ?>" data-clear-all>全解除</a><?php endif ?>
+          <?php if ($v['q'] !== ''): ?><a href="<?= html($baseUrl) ?>">全解除</a><?php endif ?>
         </div>
       <?php endif ?>
     </form>
     <?php if ($error): ?>
       <p class="empty">検索語を修正してから検索してください。</p>
     <?php elseif (!$v['parks']): ?>
-      <p class="empty"><?= $v['q'] === '' && !$filters ? '登録された' . $labelDomain . 'はありません。' : '該当する' . $labelDomain . 'がありません。検索条件を変更してください。' ?></p>
+      <div class="empty">
+        <?php if (!$v['recordCount']): ?>
+          <p>この所管に登録された<?= html($labelDomain) ?>はありません。</p>
+        <?php elseif ($v['q'] === ''): ?>
+          <p>該当する<?= html($labelDomain) ?>がありません。絞り込み条件を変更してください。</p>
+        <?php else: ?>
+          <p>該当する<?= html($labelDomain) ?>がありません。検索語や絞り込み条件を確認してください。</p>
+        <?php endif ?>
+        <?php if ($v['q'] !== ''): ?>
+          <p>一覧内の検索に所在地は含まれません。横断検索で候補を選んで移動すると、一覧の検索語と絞り込みを解除します。</p>
+          <button type="button" id="search-address" class="secondary" aria-haspopup="dialog" aria-controls="ledger-jump" hidden>「<?= html($v['q']) ?>」で所在地も含めて公園・施設を探す</button>
+        <?php endif ?>
+      </div>
     <?php else:
+      $nameCounts = array_count_values(array_column($v['parks'], 'name'));
       if ($groupKey) {
         $groups = [];
         foreach ($v['parks'] as $park) $groups[$park[$groupKey] ?? 0][] = $park;
@@ -198,6 +231,10 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       }
       ?>
       <div class="result-list">
+      <div class="record-columns" aria-hidden="true">
+        <span><?= html($labelDomain) ?>名・種別</span><span>管理番号</span><span>所在地</span><span>所管部署・台帳ID</span>
+        <?php if (isset($v['progress'])): ?><span class="row-progress">点検歴・最新判定</span><?php endif ?>
+      </div>
       <?php foreach ($groups as $groupId => $rows): ?>
         <?php if ($groupKey): ?>
           <details open data-group="<?= html($groupId) ?>">
@@ -209,17 +246,25 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           $inResults = $inResults || $current;
           ?>
           <li>
-            <a class="record-row" id="park-<?= html($park['id']) ?>" href="<?= html($listUrl . '&id=' . $park['id']) ?>#detail"<?= $current ? ' aria-current="true"' : '' ?>>
+            <a class="record-row" id="park-<?= html($park['id']) ?>" href="<?= html($listUrl . '&id=' . $park['id']) ?>#detail"<?= $current ? ' aria-current="true"' : '' ?><?= $nameCounts[$park['name']] > 1 ? ' data-same-name' : '' ?>>
               <strong><?= html($park['name']) ?><?php if ($park['status'] !== 'active'): ?>（<?= html(LEDGER_STATUSES[$park['status']]) ?>）<?php endif ?>
                 <?php if ($current): ?><span class="selected">選択中</span><?php endif ?>
                 <span class="record-type"><?= html($park['type_master_id_name'] ?? '種別未設定') ?></span>
               </strong>
-              <small>管理番号 <code><?= html(($park['management_no'] ?? '') === '' ? '未設定' : $park['management_no']) ?></code></small>
+              <small><span>管理番号 </span><code><?= html(($park['management_no'] ?? '') === '' ? '未設定' : $park['management_no']) ?></code></small>
               <span><?= html(($park['address'] ?? '') === '' ? ($park['area_master_id_name'] ?? '所在地未設定') : $park['address']) ?></span>
               <small><?= html($park['department']) ?> · 台帳ID <?= html($park['id']) ?></small>
-              <?php if (isset($v['progress'])): ?>
-                <?php $counts = $v['progress'][$park['id']] ?? null; ?>
-                <span class="row-progress">点検 <?= $counts && $counts['total'] ? html($counts['done'] . '/' . $counts['total']) : '対象なし' ?></span>
+              <?php if (isset($v['progress'])):
+                $counts = $v['progress'][$park['id']] ?? null;
+                ?>
+                <span class="row-progress"><?php
+                  if ($counts && $counts['total']):
+                    $historyLabel = "全期間の点検歴あり {$counts['done']}件／稼働中の設備 {$counts['total']}件";
+                    ?><span role="img" aria-label="<?= html($historyLabel) ?>">点検歴 <?= html($counts['done'] . '/' . $counts['total']) ?></span><?php
+                  else: ?>点検歴 対象なし<?php endif;
+                  if (!empty($counts['prohibited'])): ?> <b data-result="prohibited">× 使用禁止 <?= html($counts['prohibited']) ?></b><?php endif;
+                  if (!empty($counts['repair_needed'])): ?> <b data-result="repair_needed">！要修繕 <?= html($counts['repair_needed']) ?></b><?php endif;
+                ?></span>
               <?php endif ?>
             </a>
           </li>
@@ -256,6 +301,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     <?php if ($selected): ?>
       <?php
       $inspectionScope = '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']) . $v['filterSuffix'];
+      $canInspect = $v['inspectionRole'] === 'staff' && $selected['status'] !== 'retired';
       $tabs = ['basic' => '基本情報'];
       if (isset($v['equipmentRows'])) $tabs['equipment'] = '設備 ' . count($v['equipmentRows']);
       if (!empty($v['inspectionRole']) || !empty($v['workRole'])) {
@@ -306,7 +352,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <div id="panel-basic">
       <?php if (!empty($v['equipmentRows'])):
         $metrics = ['active' => '稼働中の設備'];
-        if ($v['inspectionRole']) $metrics += ['missing' => '未点検', 'repair' => '直近で要修繕'];
+        if ($v['inspectionRole']) $metrics += ['missing' => '未点検', 'repair' => '直近で要修繕', 'prohibited' => '最新点検で使用禁止'];
         $counts = array_fill_keys(array_keys($metrics), 0);
         foreach ($v['equipmentRows'] as $item) {
           if ($item['status'] !== 'active') continue;
@@ -314,10 +360,13 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           if (!$v['inspectionRole']) continue;
           if ($item['latest_result'] === null) ++$counts['missing'];
           if ($item['latest_result'] === 'repair_needed') ++$counts['repair'];
+          if ($item['latest_result'] === 'prohibited') ++$counts['prohibited'];
         }
         ?>
-        <div class="equipment-metrics" hidden>
+        <div class="equipment-metrics" hidden<?= isset($metrics['prohibited']) && !$counts['prohibited']
+          ? ' data-prohibited="' . html($metrics['prohibited']) . '"' : '' ?>>
           <?php foreach ($metrics as $key => $label): ?>
+            <?php if ($key === 'prohibited' && !$counts[$key]) continue; ?>
             <button type="button" class="secondary" data-metric="<?= $key ?>" aria-controls="panel-equipment"
               aria-label="<?= $label ?> <?= $counts[$key] ?>件を表示">
               <span><?= $label ?></span><strong><?= $counts[$key] ?></strong>
@@ -326,11 +375,16 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           <?php if ($v['inspectionRole']): ?><small>稼働中の設備のみ · 全期間の最新点検結果</small><?php endif ?>
         </div>
       <?php endif ?>
-      <?php if ($v['canCreate'] && $selected['status'] !== 'retired'): ?>
+      <?php if ($canInspect || ($v['canCreate'] && $selected['status'] !== 'retired')): ?>
         <div class="actions">
-          <a class="button" href="<?= html('/?page=' . $editPage . $inspectionScope) ?>"><?= html($labelDomain) ?>名・属性を編集</a>
-          <?php if ($domain === 'park'): ?>
-            <a class="button secondary" href="<?= html('/?page=fields' . $inspectionScope) ?>">分類と追加項目を編集</a>
+          <?php if ($canInspect): ?>
+            <a id="inspection-entry-basic" class="button" href="<?= html('/?page=inspections' . $inspectionScope) ?>">点検を登録</a>
+          <?php endif ?>
+          <?php if ($v['canCreate']): ?>
+            <a class="button secondary" href="<?= html('/?page=' . $editPage . $inspectionScope) ?>"><?= html($labelDomain) ?>名・属性を編集</a>
+            <?php if ($domain === 'park'): ?>
+              <a class="button secondary" href="<?= html('/?page=fields' . $inspectionScope) ?>">分類と追加項目を編集</a>
+            <?php endif ?>
           <?php endif ?>
         </div>
       <?php endif ?>
@@ -377,7 +431,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
             <section>
               <h5>点検</h5>
               <div class="actions">
-                <?php if ($v['inspectionRole'] === 'staff'): ?>
+                <?php if ($canInspect): ?>
                   <a id="inspection-entry" class="button" href="<?= html('/?page=inspections' . $inspectionScope) ?>">点検を登録</a>
                 <?php endif ?>
                 <a id="inspection-history" class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope) ?>" aria-label="点検履歴をすべて見る">すべて見る</a>

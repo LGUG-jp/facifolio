@@ -19,6 +19,9 @@ let busy = false
 let failed = []
 let errorRows = []
 let previousFilter = [byId('filter').value, '']
+const narrow = byId('narrow')
+let composing = false
+let filtering = false
 let pending
 
 const guide = byId('guide')
@@ -156,7 +159,7 @@ function counts() {
 
 async function filter(errorsOnly = false) {
   const group = byId('filter').value
-  const term = byId('narrow').value.trim()
+  const term = narrow.value.trim()
   const hide = rows.filter(row => {
     const type = cell(row, 'playground')?.selectedOptions[0]?.textContent || row.dataset.type
     return errorsOnly ? !errorRows.includes(row)
@@ -165,10 +168,10 @@ async function filter(errorsOnly = false) {
   const changed = hide.filter(row => !row.hidden && (selected(row) || entered(row)))
   if (changed.length && !await confirmAction('絞り込みの確認', '選択・入力済みの ' + changed.length + '件が隠れます。入力を残して絞り込みますか？', '絞り込む')) {
     byId('filter').value = previousFilter[0]
-    byId('narrow').value = previousFilter[1]
+    narrow.value = previousFilter[1]
     return
   }
-  previousFilter = [group, byId('narrow').value]
+  previousFilter = [group, narrow.value]
   for (const row of rows) row.hidden = hide.includes(row)
   byId('include').checked = false
   counts()
@@ -176,7 +179,7 @@ async function filter(errorsOnly = false) {
 
 function showAll() {
   byId('filter').value = ''
-  byId('narrow').value = ''
+  narrow.value = ''
   filter()
 }
 
@@ -510,7 +513,25 @@ async function request(list, body, save = false, again = false) {
 byId('inspected_on').oninput = showEvidence
 showEvidence()
 byId('filter').onchange = () => filter()
-byId('narrow').oninput = () => filter()
+narrow.addEventListener('compositionstart', () => { composing = true })
+narrow.addEventListener('compositionend', event => {
+  composing = false
+  if (event.data === '') narrow.value = previousFilter[1]
+  return narrow.oninput(event)
+})
+narrow.onkeydown = event => {
+  if (event.key === 'Enter' && !composing && !event.isComposing && event.keyCode !== 229) event.preventDefault()
+}
+narrow.oninput = async event => {
+  // 確定直後に同じ input が続いても、確認中の条件を巻き戻さない。
+  if (composing || event.isComposing || filtering || narrow.value === previousFilter[1]) return
+  filtering = true
+  try {
+    await filter()
+  } finally {
+    filtering = false
+  }
+}
 byId('show').onclick = showAll
 byId('errors').onclick = () => filter(true)
 byId('all').onclick = () => {

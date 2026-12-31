@@ -18,7 +18,7 @@ if (params.has('from_domain')) {
   history.replaceState(null, '', clean)
 }
 function readLayout(params) {
-  return params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)(?:-([a-z]+)(?:-([a-z]+)(?:-(active|missing|repair))?(?:\.((?:[0-9a-f]{2}){1,96}))?)?)?$/)
+  return params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)(?:-([a-z]+)(?:-([a-z]+)(?:-(active|missing|repair|prohibited))?(?:\.((?:[0-9a-f]{2}){1,96}))?)?)?$/)
 }
 let layout = readLayout(params)
 // 収納式ではリンクから戻っても本文を覆わない。広い画面の開閉は別に保持する。
@@ -73,6 +73,7 @@ function setupDetail() {
       row.hidden = (equipmentScope !== '' && row.dataset.status !== 'active') ||
         (equipmentScope === 'missing' && row.dataset.result !== 'missing') ||
         (equipmentScope === 'repair' && row.dataset.result !== 'repair_needed') ||
+        (equipmentScope === 'prohibited' && row.dataset.result !== 'prohibited') ||
         (term !== '' && !equipmentKey(row.querySelector('.equipment-name').textContent).includes(term) &&
           !row.id.slice('equipment-'.length).includes(term) &&
           !equipmentKey(row.querySelector('.equipment-number')?.textContent ?? '').includes(term))
@@ -83,10 +84,10 @@ function setupDetail() {
     equipmentFilter.hidden = !term && !equipmentScope && !equipmentSearch
     equipmentFilter.querySelector('output').textContent = visible + '件'
   }
-  function filterEquipment(button, term = '') {
-    equipmentScope = button?.dataset.metric ?? ''
+  function filterEquipment(button, term = '', emptyProhibited = '') {
+    equipmentScope = emptyProhibited ? 'prohibited' : button?.dataset.metric ?? ''
     if (equipmentSearch) equipmentSearch.value = term
-    equipmentFilter.querySelector('strong').textContent = button?.querySelector('span').textContent ?? ''
+    equipmentFilter.querySelector('strong').textContent = button?.querySelector('span').textContent ?? emptyProhibited
     updateEquipment()
   }
   if (metrics) {
@@ -107,7 +108,9 @@ function setupDetail() {
     const metric = restore && layout?.[7] ? metrics.querySelector(`[data-metric="${layout[7]}"]`) : null
     const encoded = restore && layout?.[8]
     const term = encoded ? new TextDecoder().decode(Uint8Array.from(encoded.match(/../g), byte => parseInt(byte, 16))) : ''
-    filterEquipment(metric, term.slice(0, 32))
+    // 訂正・取消で最後の使用禁止が消えても、復帰時に別の設備を表示しない。
+    const emptyProhibited = restore && layout?.[7] === 'prohibited' && !metric ? metrics.dataset.prohibited : ''
+    filterEquipment(metric, term.slice(0, 32), emptyProhibited)
   }
 
   // 設備名・判定・操作先は同じ行から取得する。撤去済みの設備は履歴の照会用に一覧に残す。
@@ -215,10 +218,10 @@ function setupDetail() {
       const link = detail.querySelector(hash)
       if (link && !link.closest('[hidden]')) link.focus()
       else detail.focus()
-    } else if (hash === '#inspection-entry') {
-      const work = document.querySelector('#tab-work')
-      work?.click()
-      const destination = document.querySelector('#inspection-entry') || work || detail
+    } else if (hash === '#inspection-entry' || hash === '#inspection-entry-basic') {
+      const tab = detail.querySelector(hash === '#inspection-entry' ? '#tab-work' : '#tab-basic')
+      tab?.click()
+      const destination = detail.querySelector(hash) || tab || detail
       destination.focus()
     } else if (/^#equipment-\d+$/.test(hash)) {
       const equipment = document.querySelector(hash)
@@ -373,7 +376,8 @@ function restoreOrder() {
       const index = order.indexOf(item.querySelector('a').id.slice(5))
       return index < 0 ? order.length : index
     }
-    parent.append(...Array.from(parent.children).sort((a, b) => rank(a) - rank(b)))
+    const items = parent === list ? groups : parent.children
+    parent.append(...Array.from(items).sort((a, b) => rank(a) - rank(b)))
   }
 }
 list?.addEventListener('keydown', event => {
@@ -473,7 +477,7 @@ resizer.onkeyup = resizer.onblur = previewWidth
 setupDetail()
 applyDisplay()
 function detailAnchor() {
-  return /^#(?:detail|(?:inspection|work|repair)-history|(?:inspection|repair)-entry|favorite|equipment-\d+)$/.test(location.hash)
+  return /^#(?:detail|(?:inspection|work|repair)-history|inspection-entry(?:-basic)?|repair-entry|favorite|equipment-\d+)$/.test(location.hash)
 }
 function openTarget() {
   if (detailAnchor()) showDetail()
@@ -561,12 +565,31 @@ document.addEventListener('click', event => {
     link.searchParams.set('order', Array.from(list.querySelectorAll('a'), item => item.id.slice(5)).join('.'))
   }
   anchor.href = link.href
-  if (!row || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  // 一覧そのものへの復元に失敗した場合、ハッシュ移動だけでは再認可されない。
+  if (retryDialog.contains(anchor) && link.search === location.search) {
+    event.preventDefault()
+    location.reload()
+    return
+  }
+  if (!row) return
   event.preventDefault()
+  if (anchor === selectedRow) {
+    cancelRecord()
+    history.replaceState(history.state, '', link)
+    showDetail()
+    detail.focus()
+    return
+  }
   switchRecord(link)
 })
 
 const recordStatus = document.querySelector('#record-status')
+const retryDialog = document.querySelector('#record-retry')
+retryDialog.querySelector('button').onclick = () => {
+  cancelRecord()
+  switchRecord(new URL(location.href), true)
+}
 let pendingRecord
 let lockedDialogs
 function lockRecord() {
@@ -576,11 +599,14 @@ function lockRecord() {
   document.body.inert = true
 }
 document.addEventListener('cancel', event => {
-  if (lockedDialogs && event.target instanceof HTMLDialogElement) event.preventDefault()
+  if (!lockedDialogs || !(event.target instanceof HTMLDialogElement)) return
+  event.preventDefault()
+  if (event.target === retryDialog) retryDialog.querySelector('a').click()
 }, true)
 function cancelRecord() {
   pendingRecord?.abort()
   pendingRecord = null
+  if (retryDialog.open) retryDialog.close()
   if (lockedDialogs) {
     for (const dialog of lockedDialogs) dialog.inert = false
     lockedDialogs = null
@@ -634,10 +660,13 @@ async function switchRecord(url, restoring = false) {
   } catch {
     if (signal.aborted) return
     if (restoring) {
-      const previous = new URL(location.href)
-      previous.search = params
-      previous.hash = peek.open || (!two && selectedRow) ? 'detail' : 'results'
-      history.replaceState({ ledgerRecord: true }, '', withLayout(previous))
+      // 移動先の履歴を残す。再試行か次の履歴移動まで旧詳細の操作は再開しない。
+      recordStatus.hidden = true
+      const target = id ? `台帳ID ${id} の詳細` : '一覧'
+      retryDialog.querySelector('#retry-message').textContent =
+        `${target}を読み込めませんでした。再試行するか、ブラウザの「戻る」「進む」で別の履歴に移動してください。Esc で一覧に戻ります。`
+      retryDialog.showModal()
+      return
     }
     cancelRecord()
     recordStatus.hidden = false
@@ -698,7 +727,7 @@ async function switchRecord(url, restoring = false) {
   else openTarget()
   if (!id || (two && !peek.open)) focusSelection()
   else {
-    if (!detail.querySelector('dialog[open]') && !/-(entry|history)$/.test(location.hash)) {
+    if (!detail.querySelector('dialog[open]') && !/-(entry(?:-basic)?|history)$/.test(location.hash)) {
       const button = control && peek.open ? document.getElementById(control) : null
       if (button && !button.disabled) button.focus()
       else {
@@ -710,8 +739,19 @@ async function switchRecord(url, restoring = false) {
 }
 
 const input = document.querySelector('#q')
+if (location.hash === '#q') input.focus()
 const filters = document.querySelector('#ledger-filters')
 const filterButton = document.querySelector('#filter-toggle')
+const pendingConditions = document.querySelector('#conditions-pending')
+const statusSelect = input.form.elements.status
+const appliedStatus = statusSelect.querySelector('[selected]')?.value ?? ''
+function updatePending() {
+  pendingConditions.hidden = input.value === input.defaultValue && statusSelect.value === appliedStatus
+}
+input.addEventListener('input', updatePending)
+statusSelect.addEventListener('change', updatePending)
+window.addEventListener('pageshow', updatePending)
+window.addEventListener('popstate', () => requestAnimationFrame(updatePending))
 function setupConditions(panel, button, cancelButton) {
   button.onclick = event => {
     if (!compact.matches) return
@@ -743,6 +783,7 @@ filters.addEventListener('beforetoggle', event => {
   }
   const daily = document.querySelector('#daily')
   daily.checked = daily.defaultChecked
+  updatePending()
 })
 const areaOptions = document.querySelector('#area-options')
 if (areaOptions) {
@@ -781,6 +822,9 @@ input.form.addEventListener('submit', event => {
   if (done) {
     const ids = Array.from(areaOptions.querySelectorAll('input:checked'), box => box.value)
     query.set('area', ids.join('.'))
+    // 地域の「完了」では、検索欄と横に出した状態欄の編集中の値を確定しない。
+    query.set('q', input.defaultValue)
+    query.set('status', appliedStatus)
   }
   if (!fitsSearch(query, done)) {
     event.preventDefault()
@@ -791,18 +835,14 @@ input.form.addEventListener('submit', event => {
     cancelFilters()
     input.focus()
   } else if (done) {
-    input.form.addEventListener('formdata', e => e.formData.set('area', query.get('area')), { once: true })
+    input.form.addEventListener('formdata', e => {
+      for (const key of ['area', 'q', 'status']) e.formData.set(key, query.get(key))
+    }, { once: true })
   }
 })
 for (const link of document.querySelectorAll('.filter-chips a')) {
   link.addEventListener('click', event => {
     const url = withLayout(new URL(link.href), true, true)
-    if (link.hasAttribute('data-clear-all')) {
-      link.href = url.href
-      return
-    }
-    if (input.value) url.searchParams.set('q', input.value)
-    else url.searchParams.delete('q')
     if (fitsSearch(url.searchParams)) link.href = url.href
     else {
       event.preventDefault()
@@ -815,6 +855,15 @@ const openJump = document.querySelector('#jump-open')
 const jumpInput = document.querySelector('#jump-q')
 openJump.hidden = false
 openJump.onclick = () => jump.showModal()
+const searchAddress = document.querySelector('#search-address')
+if (searchAddress) {
+  searchAddress.hidden = false
+  searchAddress.onclick = () => {
+    jumpInput.value = input.defaultValue
+    jump.showModal()
+    jumpInput.dispatchEvent(new Event('input'))
+  }
+}
 document.querySelector('#jump-close').onclick = () => jump.close()
 jump.addEventListener('close', () => { jumpInput.value = '' })
 // 台帳にだけ入口を置く。点検入力など別画面の入力操作を奪わない。
@@ -904,7 +953,7 @@ function attachPicker(input, cross) {
       const origin = withLayout(new URL(location.href)).searchParams
       url.searchParams.set('from_domain', params.get('page') !== 'facilities' ? 'park' : 'facility')
       url.searchParams.set('from_department_id', document.querySelector('.ledger-search [name=department_id]').value)
-      for (const key of ['id', 'q', 'area', 'type', 'management', 'group', 'status', 'daily', 'show', 'layout']) {
+      for (const key of ['id', 'q', 'area', 'type', 'management', 'group', 'status', 'judgement', 'daily', 'show', 'layout']) {
         if (origin.get(key)) url.searchParams.set('from_' + key, origin.get(key))
       }
       if (url.search.length - 1 > 2048) {
@@ -1018,7 +1067,7 @@ function attachPicker(input, cross) {
     } else if (event.key === 'Enter') {
       event.preventDefault()
       if (active !== -1) choose(options.children[active])
-      else if (!cross && input.value) input.form.requestSubmit()
+      else if (!cross) input.form.requestSubmit()
     }
   })
   options.addEventListener('mousedown', event => event.preventDefault())
@@ -1054,9 +1103,11 @@ function setupPreference() {
   })
   preference.addEventListener('submit', async event => {
     event.preventDefault()
-    if (button.disabled) return
-    button.disabled = true
+    // disabled は操作元のフォーカスを失う。送信だけ止め、応答時にもフォーカスを動かさない。
+    if (button.ariaDisabled === 'true') return
+    button.ariaDisabled = 'true'
     error.textContent = ''
+    preference.querySelector('[role=status]').textContent = ''
     try {
       const action = preference.elements.namedItem('action')
       await save(action.value)
@@ -1066,19 +1117,22 @@ function setupPreference() {
         action.value = added ? 'unfavorite' : 'favorite'
         button.textContent = added ? 'お気に入りから削除' : 'お気に入りに追加'
         preference.querySelector('[role=status]').textContent = added ? 'お気に入りに追加しました。' : 'お気に入りから削除しました。'
-        button.disabled = false
-        button.focus()
+        button.removeAttribute('aria-disabled')
         return
       }
-      const url = withLayout(new URL(location.href))
-      url.hash = 'favorite'
-      history.replaceState(history.state, '', url)
+      if (lockedDialogs) return
+      const url = new URL(location.href)
+      if (action.value === 'unfavorite') {
+        openList()
+        url.searchParams.delete('id')
+        url.hash = 'q'
+      } else url.hash = 'favorite'
+      history.replaceState(history.state, '', withLayout(url))
       location.reload()
     } catch {
       if (!preference.isConnected) return
       error.textContent = 'お気に入りの変更を確認できません。再読み込みして確認してください。'
-      button.disabled = false
-      button.focus()
+      button.removeAttribute('aria-disabled')
     }
   })
 }

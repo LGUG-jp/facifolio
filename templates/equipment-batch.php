@@ -77,7 +77,7 @@ foreach ($equipment['fieldForm']['definitions'] as $id => $d) {
       <p>見出しを除き、左上の入力欄に貼り付けます。選択欄には表示名を使い、種別の対象外の列は空欄にしてください。足りない行は追加します。セル内の改行・タブは使えません。</p>
       <p>設備名・管理番号・備考は各100文字以内。当初設置日が不明なら空欄にします。追加項目で状態を「不明」「なし」にしたときは値を空にします。種別を変更して対象外になった欄は送信しません。</p>
     </details>
-    <div class="inspection-table batch-table" role="region" aria-label="設備の入力表" tabindex="0">
+    <div class="inspection-table batch-table batch-grid" role="region" aria-label="設備の入力表" tabindex="0">
       <table>
         <thead><tr><th scope="col">行</th>
           <?php foreach ($columns as $key => $column): ?>
@@ -129,7 +129,7 @@ foreach ($equipment['fieldForm']['definitions'] as $id => $d) {
   </form>
   <section id="review" class="fields" hidden>
     <h2 id="summary" tabindex="-1"></h2>
-    <div class="inspection-table batch-table" role="region" aria-label="登録内容" tabindex="0"><table id="confirmed"></table></div>
+    <div class="inspection-table batch-table batch-grid" role="region" aria-label="登録内容" tabindex="0"><table id="confirmed"></table></div>
     <div class="ff-selection-bar" id="registration" role="group" aria-label="一括登録の確定">
       <div>1件でもエラーがあれば全件を取り消します。</div>
       <button type="button" class="secondary" id="revise">入力に戻って修正</button>
