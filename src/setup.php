@@ -22,11 +22,6 @@ function organization(array $input): array
   return $values + ['grant' => '1'];
 }
 
-function parkDefaults(): array
-{
-  return standardTemplates('park');
-}
-
 function standardTemplates(string $choice): array
 {
   if ($choice !== 'both' && !isset(DOMAIN_NAMES[$choice])) {

@@ -21,7 +21,8 @@ LGUG — Local Government Underground の共同開発プロジェクトです。
 PHP + HTML/CSS + Vanilla TypeScript + SQLite の[技術方針案](docs/adr/0001-technology-stack.md)を基に、[Windows Server/IIS 用 ZIP と Linux 用 Docker イメージ](https://github.com/LGUG-jp/facifolio/issues/20)を初期設計から検討します。対応環境は実機検証後に確定します。
 
 - [導入・更新・アンインストールの試験手順](docs/deployment-maintenance.md#公園台帳の導入試験)：IIS 用 ZIP は PowerShell、Linux 用イメージは Docker Compose で管理します。
-- [公園管理モックアップ v0.7](prototype/facifolio-mockup-v0.7.html)（[開き方と制約](prototype/README.md)）：機能と業務フローの最終参照版です。
+- [本体の起動方法](docs/development.md#現在の起動方法)：現行 UI の仕様は [UI 設計](docs/ui-design.md) と [共通デザインシステム](docs/design-system/tokens-and-components.md)、本体の CSS・JavaScript は `public/assets/` を参照してください。
+- [確定見本 v4.5](prototype/design-system/facifolio-v4.5.html) と [見本帳 v2](prototype/design-system/catalog.html)：本体を起動せずに配置・操作と部品の状態を確認できます（[開き方](prototype/README.md)）。
 - [要求仕様](docs/requirements.md)
 - [開発ロードマップ](docs/roadmap.md)
 - [ドキュメント一覧・正本](docs/README.md)：設計、開発、品質、運用、公開の参照先

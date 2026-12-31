@@ -41,11 +41,13 @@ function fixture(t) {
   }
 }
 
-const html = 'prototype/facifolio-mockup-v0.7.html'
+const html = 'prototype/design-system/facifolio-v4.5.html'
 const catalogPath = 'prototype/design-system/catalog.html'
 
 for (const [name, change, error] of [
   ['見本帳の構文エラー', s => s.replace('throw Error()', 'const = "private"'), /catalog\.html:1/],
+  ['見本帳にスクリプトがない', s => s.replace(/<script>.*?<\/script>/, ''), /属性のない/],
+  ['見本帳の外部 CSS', s => s + '<style>@import "https://example.org/a.css";</style>', /CSS に外部読込/],
   ['トークンの追加漏れ', s => s.replace('blue', 'blue; --accent: red'), /tokens\.css/],
   ['共通部品が先頭にない', s => s.replace('.btn', '.extra {} .btn'), /controls\.css/],
   ['見本帳にだけ末尾の規則が残る', s => s.replace('/* ここまで', '.error { color: red }\n/* ここまで'), /controls\.css/],
@@ -69,17 +71,18 @@ test('相対リンクと複数のスクリプトを確認し、コードは実�
   const { write, check } = fixture(t)
   write('prototype/README.md', '[参照](../a%20b.txt#section) [外部](https://example.org/)')
   write('a b.txt', 'sample')
-  write(html, '<script>throw Error()</script><script>const n = 1</script>')
+  write(html, '<a href="https://example.org/">参考</a><link href="https://example.org/" rel="canonical"><style>svg { fill: url(#ink) }</style>'
+    + '<script>throw Error()</script><script>const s = \'import("./x")\'; // import("./y")\n</script>')
   const result = check()
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /相対リンク 1 件/)
-  assert.match(result.stdout, /JavaScript 2 件/)
+  assert.match(result.stdout, /facifolio-v4\.5\.html: JavaScript 2 件/)
+  assert.match(result.stdout, /catalog\.html: JavaScript 1 件/)
 })
 
 test('リンク切れの行を示し、後続の検査を成功扱いしない', t => {
   const { write, check } = fixture(t)
   write('README.md', '[正常](README.md)\n[不明](absent.md)')
-  write(html, '<script>const n = 1</script>')
   const result = check()
   assert.equal(result.status, 1)
   assert.match(result.stderr, /README.md:2 .*absent.md/)
@@ -105,10 +108,15 @@ test('HTML コメントだけを除外し、スクリプト内のコメント記
 for (const [name, source, error] of [
   ['スクリプトが 0 件', '<p>sample</p>', /属性のない/],
   ['コメント内にしかない', '<!-- <script>const x = 1</script> -->', /属性のない/],
-  ['コメントの後の構文エラー', '<!--\n<script>1</script>\n-->\n<script>const = 1</script>', /v0\.7\.html:4/],
+  ['コメントの後の構文エラー', '<!--\n<script>1</script>\n-->\n<script>const = 1</script>', /v4\.5\.html:4/],
   ['スクリプトが空', '<script> </script>', /空のスクリプト/],
   ['2 件目が対象外', '<script>1</script><script src="a.js"></script>', /属性のない/],
-  ['2 件目が構文エラー', '<script>1</script>\n<script>const = 1</script>', /v0\.7\.html:2/],
+  ['2 件目が構文エラー', '<script>1</script>\n<script>const = 1</script>', /v4\.5\.html:2/],
+  ['外部スクリプト', '<script>1</script><script src="https://example.org/a.js"></script>', /属性のない/],
+  ['外部モジュール', '<script>import("https://example.org/a.js")</script>', /import に外部読込/],
+  ['コメントを挟んだ外部モジュール', '<script>import(/* 注記 */ "./x.js")</script>', /import に外部読込/],
+  ['外部スタイルシート', '<script>1</script><link rel="stylesheet" href="//example.org/a.css">', /link に外部読込/],
+  ['外部フォント', '<script>1</script><style>@font-face { src: url("https://example.org/a.woff2") }</style>', /CSS に外部読込/],
 ]) {
   test(name, t => {
     const { write, check } = fixture(t)

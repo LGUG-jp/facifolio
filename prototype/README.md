@@ -64,30 +64,5 @@ Windows 11 の Edge での表示行数、設定の復元、キーボード操作
 
 本体と共有する [tokens.css](../public/assets/tokens.css) と [controls.css](../public/assets/controls.css) を変更したら、見本帳の `tokens.css` 全体と `components.css` の先頭にもそれぞれ同じ内容を埋め込みます。`layout.css` は見本帳専用です。
 明色面用・濃色面用のロゴと favicon は `public/assets/brand/`、シンボルは `prototype/design-system/brand/` が原本です。
-`node scripts/check.mjs prototype` で、共通 CSS と見本帳から保存できる SVG 4 点が原本と一致することを確認してください。
-
-## 公園管理モックアップ v0.7
-
-[最終参照版の HTML](facifolio-mockup-v0.7.html) は、公園管理の機能と業務の流れを確認するための試作品です。
-架空の公園 300 件からの検索、入力画面の切替、点検と作業日誌の連続登録を試せます。
-旧版の保存内容は自動移行しません。
-
-[公園台帳と点検一括入力の画面比較](ui-comparison/README.md) は、v0.7 と独立した 4 案の試作です。
-
-### 開き方
-
-1. 上のリンクから HTML ファイルをダウンロードし、Edge または Chrome で開きます。サーバーは不要です。
-2. 公園台帳で名称を検索し、詳細から設備や履歴を確認します。点検や日誌では「保存して続けて登録」を試せます。
-3. 最初から試す場合は「サンプルに戻す」を選びます。入力した変更が失われます。
-
-写真、図面、CSV を含め、架空データだけを使ってください。
-ブラウザの localStorage を使うため、設定や空き容量によっては変更を保存できません。
-
-### 参照範囲
-
-[要求探索の記録](https://github.com/LGUG-jp/facifolio/issues/8#issuecomment-7209252162) では保存領域を代替して操作を確認しています。
-実ブラウザでの永続保存、現場での入力負担、全機能の回帰、アクセシビリティは未確認です。
-複数人の同時編集や権限管理の検証には使えません。
-
-採否と未決事項は [要求仕様](../docs/requirements.md) を参照してください。
-この HTML の配色、画面構成、保存方法は本番仕様ではありません。
+`node scripts/check.mjs prototype` で、確定見本と見本帳の埋め込み JavaScript の構文、外部スクリプトやスタイルシート、フォントの読込指定を検査します。
+見本帳では共通 CSS と保存用 SVG 4 点も原本と照合します。
