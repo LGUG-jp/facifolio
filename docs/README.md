@@ -27,7 +27,7 @@
 | リリース・公開・バージョン | [release.md](release.md) |
 | 個別の設計判断 | [ADR](adr/README.md) |
 | 変更履歴 | [CHANGELOG.md](../CHANGELOG.md) |
-| モックアップ・参考実装 | [prototype](../prototype/README.md) |
+| 確定見本 v4.5・見本帳 v2 | [開き方と確認範囲](../prototype/README.md) |
 
 ## 変更時の扱い
 

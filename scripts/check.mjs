@@ -10,12 +10,16 @@ function checkDocs() {
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const files = new Set(paths.split('\0').filter(Boolean))
-  const docs = [...files].filter(path => path.endsWith('.md'))
+  let docs = 0
   const missing = []
   let count = 0
 
-  for (const path of docs) {
-    if (!lstatSync(path).isFile()) throw new Error(`通常のファイルではありません（${path}）`)
+  for (const path of files) {
+    if (!path.endsWith('.md')) continue
+    const stat = lstatSync(path, { throwIfNoEntry: false })
+    if (!stat) continue // 削除をステージする前も、残った文書からのリンクは下で検査する。
+    if (!stat.isFile()) throw new Error(`通常のファイルではありません（${path}）`)
+    docs++
     const markdown = readFileSync(path, 'utf8')
     let inCode = false
     for (const [index, line] of markdown.split('\n').entries()) {
@@ -39,24 +43,51 @@ function checkDocs() {
 
   if (!count) throw new Error('検査する相対リンクがありません')
   if (missing.length) throw new Error(missing.join('\n'))
-  writeSync(1, `Markdown ${docs.length} ファイルの相対リンク ${count} 件を確認しました\n`)
+  writeSync(1, `Markdown ${docs} ファイルの相対リンク ${count} 件を確認しました\n`)
 }
 
 function readText(path) {
   return readFileSync(path, 'utf8').replaceAll('\r\n', '\n')
 }
 
+// 単一ファイルでの利用を前提に、静的に記述された import の読込先を調べる。
+function checkImports(source, path) {
+  const tokens = /\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`|\w+|\S/g
+  let previous = ''
+  let before = ''
+  for (const [token] of source.matchAll(tokens)) {
+    if (token.startsWith('//') || token.startsWith('/*')) continue
+    if (before === 'import' && previous === '(' && /^["'`]/.test(token) && !/^data:/i.test(token.slice(1).trimStart())) {
+      throw new Error(`${path}: import に外部読込があります`)
+    }
+    before = previous
+    previous = token
+  }
+}
+
 function checkPrototype(path, catalog = false) {
   const html = readText(path)
   // コメントと script を出現順に読み、JavaScript 内のコメント記号や元の行番号を保つ。
-  const elements = /<!--[\s\S]*?(?:--!?>|$)|<script>([\s\S]*?)<\/script>|<script\b|<style\b([^>]*)>([\s\S]*?)<\/style>|<a\s([^>]*)>/gi
+  const elements = /<!--[\s\S]*?(?:--!?>|$)|<script>([\s\S]*?)<\/script>|<script\b|<style\b([^>]*)>([\s\S]*?)<\/style>|<a\s([^>]*)>|<link\s([^>]*)>/gi
   const styles = []
   const downloads = []
   let count = 0
   for (const match of html.matchAll(elements)) {
     if (match[0].startsWith('<!--')) continue
-    const [, source, style, css, link] = match
+    const [, source, style, css, link, resource] = match
+    if (resource !== undefined) {
+      const href = resource.match(/(?:^|\s)href\s*=\s*["']?\s*([^\s"']+)/i)?.[1]
+      const rel = resource.match(/(?:^|\s)rel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i)
+      const loads = (rel?.[1] ?? rel?.[2] ?? rel?.[3] ?? '').split(/\s+/).some(token =>
+        /^(?:stylesheet|icon|apple-touch-icon|preload|modulepreload|prefetch|preconnect|dns-prefetch|manifest)$/i.test(token))
+      if (loads && href && !/^(?:data:|#)/i.test(href)) throw new Error(`${path}: link に外部読込があります`)
+      continue
+    }
     if (style !== undefined) {
+      const rules = css.replace(/\/\*[\s\S]*?\*\//g, '')
+      if (/@import\b/i.test(rules) || /\burl\(\s*["']?\s*(?!data:|#)[^\s"')]/i.test(rules)) {
+        throw new Error(`${path}: CSS に外部読込があります`)
+      }
       if (catalog) styles.push({ name: style.match(/\sdata-file\s*=\s*(["'])(.*?)\1/i)?.[2], css })
       continue
     }
@@ -67,6 +98,7 @@ function checkPrototype(path, catalog = false) {
     }
     if (source === undefined) throw new Error('属性のない <script> と </script> の組を確認してください')
     if (!source.trim()) throw new Error('空のスクリプトがあります')
+    checkImports(source, path)
     const lineOffset = html.slice(0, match.index).split('\n').length - 1
     try {
       new Script(source, { filename: path, lineOffset })
@@ -116,6 +148,6 @@ if (args.length > 1 || (args.length && !['docs', 'prototype'].includes(args[0]))
 }
 if (!args.length || args[0] === 'docs') checkDocs()
 if (!args.length || args[0] === 'prototype') {
-  checkPrototype('prototype/facifolio-mockup-v0.7.html')
+  checkPrototype('prototype/design-system/facifolio-v4.5.html')
   checkPrototype('prototype/design-system/catalog.html', true)
 }

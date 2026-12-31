@@ -4,6 +4,7 @@ import { promisify } from 'node:util'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { checkPublicJs } from './check-public-js.mjs'
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)))
 const files = ['bin', 'public', 'src', 'templates', 'tests', 'scripts'].flatMap(dir => {
@@ -14,10 +15,9 @@ const files = ['bin', 'public', 'src', 'templates', 'tests', 'scripts'].flatMap(
 execFileSync('php', ['-l', ...files], { stdio: ['ignore', 'ignore', 'inherit'] })
 console.log(`PHP 構文 ${files.length} 件成功`)
 execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
-for (const script of ['domain-settings', 'park-csv', 'header', 'ledger', 'edit', 'equipment', 'equipment-batch', 'utility-batch', 'equipment-type', 'fields', 'inspections', 'work-log', 'work-history', 'repairs']) {
-  execFileSync(process.execPath, ['--check', `public/assets/${script}.js`], { stdio: 'inherit' })
-}
+console.log(`公開 JavaScript 構文 ${checkPublicJs('.')} 件成功`)
 const groups = [
+  [process.execPath, 'tests/check-public-js.mjs', 'check-public-js', 4],
   [process.execPath, 'tests/demo.mjs', 'demo', 28],
   ['php', 'tests/database.php', 'database', 78],
   ['php', 'tests/csv-ledger.php', 'csv-ledger', 18],

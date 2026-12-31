@@ -4,7 +4,7 @@
 
 ## 現在の起動方法
 
-[公園管理モックアップ v0.7](../prototype/facifolio-mockup-v0.7.html) は単一の HTML ファイルで、Edge または Chrome で直接開ける。パッケージのインストール、ビルド、サーバーや DB の起動、環境変数の設定は不要。架空のデータだけを使い、保存に関する制約は[モックアップの説明](../prototype/README.md)を参照する。
+画面の配置や部品だけを確認する場合は、[確定見本 v4.5 と見本帳 v2](../prototype/README.md) の HTML を Edge または Chrome で直接開ける。サーバーや DB の起動は不要。架空のデータだけを使う。
 
 ### 公園台帳を手元で試す
 
@@ -365,7 +365,7 @@ PHP の構文と直接呼び出す関数の定義を調べ、独立した一時�
 PHP の組み込みサーバーを複数起動するため、ループバックへの接続を許可する。
 動的な呼び出しや型の整合までは静的検査で保証しない。
 サーバーで HTML を生成し、CSS と、一覧の表示位置や通信断時の入力を保持する JavaScript を直接配信する。
-このスクリプトは `node --check` で検査する。TypeScript のソースや生成 JS はなく、開発用のビルドは不要である。
+本体検査では `public/assets/` 以下の `.js` をサブディレクトリも含めて列挙し、`node --check` で構文を確認する。検査数を表示し、対象が 0 件なら失敗とする。試作 HTML 内のスクリプトは別に検査する。開発用のビルドは不要である。
 
 ### 公園台帳の負荷を予備測定する
 
@@ -388,7 +388,7 @@ PHP の組み込みサーバーを複数起動するため、ループバック�
 
 ```sh
 node scripts/check.mjs docs       # Markdown の相対リンク
-node scripts/check.mjs prototype  # v0.7 と見本帳の JavaScript 構文、見本帳と共通資材の一致
+node scripts/check.mjs prototype  # v4.5 と見本帳の JavaScript 構文・外部読込指定、見本帳と共通資材の一致
 node scripts/check.mjs            # 上記の両方
 ```
 

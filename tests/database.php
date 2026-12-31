@@ -103,16 +103,18 @@ function testDatabase(string $root): void
   $legacy->exec('DROP TRIGGER stop_inspection');
   migrate($legacy);
   migrate($legacy);
+  $templates = standardTemplates('park');
+  $standard = $templates['park'];
   foreach (['playground_type', 'inspection_type'] as $category) {
     dbCheck($legacy->query("SELECT template_key, name FROM master_items WHERE category='$category' ORDER BY id")
-      ->fetchAll(PDO::FETCH_KEY_PAIR) === parkDefaults()['park'][$category], '旧版と新規導入で点検用の標準項目が一致');
+      ->fetchAll(PDO::FETCH_KEY_PAIR) === $standard[$category], '旧版と新規導入で点検用の標準項目が一致');
   }
   dbCheck(parkAccess($legacy, 1)[1]['role'] === 'staff' && domainAccess($legacy, 1, 'facility') === []
     && findPark($legacy, 1, 1)['name'] === '改名後', '既存職員の権限と台帳を公園だけに維持');
   dbCheck(registrationHistory($legacy, 1, 'park', '2023')['groups'][1][0]['name'] === '旧名'
     && !registrationHistory($legacy, 1, 'park', '2022')['groups'], '旧版登録監査の名称と年度を復元');
   dbCheck($legacy->query("SELECT template_key, name FROM master_items WHERE category='equipment_type' AND transfer_rule IS NULL ORDER BY id")
-    ->fetchAll(PDO::FETCH_KEY_PAIR) === parkDefaults()['park']['equipment'], '旧版へ未設定の設備種別を補う');
+    ->fetchAll(PDO::FETCH_KEY_PAIR) === $standard['equipment'], '旧版へ未設定の設備種別を補う');
   dbCheck($legacy->query("SELECT name FROM master_items WHERE id=1")->fetchColumn() === '旧公園種別'
     && $legacy->query('SELECT allowed FROM equipment_transfer_grants WHERE user_id=1')->fetchColumn() === 0,
     '既存分類を残し職員に移設権限を付与しない');
@@ -154,7 +156,6 @@ function testDatabase(string $root): void
     && parkEquipment($old, 1, 13, false)[0]['origin_equipment'] === 21, '再試行後に移設元を参照');
   dbCheck(count(fieldHistory($old, 1, 11)['equipment'][21]) === 1 && !fieldHistory($old, 2, 11),
     '表示可能な所管の移行時スナップショットだけを一度記録');
-  $standard = parkDefaults()['park'];
   $keys = ['park.etype.playground', 'park.etype.toilet'];
   dbCheck(addStandardMasters($old, 'park', $standard, $keys) === ['park.etype.toilet']
     && !addStandardMasters($old, 'park', $standard, $keys), '選択した不足分だけ追加、再適用は変更なし');
@@ -169,11 +170,10 @@ function testDatabase(string $root): void
   expectDbFailure(fn() => transaction($old, fn() => addStandardMasters($old, 'park', $standard,
     ['park.ftype.block','park.ftype.district'])), '別キー同名を拒否', HttpError::class);
   dbCheck(count(masterCandidates($old, 'facility_type', 1)) === 1, '標準設定の衝突時に他の項目の追加も取消');
-  dbCheck(count(masterCandidates($old, 'inspection_type', 1)) === count(parkDefaults()['park']['inspection_type']) + 1
+  dbCheck(count(masterCandidates($old, 'inspection_type', 1)) === count($standard['inspection_type']) + 1
     && !masterCandidates($old, 'inspection_type', 2)
     && array_keys(personCandidates($old, 'inspector', 1)) === [1, 2] && array_keys(personCandidates($old, 'inspector', 2)) === [2]
     && array_keys(personCandidates($old, 'worker', 1)) === [1], '点検・作業の候補を役割と部署で分離');
-  $templates = parkDefaults();
   $templates['park']['playground_type'] = ['park.ptype.test' => '試験遊具'];
   $templates['park']['inspection_type'] = ['park.itype.test' => '試験点検'];
   dbCheck(!isset(standardGroups('facility', $templates['park'])['inspection_type']), '公園以外に点検分類を展開しない');
