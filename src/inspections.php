@@ -31,6 +31,23 @@ function ledgerInspectionProgress(PDO $db, int $department): array
   return $progress;
 }
 
+// 同じ読取時点で認可した公園・対象だけを渡す。版検出の登録順とは別に、点検日順で直近を選ぶ。
+function previousInspections(PDO $db, int $parkId, array $ids): array
+{
+  $query = $db->prepare("SELECT t.value AS target, i.inspected_on,
+      i.duration_minutes, i.result_code, i.finding, i.action_taken
+    FROM json_each(?) t JOIN inspections i ON i.id=(
+      SELECT id FROM inspections WHERE facility_id=? AND equipment_id IS nullif(t.value,0) AND record_status='active'
+      ORDER BY inspected_on DESC,id DESC LIMIT 1)");
+  $query->execute([json_encode($ids, JSON_THROW_ON_ERROR), $parkId]);
+  $previous = [];
+  foreach ($query as $item) {
+    $item['result'] = INSPECTION_RESULTS[$item['result_code']];
+    $previous[$item['target']] = $item;
+  }
+  return $previous;
+}
+
 // 呼出側で同一トランザクション内の公園の現所管と権限を確認してから読む。
 function inspectionCatalog(PDO $db, array $park, ?int $editor = null): array
 {
@@ -283,7 +300,8 @@ function validateInspection(PDO $db, int $parkId, array $input, array $catalog, 
   $name = $catalog['candidates'][$person] ?? throw new HttpError(404, '対象が見つかりません。');
   $department = inspectionCandidate($catalog['departments'], $date);
   $values = $errors = [];
-  $latest = $db->prepare("SELECT inspected_on, inspection_type_name, inspector_name, duration_minutes,
+  $latest = $db->prepare("SELECT inspected_on, inspection_type_name, inspector_name,
+    coalesce(local_person_id, 'm' || inspector_person_id) AS person, duration_minutes,
     result_code, finding, action_taken FROM inspections
     WHERE facility_id=? AND equipment_id IS ? AND record_status='active' ORDER BY id DESC LIMIT 1");
   foreach ($rows as $id => $row) {
@@ -302,7 +320,7 @@ function validateInspection(PDO $db, int $parkId, array $input, array $catalog, 
       if ($last) {
         $last['result'] = INSPECTION_RESULTS[$last['result_code']];
       }
-      $current = array_intersect_key($target, array_flip(['revision', 'label', 'playground_type_id', 'type_name']));
+      $current = array_intersect_key($target, array_flip(['revision', 'label', 'name', 'playground_type_id', 'type_name']));
       $current['type_name'] = $catalog['playgrounds'][$target['playground_type_id']]['name']
         ?? $target['type_name'] ?? '公園全体';
       $current['last'] = $last ?: null;
@@ -340,6 +358,13 @@ function validateInspection(PDO $db, int $parkId, array $input, array $catalog, 
   }
   if ($errors) {
     $conflicts = array_filter(array_column($errors, 'conflict'));
+    if ($conflicts) {
+      $updated = array_filter($errors, fn($error) => $error['current'] !== null);
+      $previous = previousInspections($db, $parkId, array_column($updated, 'id'));
+      foreach ($updated as $index => $error) {
+        $errors[$index]['current']['previous'] = $previous[$error['id']] ?? null;
+      }
+    }
     $reason = $conflicts ? reset($conflicts) : 'VALIDATION_ERROR';
     throw new HttpError($conflicts ? 409 : 422, '入力を確認してください。', array_key_first($errors[0]['issues']),
       $reason, ['errors' => $errors]);
@@ -478,6 +503,7 @@ function inspectionRequest(PDO $db, array $input): array
     $db->exec('SAVEPOINT inspection_rows');
     try {
       $saved = processInspection($db, $input, true);
+      $saved['previous'] = previousInspections($db, (int) $input['id'], array_keys($saved['revisions']));
       return $saved;
     } catch (HttpError $error) {
       // 拒否監査だけを確定し、将来保存途中に検証が増えても業務データは残さない。

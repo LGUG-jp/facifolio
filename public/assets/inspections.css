@@ -48,34 +48,99 @@
 .coverage section:first-child :is(td, th:not(:first-child)) { text-align: right; }
 .coverage section:first-child td:nth-child(2) { min-width: 8rem; }
 
-/* 点検表の列幅を固定し、横移動時にも行見出しの右に入力欄を出す。 */
+/* ペイン数にかかわらず、点検表は一つの作業面を使う。 */
+.sheet.inspections:has(#inspection) {
+  width: calc(100% - 2 * var(--ff-space-3));
+  margin: var(--ff-space-3) auto;
+  gap: var(--ff-space-2);
+  border-top: var(--line);
+}
+#inspection { gap: var(--ff-space-2); }
+#inspection .defaults { padding: var(--ff-space-2) var(--ff-space-3); border-radius: var(--ff-radius); }
 #inspection .defaults .field { flex: 1 1 12rem; }
-#inspection .defaults h2 { align-self: center; }
+#inspection .defaults h2, #inspection .target-title { align-self: center; }
+#inspection .search:not(.defaults) { align-items: center; gap: var(--ff-space-2); }
+#inspection .search > a { margin-inline-start: auto; }
 #inspection #targets {
   --target-width: clamp(11rem, 17vw, 20rem);
   isolation: isolate;
+  border: var(--line);
+  border-radius: var(--ff-radius);
+  max-height: max(18rem, 100dvh - 21rem);
 }
-#targets table {
-  table-layout: fixed;
-  min-width: 70rem;
-}
+#targets table { table-layout: fixed; min-width: 69rem; }
 #targets .target { width: var(--target-width); }
 #targets .kind { width: 9rem; }
-#targets .minutes { width: 6rem; }
+#targets .previous { width: 7rem; }
+#targets .minutes { width: 4.5rem; }
 #targets .result { width: 9rem; }
 #targets .duplicate { width: 5rem; }
-#targets .snapshot { width: 24%; }
-#targets tbody th label { gap: var(--ff-space-1); cursor: pointer; }
-#targets tbody th input { flex: none; }
+#targets .snapshot { width: 9rem; }
+#targets thead tr { background: var(--ff-mist); height: 2.5rem; }
+#targets tbody tr { height: 3.25rem; }
+#inspection[data-density=compact] tbody tr { height: 2.5rem; }
+#inspection[data-density=compact] tbody :is(td, th) { padding-block: 3px; }
+#targets tbody th label { display: flex; gap: var(--ff-space-2); cursor: pointer; }
+#targets tbody th :is(input, b) { flex: none; }
+#targets tbody th b { color: var(--ff-muted); font: var(--ff-xs) var(--ff-mono); }
+#targets tbody th span, #targets .target-kind { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#targets .previous-result {
+  scroll-margin: var(--ff-space-2);
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ff-space-1);
+  padding-inline: var(--ff-space-2);
+  white-space: nowrap;
+  color: var(--ff-accent);
+}
+#targets .previous-result::after { content: ''; width: .45rem; height: .45rem; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+#targets .previous-result:is([data-result=repair_needed], [data-result=prohibited]) { color: var(--ff-red); background: var(--ff-danger-bg); }
+#targets .previous-result[data-result=""] { color: var(--ff-muted); }
+#targets .source-details summary { padding: var(--ff-space-1); color: var(--ff-accent); }
+#targets .source-details fieldset { padding: var(--ff-space-1); margin: 0; }
+#targets .source-details label { display: block; margin-block: var(--ff-space-2); }
+#targets .source-details label[hidden] { display: none; }
 #targets tbody tr:nth-child(odd):not(:has(:checked[type=checkbox])) { background: var(--ff-paper); }
-#targets tbody tr:focus-within { box-shadow: inset var(--ff-space-1) 0 var(--ff-teal); }
+#targets tbody tr:focus-within th { box-shadow: inset var(--ff-space-1) 0 var(--ff-teal); }
+#targets tbody tr:has([aria-invalid]) th { background: var(--ff-danger-bg); }
+#targets [aria-invalid] { outline: 2px dashed var(--ff-red); outline-offset: 1px; }
+#previous-record { display: grid; grid-template-columns: auto 1fr; margin-block: var(--ff-space-3); }
+#previous-record :is(dt, dd), #confirm-details :is(th, td) { padding: var(--ff-space-2); border-bottom: var(--line); white-space: pre-wrap; }
+#previous-record dt, #confirm-details th { background: var(--ff-mist); color: var(--ff-secondary); }
+#confirm-details table { width: 100%; table-layout: fixed; border-spacing: 0; text-align: left; }
+#confirm-details th:first-child { width: 24%; }
+#confirm-details caption { margin-bottom: var(--ff-space-2); text-align: left; }
 @media (min-width: 44rem) {
   #inspection #targets { scroll-padding-inline-start: calc(var(--target-width) + var(--ff-space-2)); }
-  #targets thead tr { background: var(--ff-mist); }
   #targets th:first-child {
     position: sticky;
     left: 0;
     background: inherit;
     border-inline-end: var(--line);
   }
+}
+@media (min-width: 68rem) {
+  .sheet.inspections:has(#inspection) { grid-template-columns: auto 1fr; column-gap: var(--ff-space-4); }
+  .sheet.inspections:has(#inspection) > :not(.heading) { grid-column: 1 / -1; }
+  #inspection .defaults .field { grid-template-columns: auto minmax(9rem, 1fr); align-items: center; }
+}
+@media print {
+  @page inspection { size: landscape; }
+  body:has(#inspection) { page: inspection; }
+  body:has(#inspection:not([hidden])) .app-bar, #inspection .search:not(.defaults), .inspection-park #back,
+  #inspection .ff-selection-bar > :not(div), #inspection #include-label, #targets .previous-result::after { display: none; }
+  .sheet.inspections:has(#inspection) { width: 100%; padding: 0; margin: 0; border: none; }
+  #inspection #targets { overflow: visible; max-height: none; }
+  #targets :is(th:first-child, thead), #inspection .ff-selection-bar { position: static; }
+  #targets table { min-width: 0; font-size: 9pt; }
+  #targets :is(col, tbody th, td, select, button) { width: auto; min-width: 0; }
+  #targets col.minutes { width: 5%; }
+  #targets col.duplicate { width: 0; }
+  #targets .previous-result { padding: 0; border: none; font-size: inherit; }
+  #targets td > :is(input, select, .copy, .source-details) { display: none; }
+  #targets td[data-print]::after { content: attr(data-print); white-space: pre-wrap; }
+  #targets col.target { width: 19%; }
+  #targets :is(td, th):nth-child(8) { padding: 0; visibility: hidden; }
+  #targets tr { break-inside: avoid; }
+  #targets tbody th span, #targets .target-kind { white-space: normal; overflow: visible; }
 }

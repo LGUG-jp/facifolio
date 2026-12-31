@@ -243,7 +243,12 @@ for (const button of document.querySelectorAll('.open-preview')) {
   }
 }
 function revealTarget(hash) {
-  if (/^#equipment-\d+$/.test(hash)) {
+  if (hash === '#inspection-entry') {
+    const work = document.querySelector('#tab-work')
+    work?.click()
+    const destination = document.querySelector('#inspection-entry') || work || detail
+    destination.focus()
+  } else if (/^#equipment-\d+$/.test(hash)) {
     const equipment = document.querySelector(hash)
     if (!equipment) return
     if (equipment.hidden) filterEquipment(null)
@@ -479,7 +484,7 @@ resizer.onkeydown = event => {
 resizer.onkeyup = resizer.onblur = previewWidth
 applyDisplay()
 function detailAnchor() {
-  return /^#(?:detail|favorite|equipment-\d+)$/.test(location.hash)
+  return /^#(?:detail|inspection-entry|favorite|equipment-\d+)$/.test(location.hash)
 }
 function openTarget() {
   if (detailAnchor()) showDetail()
