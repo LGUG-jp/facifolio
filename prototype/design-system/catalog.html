@@ -515,6 +515,9 @@
 #ff-batch-box select{width:auto;max-width:100%}
 #ff-batch-box .ff-b-bar{background:var(--ff-mist);padding:var(--ff-space-3);border-block:1px solid var(--ff-line)}
 #ff-batch-box .ff-table{min-width:770px;width:100%;white-space:nowrap}
+#ff-batch-box tbody{--ff-row:3.25rem}
+.ff-dense #ff-batch-box tbody{--ff-row:2.5rem}
+.ff-dense #ff-batch-box tbody :is(td,th){padding-block:1px}
 #ff-batch-box td .ff-control{min-height:34px;padding:var(--ff-space-1) var(--ff-space-2)}
 #ff-batch-box td input.ff-control{width:100%;min-width:145px}
 #ff-batch-box tr.ff-b-mark>*{background:var(--ff-tint)}
@@ -716,7 +719,7 @@
 <section id="actions" tabindex="-1" aria-labelledby="h-actions"><div class="ff-sect"><h2 id="h-actions"><span class="ff-idx">05</span>ボタンと操作</h2><p>強調するのは次に進む操作です。削除は保存と離して配置し、実行前に対象を確認します。</p></div>
 <details class="ff-source"><summary>クラス・仕様</summary><code>.ff-btn</code><code>.ff-main</code><code>.ff-ghost</code><code>.ff-danger</code><code>.ff-small</code><code>.ff-seg</code><code>.ff-dense</code><code>--ff-row</code></details>
 <div class="ff-surface ff-pad ff-examples"><div class="ff-row"><b class="ff-caption">操作の強さ</b><button class="ff-btn ff-main" id="addPark"><svg class="ff-ico" aria-hidden="true"><use href="#i-plus"/></svg>公園を追加</button><a class="ff-btn" href="#ledger"><svg class="ff-ico" aria-hidden="true"><use href="#i-ledger"/></svg>台帳を開く</a><a class="ff-btn ff-ghost" href="#charts">集計を見る <svg class="ff-ico" aria-hidden="true"><use href="#i-arrow"/></svg></a><button class="ff-btn" disabled>保存中…</button></div>
-<div class="ff-row"><b class="ff-caption">表示密度</b><div class="ff-seg" role="group" aria-label="表の表示密度" data-mode="density"><button class="ff-btn" aria-pressed="true" data-value="normal">標準</button><button class="ff-btn" aria-pressed="false" data-value="dense">コンパクト</button></div><small id="densityLabel">標準：表の行高 48 px</small><a href="#ledger" class="ff-push">台帳で確認</a></div>
+<div class="ff-row"><b class="ff-caption">表示密度</b><div class="ff-seg" role="group" aria-label="表の表示密度" data-mode="density"><button class="ff-btn" aria-pressed="true" data-value="normal">標準</button><button class="ff-btn" aria-pressed="false" data-value="dense">コンパクト</button></div><small id="densityLabel">標準：一般表 48 px／点検入力表 52 px</small><a href="#ledger" class="ff-push">台帳で確認</a></div>
 <div class="ff-row"><b class="ff-caption">確認ダイアログ</b><button class="ff-btn ff-danger" id="discard"><svg class="ff-ico" aria-hidden="true"><use href="#i-trash"/></svg>入力を破棄</button><small>下のフォームだけを空にします。登録済みの見本は残ります。</small></div></div></section>
 <section id="forms" tabindex="-1" aria-labelledby="h-forms"><div class="ff-sect"><h2 id="h-forms"><span class="ff-idx">06</span>フォーム</h2><p>見本用の台帳に架空の公園を追加できます。内容はブラウザを閉じるか再読み込みすると消えます。</p></div>
 <details class="ff-source"><summary>クラス・仕様</summary><code>.ff-field</code><code>.ff-control</code><code>.ff-err</code><code>.ff-formfoot</code><code>aria-invalid</code><code>aria-describedby</code></details>
@@ -1005,7 +1008,7 @@ function drawChart(){
 }
 function switchMode(key,value){
   modes[key]=value;$$(`[data-mode="${key}"] button`).forEach(b=>b.setAttribute('aria-pressed',String(value===b.dataset.value)));
-  if(key==='density'){const dense=value==='dense';document.body.classList.toggle('ff-dense',dense);$('#densityLabel').textContent=dense?'コンパクト：表の行高 36 px':'標準：表の行高 48 px'}else drawChart()
+  if(key==='density'){const dense=value==='dense';document.body.classList.toggle('ff-dense',dense);$('#densityLabel').textContent=dense?'コンパクト：一般表 36 px／点検入力表 40 px':'標準：一般表 48 px／点検入力表 52 px'}else drawChart()
 }
 $$('[data-mode] button').forEach(b=>b.onclick=()=>switchMode(b.parentElement.dataset.mode,b.dataset.value));
 $('#resetAll').onclick=()=>ask('すべての見本を初期化しますか？','追加した公園、点検の入力と登録、選択した添付をすべて消し、表示条件を戻します。端末のファイルは残ります。','初期化する',()=>{
