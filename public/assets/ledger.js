@@ -211,7 +211,11 @@ function setupDetail() {
     }
   }
   revealTarget = hash => {
-    if (hash === '#inspection-entry') {
+    if (['#inspection-history', '#work-history', '#repair-history', '#repair-entry'].includes(hash)) {
+      const link = detail.querySelector(hash)
+      if (link && !link.closest('[hidden]')) link.focus()
+      else detail.focus()
+    } else if (hash === '#inspection-entry') {
       const work = document.querySelector('#tab-work')
       work?.click()
       const destination = document.querySelector('#inspection-entry') || work || detail
@@ -469,7 +473,7 @@ resizer.onkeyup = resizer.onblur = previewWidth
 setupDetail()
 applyDisplay()
 function detailAnchor() {
-  return /^#(?:detail|inspection-entry|favorite|equipment-\d+)$/.test(location.hash)
+  return /^#(?:detail|(?:inspection|work|repair)-history|(?:inspection|repair)-entry|favorite|equipment-\d+)$/.test(location.hash)
 }
 function openTarget() {
   if (detailAnchor()) showDetail()
@@ -688,13 +692,13 @@ async function switchRecord(url, restoring = false) {
   setupDisplay(detail)
   syncList()
   detail.querySelector('#peek-actions').hidden = !two
+  detail.scrollTop = 0
+  peek.scrollTop = 0
   if (!location.hash && id) showDetail()
   else openTarget()
   if (!id || (two && !peek.open)) focusSelection()
   else {
-    detail.scrollTop = 0
-    peek.scrollTop = 0
-    if (!detail.querySelector('dialog[open]') && location.hash !== '#inspection-entry') {
+    if (!detail.querySelector('dialog[open]') && !/-(entry|history)$/.test(location.hash)) {
       const button = control && peek.open ? document.getElementById(control) : null
       if (button && !button.disabled) button.focus()
       else {

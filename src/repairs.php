@@ -104,6 +104,9 @@ function repairPage(PDO $db, array &$view, array $input): void
   }
   $back['q'] = textField($input, 'q', '検索語', 100, false);
   $back['layout'] = ledgerLayout($input);
+  if ($id && (explode('-', $back['layout'])[3] ?? '') === 'repair') {
+    $view['historyAnchor'] = ($input['new'] ?? '') === '1' ? 'repair-entry' : 'repair-history';
+  }
   if (!empty($input['department_id'])) $back['department_id'] = positiveId($input['department_id']);
   if ($id || isset($input['id'])) $back['id'] = $id ?? positiveId($input['id']);
   if ($id) $back['department_id'] = $facilities[$id]['department_id'];

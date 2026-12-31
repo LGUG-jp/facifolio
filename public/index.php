@@ -572,6 +572,9 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $q = textField($input, 'q', '検索語', 100, false);
     $view['q'] = $q;
     $view['layout'] = ledgerLayout($input);
+    if (in_array($page, ['inspection-history', 'work-history'], true) && (explode('-', $view['layout'])[3] ?? '') === 'work') {
+      $view['historyAnchor'] = $page;
+    }
     $filters = ledgerFilters($input, 'back_');
     $view['backFilters'] = ledgerBackFilters($filters);
     $input = array_diff_key($input, $view['backFilters']);

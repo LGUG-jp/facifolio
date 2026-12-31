@@ -52,7 +52,7 @@ try {
   await detail(3, {}, 1)
   insert(1, 1, '2026-04-01')
   const single = await detail(1, all(1))
-  assert.match(single, /要経過観察.*点検例1.*清掃/)
+  assert.match(single, /要経過観察.*指摘：点検例1.*処置：清掃/)
   assert.match(single, /草刈り.*対応中.*作業例1/)
   insert(2, 1, '2026-04-03')
   insert(3, 1, '2026-04-03', 1)
@@ -81,10 +81,13 @@ try {
     const { body, status } = await request(`${route}&department_id=1&q=中央&back_show=recent&layout=${layout}`)
     assert.equal(status, 200, route)
     const back = new URL(body.match(/id="back" href="([^"]+)"/)[1].replaceAll('&amp;', '&'), 'http://localhost')
+    assert.equal(back.hash, tab === 'repair' ? '#repair-history' : '#' + route.split('&')[0])
     assert.deepEqual(Object.fromEntries(back.searchParams), {
       page, department_id: '1', id: String(id), q: '中央', show: 'recent', layout,
     }, route)
   }
+  const create = await request('repairs&domain=park&facility_id=1&department_id=1&layout=11-0-ledger-repair&new=1')
+  assert.match(create.body, /id="back" href="[^"]+#repair-entry"/)
   sql("INSERT INTO feature_limits VALUES ('park','equipment',1)")
   await detail(1, all(2, 4, 1))
   sql("DELETE FROM feature_limits WHERE feature='equipment'")

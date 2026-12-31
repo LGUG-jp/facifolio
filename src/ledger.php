@@ -329,8 +329,8 @@ function ledgerRecentRecords(PDO $db, array $view): array
         'target' => $row['id'] === null ? '公園全体' : $row['name'] . '（設備ID ' . $row['id'] . '）',
         'summary' => implode(' ／ ', array_filter([
           INSPECTION_RESULTS[$row['result_code']],
-          mb_strimwidth($row['finding'], 0, 36, '…'),
-          mb_strimwidth($row['action_taken'], 0, 36, '…'),
+          $row['finding'] === '' ? '' : '指摘：' . mb_strimwidth($row['finding'], 0, 36, '…'),
+          $row['action_taken'] === '' ? '' : '処置：' . mb_strimwidth($row['action_taken'], 0, 36, '…'),
         ], fn($text) => $text !== '')),
       ];
     }
