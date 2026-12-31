@@ -181,8 +181,6 @@ function revealTarget(hash) {
     document.querySelector('#tab-basic')?.click()
   }
 }
-revealTarget(location.hash)
-window.addEventListener('hashchange', () => revealTarget(location.hash))
 if (params.get('missing') === '1') {
   const missing = document.querySelector('.missing-fields')
   if (missing) missing.open = true
@@ -202,10 +200,209 @@ const summary = document.querySelector('#results')
 function syncList() {
   showList.hidden = results.open
   results.hidden = !results.open
+  resizer.hidden = two || !results.open
   if (results.open) results.before(menuButton)
   else document.querySelector('.detail-bar').prepend(menuButton)
 }
-syncList()
+const displayDialog = document.querySelector('#display-options')
+const displayForm = document.querySelector('#display-form')
+const fields = displayForm.elements
+const widthInput = document.querySelector('#list-width')
+const widthValue = document.querySelector('#width-value')
+const resizer = document.querySelector('#list-resizer')
+const peek = document.querySelector('#record-peek')
+const detail = document.querySelector('#detail')
+const selectedRow = list?.querySelector('a[aria-current]')
+const panes = document.querySelector('.panes')
+const messageDisplay = document.querySelector('#display-message')
+let two = false
+let saving = false
+
+function setWidth(width) {
+  widthInput.value = width
+  widthValue.value = widthInput.value + 'px'
+  resizer.setAttribute('aria-valuenow', widthInput.value)
+  panes.style.setProperty('--list-width', widthValue.value)
+}
+function applyDisplay() {
+  two = fields.panes.value === '2'
+  panes.classList.toggle('two-panes', two)
+  panes.classList.toggle('dense-list', fields.density.value === 'compact')
+  panes.classList.toggle('with-progress', Boolean(fields.progress?.checked))
+  document.body.classList.toggle('reduce-motion', fields.motion.checked)
+  setWidth(widthInput.value)
+  document.querySelector('#peek-actions').hidden = !two
+  if (two) {
+    results.open = true
+    summary.tabIndex = -1
+    summary.setAttribute('aria-disabled', 'true')
+    if (!peek.contains(detail)) peek.append(detail)
+  } else {
+    summary.removeAttribute('tabindex')
+    summary.removeAttribute('aria-disabled')
+    if (peek.open) peek.close()
+    if (peek.contains(detail)) panes.append(detail)
+  }
+  syncList()
+}
+function focusSelection() {
+  const group = selectedRow?.closest('[data-group]')
+  if (group) group.open = true
+  const target = selectedRow || document.querySelector('#q')
+  target.focus()
+}
+const notices = document.querySelectorAll('.ledger > .success, #display-message')
+function showDetail() {
+  if (!two || peek.open || !detail.querySelector('.record-summary')) return
+  const rows = selectedRow ? visibleRows() : []
+  const index = rows.indexOf(selectedRow)
+  for (const [id, step] of [['peek-prev', -1], ['peek-next', 1]]) {
+    const button = document.getElementById(id)
+    const target = index < 0 ? null : rows[index + step]
+    button.disabled = !target
+    button.onclick = target ? () => target.click() : null
+  }
+  detail.before(...notices)
+  detail.querySelector('.detail-bar').append(messageDisplay)
+  peek.showModal()
+}
+peek.addEventListener('close', () => {
+  if (peek.open) return
+  panes.before(...notices)
+  if (!two) {
+    detail.focus()
+    return
+  }
+  if (location.hash && !detailAnchor()) return
+  const url = withLayout(new URL(location.href))
+  url.hash = 'results'
+  history.replaceState(null, '', url)
+  focusSelection()
+})
+document.querySelector('#peek-close').onclick = () => peek.close()
+summary.addEventListener('click', event => {
+  if (two) event.preventDefault()
+})
+function visibleRows() {
+  return Array.from(list.querySelectorAll('a.record-row')).filter(row => !row.closest('[data-group]:not([open])'))
+}
+// 閲覧に伴い「最近使用」の順位は変化する。前後移動中だけ、再認可済みの同じ行を元の順に並べる。
+const recent = list && params.get('show') === 'recent'
+if (recent && params.has('order')) {
+  const order = params.get('order').split('.')
+  const parents = [...list.querySelectorAll('ul')]
+  if (groups.length) parents.push(list)
+  for (const parent of parents) {
+    const rank = item => {
+      const index = order.indexOf(item.querySelector('a').id.slice(5))
+      return index < 0 ? order.length : index
+    }
+    parent.append(...Array.from(parent.children).sort((a, b) => rank(a) - rank(b)))
+  }
+}
+list?.addEventListener('keydown', event => {
+  const row = event.target.closest('a.record-row')
+  if (!row || !['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
+  const rows = visibleRows()
+  const index = rows.indexOf(row)
+  event.preventDefault()
+  rows[{ ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: rows.length - 1 }[event.key]]?.focus()
+})
+
+// 適用前に閉じた場合は、次の幅変更で未確定の設定まで保存しない。
+function rememberDisplay() {
+  for (const input of displayForm.querySelectorAll('input[type=radio], input[type=checkbox]')) {
+    input.defaultChecked = input.checked
+  }
+  widthInput.defaultValue = widthInput.value
+}
+async function saveDisplay(reset = false) {
+  const data = new FormData(displayForm)
+  if (fields.progress) data.set('progress', fields.progress.checked ? '1' : '0')
+  if (reset) data.set('reset', '1')
+  saving = true
+  messageDisplay.textContent = '表示設定を保存しています。'
+  try {
+    const response = await fetch(displayForm.action, { method: 'POST', body: data, signal: AbortSignal.timeout(15000) })
+    if (response.status === 409) {
+      messageDisplay.textContent = 'ほかの画面の表示設定が先に保存されました。この画面だけに適用しました。再読み込みして確認してください。'
+      return
+    }
+    if (response.status !== 204) throw new Error()
+    fields.display_version.defaultValue = String(Number(fields.display_version.value) + 1)
+    messageDisplay.textContent = ''
+  } catch {
+    messageDisplay.textContent = '表示設定の保存を確認できません。この画面には適用済みです。再読み込みして確認してください。'
+  } finally {
+    saving = false
+  }
+}
+for (const button of document.querySelectorAll('[data-display]')) {
+  button.hidden = false
+  button.onclick = () => {
+    if (!saving) displayDialog.showModal()
+  }
+}
+widthInput.oninput = () => { widthValue.value = widthInput.value + 'px' }
+document.querySelector('#display-cancel').onclick = () => displayDialog.close()
+displayDialog.onclose = () => {
+  displayForm.reset()
+  widthValue.value = widthInput.value + 'px'
+}
+displayForm.onsubmit = event => {
+  event.preventDefault()
+  const reset = event.submitter?.id === 'display-reset'
+  if (reset) {
+    fields.panes.value = '3'
+    fields.density.value = 'standard'
+    widthInput.value = '400'
+    fields.motion.checked = false
+    if (fields.progress) fields.progress.checked = false
+  }
+  rememberDisplay()
+  displayDialog.close()
+  applyDisplay()
+  if (location.hash !== '#results') showDetail()
+  if (selectedRow && !peek.open && results.open) selectedRow.scrollIntoView({ block: 'nearest' })
+  saveDisplay(reset)
+}
+
+// 境界で試した幅は現在の画面だけに反映し、表示設定で適用した時点で保存する。
+function previewWidth() {
+  widthInput.defaultValue = widthInput.value
+}
+resizer.onpointerdown = event => {
+  if (saving || event.button !== 0 || !event.isPrimary) return
+  const start = event.clientX
+  const width = results.offsetWidth
+  resizer.setPointerCapture(event.pointerId)
+  resizer.onpointermove = move => setWidth(Math.round(width + move.clientX - start))
+}
+resizer.onlostpointercapture = () => {
+  resizer.onpointermove = null
+  previewWidth()
+}
+resizer.onkeydown = event => {
+  const width = widthInput.valueAsNumber
+  const next = { ArrowLeft: width - 10, ArrowRight: width + 10, Home: 330, End: 600 }[event.key]
+  if (!saving && next !== undefined) {
+    event.preventDefault()
+    setWidth(next)
+  }
+}
+resizer.onkeyup = resizer.onblur = previewWidth
+applyDisplay()
+function detailAnchor() {
+  return /^#(?:detail|favorite|equipment-\d+)$/.test(location.hash)
+}
+function openTarget() {
+  if (detailAnchor()) showDetail()
+  else if (peek.open) peek.close()
+  revealTarget(location.hash)
+}
+if (!location.hash) showDetail()
+else openTarget()
+window.addEventListener('hashchange', openTarget)
 results.addEventListener('toggle', () => {
   const closing = !results.open && document.activeElement === summary
   syncList()
@@ -235,6 +432,11 @@ if (list) {
     if (tracking && results.open) position = Math.max(0, Math.round(list.scrollTop))
   })
   document.querySelector('#detail a[href^="#park-"]')?.addEventListener('click', event => {
+    if (peek.open) {
+      event.preventDefault()
+      peek.close()
+      return
+    }
     const row = document.querySelector(event.currentTarget.hash)
     openList()
     const group = row.closest('[data-group]')
@@ -263,6 +465,9 @@ for (const anchor of links) {
       link.searchParams.set('missing', '1')
       // 同じ未入力リンクを再度選んだ場合は hashchange が発生しない。
       if (link.href === location.href) revealTarget(link.hash)
+    }
+    if (recent && two && anchor.closest('.result-list')) {
+      link.searchParams.set('order', Array.from(list.querySelectorAll('a'), row => row.id.slice(5)).join('.'))
     }
     anchor.href = link.href
   })
@@ -453,7 +658,7 @@ if (preference) {
   const error = preference.querySelector('[role=alert]')
   let leaving = false
   document.addEventListener('submit', event => {
-    if (event.target !== preference && event.target.method !== 'dialog') leaving = true
+    if (event.target !== preference && event.target !== displayForm && event.target.method !== 'dialog') leaving = true
   })
   document.addEventListener('click', event => {
     if (event.target.closest('a[href^="/"]:not([data-original])') && !event.ctrlKey && !event.metaKey && !event.shiftKey) leaving = true

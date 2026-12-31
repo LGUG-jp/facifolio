@@ -170,6 +170,80 @@ function ledgerScene(PDO $db, string $domain, ?int $type): string
   };
 }
 
+const LEDGER_DISPLAY_DEFAULTS = [
+  'panes' => 3, 'density' => 'standard', 'width' => 400, 'motion' => false, 'progress' => false, 'version' => 0,
+];
+
+function validLedgerDisplay(array $values): bool
+{
+  return in_array($values['panes'], [2, 3], true)
+    && in_array($values['density'], ['standard', 'compact'], true)
+    && is_int($values['width']) && $values['width'] >= 330 && $values['width'] <= 600
+    && in_array($values['motion'], [0, 1], true) && in_array($values['progress'], [0, 1], true);
+}
+
+function ledgerDisplay(PDO $db, int $user, string $domain, bool $canShowProgress): array
+{
+  try {
+    $query = $db->prepare('SELECT panes,density,width,motion,progress,version FROM ledger_display WHERE user_id=? AND domain=?');
+    $query->execute([$user, $domain]);
+    $values = $query->fetch(PDO::FETCH_ASSOC);
+  } catch (PDOException $error) {
+    // 表示設定の移行前でも台帳の閲覧を妨げない。
+    if (($error->errorInfo[1] ?? null) !== 1) throw $error;
+    securityLog('ledger_display_unavailable', $user);
+    return LEDGER_DISPLAY_DEFAULTS;
+  }
+  if (!$values) return LEDGER_DISPLAY_DEFAULTS;
+  if (!validLedgerDisplay($values)) return ['version' => $values['version']] + LEDGER_DISPLAY_DEFAULTS;
+  $values['motion'] = (bool) $values['motion'];
+  $values['progress'] = $canShowProgress && $values['progress'];
+  return $values;
+}
+
+function saveLedgerDisplay(PDO $db, array $input): void
+{
+  $domain = $input['domain'] ?? '';
+  $department = positiveId($input['department_id'] ?? '');
+  transaction($db, function () use ($db, $domain, $department, $input) {
+    $user = currentUser($db)['id'];
+    if (!isset(LEDGERS[$domain]) || !isset(domainAccess($db, $user, $domain)[$department])) {
+      throw new HttpError(404, '対象が見つかりません。');
+    }
+    $reset = ($input['reset'] ?? '') === '1';
+    $values = [
+      'panes' => (int) ($input['panes'] ?? ''), 'density' => $input['density'] ?? '',
+      'width' => (int) ($input['width'] ?? ''), 'motion' => (int) isset($input['motion']),
+      'progress' => (int) ($input['progress'] ?? 0),
+    ];
+    if (!$reset && (isset($input['reset']) || !validLedgerDisplay($values)
+      || (string) $values['panes'] !== $input['panes'] || (string) $values['width'] !== $input['width']
+      || ($input['motion'] ?? '1') !== '1' || !in_array($input['progress'] ?? '0', ['0', '1'], true))) {
+      throw new HttpError(422, '台帳の表示設定を確認してください。');
+    }
+    if (!$reset && isset($input['progress']) && ($domain !== 'park' || !isset(inspectionAccess($db, $user)[$department])
+      || !featureEnabled($db, $department, 'park', 'equipment'))) {
+      throw new HttpError(403, '点検進捗を表示できません。');
+    }
+    $before = ledgerDisplay($db, $user, $domain, true);
+    if (($input['display_version'] ?? '') !== (string) $before['version']) {
+      throw new HttpError(409, '別の画面で表示設定が変更されました。再読み込みしてください。');
+    }
+    if ($reset) $values = LEDGER_DISPLAY_DEFAULTS;
+    elseif (!isset($input['progress'])) $values['progress'] = $before['progress'];
+    $values['motion'] = (int) $values['motion'];
+    $values['progress'] = (int) $values['progress'];
+    $values['version'] = $before['version'] + 1;
+    $db->prepare('INSERT INTO ledger_display(user_id,domain,panes,density,width,motion,progress,version)
+      VALUES (:user,:domain,:panes,:density,:width,:motion,:progress,:version)
+      ON CONFLICT(user_id,domain) DO UPDATE SET panes=excluded.panes,density=excluded.density,
+        width=excluded.width,motion=excluded.motion,progress=excluded.progress,version=excluded.version')
+      ->execute(compact('user', 'domain') + $values);
+    audit($db, $user, $reset ? 'ledger.display_reset' : 'ledger.display', $user,
+      ['domain' => $domain, 'before' => $before, 'after' => $values]);
+  });
+}
+
 function ledgerFavorite(PDO $db, int $user, int $department, int $id): bool
 {
   $query = $db->prepare('SELECT favorite FROM ledger_preferences WHERE user_id = ? AND department_id = ? AND facility_id = ?');

@@ -36,6 +36,7 @@ const sources = [
   'public/assets/utility.css', 'public/assets/utility.js',
   'src/utility-records.php', 'migrations/0019_utility_records.sql',
   'src/utility-batch.php', 'templates/utility-batch.php', 'public/assets/utility-batch.js', 'migrations/0020_utility_batches.sql',
+  'migrations/0021_ledger_display.sql',
   'public/assets/utility-batch.css',
   'src/utility-summary.php', 'templates/utility-summary.php', 'public/assets/utility-summary.css',
   'public/assets/master-settings.css',

@@ -241,6 +241,9 @@ function renderPage(string $page, array $v): void
       <?php if ($page === 'master-settings' && !empty($v['equipmentSettings'])): ?>
         <a class="button secondary" href="/?page=equipment-settings">設備種別・移設・原資料確認の設定</a>
       <?php endif ?>
+      <?php if ($ledger): ?>
+        <button class="secondary" type="button" data-display aria-haspopup="dialog" hidden>表示設定</button>
+      <?php endif ?>
       <?php if ($ledger && $v['canCreate']): ?>
         <a class="button add" data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a>
       <?php endif ?>

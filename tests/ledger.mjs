@@ -31,6 +31,15 @@ function only(rows, ...ids) {
   return rows.length === ids.length && ids.every(id => rows.some(row => Number(row.id) === id))
 }
 
+function displays(response, panes = 3, density = 'standard', width = 400, motion = false, progress = false) {
+  const form = response.body.match(/<form [^>]*id="display-form"[^>]*>([^]*?)<\/form>/)?.[1]
+  return form && form.includes(`name="panes" value="${panes}" checked`)
+    && form.includes(`name="density" value="${density}" checked`)
+    && new RegExp(`name="width"[^>]*value="${width}"`).test(form)
+    && form.includes('name="motion" value="1" checked') === motion
+    && form.includes('name="progress" value="1" checked') === progress
+}
+
 function returnsTo(body, expected) {
   return [...body.matchAll(/href="(\/\?[^"#]+)/g)].some(([, href]) => {
     const params = new URLSearchParams(href.slice(2).replaceAll('&amp;', '&'))
@@ -183,6 +192,60 @@ try {
     check((await prefer('favorite')).status === 204 && (await prefer('recent', twinId)).status === 204
       && only(await personal('favorite'), id) && only(await personal('recent'), twinId)
       && only(await matches({ show: 'favorite' })) && only(await matches({ show: 'recent' })), `${domain} 閲覧者の個人設定は用途・職員別`)
+    const display = { csrf, display_version: 0, domain, department_id: 1, panes: 2, density: 'compact', width: 330, motion: 1 }
+    if (domain === 'park') display.progress = 1
+    const apply = changes => other('ledger-display', { ...display, ...changes })
+    const restored = response => displays(response, 2, 'compact', 330, true, domain === 'park')
+    check((await apply({ csrf: '' })).status === 403 && (await apply({ department_id: 2 })).status === 404
+      && (await apply({ domain: 'unknown' })).status === 404 && displays(await other(detail)), `${domain} 表示設定のCSRF・所管・領域を検証`)
+    check((await apply({ user_id: 1, q: '未保存' })).status === 204 && restored(await other(detail))
+      && displays(await request(detail)) && only(await personal('favorite'), id), `${domain} 表示設定は本人のみ、検索条件は保存しない`)
+    check((await apply()).status === 409 && (await apply({ reset: 1 })).status === 409 && restored(await other(detail)),
+      `${domain} 別タブからの古い表示設定の保存・初期化を拒否`)
+    display.display_version++
+    sql(`CREATE TRIGGER reject_display BEFORE INSERT ON audit_events WHEN NEW.action='ledger.display_reset'
+      BEGIN SELECT RAISE(IGNORE); END`)
+    check((await apply({ reset: 1 })).status === 500 && restored(await other(detail)), `${domain} 監査失敗時は初期化を取り消す`)
+    sql('DROP TRIGGER reject_display')
+    for (const bad of [{ panes: '2x' }, { density: 'old' }, { width: 329 }, { width: '330.5' }, { width: 601 },
+      { motion: '0' }, { progress: 'on' }, { reset: 'yes' }]) {
+      check((await apply(bad)).status === 422, `${domain} 不正な表示設定を拒否 ${JSON.stringify(bad)}`)
+    }
+    const searchError = await other(`${page}&department_id=1&q=${'a'.repeat(101)}`)
+    check(searchError.status === 422 && restored(searchError), `${domain} 検索エラーでも保存済みの表示設定を利用可能`)
+    if (domain === 'park') {
+      check(displays(await other('facilities&department_id=1')), '施設に公園の表示設定を適用しない')
+      for (const feature of ['inspection', 'equipment']) {
+        sql(`INSERT INTO feature_limits VALUES ('park','${feature}',1)`)
+        const disabled = await other(detail)
+        check(disabled.status === 200 && !disabled.body.includes('name="progress"') && (await apply()).status === 403,
+          `${feature} 無効時は点検進捗を要求できない`)
+        const { progress, ...available } = display
+        const saved = await other('ledger-display', { ...available, width: 500 })
+        sql(`DELETE FROM feature_limits WHERE feature='${feature}'`)
+        available.display_version++
+        const afterEnable = await other('ledger-display', { ...available, width: 500 })
+        display.display_version += 2
+        check(afterEnable.status === 204 && displays(await other(detail), 2, 'compact', 500, true, true),
+          `${feature} 再開前に開いた画面からの保存で進捗を初期化しない`)
+        check(saved.status === 204 && displays(await other(detail), 2, 'compact', 500, true, true)
+          && (await apply()).status === 204, `${feature} 無効時に他の表示設定を変えても既存の進捗設定を保つ`)
+        display.display_version++
+      }
+      const locked = await app.withLock('IMMEDIATE', () => apply({ reset: 1 }))
+      check(locked.status === 503 && restored(await other(detail)), '更新競合時は初期化失敗を通知し保存値を維持')
+    } else {
+      check((await apply({ progress: 1 })).status === 403, '施設台帳で点検進捗を拒否')
+    }
+    const wide = { domain, department_id: 1, panes: 3, density: 'standard', width: 600 }
+    check((await other('ledger-display', { ...wide, csrf, display_version: display.display_version++,
+      ...(domain === 'park' ? { progress: 0 } : {}) })).status === 204
+      && displays(await other(detail), 3, 'standard', 600), `${domain} 幅上限とチェック解除を上書き保存`)
+    check((await request('ledger-display', { ...wide, csrf: data.csrf, display_version: 0 })).status === 204
+      && (await apply({ reset: 1 })).status === 204 && displays(await other(detail))
+      && displays(await request(detail), 3, 'standard', 600)
+      && only(await personal('favorite'), id) && only(await personal('recent'), twinId),
+      `${domain} 初期化で別職員の設定・お気に入り・最近使用を変更しない`)
     check((await prefer('unfavorite')).status === 204 && only(await personal('favorite')) && only(await personal('recent'), twinId),
       `${domain} お気に入り解除は最近使用に影響しない`)
     sql(`INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at)
@@ -207,7 +270,14 @@ try {
       check(denied.status === 404 && !denied.body.includes(name) && !denied.body.includes('003-C'), `${domain} 閲覧失効後の一覧・候補・詳細を非開示 ${suffix}`)
     }
     check([403, 404].includes((await prefer('recent')).status), `${domain} 閲覧失効後は最近使用も更新不可`)
+    check((await apply()).status === 404 && (await apply({ reset: 1 })).status === 404,
+      `${domain} 閲覧失効後は表示設定の保存・初期化を拒否`)
   }
+  sql('ALTER TABLE ledger_display RENAME TO unavailable_display')
+  const unavailable = await request('parks&department_id=1')
+  check(unavailable.status === 200 && displays(unavailable)
+    && (await request('ledger-display', { csrf: hidden(unavailable.body, 'csrf'), department_id: 1, domain: 'park', reset: 1, display_version: 0 })).status === 500,
+    '表示設定を利用できないときも初期表示で閲覧でき、保存成功を返さない')
 } finally {
   await app.dispose()
 }

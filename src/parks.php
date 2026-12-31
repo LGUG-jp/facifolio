@@ -83,9 +83,7 @@ function equipmentYears(?string $installed, ?string $until): ?int
 function parkEquipment(PDO $db, int $department, int $id, bool $inspection): array
 {
   // 所管の点検率と同じく、期間指定なしで対象ごとの最終結果を採る。
-  $latest = $inspection ? "(SELECT i.result_code FROM inspections i
-    WHERE i.facility_id=e.facility_id AND i.equipment_id=e.id AND i.record_status='active'
-    ORDER BY i.inspected_on DESC,i.id DESC LIMIT 1) AS latest_result," : '';
+  $latest = $inspection ? LATEST_EQUIPMENT_RESULT_SQL . ' AS latest_result,' : '';
   $query = $db->prepare("SELECT $latest e.id, e.type_master_id, e.name, e.management_no, e.quantity, e.installed_on, e.note,
       e.registration_kind, e.transferred_on, e.status, e.retired_on,
       m.name AS type_name, m.active, m.transfer_rule,

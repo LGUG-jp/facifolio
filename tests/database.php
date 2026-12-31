@@ -34,6 +34,46 @@ dbCheck(equipmentYears('2018-04-01', '2026-03-31') === 7 && equipmentYears('2018
 dbCheck(equipmentYears(null, '2026-01-01') === null && equipmentYears('2024-01-01', null) === null
   && equipmentYears('2027-01-01', '2026-01-01') === null, '設置日や撤去日が不明な設備と設置前の設備に年数を付けない');
 
+function testLedgerDisplayMigration(): void
+{
+  $db = new PDO('sqlite::memory:');
+  $db->exec('PRAGMA foreign_keys=ON');
+  $db->exec('CREATE TABLE schema_migrations(version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
+  foreach (glob(dirname(__DIR__) . '/migrations/*.sql') as $file) {
+    if (basename($file) >= '0021') break;
+    $db->exec(file_get_contents($file));
+    $db->prepare('INSERT INTO schema_migrations VALUES (?,?)')->execute([basename($file), nowJst()]);
+  }
+  $db->exec("INSERT INTO users(login,is_admin) VALUES ('viewer',0);
+    INSERT INTO departments(name,effective_from) VALUES ('架空課','2020-01-01');
+    INSERT INTO memberships VALUES (1,1,1);
+    INSERT INTO user_department_roles VALUES (1,1,'park','viewer');
+    INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at)
+      VALUES ('park',1,'中央','中央',1,'2020-04-01');
+    INSERT INTO ledger_preferences VALUES (1,1,1,1,'2026-01-01');
+    CREATE TRIGGER stop_display BEFORE INSERT ON schema_migrations WHEN NEW.version='0021_ledger_display.sql'
+      BEGIN SELECT RAISE(ABORT,'stop'); END");
+  expectDbFailure(fn() => migrate($db), '台帳表示設定の版記録失敗', PDOException::class);
+  dbCheck(!$db->query("SELECT 1 FROM sqlite_schema WHERE name='ledger_display'")->fetchColumn()
+    && $db->query('SELECT max(version) FROM schema_migrations')->fetchColumn() === '0020_utility_batches.sql',
+    '失敗時に表示設定の表・版を残さない');
+  $db->exec('DROP TRIGGER stop_display');
+  migrate($db);
+  dbCheck(!$db->query('SELECT 1 FROM ledger_display')->fetchColumn()
+    && $db->query('SELECT * FROM ledger_preferences')->fetchAll(PDO::FETCH_NUM) === [[1,1,1,1,'2026-01-01']]
+    && $db->query('SELECT * FROM user_department_roles')->fetchAll(PDO::FETCH_NUM) === [[1,1,'park','viewer']],
+    '移行でお気に入り、最近使用、権限を変更せず、表示設定は未保存');
+  $db->exec("INSERT INTO ledger_display VALUES (1,'park',2,'compact',330,1,1,1)");
+  expectDbFailure(fn() => $db->exec('UPDATE ledger_display SET width=400.5'), '小数の幅を拒否', PDOException::class);
+  expectDbFailure(fn() => $db->exec("UPDATE ledger_display SET user_id=999"), '存在しない職員を拒否', PDOException::class);
+  migrate($db);
+  dbCheck(ledgerDisplay($db, 1, 'park', true) === [
+    'panes' => 2, 'density' => 'compact', 'width' => 330, 'motion' => true, 'progress' => true, 'version' => 1,
+  ] && !$db->query('PRAGMA foreign_key_check')->fetch(), '再移行後も保存値と参照を維持');
+  $db->exec("PRAGMA ignore_check_constraints=ON; UPDATE ledger_display SET density='obsolete'");
+  dbCheck(ledgerDisplay($db, 1, 'park', true) === ['version' => 1] + LEDGER_DISPLAY_DEFAULTS, '未知の旧値を含む表示設定は初期表示に戻す');
+}
+
 function testDatabase(string $root): void
 {
   // 旧版で初期設定を確定済みの配備と、新規の標準設定に同じ設備種別が揃うこと。
@@ -252,6 +292,7 @@ if (!mkdir($root, 0700)) {
 }
 try {
   testDatabase($root);
+  testLedgerDisplayMigration();
 } finally {
   $files = new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS);
   foreach (new RecursiveIteratorIterator($files, RecursiveIteratorIterator::CHILD_FIRST) as $file) {

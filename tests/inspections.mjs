@@ -13,6 +13,8 @@ const history = 'inspection-history' + scope
 const coverage = 'inspection-coverage&department_id=1'
 const play = coverage + '&group=play'
 const count = () => Number(sql('SELECT count(*) FROM inspections'))
+const progress = () => JSON.parse(app.php('-r', `require 'src/bootstrap.php';
+  echo json_encode(ledgerInspectionProgress(connectDb(loadConfig()), 1));`))
 const payload = async (actor, ids, changes = {}) => {
   const { body } = await actor(entry)
   const rows = ids.map(id => ({
@@ -117,11 +119,16 @@ try {
   const overview = (await viewer('parks' + scope)).body
   check(overview.includes('稼働中の設備 11件を表示') && overview.includes('未点検 2件を表示')
     && overview.includes('直近で要修繕 1件を表示'), '設備の台帳件数だけを数え、数量、公園全体、同日再点検を重複加算しない')
+  const initialProgress = progress()
+  check(initialProgress[1].done === 9 && initialProgress[1].total === 11
+    && initialProgress[2].done === 0 && initialProgress[2].total === 0 && !initialProgress[3],
+  '一覧の進捗は詳細と同じ設備単位で、設備なしの公園を残し、別所管を除外する')
   sql("UPDATE inspections SET result_code='repair_needed' WHERE id=1")
   check((await viewer('parks' + scope)).body.includes('直近で要修繕 1件を表示'), '同日の再点検で正常なら当初の要修繕を数えない')
   sql("UPDATE inspections SET record_status='void' WHERE equipment_id=11")
   const afterVoid = (await viewer('parks' + scope)).body
   check(afterVoid.includes('直近で要修繕 0件を表示') && afterVoid.includes('未点検 3件を表示'), '取消後の設備を未点検に戻す')
+  check(progress()[1].done === 8, '取消した設備を一覧でも未点検に戻す')
   sql("UPDATE inspections SET result_code='observe' WHERE id=1")
   sql("UPDATE inspections SET record_status='active' WHERE equipment_id=11")
   const restored = await viewer(history + '&layout=11-220-ledger-equipment-repair')
@@ -199,6 +206,10 @@ try {
   check((await request(history + '&target=1')).body.includes('点検履歴（2件）')
     && (await request('inspection-history&department_id=1&id=2&target=13')).body.includes('点検履歴（0件）'), '過去の所属を維持')
   check((await viewer('parks' + scope)).body.includes('稼働中の設備 10件を表示'), '移設元の撤去済み設備を概要から除外')
+  const movedProgress = progress()
+  check(movedProgress[1].done === 8 && movedProgress[1].total === 10
+    && movedProgress[2].done === 0 && movedProgress[2].total === 1,
+  '一覧で移設元の撤去済み設備を除き、移設先の新しい設備を未点検として数える')
   const retired = (await request(play + '&status=retired&show=all')).body
   check(retired.includes('設備名1（設備ID 1）') && retired.includes('1 / 1件')
     && (await request(play + '&status=active')).body.includes('遊具の未点検（3件）'), '撤去済みの履歴は旧公園で集計し移設後の新しい個体を未点検とする')
