@@ -9,7 +9,7 @@ const field = (id, value = '') => {
     id, value, checked: false, hidden: false, children: [],
     setAttribute() {}, removeAttribute() {}, focus() {},
     append(...nodes) { this.children.push(...nodes) },
-    replaceChildren() { this.children = [] },
+    replaceChildren(...nodes) { this.children = nodes; this.textContent = nodes.join('') },
   }
   controls.set(id, control)
   return control
@@ -19,9 +19,10 @@ form.addEventListener = (name, handler) => { form[name] = handler }
 const byId = id => controls.get(id)
 const rows = Array.from({ length: 10 }, (_, index) => {
   const id = String(index + 1)
+  field('previous-' + id).dataset = {}
+  field('source-label-' + id)
   const row = {
-    dataset: { target: id, group: 'play', type: '遊具', revision: '1-1-0' },
-    querySelector: () => ({ textContent: (index < 3 ? '東' : '西') + id }),
+    dataset: { target: id, label: (index < 3 ? '東' : '西') + id, group: 'play', type: '遊具', revision: '1-1-0' },
   }
   field('candidate-' + id).dataset = { history: JSON.stringify([{ effective_from: '2026-04-01', name: '遊具' }]) }
   for (const key of ['select', 'minutes', 'result', 'finding', 'action', 'evidence', 'unknown', 'estimated',
@@ -124,6 +125,7 @@ const outgoing = JSON.parse(body.get('rows'))
 check(outgoing.map(row => row.source).join() === 'confirmed,estimated,unknown' &&
   outgoing[0].confirmation_reference === '控え01' && !outgoing[0].department_name_at_event && !outgoing[1].confirmation_reference)
 const summary = field('summary')
+field('playground-2', '5')
 byId('review').showModal = () => {}
 for (const row of list) byId('result-' + row.dataset.target).selectedOptions = [{ textContent: '異常なし' }]
 context.preview(list, body, {
@@ -132,6 +134,9 @@ context.preview(list, body, {
     snapshot: { ...outgoing[i], department_name_at_event: '旧公園課', snapshot_source: outgoing[i].source, confirmed_by: i === 0 ? 1 : null } }])),
 })
 const previewText = summary.children.map(node => node.textContent).join(' ')
+check(previewText.includes('入力済みで登録しない行 7件（非表示 7件）') && previewText.includes('西4'))
+check(previewText.includes('新遊具種別名（設備台帳にも反映）'))
+controls.delete('playground-2')
 check(['確認済み', '旧器具', '旧公園課', '控え01', '確認者ID 1', '推定', '当時情報不明'].every(text => previewText.includes(text)))
 check(['新公園名', '新種別名', '新点検者名', '新設備名', '新遊具種別名'].every(name => previewText.includes(name)))
 context.failedRequest(list, { message: '入力を確認', key: 'retry' }, 422)
@@ -169,7 +174,7 @@ const sent = []
 context.fetch = async (url, options) => {
   sent.push(options.body)
   return { ok: true, json: async () => ({
-    key: 'next', saved: 3, person: '1', revisions: { 1: '1-1-1', 2: '1-1-2', 3: '1-1-3' },
+    key: 'next', saved: 3, person: '1', previous: { 1: { result: '異常なし', result_code: 'normal' } }, revisions: { 1: '1-1-1', 2: '1-1-2', 3: '1-1-3' },
   }) }
 }
 const notified = new Promise(resolve => { byId('notice').focus = resolve })
@@ -178,6 +183,9 @@ await notified
 check(sent.length === 1 && sent[0].get('key') === 'retry' && sent[0].get('rows') === retryRows)
 check(rows.filter(row => byId('select-' + row.dataset.target).checked).length === 7)
 check(byId('finding-1').value === '')
+check(byId('previous-1').textContent === '異常なし' && byId('previous-1').dataset.result === 'normal')
+check(JSON.parse(byId('previous-2').dataset.previous) === null)
+check(byId('counts').textContent.includes('入力あり 7件（うち未選択 0件）'))
 check(!byId('confirmed-1').checked && !byId('confirmation_reference-1').value && byId('unknown-4').checked)
 check(byId('result-4').value === 'normal')
 check(rows.some(row => row.hidden) === false)

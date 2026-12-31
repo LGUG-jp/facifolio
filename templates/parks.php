@@ -378,7 +378,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
               <p>この公園の点検判定と指摘事項を確認します。</p>
               <div class="actions">
                 <?php if ($v['inspectionRole'] === 'staff'): ?>
-                  <a class="button" href="<?= html('/?page=inspections' . $inspectionScope) ?>">点検を登録</a>
+                  <a id="inspection-entry" class="button" href="<?= html('/?page=inspections' . $inspectionScope) ?>">点検を登録</a>
                 <?php endif ?>
                 <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope) ?>">点検履歴</a>
               </div>

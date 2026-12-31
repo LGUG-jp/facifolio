@@ -97,6 +97,7 @@ try {
   sql('DROP TRIGGER fail_batch')
   const saved = await save(batch)
   check(saved.status === 200 && JSON.parse(saved.body).saved === 8 && count() === 8, '全件再試行')
+  check(JSON.parse(saved.body).previous[1].finding === '<摩耗>', '保存後も選択した対象の前回結果を更新できる')
   check((await save(batch)).status === 200 && count() === 8
     && sql("SELECT count(*) FROM audit_events WHERE action='inspection.create'") === '8', '再送で重複なし')
   check((await save({ ...batch, type: '4' })).error === 'IDEMPOTENCY_CONFLICT', '異なる内容で再送')
@@ -117,6 +118,11 @@ try {
   const second = changeRow(await payload(request, [1, 0, 11], { type: '4' }), 2, { result: 'repair_needed' })
   check((await post(request, second)).status === 200 && (await save(second)).status === 200 && count() === 11, '同日の複数回・公園・他設備')
   const overview = (await viewer('parks' + scope)).body
+  const previousResult = (body, id) => body.split(`id="previous-${id}"`)[1].split('</button>')[0]
+  const sheet = (await request(entry)).body
+  check(previousResult(sheet, 11).includes('要修繕') && previousResult(sheet, 1).includes('異常なし')
+    && previousResult(sheet, 0).includes('異常なし') && previousResult(sheet, 10).includes('未点検'),
+  '前回判定を対象ごとに分け、同日の最後の点検を優先')
   check(overview.includes('稼働中の設備 11件を表示') && overview.includes('未点検 2件を表示')
     && overview.includes('直近で要修繕 1件を表示'), '設備の台帳件数だけを数え、数量、公園全体、同日再点検を重複加算しない')
   const equipmentResult = (body, id) => body.split(`id="equipment-${id}"`)[1].split('</summary>')[0]
@@ -130,6 +136,9 @@ try {
   check((await viewer('parks' + scope)).body.includes('直近で要修繕 1件を表示'), '同日の再点検で正常なら当初の要修繕を数えない')
   sql("UPDATE inspections SET record_status='void' WHERE equipment_id=11")
   const afterVoid = (await viewer('parks' + scope)).body
+  check(previousResult((await request(entry)).body, 11).includes('未点検'), '取消済みの判定を一括入力に残さない')
+  const replayAfterVoid = JSON.parse((await save(second)).body)
+  check(!replayAfterVoid.previous[11] && replayAfterVoid.previous[1].result === '異常なし', '再送時は取消済みの対象だけ未点検に戻す')
   check(afterVoid.includes('直近で要修繕 0件を表示') && afterVoid.includes('未点検 3件を表示'), '取消後の設備を未点検に戻す')
   check(equipmentResult(afterVoid, 11).includes('未点検'), '取消済みの判定を設備の最新状態に残さない')
   check(progress()[1].done === 8, '取消した設備を一覧でも未点検に戻す')
@@ -195,6 +204,8 @@ try {
   check(retry.revisions[2] === JSON.parse(saved.body).revisions[2]
     && retry.revisions[2] !== JSON.parse(conflict.body).latest.errors[0].current.revision,
   '再送時点の他者の更新を次回入力の確認済みの版にしない')
+  check(JSON.parse(conflict.body).latest.errors[0].current.previous.result === '異常なし', '競合後の再編集で前回判定も更新')
+  check(JSON.parse(conflict.body).latest.errors[0].current.last.person === 'm1', '競合の比較では点検者名だけでなく共通人物IDも区別')
   check(JSON.parse(conflict.body).latest.errors[0].current.last.result === '異常なし', '競合した設備の比較用最新結果')
   sql("UPDATE user_department_roles SET role='viewer' WHERE user_id=1")
   check((await save(stale)).status === 403 && (await save(batch)).status === 403, '保存時と再送時の失効')

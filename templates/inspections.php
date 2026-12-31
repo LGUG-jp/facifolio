@@ -18,9 +18,9 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
   $people[$id] = $name . '（ID ' . $id . '）';
 }
 ?>
-<div class="heading">
-  <h2><?= html($park['name']) ?>（台帳ID <?= html($park['id']) ?> ／ <?= html($park['department']) ?>）</h2>
-  <a id="back" href="/?page=<?= html($v['detail']) ?>#detail">公園詳細に戻る</a>
+<div class="heading inspection-park">
+  <h2><?= html($park['name']) ?><?php if ($page === 'inspections' && ($park['management_no'] ?? '') !== ''): ?> ／ <?= html($park['management_no']) ?><?php endif ?>（台帳ID <?= html($park['id']) ?> ／ <?= html($park['department']) ?>）</h2>
+  <a id="back" href="/?page=<?= html($v['detail']) ?>#<?= $page === 'inspections' ? 'inspection-entry' : 'detail' ?>">公園詳細に戻る</a>
 </div>
 <?php if ($page === 'inspection-history'):
   $records = $v['records'] ?? null;
@@ -128,7 +128,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
   ?>
   <noscript>点検の入力と保存には JavaScript を有効にしてください。</noscript>
   <div id="progress" class="ff-progress" role="status"></div>
-  <form id="inspection" class="fields" method="post" action="/?page=inspections" autocomplete="off">
+  <form id="inspection" class="fields" data-density="<?= html($v['density']) ?>" method="post" action="/?page=inspections" autocomplete="off">
     <?php csrfInput() ?>
     <input type="hidden" name="key" value="<?= newKey() ?>">
     <?php foreach ($scope as $field => $value): ?>
@@ -145,9 +145,8 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       </select></label>
       <?php if (!$people): ?><p>選択できる点検者がありません。管理者に登録を依頼してください。</p><?php endif ?>
     </div>
-    <small>点検当時の所管<?= $equipmentEnabled ? '・設備種別' : '' ?>は履歴から自動適用します。履歴がない場合は各行で根拠を選択してください。推定には履歴のない項目の最古の値を使います。</small>
     <div class="search">
-      <h2>対象ごとの入力</h2>
+      <h2 class="target-title">対象ごとの入力</h2>
       <label>表示 <select id="filter"><?php $options($groups) ?><option value="">すべて</option></select></label>
       <label>絞り込み <input type="search" id="narrow" placeholder="<?= $equipmentEnabled ? '名称・管理番号・遊具種別' : '名称' ?>"></label>
       <button type="button" class="secondary" id="errors" hidden>エラー行のみ</button>
@@ -162,33 +161,41 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
         <p>実施した行を選びます。一括設定と初回の登録は、表示中の選択行が対象です。隠れた行も含める場合は、操作のたびに対象を確認してください。</p>
         <p>全件が未保存になった場合は、エラー行だけを表示して修正しても、元の登録対象を全件再表示して確認します。</p>
         <p>時間から対応までの列に表を貼り付けられます。結果は表示名で入力してください。<?php if ($equipmentEnabled): ?>「時間↓」は次の表示行に時間だけを複製します。<?php endif ?></p>
+        <p>「前回結果」は点検日が最も新しい有効な判定です。選ぶと対象名や指摘、対応を確認できます。今回の結果には転記しません。</p>
+        <p>点検当時の所管<?= $equipmentEnabled ? '・設備種別' : '' ?>は履歴から自動適用します。履歴がない場合は各行で根拠を選択してください。推定には履歴のない項目の最古の値を使います。</p>
+        <?php if ($equipmentEnabled): ?><p>遊具種別を指定すると未設定の台帳にも反映します。</p><?php endif ?>
       </dialog>
       <a href="/?page=inspection-history&amp;<?= html(http_build_query($scope)) ?>" target="_blank" rel="noopener">別のタブで履歴を確認</a>
     </div>
-    <?php if ($equipmentEnabled): ?><small>遊具種別を指定すると未設定の台帳にも反映します。</small><?php endif ?>
     <div id="notice" hidden role="alert" tabindex="-1" class="alert"></div>
     <p id="no-targets" class="empty" hidden>条件に合う対象はありません。「全行を表示」で絞り込みを解除できます。</p>
     <div id="targets" tabindex="0" role="region" aria-label="点検表" class="inspection-table"
          data-departments="<?= html(json_encode($catalog['departments'], JSON_THROW_ON_ERROR)) ?>">
       <table>
         <colgroup>
-          <col class="target"><col class="kind"><col class="minutes"><col class="result">
+          <col class="target"><col class="kind"><col class="previous"><col class="minutes"><col class="result">
           <col span="2"><col class="duplicate"><col class="snapshot">
         </colgroup>
-        <thead><tr><th scope="col">実施した対象</th><th scope="col">種別</th><th scope="col">時間（分）</th><th scope="col">結果（必須）</th><th scope="col">指摘</th><th scope="col">対応</th><th scope="col">複製</th><th scope="col">点検当時の所管<?= $equipmentEnabled ? '・設備種別' : '' ?></th></tr></thead>
+        <thead><tr><th scope="col">実施した対象</th><th scope="col">種別</th><th scope="col">前回結果</th><th scope="col">分</th><th scope="col">今回の結果<span class="required">必須</span></th><th scope="col">指摘</th><th scope="col">対応</th><th scope="col">複製</th><th scope="col">当時の所管<?= $equipmentEnabled ? '・種別' : '' ?></th></tr></thead>
         <tbody>
           <?php foreach ($catalog['targets'] as $id => $target):
             if ($target['status'] !== 'active') continue;
             $type = $catalog['playgrounds'][$target['playground_type_id']]['name'] ?? $target['type_name'] ?? '公園全体';
+            $previous = $v['previous'][$id] ?? null;
             ?>
-            <tr data-target="<?= $id ?>" data-group="<?= $target['group'] ?>" data-revision="<?= html($target['revision']) ?>" data-type="<?= html($type) ?>">
-              <th scope="row"><label><input id="select-<?= $id ?>" type="checkbox"> <span><?= html($target['label']) ?></span></label></th>
+            <tr data-target="<?= $id ?>" data-group="<?= $target['group'] ?>" data-revision="<?= html($target['revision']) ?>" data-label="<?= html($target['label']) ?>" data-type="<?= html($type) ?>">
+              <th scope="row"><label title="<?= html($target['label']) ?>"><input id="select-<?= $id ?>" type="checkbox" aria-label="<?= html($target['label']) ?>"><?php if ($id): ?><b>ID <?= $id ?></b><?php endif ?><span><?= html($target['name'] ?? '公園全体') ?></span></label></th>
               <td>
                 <?php if ($target['group'] === 'play' && !$target['playground_type_id']): ?>
                   <select aria-label="遊具種別 <?= html($target['label']) ?>" id="playground-<?= $id ?>">
                     <option value="">遊具・未設定</option><?php $options($active($catalog['playgrounds'])) ?>
                   </select>
-                <?php else: ?><?= html($type) ?><?php endif ?>
+                <?php else: ?><span class="target-kind"><?= html($type) ?></span><?php endif ?>
+              </td>
+              <td>
+                <button type="button" class="secondary previous-result" id="previous-<?= $id ?>" aria-haspopup="dialog"
+                  data-previous="<?= html(json_encode($previous, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) ?>"
+                  data-result="<?= html($previous['result_code'] ?? '') ?>" aria-label="<?= html($target['label']) ?>の前回結果：<?= html($previous['result'] ?? '未点検') ?>"><?= html($previous['result'] ?? '未点検') ?></button>
               </td>
               <td><input id="minutes-<?= $id ?>" aria-label="時間（分） <?= html($target['label']) ?>" size="5" inputmode="numeric"></td>
               <td><select id="result-<?= $id ?>" aria-label="結果 <?= html($target['label']) ?>"><option value="">選択</option><?php $options(INSPECTION_RESULTS) ?></select></td>
@@ -196,22 +203,25 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
               <td><input id="action-<?= $id ?>" aria-label="対応 <?= html($target['label']) ?>" size="14" maxlength="1000"></td>
               <td><button type="button" class="secondary copy" aria-label="<?= html($target['label']) ?>の時間を次の行へ複製">時間↓</button></td>
               <td>
-                <div id="candidate-<?= $id ?>" data-history="<?= html(json_encode($target['history'] ?? [], JSON_THROW_ON_ERROR)) ?>">点検日を入力してください</div>
-                <fieldset id="evidence-<?= $id ?>" hidden>
-                  <legend>根拠（必須）</legend>
-                  <label><input type="radio" name="source-<?= $id ?>" id="unknown-<?= $id ?>" value="unknown"> 当時情報不明</label>
-                  <label><input type="radio" name="source-<?= $id ?>" id="estimated-<?= $id ?>" value="estimated"> 候補から推定</label>
-                  <?php if ($catalog['confirmation']): ?>
-                    <label><input type="radio" name="source-<?= $id ?>" id="confirmed-<?= $id ?>" value="confirmed"> 原資料で確認</label>
-                    <div id="reference-<?= $id ?>" hidden>
-                      <label class="field">当時の所管名（必須）<input id="department_name_at_event-<?= $id ?>" maxlength="100"></label>
-                      <?php if ($id): ?>
-                        <label class="field">当時の設備種別名（必須）<input id="type_name_at_event-<?= $id ?>" maxlength="100"></label>
-                      <?php endif ?>
-                      <label class="field">原資料の参照番号（必須）<input id="confirmation_reference-<?= $id ?>" maxlength="100"></label>
-                    </div>
-                  <?php endif ?>
-                </fieldset>
+                <details class="source-details">
+                  <summary id="source-label-<?= $id ?>">日付未入力</summary>
+                  <div id="candidate-<?= $id ?>" data-history="<?= html(json_encode($target['history'] ?? [], JSON_THROW_ON_ERROR)) ?>">点検日を入力してください</div>
+                  <fieldset id="evidence-<?= $id ?>" hidden>
+                    <legend>根拠（必須）</legend>
+                    <label><input type="radio" name="source-<?= $id ?>" id="unknown-<?= $id ?>" value="unknown"> 当時情報不明</label>
+                    <label><input type="radio" name="source-<?= $id ?>" id="estimated-<?= $id ?>" value="estimated"> 候補から推定</label>
+                    <?php if ($catalog['confirmation']): ?>
+                      <label><input type="radio" name="source-<?= $id ?>" id="confirmed-<?= $id ?>" value="confirmed"> 原資料で確認</label>
+                      <div id="reference-<?= $id ?>" hidden>
+                        <label class="field">当時の所管名（必須）<input id="department_name_at_event-<?= $id ?>" maxlength="100"></label>
+                        <?php if ($id): ?>
+                          <label class="field">当時の設備種別名（必須）<input id="type_name_at_event-<?= $id ?>" maxlength="100"></label>
+                        <?php endif ?>
+                        <label class="field">原資料の参照番号（必須）<input id="confirmation_reference-<?= $id ?>" maxlength="100"></label>
+                      </div>
+                    <?php endif ?>
+                  </fieldset>
+                </details>
               </td>
             </tr>
           <?php endforeach ?>
@@ -228,6 +238,15 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       <button type="submit" id="preview" disabled>登録内容を確認</button>
     </div>
   </form>
+  <dialog class="sheet ff-confirm" id="previous-inspection" aria-labelledby="previous-title">
+    <h2 id="previous-title">前回結果（参考）</h2>
+    <div class="ff-details" tabindex="0">
+      <strong id="previous-target"></strong>
+      <dl id="previous-record"></dl>
+      <p>点検日が最も新しい記録です。今回の入力には転記されません。</p>
+    </div>
+    <form method="dialog" class="actions"><button class="secondary" autofocus>閉じる</button></form>
+  </dialog>
   <dialog class="sheet ff-confirm" id="confirm-selection" aria-labelledby="confirm-title">
     <h2 id="confirm-title"></h2>
     <div class="ff-details" id="confirm-details" tabindex="0"></div>

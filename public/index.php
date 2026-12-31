@@ -522,6 +522,11 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       $park = $page === 'inspections' ? editablePark($db, $access, $department, $id) : findPark($db, $department, $id);
       $view['park'] = $park;
       $view['catalog'] = inspectionCatalog($db, $park, $page === 'inspections' ? $user['id'] : null);
+      if ($page === 'inspections') {
+        $active = array_filter($view['catalog']['targets'], fn($target) => $target['status'] === 'active');
+        $view['previous'] = previousInspections($db, $id, array_keys($active));
+        $view['density'] = ledgerDisplay($db, $user['id'], 'park', false)['density'];
+      }
       if ($page === 'inspection-history') {
         $view['input'] = $input;
         $view['records'] = inspectionHistory($db, $park, $view['catalog'], $input);

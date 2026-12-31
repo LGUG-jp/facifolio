@@ -4,7 +4,7 @@ const review = byId('review')
 const notice = byId('notice')
 const rows = [...form.querySelectorAll('tr[data-target]')]
 const cell = (row, key) => byId(key + '-' + row.dataset.target)
-const label = row => row.querySelector('span').textContent
+const label = row => row.dataset.label
 const columns = ['minutes', 'result', 'finding', 'action']
 const selected = row => cell(row, 'select').checked
 const evidenceFields = ['department_name_at_event', 'type_name_at_event', 'confirmation_reference']
@@ -37,7 +37,7 @@ byId('dismiss').onclick = () => {
 function confirmSelection(title, details, action) {
   const dialog = byId('confirm-selection')
   byId('confirm-title').textContent = title
-  byId('confirm-details').textContent = details
+  byId('confirm-details').replaceChildren(details)
   byId('proceed').textContent = action
   // Esc は前回の確定値を引き継がない。
   dialog.returnValue = ''
@@ -46,6 +46,12 @@ function confirmSelection(title, details, action) {
   return new Promise(resolve => {
     dialog.onclose = () => resolve(dialog.returnValue === 'proceed')
   })
+}
+
+function sourceLabel(row) {
+  const source = { unknown: '当時情報不明', estimated: '推定', confirmed: '原資料確認' }
+  cell(row, 'source-label').textContent = !byId('inspected_on').value ? '日付未入力'
+    : cell(row, 'evidence').hidden ? '履歴を適用' : source[chosenSource(row)] || '根拠を選択'
 }
 
 function showEvidence() {
@@ -59,6 +65,7 @@ function showEvidence() {
     const available = items.every(Boolean)
     const historical = available && items.every(item => item.effective_from <= date)
     cell(row, 'evidence').hidden = !date || historical
+    sourceLabel(row)
     cell(row, 'estimated').disabled = !available
     const labels = items.map((item, index) => {
       const known = item && item.effective_from <= date
@@ -93,10 +100,45 @@ function snapshotText(snapshot) {
   return parts.filter(Boolean).join(' ／ ')
 }
 
+function updatePrevious(row, last) {
+  const button = cell(row, 'previous')
+  button.dataset.previous = JSON.stringify(last ?? null)
+  button.dataset.result = last?.result_code ?? ''
+  button.textContent = last?.result ?? '未点検'
+  button.setAttribute('aria-label', label(row) + 'の前回結果：' + button.textContent)
+}
+
+function showPrevious(row) {
+  const last = JSON.parse(cell(row, 'previous').dataset.previous)
+  byId('previous-target').textContent = label(row) + ' ／ ' + row.dataset.type
+  const record = byId('previous-record')
+  record.replaceChildren()
+  const items = last ? [
+    ['点検日', last.inspected_on], ['結果', last.result], ['指摘', last.finding || 'なし'],
+    ['対応', last.action_taken || 'なし'], ['時間（分）', last.duration_minutes ?? '未入力'],
+  ] : [['結果', '未点検']]
+  for (const [key, value] of items) {
+    const term = document.createElement('dt')
+    const description = document.createElement('dd')
+    term.textContent = key
+    description.textContent = value
+    record.append(term, description)
+  }
+  const dialog = byId('previous-inspection')
+  dialog.showModal()
+  record.parentElement.scrollTop = 0
+  dialog.onclose = () => cell(row, 'previous').scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+
 function counts() {
   let displayed = 0, shown = 0, hidden = 0
+  let filled = 0, unselected = 0
   for (const row of rows) {
     if (!row.hidden) displayed++
+    if (entered(row)) {
+      filled++
+      if (!selected(row)) unselected++
+    }
     if (!selected(row)) continue
     if (row.hidden) hidden++
     else shown++
@@ -104,6 +146,7 @@ function counts() {
   byId('no-targets').hidden = displayed > 0
   byId('all').disabled = !displayed
   const text = '表示 ' + displayed + '件 ／ 選択中 ' + shown + '件・非表示の選択 ' + hidden + '件'
+    + ' ／ 入力あり ' + filled + '件（うち未選択 ' + unselected + '件）'
   if (byId('counts').textContent !== text) byId('counts').textContent = text
   byId('include-label').hidden = !hidden && !failed.length
   byId('include-text').textContent = failed.length
@@ -176,13 +219,19 @@ async function operationRows() {
 
 async function changeResults() {
   const result = byId('bulk').value
-  if (!result) return message('設定する結果を選択してください。', byId('bulk'))
+  if (!result) {
+    byId('include').checked = false
+    return message('設定する結果を選択してください。', byId('bulk'))
+  }
   const list = await operationRows()
-  const existing = list.filter(row => cell(row, 'result').value || cell(row, 'finding').value)
+  const existing = list.filter(row => cell(row, 'result').value || cell(row, 'finding').value || cell(row, 'action').value)
   if (existing.length && !await confirmSelection('入力済みの結果を変更しますか？',
     '指摘と対応は残ります。\n' + names(existing), '結果を変更')) return
   for (const row of list) cell(row, 'result').value = result
-  if (list.length) dirty = true
+  if (list.length) {
+    dirty = true
+    counts()
+  }
 }
 
 function paste(event) {
@@ -217,6 +266,7 @@ function paste(event) {
   const overwrite = changes.filter(([input]) => input.value).length
   if (!confirm(range + '\n' + changes.length + 'セルを貼り付けます。上書き ' + overwrite + 'セル。実施した行は別途選択してください。')) return
   for (const [input, value] of changes) input.value = value
+  counts()
   dirty = true
 }
 
@@ -233,6 +283,9 @@ function preview(list, body, data) {
   const id = body.get('person')
   add(body.get('inspected_on') + ' ／ ' + data.type + ' ／ ' + data.inspector + (id ? '（ID ' + id + '）' : ''))
   add(byId('counts').textContent)
+  const included = new Set(list)
+  const excluded = rows.filter(row => !included.has(row) && entered(row))
+  if (excluded.length) add(`入力済みで登録しない行 ${excluded.length}件（非表示 ${excluded.filter(row => row.hidden).length}件）を保持：` + names(excluded))
   add('登録 ' + list.length + '件（表示中 ' + (list.length - hidden) + '件、非表示 ' + hidden + '件）／ 未登録 ' +
     (rows.length - list.length) + '件（うち未入力 ' + rows.filter(row => !entered(row)).length + '件）／ 既存履歴の上書き 0件')
   const results = new Map()
@@ -244,7 +297,8 @@ function preview(list, body, data) {
   for (const row of list) {
     const target = data.targets[row.dataset.target]
     const minutes = cell(row, 'minutes').value
-    add((row.hidden ? '【非表示】' : '') + target.label + ' ／ ' + target.type + ' ／ 当時：' + snapshotText(target.snapshot) + ' ／ ' +
+    add((row.hidden ? '【非表示】' : '') + target.label + ' ／ ' + target.type +
+      (cell(row, 'playground')?.value ? '（設備台帳にも反映）' : '') + ' ／ 当時：' + snapshotText(target.snapshot) + ' ／ ' +
       (minutes ? minutes + '分' : '時間未入力') + ' ／ ' + cell(row, 'result').selectedOptions[0].textContent +
       ' ／ 指摘 ' + (cell(row, 'finding').value || 'なし') + ' ／ 対応 ' + (cell(row, 'action').value || 'なし'))
   }
@@ -263,23 +317,39 @@ function noticeButton(text, action) {
 
 function compare(row, latest) {
   const last = latest.last
-  const lines = [
-    '入力中 → 現在の記録',
-    label(row) + ' → ' + latest.label,
-    '版 ' + row.dataset.revision + ' → ' + latest.revision,
-    '種別 ' + (cell(row, 'playground')?.selectedOptions[0]?.textContent || row.dataset.type) + ' → ' + latest.type_name,
+  const values = [
+    ['対象', label(row), latest.label],
+    ['版', row.dataset.revision, latest.revision],
+    ['種別', cell(row, 'playground')?.selectedOptions[0]?.textContent || row.dataset.type, latest.type_name],
+    ['点検日', byId('inspected_on').value, last?.inspected_on],
+    ['点検種別', byId('type').selectedOptions[0].textContent, last?.inspection_type_name],
+    ['点検者', byId('person').selectedOptions[0].textContent, last && `${last.inspector_name}（ID ${last.person}）`],
+    ['時間（分）', cell(row, 'minutes').value, last?.duration_minutes],
+    ['結果', cell(row, 'result').selectedOptions[0].textContent, last?.result],
+    ['指摘', cell(row, 'finding').value, last?.finding],
+    ['対応', cell(row, 'action').value, last?.action_taken],
   ]
-  const inspector = byId('person').selectedOptions[0].textContent
-  if (last) lines.push(
-    '点検日 ' + byId('inspected_on').value + ' → ' + last.inspected_on,
-    '点検種別 ' + byId('type').selectedOptions[0].textContent + ' → ' + last.inspection_type_name,
-    '点検者 ' + inspector + ' → ' + last.inspector_name,
-    '時間（分） ' + cell(row, 'minutes').value + ' → ' + (last.duration_minutes ?? '未入力'),
-    '結果 ' + cell(row, 'result').selectedOptions[0].textContent + ' → ' + last.result,
-    '指摘 ' + cell(row, 'finding').value + ' → ' + last.finding,
-    '対応 ' + cell(row, 'action').value + ' → ' + last.action_taken,
-  )
-  return lines.join('\n') + '\n最新の記録を確認し、別の点検として再編集しますか？'
+  const table = document.createElement('table')
+  table.createCaption().textContent = last ? '直近の登録と比較します。別の点検として入力を続けます。' : '現在、有効な点検記録はありません。'
+  const header = table.createTHead().insertRow()
+  for (const title of ['項目', '入力中', '現在の記録']) {
+    const th = document.createElement('th')
+    th.scope = 'col'
+    th.textContent = title
+    header.append(th)
+  }
+  const body = table.createTBody()
+  for (const [name, input, current] of values) {
+    const line = body.insertRow()
+    const th = document.createElement('th')
+    th.scope = 'row'
+    th.textContent = name
+    line.append(th)
+    const changed = String(input ?? '') !== String(current ?? '')
+    if (changed) th.append('（差）')
+    for (const value of [input, current]) line.insertCell().textContent = value === '' ? '未入力' : value ?? '—'
+  }
+  return table
 }
 
 function failedRequest(list, data, status) {
@@ -299,7 +369,7 @@ function failedRequest(list, data, status) {
   const conflicts = errors.length ? errors.filter(e => e.conflict).length : status === 409 ? list.length : 0
   const affected = errors.length || list.length
   const prefix = [500, 503].includes(status) ? '障害識別子 ' + data.request + '　' : ''
-  message(prefix + '保存済み 0件 ／ 競合 ' + conflicts + '件 ／ エラー ' +
+  message(prefix + (conflicts ? '全件取消。' : '') + '保存済み 0件 ／ 競合 ' + conflicts + '件 ／ エラー ' +
     (affected - conflicts) + '件 ／ その他の未保存 ' + (list.length - affected) + '件。' + data.message +
     ' 入力を保持しています。修正後に全件を再確認してください。', errors.length ? null : byId(data.field))
   for (const error of errors) {
@@ -315,20 +385,30 @@ function failedRequest(list, data, status) {
       const link = document.createElement('a')
       link.href = '#' + input.id
       link.textContent = text
-      link.onclick = showAll
+      link.onclick = () => {
+        showAll()
+        const details = input.closest('details')
+        if (details) details.open = true
+      }
       line.append(' ', link)
     }
     notice.append(line)
     const latest = error.current
     if (!latest) continue
-    noticeButton('最新の内容と比較して再編集', button => {
-      if (!confirm(compare(row, latest))) return
+    noticeButton('最新の内容と比較して再編集', async button => {
+      if (!await confirmSelection('点検内容の比較', compare(row, latest), '入力を残して再編集')) return
       row.dataset.revision = latest.revision
-      row.querySelector('span').textContent = latest.label
+      row.dataset.label = latest.label
+      const checkbox = cell(row, 'select')
+      checkbox.setAttribute('aria-label', latest.label)
+      checkbox.closest('label').title = latest.label
+      row.querySelector('span').textContent = latest.name ?? latest.label
+      updatePrevious(row, latest.previous)
+      row.dataset.type = latest.type_name
       if (latest.playground_type_id && cell(row, 'playground')) {
-        const input = cell(row, 'playground')
-        row.dataset.type = latest.type_name
-        input.parentElement.textContent = row.dataset.type
+        cell(row, 'playground').parentElement.textContent = latest.type_name
+      } else if (row.querySelector('.target-kind')) {
+        row.querySelector('.target-kind').textContent = latest.type_name
       }
       showAll()
       cell(row, 'select').focus()
@@ -365,6 +445,8 @@ function saved(list, data, again) {
       playground.parentElement.textContent = row.dataset.type
     }
     row.dataset.revision = data.revisions[row.dataset.target]
+    updatePrevious(row, data.previous[row.dataset.target])
+    sourceLabel(row)
   }
   const remaining = rows.filter(row => selected(row) || entered(row))
   dirty = Boolean(remaining.length)
@@ -437,12 +519,13 @@ byId('apply').onclick = changeResults
 form.oninput = event => {
   const row = event.target.closest('tr')
   if (event.target.name || row) dirty = true
+  if (row) counts()
+  if (row && event.target.type === 'radio') sourceLabel(row)
   if (row && event.target.type === 'radio' && cell(row, 'reference')) {
     cell(row, 'reference').hidden = !cell(row, 'confirmed').checked
   }
   if (event.target.type === 'checkbox' && row) {
     byId('include').checked = false
-    counts()
     keepVisible(event.target)
   }
 }
@@ -460,6 +543,7 @@ form.addEventListener('focusin', event => {
 })
 form.onpaste = paste
 form.onclick = event => {
+  if (event.target.matches('.previous-result')) return showPrevious(event.target.closest('tr'))
   if (!event.target.matches('.copy')) return
   const shown = visible()
   const source = event.target.closest('tr')
@@ -468,6 +552,7 @@ form.onclick = event => {
   const input = cell(next, 'minutes')
   if (input.value && !confirm(label(next) + ' の時間を上書きしますか？')) return
   input.value = cell(source, 'minutes').value
+  counts()
   input.focus()
   dirty = true
 }
@@ -511,6 +596,25 @@ form.onsubmit = async event => {
   if (list.length) request(list, payload(list))
 }
 byId('revise').onclick = () => review.close()
+// 入力欄の見えている部分だけでなく、現在の値を印刷する。
+window.addEventListener('beforeprint', () => {
+  for (const input of form.querySelectorAll('#targets td > input, #targets td > select')) {
+    input.parentElement.dataset.print = input.selectedOptions?.[0]?.textContent ?? input.value
+  }
+  for (const row of visible()) {
+    const values = evidence(row)
+    const notes = [cell(row, 'source-label').textContent, cell(row, 'candidate').textContent]
+    for (const key of evidenceFields) {
+      if (!values[key]) continue
+      const label = cell(row, key).closest('label').textContent
+      notes.push(label + '：' + values[key])
+    }
+    cell(row, 'candidate').closest('td').dataset.print = notes.join(' ／ ')
+  }
+})
+window.addEventListener('afterprint', () => {
+  for (const cell of form.querySelectorAll('[data-print]')) delete cell.dataset.print
+})
 for (const id of ['again', 'save']) {
   byId(id).onclick = () => {
     review.close()
