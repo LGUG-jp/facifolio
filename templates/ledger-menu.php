@@ -13,6 +13,9 @@ $canReport = !empty($v['reportAvailable']) && !$error;
   </button>
 </div>
 <div class="nav-scroll">
+  <button type="button" id="jump-open" class="secondary ff-nav-item find" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" hidden>
+    横断検索 <kbd>Ctrl+K</kbd>
+  </button>
   <div class="nav-domains" role="group" aria-label="管理領域">
     <?php foreach ($v['domains'] as $id => $url): ?>
       <?php if ($domain === $id): ?>
