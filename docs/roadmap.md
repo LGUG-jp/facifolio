@@ -4,6 +4,9 @@
 [開発の統括 #2](https://github.com/LGUG-jp/facifolio/issues/2) から、次に実装する操作と並行作業の調整先をたどる。
 受入条件は各実装 Issue、対象版と検証結果は対応する PR に記録する。
 
+[共通 UI の移行計画](design-system/migration.md)で、既存業務の操作を保ったまま段階的に画面を更新する。
+初回対象の機能数や配布方式の受入条件は変更しない。
+
 ## 最初の受入
 
 [開発ガイド](development.md#本実装への移行条件)に従い、検証専用アプリではなく本体で[公園登録と再検索 #38](https://github.com/LGUG-jp/facifolio/issues/38) を実装した。
