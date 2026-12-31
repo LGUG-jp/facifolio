@@ -1,17 +1,23 @@
 const setupForm = document.querySelector('.onboarding form')
+const setupUnknown = document.querySelector('#setup-unknown')
 setupForm?.addEventListener('submit', event => {
   if (setupForm.hasAttribute('aria-busy')) {
     event.preventDefault()
     return
   }
+  if (setupUnknown) setupUnknown.hidden = true
   setupForm.setAttribute('aria-busy', 'true')
   setupForm.querySelector('button').disabled = true
 })
 
-function unlockSetup() {
-  if (!setupForm) return
+function unlockSetup(event) {
+  if (!setupForm?.hasAttribute('aria-busy')) return
   setupForm.removeAttribute('aria-busy')
   setupForm.querySelector('button').disabled = false
+  if (setupUnknown && event.type === 'navigateerror') {
+    setupUnknown.hidden = false
+    setupUnknown.focus()
+  }
 }
 
 window.addEventListener('pageshow', unlockSetup)
