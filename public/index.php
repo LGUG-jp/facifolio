@@ -807,6 +807,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       $view['equipmentRows'] = parkEquipment($db, $department, $view['selected']['id'], $view['inspectionRole'] !== null);
       $view['canMove'] = $view['canCreate'] && canTransferEquipment($db, $user['id'], $department);
     }
+    $view['recentRecords'] = ledgerRecentRecords($db, $view);
     loadLedgerDetails($db, $view);
     if ($domain === 'park') {
       $view['fieldHistory'] = fieldHistory($db, $department, $view['selected']['id']);
