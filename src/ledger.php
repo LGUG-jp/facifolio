@@ -304,6 +304,69 @@ function saveLedgerDisplay(PDO $db, array $input): void
   });
 }
 
+// 認可済みの選択台帳だけを対象に、専用履歴の有効な明細と同じ順で取得する。
+function ledgerRecentRecords(PDO $db, array $view): array
+{
+  $id = $view['selected']['id'];
+  $equipment = isset($view['equipmentRows']);
+  $wholeOnly = $equipment ? '' : ' AND equipment_id IS NULL';
+  $records = [];
+  if ($view['inspectionRole']) {
+    $query = $db->prepare("SELECT i.inspected_on, i.result_code, i.finding, i.action_taken, e.id, e.name
+      FROM inspections i
+      LEFT JOIN equipments e ON e.id=i.equipment_id AND e.facility_id=i.facility_id
+      LEFT JOIN master_items m ON m.id=e.type_master_id AND m.domain='park' AND m.category='equipment_type'
+      WHERE i.facility_id=? AND i.record_status='active'
+        AND (i.equipment_id IS NULL OR (?=1 AND m.id IS NOT NULL))
+      ORDER BY i.inspected_on DESC, i.id DESC LIMIT 3");
+    $query->bindValue(1, $id, PDO::PARAM_INT);
+    $query->bindValue(2, $equipment, PDO::PARAM_BOOL);
+    $query->execute();
+    $records['inspection'] = [];
+    foreach ($query as $row) {
+      $records['inspection'][] = [
+        'date' => $row['inspected_on'],
+        'target' => $row['id'] === null ? '公園全体' : $row['name'] . '（設備ID ' . $row['id'] . '）',
+        'summary' => implode(' ／ ', array_filter([
+          INSPECTION_RESULTS[$row['result_code']],
+          $row['finding'] === '' ? '' : '指摘：' . mb_strimwidth($row['finding'], 0, 36, '…'),
+          $row['action_taken'] === '' ? '' : '処置：' . mb_strimwidth($row['action_taken'], 0, 36, '…'),
+        ], fn($text) => $text !== '')),
+      ];
+    }
+  }
+  if ($view['workRole']) {
+    $query = $db->prepare("SELECT work_on, equipment_id, equipment_name, work_type_name, status, content
+      FROM work_logs WHERE facility_id=? AND record_status='active' $wholeOnly
+        AND (equipment_id IS NULL OR EXISTS (
+          SELECT 1 FROM equipments e WHERE e.id=work_logs.equipment_id AND e.facility_id=work_logs.facility_id))
+      ORDER BY work_on DESC, id DESC LIMIT 3");
+    $query->execute([$id]);
+    $records['work'] = [];
+    foreach ($query as $row) {
+      $records['work'][] = [
+        'date' => $row['work_on'],
+        'target' => $row['equipment_id'] === null ? '公園全体' : $row['equipment_name'] . '（設備ID ' . $row['equipment_id'] . '）',
+        'summary' => mb_strimwidth($row['work_type_name'], 0, 28, '…') . ' ／ '
+          . WORK_STATUSES[$row['status']] . ' ／ ' . mb_strimwidth($row['content'], 0, 48, '…'),
+      ];
+    }
+  }
+  if ($view['repairRole']) {
+    $query = $db->prepare("SELECT repaired_on AS date,
+        coalesce(equipment_name || '（設備ID ' || equipment_id || '） ／ ', '') || target_name AS target, content AS summary
+      FROM repairs WHERE facility_id=? AND record_status='active' $wholeOnly
+      ORDER BY repaired_on DESC, id DESC LIMIT 3");
+    $query->execute([$id]);
+    $records['repair'] = [];
+    foreach ($query as $row) {
+      $row['summary'] = mb_strimwidth($row['summary'], 0, 96, '…');
+      $records['repair'][] = $row;
+    }
+  }
+  return $records;
+}
+
 function ledgerFavorite(PDO $db, int $user, int $department, int $id): bool
 {
   $query = $db->prepare('SELECT favorite FROM ledger_preferences WHERE user_id = ? AND department_id = ? AND facility_id = ?');

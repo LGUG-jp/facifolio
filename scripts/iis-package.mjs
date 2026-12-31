@@ -56,7 +56,7 @@ const sources = [
   'src/auth.php', 'src/bootstrap.php', 'src/database.php', 'src/parks.php', 'src/setup.php',
   'src/equipment.php', 'src/equipment-settings.php', 'src/equipment-types.php',
   'templates/edit.php', 'templates/form.php', 'templates/page.php', 'templates/parks.php',
-  'templates/ledger-menu.php',
+  'templates/ledger-menu.php', 'templates/recent-records.php',
   'templates/grant-controls.php', 'public/assets/operation-grants.css', 'public/assets/operation-grants.js',
   'templates/equipment.php', 'templates/equipment-settings.php', 'templates/equipment-list.php', 'templates/equipment-type.php',
 ].sort()

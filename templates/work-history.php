@@ -20,7 +20,7 @@ $detailLink = static fn(array $override) => '/?' . http_build_query($base + work
   <?php if ($fromSummary): ?>
     <a id="back" href="<?= html(workSummaryReturn($scope, $v['summaryFilters'])) ?>#work-totals">作業日誌の集計に戻る</a>
   <?php else: ?>
-    <a id="back" href="/?page=<?= html($v['detail']) ?>#detail"><?= html($park['name']) ?>（台帳ID <?= $park['id'] ?>）の詳細に戻る</a>
+    <a id="back" href="/?page=<?= html($v['detail']) ?>#<?= $v['historyAnchor'] ?? 'detail' ?>"><?= html($park['name']) ?>（台帳ID <?= $park['id'] ?>）の詳細に戻る</a>
   <?php endif ?>
 </div>
 <?php require __DIR__ . '/work-report.php'; if ($error) return; ?>
