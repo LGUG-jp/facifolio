@@ -16,7 +16,6 @@
   font-variant-numeric: tabular-nums;
 }
 .batch-counts span, .ff-selection-bar span { font-size: var(--ff-sm); color: var(--ff-secondary); }
-.ff-selection-bar { background: var(--ff-tint); border-color: var(--ff-accent); }
 .batch-table {
   max-height: max(16rem, 100dvh - 25rem);
   border: var(--line);

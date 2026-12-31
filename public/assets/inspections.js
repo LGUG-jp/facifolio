@@ -154,7 +154,7 @@ function counts() {
   byId('preview').disabled = byId('apply').disabled = !shown && !hidden
 }
 
-function filter(errorsOnly = false) {
+async function filter(errorsOnly = false) {
   const group = byId('filter').value
   const term = byId('narrow').value.trim()
   const hide = rows.filter(row => {
@@ -163,7 +163,7 @@ function filter(errorsOnly = false) {
       : Boolean((group && row.dataset.group !== group) || !(label(row) + ' ' + type).includes(term))
   })
   const changed = hide.filter(row => !row.hidden && (selected(row) || entered(row)))
-  if (changed.length && !confirm('選択・入力済みの ' + changed.length + '件が隠れます。入力を残して絞り込みますか？')) {
+  if (changed.length && !await confirmAction('絞り込みの確認', '選択・入力済みの ' + changed.length + '件が隠れます。入力を残して絞り込みますか？', '絞り込む')) {
     byId('filter').value = previousFilter[0]
     byId('narrow').value = previousFilter[1]
     return
@@ -234,7 +234,7 @@ async function changeResults() {
   }
 }
 
-function paste(event) {
+async function paste(event) {
   const first = columns.findIndex(key => event.target.id.startsWith(key + '-'))
   const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n$/, '')
   if (first < 0 || !/[\t\n]/.test(text)) return
@@ -264,7 +264,11 @@ function paste(event) {
   }
   const range = names(shown.slice(start, start + grid.length))
   const overwrite = changes.filter(([input]) => input.value).length
-  if (!confirm(range + '\n' + changes.length + 'セルを貼り付けます。上書き ' + overwrite + 'セル。実施した行は別途選択してください。')) return
+  const fields = ['時間', '結果', '指摘', '対応']
+  const last = first + Math.max(...grid.map(line => line.length)) - 1
+  if (!await confirmAction('貼り付け先の確認',
+    range + '\n' + fields[first] + '～' + fields[last] + '、' + changes.length + 'セル（上書き ' + overwrite + 'セル）。実施した行は別途選択してください。',
+    '貼り付ける')) return
   for (const [input, value] of changes) input.value = value
   counts()
   dirty = true
@@ -357,8 +361,8 @@ function failedRequest(list, data, status) {
   counts()
   if (data.reason === 'IDEMPOTENCY_CONFLICT') {
     message(data.message)
-    noticeButton('履歴を確認して別の登録を開始', () => {
-      if (!confirm('前回の結果を履歴で照合しましたか？ 入力を残して新しい操作に切り替えます。')) return
+    noticeButton('履歴を確認して別の登録を開始', async () => {
+      if (!await confirmAction('別の登録を開始', '前回の結果を履歴で照合しましたか？ 入力を残して新しい操作に切り替えます。', '新しい操作に切り替える')) return
       form.elements.key.value = data.key
       message('入力を確認し直してください。')
     })
@@ -415,8 +419,8 @@ function failedRequest(list, data, status) {
       button.remove()
     })
   }
-  if (conflicts) noticeButton('入力を破棄して再読込', () => {
-    if (!confirm('未保存の入力をすべて破棄しますか？')) return
+  if (conflicts) noticeButton('入力を破棄して再読込', async () => {
+    if (!await confirmAction('点検入力の破棄', '未保存の入力をすべて破棄しますか？', '破棄して再読込')) return
     dirty = false
     location.reload()
   })
@@ -542,7 +546,7 @@ form.addEventListener('focusin', event => {
   if (input.closest('tr')) keepVisible(input)
 })
 form.onpaste = paste
-form.onclick = event => {
+form.onclick = async event => {
   if (event.target.matches('.previous-result')) return showPrevious(event.target.closest('tr'))
   if (!event.target.matches('.copy')) return
   const shown = visible()
@@ -550,8 +554,11 @@ form.onclick = event => {
   const next = shown[shown.indexOf(source) + 1]
   if (!next) return message('次の表示行がありません。', cell(source, 'minutes'))
   const input = cell(next, 'minutes')
-  if (input.value && !confirm(label(next) + ' の時間を上書きしますか？')) return
-  input.value = cell(source, 'minutes').value
+  const minutes = cell(source, 'minutes').value
+  if (input.value && !await confirmAction('時間の上書き',
+    label(source) + '（' + (minutes ? minutes + '分' : '空欄') + '）から\n' + label(next) + '（現在 ' + input.value + '分）へコピーします。',
+    minutes ? '上書きする' : '時間を消去する')) return
+  input.value = minutes
   counts()
   input.focus()
   dirty = true
@@ -581,7 +588,7 @@ async function confirmationRows() {
   const previous = failed.filter(selected)
   const extra = rows.filter(row => selected(row) && !failed.includes(row))
   showAll()
-  if (previous.length !== failed.length && !confirm('前回の保存対象から外した行があります。対象を変更して確認しますか？')) return []
+  if (previous.length !== failed.length && !await confirmAction('点検対象の変更', '前回の保存対象から外した行があります。対象を変更して確認しますか？', '変更して確認')) return []
   if (extra.length && (include || !previous.length)) {
     if (!await confirmSelection('前回の対象外の選択行も登録しますか？', names(extra), '確認に含める')) return []
     return [...previous, ...extra]
@@ -592,6 +599,7 @@ async function confirmationRows() {
 
 form.onsubmit = async event => {
   event.preventDefault()
+  if (busy) return
   const list = await confirmationRows()
   if (list.length) request(list, payload(list))
 }

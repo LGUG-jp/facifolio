@@ -133,13 +133,21 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   $view['municipality'] = $settings;
   if ($post) {
     try {
-      return ledger($db, $page, true, $user, $view);
+      $screen = ledger($db, $page, true, $user, $view);
+      if ($screen === 'master-settings') reloadPostMenu($db, $screen, $view);
+      return $screen;
     } catch (Throwable $error) {
+      if ((($page === 'master-settings' && isset($view['masterState'])) || ($page === 'park-report' && isset($view['report'])))
+          && !($error instanceof HttpError && in_array($error->status, [401, 403, 404], true))) {
+        reloadPostMenu($db, $page, $view);
+        throw $error;
+      }
       if (in_array($page, ['attachment-settings', 'repair-grants'], true) && $error instanceof HttpError && in_array($error->status, [409, 422, 503], true)) {
         $db->beginTransaction();
         try {
           $view['user'] = currentUser($db);
           loadAccountScope($db, $view);
+          loadPageMenu($db, $page, $view);
           $view['saved'] = false;
           $view['input'] = $_POST;
           if ($page === 'repair-grants') {
@@ -159,6 +167,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
         $db->beginTransaction();
         try {
           ledger($db, $page, false, currentUser($db), $view);
+          loadPageMenu($db, $page, $view);
           $view['input'] = $_POST;
           $view['saved'] = false;
           $target = ($_POST['domain'] ?? '') . '-' . ($_POST['department_id'] ?? '') . '-' . ($_POST['user_id'] ?? '');
@@ -183,6 +192,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
           $view['original'] = editLedgerContext($db, $view, $_POST);
         } elseif (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings'], true)) {
           $view['settings'] = equipmentSettings($db, $view['user'], $page);
+          loadPageMenu($db, $page, $view);
         } else {
           if ($page === 'fields') {
             $view['fields'] = ledgerFields($db, $view['user'], $_POST);
@@ -205,8 +215,21 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   $db->beginTransaction();
   try {
     $user = currentUser($db);
-    return ledger($db, $page, false, $user, $view);
+    $screen = ledger($db, $page, false, $user, $view);
+    if ($screen !== 'suggest' && $screen !== 'ledger-search') {
+      loadPageMenu($db, $screen, $view);
+    }
+    return $screen;
   } catch (HttpError $error) {
+    // 検索条件だけが不正な場合も、認可済みの履歴・集計と同じ読取時点で表示する。
+    if ($error->status === 422 && match ($page) {
+      'inspection-coverage' => isset($view['groups']),
+      'inspection-history' => isset($view['catalog']),
+      'utility-summary' => isset($view['utilitySummary']),
+      default => false,
+    }) {
+      loadPageMenu($db, $page, $view);
+    }
     // 横断候補の再照合後、詳細の取得までに移動先が失効した場合も一覧条件を失わない。
     if ($error->status !== 404 || $page !== 'parks' || !isset($_GET['from_domain'], $_GET['id'])) throw $error;
     $from = $_GET['from_domain'];
@@ -251,8 +274,85 @@ function loadAccountScope(PDO $db, array &$view): void
   foreach (LEDGERS as $area => $route) {
     $roles = domainAccess($db, $view['user']['id'], $area);
     if ($roles) $view['domains'][$area] = $route;
+    if ($area === $view['domain']) $view['ledgerAccess'] = $roles;
     $view['accountDepartments'] += array_column($roles, 'name', 'id');
   }
+}
+
+// 一覧の件数や詳細は読み込まず、台帳と同じ権限で所管全体の操作を決める。
+function ledgerMenuRights(PDO $db, array $user, string $domain, array $access, ?int $department): array
+{
+  $view = [];
+  $view['canCreate'] = ($access[$department]['role'] ?? '') === 'staff';
+  $view['reportAvailable'] = $department && ledgerReportAllowed($db, $user['id'], $department, $access[$department]['role'], $domain);
+  $view['csvAvailable'] = $domain === 'park' && $view['canCreate'] && ledgerCsvGrant($db, $user['id'], $department, false, 'park');
+  $view['importAvailable'] = $view['canCreate'] && ledgerCsvGrant($db, $user['id'], $department, true, $domain);
+  if ($view['importAvailable']) $view['importLayout'] = ledgerLayout($_GET);
+  $repairAccess = domainAccess($db, $user['id'], $domain, 'repair');
+  $view['repairAvailable'] = (bool) $repairAccess;
+  $view['utilityAvailable'] = $department && featureEnabled($db, $department, $domain, 'utility');
+  $view['utilityBatch'] = $view['canCreate'] && $view['utilityAvailable']
+    && utilityBatchGrant($db, $user['id'], $domain, $department) !== null;
+  $view['repairRole'] = $repairAccess[$department]['role'] ?? null;
+  $view['inspectionRole'] = $domain === 'park' && $department
+    ? (inspectionAccess($db, $user['id'])[$department]['role'] ?? null) : null;
+  $view['workRole'] = $domain === 'park' && $department
+    ? (domainAccess($db, $user['id'], 'park', 'work_log')[$department]['role'] ?? null) : null;
+  return $view;
+}
+
+// 確認・修正と帳票の処理では、保存側のトランザクションが既に終了している。
+function reloadPostMenu(PDO $db, string $page, array &$view): void
+{
+  $db->beginTransaction();
+  try {
+    $view['user'] = currentUser($db);
+    loadAccountScope($db, $view);
+    loadPageMenu($db, $page, $view);
+  } finally {
+    $db->rollBack();
+  }
+}
+
+function loadPageMenu(PDO $db, string $page, array &$view): void
+{
+  $settings = in_array($page, ['domain-settings', 'master-settings', 'equipment-settings', 'attachment-settings',
+    'csv-settings', 'work-settings', 'repair-grants', 'utility-settings'], true);
+  if (!$settings && !in_array($page, ['parks', 'domains', 'history', 'inspection-history', 'inspection-coverage',
+    'work-history', 'work-summary', 'repairs', 'utility', 'utility-summary', 'attachments', 'park-report', 'park-csv'], true)) return;
+  $user = $view['user'];
+  if (canManageDomains($user)) {
+    $view['management'] = [
+      'equipmentSettings' => featureEnabled($db, null, 'park', 'equipment'),
+      'inspectionSettings' => featureEnabled($db, null, 'park', 'inspection'),
+      'utilitySettings' => hasUtilitySettings($db),
+      'workSettings' => featureEnabled($db, null, 'park', 'work_log'),
+      'masterSettings' => featureEnabled($db, null, 'park', 'ledger'),
+    ];
+  }
+  if (in_array($page, ['parks', 'domains'], true)) return;
+  // 自治体全体の設定には、任意の部署や領域を割り当てない。
+  $view['menu'] = ['domains' => $view['domains']];
+  if ($settings) return;
+  $domain = $view['domain'];
+  $access = $view['ledgerAccess'];
+  // 画面ごとの検索条件ではなく、認可済み画面の台帳復帰条件だけを引き継ぐ。
+  $detail = match ($page) {
+    'history' => LEDGERS[$domain] . ledgerSuffix($view['back'] + $view['filters']),
+    'utility-summary' => $view['utilitySummary']['detail'],
+    'park-report' => $view['report']['detail'],
+    'attachments', 'utility' => $view[$page]['detail'],
+    default => $view['detail'],
+  };
+  parse_str(explode('#', $detail, 2)[0], $back);
+  $department = (int) ($back['department_id'] ?? 0);
+  if (!isset($access[$department])) return;
+  $view['menu'] += [
+    'departmentId' => $department, 'department' => $access[$department]['name'],
+    'departments' => array_column($access, 'name', 'id'), 'detail' => $detail,
+    'id' => $back['id'] ?? null, 'q' => $back['q'] ?? '', 'layout' => $back['layout'] ?? null,
+    'backFilters' => ledgerBackFilters(ledgerFilters($back)),
+  ] + ledgerMenuRights($db, $user, $domain, $access, $department);
 }
 
 function ledger(PDO $db, string $page, bool $post, array $user, array &$view): string
@@ -400,18 +500,11 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     unset($_SESSION['domainsSaved']);
     return $page;
   }
-  if (!$post && in_array($page, ['parks', 'domains'], true)) {
-    $view['equipmentSettings'] = canManageDomains($user) && (featureEnabled($db, null, 'park', 'equipment')
-      || featureEnabled($db, null, 'park', 'inspection'));
-    $view['utilitySettings'] = canManageDomains($user) && hasUtilitySettings($db);
-    $view['workSettings'] = canManageDomains($user) && featureEnabled($db, null, 'park', 'work_log');
-    $view['masterSettings'] = canManageDomains($user) && featureEnabled($db, null, 'park', 'ledger');
-    if ($page === 'domains') {
-      if (count($view['domains']) === 1) {
-        redirectTo(reset($view['domains']));
-      }
-      return $page;
+  if (!$post && $page === 'domains') {
+    if (count($view['domains']) === 1) {
+      redirectTo(reset($view['domains']));
     }
+    return $page;
   }
   if ($page === 'master-settings' || $page === 'sharing') {
     if ($post) {
@@ -594,7 +687,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $view['edit'] = $park + ['expected_version' => $park['version'], 'key' => newKey()];
     return 'edit';
   }
-  $access = domainAccess($db, $user['id'], $domain);
+  $access = $view['ledgerAccess'];
   if ($page === 'new') {
     $view['departments'] = array_column(array_filter($access, fn($r) => $r['role'] === 'staff'), 'name', 'id');
     if (!$view['departments']) {
@@ -693,26 +786,12 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $view['parks'] = listParks($db, $user['id'], $domain, $department, $q, $view['filters'], $view['options']);
     return 'suggest';
   }
-  $view['canCreate'] = ($access[$department]['role'] ?? '') === 'staff';
-  $view['reportAvailable'] = $department && ledgerReportAllowed($db, $user['id'], $department, $access[$department]['role'], $domain);
-  $view['csvAvailable'] = $domain === 'park' && $view['canCreate'] && ledgerCsvGrant($db, $user['id'], $department, false, 'park');
-  $view['importAvailable'] = $view['canCreate'] && ledgerCsvGrant($db, $user['id'], $department, true, $domain);
-  if ($view['importAvailable']) $view['importLayout'] = ledgerLayout($_GET);
-  $repairAccess = domainAccess($db, $user['id'], $domain, 'repair');
-  $view['repairAvailable'] = (bool) $repairAccess;
-  $view['utilityAvailable'] = $department && featureEnabled($db, $department, $domain, 'utility');
-  $view['utilityBatch'] = $view['canCreate'] && $view['utilityAvailable']
-    && utilityBatchGrant($db, $user['id'], $domain, $department) !== null;
-  $view['repairRole'] = $repairAccess[$department]['role'] ?? null;
-  $view['inspectionRole'] = $domain === 'park' && $department
-    ? (inspectionAccess($db, $user['id'])[$department]['role'] ?? null) : null;
+  $view += ledgerMenuRights($db, $user, $domain, $access, $department);
   if ($view['inspectionRole'] && featureEnabled($db, $department, 'park', 'equipment')) {
     $view['progress'] = ledgerInspectionProgress($db, $department);
   }
   $view['display'] = $department
     ? ledgerDisplay($db, $user['id'], $domain, isset($view['progress'])) : LEDGER_DISPLAY_DEFAULTS;
-  $view['workRole'] = $domain === 'park' && $department
-    ? (domainAccess($db, $user['id'], 'park', 'work_log')[$department]['role'] ?? null) : null;
   $view['selected'] = null;
   if (isset($_GET['id'])) {
     if (!$department) {

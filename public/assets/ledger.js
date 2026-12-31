@@ -1,14 +1,11 @@
-// 詳細への移動・往復に開閉状態と一覧位置を引き継ぐ。部署切替や再検索には渡さない。
+// 同一所管の再検索は開閉状態とタブだけを引き継ぎ、部署切替には渡さない。
 const nav = document.querySelector('#ledger-menu')
-const sidebar = document.querySelector('#ledger-sidebar')
-const drawer = document.querySelector('#menu-drawer')
 const menuButton = document.querySelector('#menu-toggle')
-const closeMenu = document.querySelector('#menu-close')
 const compact = matchMedia('(max-width: 68rem)')
 const results = document.querySelector('.results')
 const list = results.querySelector('.result-list')
-const groups = results.querySelectorAll('[data-group]')
-const params = new URLSearchParams(location.search)
+let groups = results.querySelectorAll('[data-group]')
+let params = new URLSearchParams(location.search)
 // 戻り条件は移動先が開けなかった時だけサーバーが使う。正常な詳細の URL に残さない。
 if (params.has('from_domain')) {
   const clean = new URL(location.href)
@@ -20,252 +17,234 @@ if (params.has('from_domain')) {
   }
   history.replaceState(null, '', clean)
 }
-const layout = params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)(?:-([a-z]+)(?:-([a-z]+)(?:-(active|missing|repair))?(?:\.((?:[0-9a-f]{2}){1,96}))?)?)?$/)
+function readLayout(params) {
+  return params.get('layout')?.match(/^([01])([01])-(\d{1,9})((?:\.\d+)*)(?:-([a-z]+)(?:-([a-z]+)(?:-(active|missing|repair))?(?:\.((?:[0-9a-f]{2}){1,96}))?)?)?$/)
+}
+let layout = readLayout(params)
 // 収納式ではリンクから戻っても本文を覆わない。広い画面の開閉は別に保持する。
-let expanded = !layout || layout[1] === '1'
-function syncMenu() {
-  const docked = !compact.matches && expanded
-  sidebar.hidden = !compact.matches && !expanded
-  menuButton.hidden = docked
-  menuButton.setAttribute('aria-expanded', String(docked || drawer.open))
-}
-function placeMenu() {
-  const moveFocus = sidebar.contains(document.activeElement) || document.activeElement === menuButton
-  if (drawer.open) drawer.close()
-  if (compact.matches) drawer.append(sidebar)
-  else drawer.after(sidebar)
-  syncMenu()
-  if (moveFocus) (menuButton.hidden ? closeMenu : menuButton).focus()
-}
-closeMenu.hidden = false
-menuButton.addEventListener('click', () => {
-  if (compact.matches) drawer.showModal()
-  else expanded = true
-  syncMenu()
-  closeMenu.focus()
-})
-closeMenu.addEventListener('click', () => {
-  if (drawer.open) drawer.close()
-  else expanded = false
-  syncMenu()
-  menuButton.focus()
-})
-drawer.addEventListener('close', syncMenu)
-drawer.addEventListener('click', event => {
-  if (event.target.closest('a')) drawer.close()
-})
-compact.addEventListener('change', placeMenu)
-placeMenu()
+const menuState = setupMenu(!layout || layout[1] === '1')
+let currentTab, equipmentSearch, equipmentScope, revealTarget
+function setupDetail() {
+  const tablist = document.querySelector('.detail-tabs')
+  currentTab = layout?.[6] ?? ''
+  if (tablist) {
+    const tabs = [...tablist.children]
+    function activate(tab) {
+      for (const item of tabs) {
+        const active = item === tab
+        item.tabIndex = active ? 0 : -1
+        item.setAttribute('aria-selected', String(active))
+        document.getElementById(item.getAttribute('aria-controls')).hidden = !active
+      }
+      currentTab = tab.id.slice(4)
+    }
+    for (const tab of tabs) {
+      const panel = document.getElementById(tab.getAttribute('aria-controls'))
+      panel.setAttribute('role', 'tabpanel')
+      panel.setAttribute('aria-labelledby', tab.id)
+      panel.tabIndex = 0
+      tab.onclick = () => activate(tab)
+    }
+    tablist.onkeydown = event => {
+      const i = tabs.indexOf(event.target)
+      const index = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[event.key]
+      if (index === undefined) return
+      event.preventDefault()
+      const tab = tabs[(index + tabs.length) % tabs.length]
+      activate(tab)
+      tab.focus()
+    }
+    activate(tabs.find(tab => tab.id === 'tab-' + layout?.[6]) || tabs[0])
+    tablist.hidden = false
+  }
+  const metrics = document.querySelector('.equipment-metrics')
+  const equipmentFilter = document.querySelector('.equipment-filter')
+  const equipmentRows = document.querySelectorAll('.equipment')
+  equipmentSearch = document.querySelector('#equipment-search')
+  const matrix = document.querySelector('.equipment-matrix')
+  equipmentScope = ''
+  function equipmentKey(value) {
+    return value.normalize('NFKC').toLowerCase().replace(/[ぁ-ゖ]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 96))
+  }
+  function updateEquipment() {
+    const term = equipmentKey(equipmentSearch?.value.trim() ?? '')
+    let visible = 0
+    for (const row of equipmentRows) {
+      row.hidden = (equipmentScope !== '' && row.dataset.status !== 'active') ||
+        (equipmentScope === 'missing' && row.dataset.result !== 'missing') ||
+        (equipmentScope === 'repair' && row.dataset.result !== 'repair_needed') ||
+        (term !== '' && !equipmentKey(row.querySelector('.equipment-name').textContent).includes(term) &&
+          !row.id.slice('equipment-'.length).includes(term) &&
+          !equipmentKey(row.querySelector('.equipment-number')?.textContent ?? '').includes(term))
+      if (!row.hidden) visible++
+    }
+    // 状態一覧は稼働中の全件。絞り込んだ行と混在させない。
+    if (matrix) matrix.hidden = Boolean(term || equipmentScope)
+    equipmentFilter.hidden = !term && !equipmentScope && !equipmentSearch
+    equipmentFilter.querySelector('output').textContent = visible + '件'
+  }
+  function filterEquipment(button, term = '') {
+    equipmentScope = button?.dataset.metric ?? ''
+    if (equipmentSearch) equipmentSearch.value = term
+    equipmentFilter.querySelector('strong').textContent = button?.querySelector('span').textContent ?? ''
+    updateEquipment()
+  }
+  if (metrics) {
+    metrics.hidden = false
+    for (const button of metrics.querySelectorAll('button')) {
+      button.onclick = () => {
+        filterEquipment(button)
+        document.querySelector('#tab-equipment').click()
+        equipmentFilter.querySelector('button').focus()
+      }
+    }
+    equipmentFilter.querySelector('button').onclick = () => {
+      filterEquipment(null)
+      document.querySelector('#tab-equipment').focus()
+    }
+    if (equipmentSearch) equipmentSearch.oninput = updateEquipment
+    const restore = currentTab === 'equipment'
+    const metric = restore && layout?.[7] ? metrics.querySelector(`[data-metric="${layout[7]}"]`) : null
+    const encoded = restore && layout?.[8]
+    const term = encoded ? new TextDecoder().decode(Uint8Array.from(encoded.match(/../g), byte => parseInt(byte, 16))) : ''
+    filterEquipment(metric, term.slice(0, 32))
+  }
 
-const tablist = document.querySelector('.detail-tabs')
-let currentTab = ''
-if (tablist) {
-  const tabs = [...tablist.children]
-  function activate(tab) {
-    for (const item of tabs) {
-      const active = item === tab
-      item.tabIndex = active ? 0 : -1
-      item.setAttribute('aria-selected', String(active))
-      document.getElementById(item.getAttribute('aria-controls')).hidden = !active
-    }
-    currentTab = tab.id.slice(4)
-  }
-  for (const tab of tabs) {
-    const panel = document.getElementById(tab.getAttribute('aria-controls'))
-    panel.setAttribute('role', 'tabpanel')
-    panel.setAttribute('aria-labelledby', tab.id)
-    panel.tabIndex = 0
-    tab.onclick = () => activate(tab)
-  }
-  tablist.onkeydown = event => {
-    const i = tabs.indexOf(event.target)
-    const index = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[event.key]
-    if (index === undefined) return
-    event.preventDefault()
-    const tab = tabs[(index + tabs.length) % tabs.length]
-    activate(tab)
-    tab.focus()
-  }
-  activate(tabs.find(tab => tab.id === 'tab-' + layout?.[6]) || tabs[0])
-  tablist.hidden = false
-}
-const metrics = document.querySelector('.equipment-metrics')
-const equipmentFilter = document.querySelector('.equipment-filter')
-const equipmentRows = document.querySelectorAll('.equipment')
-const equipmentSearch = document.querySelector('#equipment-search')
-const matrix = document.querySelector('.equipment-matrix')
-let equipmentScope = ''
-function equipmentKey(value) {
-  return value.normalize('NFKC').toLowerCase().replace(/[ぁ-ゖ]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 96))
-}
-function updateEquipment() {
-  const term = equipmentKey(equipmentSearch?.value.trim() ?? '')
-  let visible = 0
-  for (const row of equipmentRows) {
-    row.hidden = (equipmentScope !== '' && row.dataset.status !== 'active') ||
-      (equipmentScope === 'missing' && row.dataset.result !== 'missing') ||
-      (equipmentScope === 'repair' && row.dataset.result !== 'repair_needed') ||
-      (term !== '' && !equipmentKey(row.querySelector('.equipment-name').textContent).includes(term) &&
-        !row.id.slice('equipment-'.length).includes(term) &&
-        !equipmentKey(row.querySelector('.equipment-number')?.textContent ?? '').includes(term))
-    if (!row.hidden) visible++
-  }
-  // 状態一覧は稼働中の全件。絞り込んだ行と混在させない。
-  if (matrix) matrix.hidden = Boolean(term || equipmentScope)
-  equipmentFilter.hidden = !term && !equipmentScope && !equipmentSearch
-  equipmentFilter.querySelector('output').textContent = visible + '件'
-}
-function filterEquipment(button, term = '') {
-  equipmentScope = button?.dataset.metric ?? ''
-  if (equipmentSearch) equipmentSearch.value = term
-  equipmentFilter.querySelector('strong').textContent = button?.querySelector('span').textContent ?? ''
-  updateEquipment()
-}
-if (metrics) {
-  metrics.hidden = false
-  for (const button of metrics.querySelectorAll('button')) {
-    button.onclick = () => {
-      filterEquipment(button)
-      document.querySelector('#tab-equipment').click()
-      equipmentFilter.querySelector('button').focus()
+  // 設備名・判定・操作先は同じ行から取得する。撤去済みの設備は履歴の照会用に一覧に残す。
+  function buildMatrix(openEquipment) {
+    const active = [...equipmentRows].filter(row => row.dataset.status === 'active')
+    const size = active.length > 30 ? 25 : active.length
+    for (let start = 0; start < active.length; start += size) {
+      const rows = active.slice(start, start + size)
+      const grid = document.createElement('div')
+      grid.className = 'equipment-cells'
+      const counts = new Map()
+      for (const row of rows) {
+        const button = row.querySelector('.equipment-open')
+        const cell = document.createElement('button')
+        cell.type = 'button'
+        cell.className = 'secondary'
+        cell.dataset.result = row.dataset.result
+        const result = row.querySelector('.equipment-result').textContent
+        cell.textContent = 'ID ' + row.id.slice('equipment-'.length) + ' ' + result
+        cell.title = button.textContent.trim().replace(/\s+/g, ' ')
+        cell.setAttribute('aria-label', cell.textContent + ' ' + row.querySelector('.equipment-name').textContent)
+        cell.setAttribute('aria-haspopup', 'dialog')
+        cell.onclick = () => openEquipment(row, cell)
+        grid.append(cell)
+        if (row.dataset.result !== 'normal') counts.set(result, (counts.get(result) ?? 0) + 1)
+      }
+      if (size === active.length) {
+        matrix.append(grid)
+        return
+      }
+      const group = document.createElement('details')
+      const summary = document.createElement('summary')
+      const labels = [...counts].map(([label, count]) => `${label} ${count}件`)
+      summary.textContent = `${start + 1}〜${start + rows.length}件目　${labels.join(' ／ ') || '全件異常なし'}`
+      group.append(summary, grid)
+      matrix.append(group)
     }
   }
-  equipmentFilter.querySelector('button').onclick = () => {
-    filterEquipment(null)
-    document.querySelector('#tab-equipment').focus()
-  }
-  if (equipmentSearch) equipmentSearch.oninput = updateEquipment
-  const restore = currentTab === 'equipment'
-  const metric = restore && layout?.[7] ? metrics.querySelector(`[data-metric="${layout[7]}"]`) : null
-  const encoded = restore && layout?.[8]
-  const term = encoded ? new TextDecoder().decode(Uint8Array.from(encoded.match(/../g), byte => parseInt(byte, 16))) : ''
-  filterEquipment(metric, term.slice(0, 32))
-}
-
-// 設備名・判定・操作先は同じ行から取得する。撤去済みの設備は履歴の照会用に一覧に残す。
-function buildMatrix(openEquipment) {
-  const active = [...equipmentRows].filter(row => row.dataset.status === 'active')
-  const size = active.length > 30 ? 25 : active.length
-  for (let start = 0; start < active.length; start += size) {
-    const rows = active.slice(start, start + size)
-    const grid = document.createElement('div')
-    grid.className = 'equipment-cells'
-    const counts = new Map()
-    for (const row of rows) {
-      const button = row.querySelector('.equipment-open')
-      const cell = document.createElement('button')
-      cell.type = 'button'
-      cell.className = 'secondary'
-      cell.dataset.result = row.dataset.result
-      const result = row.querySelector('.equipment-result').textContent
-      cell.textContent = 'ID ' + row.id.slice('equipment-'.length) + ' ' + result
-      cell.title = button.textContent.trim().replace(/\s+/g, ' ')
-      cell.setAttribute('aria-label', cell.textContent + ' ' + row.querySelector('.equipment-name').textContent)
-      cell.setAttribute('aria-haspopup', 'dialog')
-      cell.onclick = () => openEquipment(row, cell)
-      grid.append(cell)
-      if (row.dataset.result !== 'normal') counts.set(result, (counts.get(result) ?? 0) + 1)
+  // 読み込めない場合も details のまま閲覧できる。表示する設備の内容だけを移動する。
+  const equipmentDrawer = document.querySelector('#equipment-drawer')
+  if (equipmentDrawer) {
+    let current
+    function restoreEquipment() {
+      current.details.append(current.body)
+      current = null
     }
-    if (size === active.length) {
-      matrix.append(grid)
-      return
-    }
-    const group = document.createElement('details')
-    const summary = document.createElement('summary')
-    const labels = [...counts].map(([label, count]) => `${label} ${count}件`)
-    summary.textContent = `${start + 1}〜${start + rows.length}件目　${labels.join(' ／ ') || '全件異常なし'}`
-    group.append(summary, grid)
-    matrix.append(group)
-  }
-}
-// 読み込めない場合も details のまま閲覧できる。表示する設備の内容だけを移動する。
-const equipmentDrawer = document.querySelector('#equipment-drawer')
-if (equipmentDrawer) {
-  let current
-  function restoreEquipment() {
-    current.details.append(current.body)
-    current = null
-  }
-  equipmentDrawer.onclose = () => {
-    if (equipmentDrawer.open) return
-    const { button } = current
-    restoreEquipment()
-    button.focus()
-  }
-  function openEquipment(row, button) {
-    if (current?.button === button && equipmentDrawer.open) return
-    if (current) restoreEquipment()
-    const details = row.querySelector('details')
-    const body = details.querySelector('.equipment-body')
-    current = { details, body, button }
-    equipmentDrawer.querySelector('h3').textContent = row.querySelector('.equipment-open').textContent.trim().replace(/\s+/g, ' ')
-    equipmentDrawer.append(body)
-    if (!equipmentDrawer.open) equipmentDrawer.showModal()
-    else equipmentDrawer.querySelector('button').focus()
-    equipmentDrawer.scrollTop = 0
-  }
-  for (const row of equipmentRows) {
-    const details = row.querySelector('details')
-    const summary = details.querySelector('summary')
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'secondary equipment-open'
-    button.setAttribute('aria-haspopup', 'dialog')
-    button.append(...summary.childNodes)
-    details.before(button)
-    details.hidden = true
-    button.onclick = () => openEquipment(row, button)
-  }
-  if (matrix) buildMatrix(openEquipment)
-}
-const preview = document.querySelector('#photo-preview')
-for (const button of document.querySelectorAll('.open-preview')) {
-  button.onclick = () => {
-    const item = button.parentElement
-    preview.querySelector('h2').textContent = item.querySelector('strong').textContent + ' ' + item.querySelector(':scope > span').textContent
-    const status = preview.querySelector('[role=status]')
-    status.textContent = '画像を読み込んでいます。'
-    const image = new Image()
-    image.alt = preview.querySelector('h2').textContent
-    image.onload = () => { status.textContent = '' }
-    image.onerror = () => {
-      image.remove()
-      status.textContent = '縮小画像を表示できません。台帳を再読み込みし、現在の版を確認してください。'
-    }
-    preview.querySelector('.preview-image').replaceChildren(image)
-    preview.onclose = () => {
-      image.onload = image.onerror = null
-      image.remove()
+    equipmentDrawer.onclose = () => {
+      if (equipmentDrawer.open) return
+      const { button } = current
+      restoreEquipment()
       button.focus()
     }
-    preview.showModal()
-    image.src = button.querySelector('img').src
+    function openEquipment(row, button) {
+      if (current?.button === button && equipmentDrawer.open) return
+      if (current) restoreEquipment()
+      const details = row.querySelector('details')
+      const body = details.querySelector('.equipment-body')
+      current = { details, body, button }
+      equipmentDrawer.querySelector('h3').textContent = row.querySelector('.equipment-open').textContent.trim().replace(/\s+/g, ' ')
+      equipmentDrawer.append(body)
+      if (!equipmentDrawer.open) equipmentDrawer.showModal()
+      else equipmentDrawer.querySelector('button').focus()
+      equipmentDrawer.scrollTop = 0
+    }
+    for (const row of equipmentRows) {
+      const details = row.querySelector('details')
+      const summary = details.querySelector('summary')
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'secondary equipment-open'
+      button.setAttribute('aria-haspopup', 'dialog')
+      button.append(...summary.childNodes)
+      details.before(button)
+      details.hidden = true
+      button.onclick = () => openEquipment(row, button)
+    }
+    if (matrix) buildMatrix(openEquipment)
   }
-}
-function revealTarget(hash) {
-  if (hash === '#inspection-entry') {
-    const work = document.querySelector('#tab-work')
-    work?.click()
-    const destination = document.querySelector('#inspection-entry') || work || detail
-    destination.focus()
-  } else if (/^#equipment-\d+$/.test(hash)) {
-    const equipment = document.querySelector(hash)
-    if (!equipment) return
-    if (equipment.hidden) filterEquipment(null)
-    document.querySelector('#tab-equipment')?.click()
-    const button = equipment.querySelector('.equipment-open')
-    button.focus()
-    button.click()
-  } else if (hash === '#detail' && params.get('missing') === '1') {
-    document.querySelector('#tab-basic')?.click()
+  const preview = document.querySelector('#photo-preview')
+  for (const button of document.querySelectorAll('.open-preview')) {
+    button.onclick = () => {
+      const item = button.parentElement
+      preview.querySelector('h2').textContent = item.querySelector('strong').textContent + ' ' + item.querySelector(':scope > span').textContent
+      const status = preview.querySelector('[role=status]')
+      status.textContent = '画像を読み込んでいます。'
+      const image = new Image()
+      image.alt = preview.querySelector('h2').textContent
+      image.onload = () => { status.textContent = '' }
+      image.onerror = () => {
+        image.remove()
+        status.textContent = '縮小画像を表示できません。台帳を再読み込みし、現在の版を確認してください。'
+      }
+      preview.querySelector('.preview-image').replaceChildren(image)
+      preview.onclose = () => {
+        image.onload = image.onerror = null
+        image.remove()
+        button.focus()
+      }
+      preview.showModal()
+      image.src = button.querySelector('img').src
+    }
   }
+  revealTarget = hash => {
+    if (hash === '#inspection-entry') {
+      const work = document.querySelector('#tab-work')
+      work?.click()
+      const destination = document.querySelector('#inspection-entry') || work || detail
+      destination.focus()
+    } else if (/^#equipment-\d+$/.test(hash)) {
+      const equipment = document.querySelector(hash)
+      if (!equipment) return
+      if (equipment.hidden) filterEquipment(null)
+      document.querySelector('#tab-equipment')?.click()
+      const button = equipment.querySelector('.equipment-open')
+      button.focus()
+      button.click()
+    } else if (hash === '#detail' && params.get('missing') === '1') {
+      document.querySelector('#tab-basic')?.click()
+    }
+  }
+  showList = detail.querySelector('#show-list')
+  showList.onclick = () => {
+    openList()
+    summary.focus()
+  }
+  detail.querySelector('#peek-close').onclick = () => peek.close()
+  setupPreference()
 }
 if (params.get('missing') === '1') {
   const missing = document.querySelector('.missing-fields')
   if (missing) missing.open = true
 }
 let position = 0
-if (layout) {
+restoreLayout()
+function restoreLayout() {
+  if (!layout) return
+  menuState.setExpanded(layout[1] === '1')
   if (layout[5]) {
     for (const section of nav.querySelectorAll('details')) section.open = section.dataset.section === layout[5]
   }
@@ -274,7 +253,7 @@ if (layout) {
   const closed = new Set(layout[4].split('.'))
   for (const group of groups) group.open = !closed.has(group.dataset.group)
 }
-const showList = document.querySelector('#show-list')
+let showList
 const summary = document.querySelector('#results')
 function syncList() {
   showList.hidden = results.open
@@ -291,7 +270,7 @@ const widthValue = document.querySelector('#width-value')
 const resizer = document.querySelector('#list-resizer')
 const peek = document.querySelector('#record-peek')
 const detail = document.querySelector('#detail')
-const selectedRow = list?.querySelector('a[aria-current]')
+let selectedRow = list?.querySelector('a[aria-current]')
 const panes = document.querySelector('.panes')
 const messageDisplay = document.querySelector('#display-message')
 let two = false
@@ -342,9 +321,9 @@ function focusSelection() {
   target.focus({ preventScroll: true })
   target.scrollIntoView({ block: 'nearest' })
 }
-const notices = document.querySelectorAll('.ledger > .success, #display-message')
+let notices = document.querySelectorAll('.ledger > .success, #display-message')
 function showDetail() {
-  if (!two || peek.open || !detail.querySelector('.record-summary')) return
+  if (!two || !detail.querySelector('.record-summary')) return
   const rows = selectedRow ? visibleRows() : []
   const index = rows.indexOf(selectedRow)
   for (const [id, step] of [['peek-prev', -1], ['peek-next', 1]]) {
@@ -355,10 +334,10 @@ function showDetail() {
   }
   detail.before(...notices)
   detail.querySelector('.detail-bar').append(messageDisplay)
-  peek.showModal()
+  if (!peek.open) peek.showModal()
 }
 peek.addEventListener('close', () => {
-  if (peek.open) return
+  if (peek.open || document.body.inert) return
   panes.before(...notices)
   if (!two) {
     detail.focus()
@@ -367,10 +346,10 @@ peek.addEventListener('close', () => {
   if (location.hash && !detailAnchor()) return
   const url = withLayout(new URL(location.href))
   url.hash = 'results'
-  history.replaceState(null, '', url)
+  history.replaceState(history.state, '', url)
   focusSelection()
 })
-document.querySelector('#peek-close').onclick = () => peek.close()
+
 summary.addEventListener('click', event => {
   if (two) event.preventDefault()
 })
@@ -379,7 +358,9 @@ function visibleRows() {
 }
 // 閲覧に伴い「最近使用」の順位は変化する。前後移動中だけ、再認可済みの同じ行を元の順に並べる。
 const recent = list && params.get('show') === 'recent'
-if (recent && params.has('order')) {
+restoreOrder()
+function restoreOrder() {
+  if (!recent || !params.has('order')) return
   const order = params.get('order').split('.')
   const parents = [...list.querySelectorAll('ul')]
   if (groups.length) parents.push(list)
@@ -428,12 +409,15 @@ async function saveDisplay(reset = false) {
     saving = false
   }
 }
-for (const button of document.querySelectorAll('[data-display]')) {
-  button.hidden = false
-  button.onclick = () => {
-    if (!saving) displayDialog.showModal()
+function setupDisplay(root) {
+  for (const button of root.querySelectorAll('[data-display]')) {
+    button.hidden = false
+    button.onclick = () => {
+      if (!saving) displayDialog.showModal()
+    }
   }
 }
+setupDisplay(document)
 widthInput.oninput = () => { widthValue.value = widthInput.value + 'px' }
 document.querySelector('#display-cancel').onclick = () => displayDialog.close()
 displayDialog.onclose = () => {
@@ -482,6 +466,7 @@ resizer.onkeydown = event => {
   }
 }
 resizer.onkeyup = resizer.onblur = previewWidth
+setupDetail()
 applyDisplay()
 function detailAnchor() {
   return /^#(?:detail|inspection-entry|favorite|equipment-\d+)$/.test(location.hash)
@@ -493,7 +478,9 @@ function openTarget() {
 }
 if (!location.hash) showDetail()
 else openTarget()
-window.addEventListener('hashchange', openTarget)
+window.addEventListener('hashchange', () => {
+  if (!pendingRecord) openTarget()
+})
 results.addEventListener('toggle', () => {
   const closing = !results.open && document.activeElement === summary
   syncList()
@@ -503,11 +490,9 @@ function openList() {
   results.open = true
   syncList()
 }
-showList.onclick = () => {
-  openList()
-  summary.focus()
-}
-for (const link of document.querySelectorAll('a[href="#q"]')) link.addEventListener('click', openList)
+document.addEventListener('click', event => {
+  if (event.target.closest('a[href="#q"]')) openList()
+})
 if (list) {
   // 開閉中の再レイアウトで発生する scroll は、利用者の最後の位置を上書きしない。
   let tracking = results.open
@@ -522,7 +507,9 @@ if (list) {
   list.addEventListener('scroll', () => {
     if (tracking && results.open) position = Math.max(0, Math.round(list.scrollTop))
   })
-  document.querySelector('#detail a[href^="#park-"]')?.addEventListener('click', event => {
+  detail.addEventListener('click', event => {
+    const anchor = event.target.closest('a[href^="#park-"]')
+    if (!anchor) return
     // 通常のアンカー移動は見えている選択行まで先頭に寄せる。必要な距離だけスクロールする。
     event.preventDefault()
     if (peek.open) {
@@ -533,20 +520,20 @@ if (list) {
     focusSelection()
     position = Math.max(0, Math.round(list.scrollTop))
     const url = withLayout(new URL(location.href))
-    url.hash = event.currentTarget.hash
-    history.replaceState(null, '', url)
+    url.hash = anchor.hash
+    history.replaceState(history.state, '', url)
   })
 }
-function withLayout(url, keepTab = true) {
-  let state = `${Number(expanded)}${Number(results.open)}-${position}`
-  for (const group of groups) {
+function withLayout(url, keepTab = true, search = false) {
+  let state = `${Number(menuState.expanded)}${Number(results.open)}-${search ? 0 : position}`
+  if (!search) for (const group of groups) {
     if (!group.open) state += '.' + group.dataset.group
   }
   const section = nav.querySelector('details[open]')
   state += '-' + (section?.dataset.section ?? 'none')
   if (keepTab && currentTab && currentTab !== 'basic') state += '-' + currentTab
   const destination = url.searchParams.get('back_id') || url.searchParams.get('id')
-  if (keepTab && currentTab === 'equipment' && destination === params.get('id')) {
+  if (!search && keepTab && currentTab === 'equipment' && destination === params.get('id')) {
     if (equipmentScope) state += '-' + equipmentScope
     // 復帰専用の layout にまとめる。UTF-8 の16進表記なら区切りや URL の予約文字と衝突しない。
     const term = equipmentSearch?.value.trim()
@@ -555,40 +542,195 @@ function withLayout(url, keepTab = true) {
   url.searchParams.set('layout', state)
   return url
 }
-const links = document.querySelectorAll('nav a[href^="/?page=history&"], .missing-fields a, a[data-register], #detail a.button, .equipment-body a[href*="#equipment-"], .result-list a, a[href$="#results"]')
-for (const anchor of links) {
-  anchor.addEventListener('click', () => {
-    const link = withLayout(new URL(anchor.href), !anchor.closest('.result-list, .missing-fields'))
-    if (anchor.closest('.missing-fields')) {
-      link.searchParams.set('missing', '1')
-      // 同じ未入力リンクを再度選んだ場合は hashchange が発生しない。
-      if (link.href === location.href) revealTarget(link.hash)
+const layoutLinks = 'nav a[href^="/?page=history&"], .missing-fields a, a[data-register], #detail a.button, .equipment-body a[href*="#equipment-"], .result-list a, a[href$="#results"]'
+document.addEventListener('click', event => {
+  const anchor = event.target.closest(layoutLinks)
+  if (!anchor || event.defaultPrevented) return
+  const row = anchor.closest('.result-list')
+  const link = withLayout(new URL(anchor.href), !anchor.closest('.missing-fields'))
+  if (anchor.closest('.missing-fields')) {
+    link.searchParams.set('missing', '1')
+    // 同じ未入力リンクを再度選んだ場合は hashchange が発生しない。
+    if (link.href === location.href) revealTarget(link.hash)
+  }
+  if (recent && row) {
+    link.searchParams.set('order', Array.from(list.querySelectorAll('a'), item => item.id.slice(5)).join('.'))
+  }
+  anchor.href = link.href
+  if (!row || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  switchRecord(link)
+})
+
+const recordStatus = document.querySelector('#record-status')
+let pendingRecord
+let lockedDialogs
+function lockRecord() {
+  // showModal() は祖先の inert を継承しない。右詳細に重ねた設備・写真も個別に止める。
+  lockedDialogs = document.querySelectorAll('dialog:modal:not([inert])')
+  for (const dialog of lockedDialogs) dialog.inert = true
+  document.body.inert = true
+}
+document.addEventListener('cancel', event => {
+  if (lockedDialogs && event.target instanceof HTMLDialogElement) event.preventDefault()
+}, true)
+function cancelRecord() {
+  pendingRecord?.abort()
+  pendingRecord = null
+  if (lockedDialogs) {
+    for (const dialog of lockedDialogs) dialog.inert = false
+    lockedDialogs = null
+    document.body.inert = false
+  }
+  recordStatus.hidden = true
+  recordStatus.textContent = ''
+}
+window.addEventListener('pagehide', cancelRecord)
+function loadRecordPage(url) {
+  // 同じクエリへの replace はフラグメント移動だけになり得る。認可結果は通常画面で再取得する。
+  if (!lockedDialogs) lockRecord()
+  if (url.pathname === location.pathname && url.search === location.search) location.reload()
+  else location.replace(url)
+}
+peek.addEventListener('close', () => {
+  if (!peek.open && !document.body.inert) cancelRecord()
+})
+// 履歴に HTML は保存しない。戻る・進むでも同じ所管と台帳 ID をサーバーで再認可する。
+window.addEventListener('popstate', event => {
+  cancelRecord()
+  const target = new URL(location.href)
+  if (event.state?.ledgerRecord || target.searchParams.get('id') !== params.get('id')) switchRecord(target, true)
+})
+async function switchRecord(url, restoring = false) {
+  pendingRecord?.abort()
+  pendingRecord = new AbortController()
+  const { signal } = pendingRecord
+  const id = url.searchParams.get('id')
+  const control = document.activeElement.closest('#peek-prev, #peek-next')?.id
+  // 履歴移動だけは URL が先に変わる。旧詳細からの登録操作を許さない。
+  if (restoring) lockRecord()
+  if (peek.open) detail.querySelector('.detail-bar').append(recordStatus)
+  else panes.before(recordStatus)
+  recordStatus.hidden = false
+  recordStatus.textContent = id ? `台帳ID ${id} の詳細を読み込んでいます。` : '一覧を読み込んでいます。'
+  let page
+  try {
+    const response = await fetch(url, {
+      cache: 'no-store', redirect: 'manual', signal: AbortSignal.any([signal, AbortSignal.timeout(15000)])
+    })
+    if (signal.aborted) return
+    if (response.type === 'opaqueredirect' || [401, 403, 404].includes(response.status)) {
+      loadRecordPage(url)
+      return
     }
-    if (recent && two && anchor.closest('.result-list')) {
-      link.searchParams.set('order', Array.from(list.querySelectorAll('a'), row => row.id.slice(5)).join('.'))
+    if (!response.ok) throw new Error()
+    const html = await response.text()
+    if (signal.aborted) return
+    page = new DOMParser().parseFromString(html, 'text/html')
+  } catch {
+    if (signal.aborted) return
+    if (restoring) {
+      const previous = new URL(location.href)
+      previous.search = params
+      previous.hash = peek.open || (!two && selectedRow) ? 'detail' : 'results'
+      history.replaceState({ ledgerRecord: true }, '', withLayout(previous))
     }
-    anchor.href = link.href
-  })
+    cancelRecord()
+    recordStatus.hidden = false
+    recordStatus.textContent = '詳細を読み込めません。選択を変更していません。もう一度選択してください。'
+    return
+  }
+  const next = page.querySelector('#detail')
+  const search = page.querySelector('.ledger-search')
+  const nextList = page.querySelector('.result-list')
+  const nextMenu = page.querySelector('#ledger-menu')
+  const register = document.querySelector('.heading [data-register]')
+  const nextRegister = page.querySelector('.heading [data-register]')
+  const selected = next?.querySelector('#preference [name=id]')?.value ?? null
+  // 別のセッション・所管や一覧外への変更は部分更新せず、通常ページで案内する。
+  if (!next || !nextList || !nextMenu || selected !== id || Boolean(register) !== Boolean(nextRegister) ||
+      (id && nextList.querySelector('a[aria-current]')?.id !== 'park-' + id) ||
+      search?.elements.page.value !== input.form.elements.page.value ||
+      search.elements.department_id.value !== input.form.elements.department_id.value ||
+      page.querySelector('#display-form [name=csrf]')?.value !== fields.csrf.value) {
+    loadRecordPage(url)
+    return
+  }
+  cancelRecord()
+  if (!restoring) {
+    history.replaceState({ ledgerRecord: true }, '', withLayout(new URL(location.href)))
+    history.pushState({ ledgerRecord: true }, '', url)
+  }
+  params = url.searchParams
+  layout = readLayout(params)
+  document.title = page.title
+  nav.replaceChildren(...nextMenu.childNodes)
+  const missing = document.querySelector('.missing-fields')
+  const nextMissing = page.querySelector('.missing-fields')
+  if (nextMissing) {
+    nextMissing.open = params.get('missing') === '1' || Boolean(missing?.open)
+    displayDialog.before(nextMissing)
+  }
+  missing?.remove()
+  if (register) register.href = nextRegister.getAttribute('href')
+  list.replaceChildren(...nextList.childNodes)
+  summary.firstElementChild.textContent = page.querySelector('#results > span').textContent
+  groups = list.querySelectorAll('[data-group]')
+  restoreOrder()
+  restoreLayout()
+  selectedRow = list.querySelector('a[aria-current]')
+  list.scrollTop = position
+  for (const notice of notices) if (notice !== messageDisplay) notice.remove()
+  notices = [messageDisplay]
+  panes.before(messageDisplay, recordStatus)
+  detail.replaceChildren(...next.childNodes)
+  setupDetail()
+  setupDisplay(detail)
+  syncList()
+  detail.querySelector('#peek-actions').hidden = !two
+  if (!location.hash && id) showDetail()
+  else openTarget()
+  if (!id || (two && !peek.open)) focusSelection()
+  else {
+    detail.scrollTop = 0
+    peek.scrollTop = 0
+    if (!detail.querySelector('dialog[open]') && location.hash !== '#inspection-entry') {
+      const button = control && peek.open ? document.getElementById(control) : null
+      if (button && !button.disabled) button.focus()
+      else {
+        detail.focus()
+        detail.scrollIntoView({ block: 'nearest' })
+      }
+    }
+  }
 }
 
 const input = document.querySelector('#q')
 const filters = document.querySelector('#ledger-filters')
 const filterButton = document.querySelector('#filter-toggle')
-filterButton.onclick = event => {
-  if (compact.matches) {
+function setupConditions(panel, button, cancelButton) {
+  button.onclick = event => {
+    if (!compact.matches) return
     event.preventDefault()
-    filters.showModal()
+    panel.showModal()
   }
+  function cancel() {
+    if (panel.open) panel.close()
+    else if (panel.matches(':popover-open')) panel.hidePopover()
+    else return
+    button.focus()
+  }
+  cancelButton.onclick = cancel
+  compact.addEventListener('change', cancel)
+  panel.addEventListener('toggle', event => {
+    if (event.newState === 'open') panel.querySelector('label:not([hidden]) :is(select, input)').focus()
+  })
+  document.addEventListener('focusin', event => {
+    if (event.target !== button && !panel.contains(event.target) && panel.matches(':popover-open')) panel.hidePopover()
+  })
+  return cancel
 }
-function cancelFilters() {
-  if (filters.open) filters.close()
-  else filters.hidePopover()
-  filterButton.focus()
-}
-document.querySelector('#filter-cancel').onclick = cancelFilters
-compact.addEventListener('change', () => {
-  if (filters.open || filters.matches(':popover-open')) cancelFilters()
-})
+const cancelFilters = setupConditions(filters, filterButton, document.querySelector('#filter-cancel'))
 // 未適用の条件が次の候補検索に混ざらないよう、閉じるときに検索語以外を戻す。
 filters.addEventListener('beforetoggle', event => {
   if (event.newState !== 'closed') return
@@ -598,12 +740,6 @@ filters.addEventListener('beforetoggle', event => {
   const daily = document.querySelector('#daily')
   daily.checked = daily.defaultChecked
 })
-filters.addEventListener('toggle', event => {
-  if (event.newState === 'open') filters.querySelector('label:not([hidden]) select').focus()
-})
-document.addEventListener('focusin', event => {
-  if (event.target !== filterButton && !filters.contains(event.target) && filters.matches(':popover-open')) filters.hidePopover()
-})
 const areaOptions = document.querySelector('#area-options')
 if (areaOptions) {
   const toggle = document.querySelector('#area-toggle')
@@ -611,19 +747,13 @@ if (areaOptions) {
   const boxes = areaOptions.querySelectorAll('input')
   area.closest('label').hidden = true
   toggle.hidden = false
+  setupConditions(areaOptions, toggle, document.querySelector('#area-cancel'))
   areaOptions.addEventListener('beforetoggle', event => {
-    if (event.newState === 'open') {
-      searchLimit.hidden = true
+    searchLimit.hidden = true
+    if (event.newState === 'closed') {
       for (const box of boxes) box.checked = box.defaultChecked
     }
   })
-  areaOptions.addEventListener('toggle', event => {
-    if (event.newState === 'open') boxes[0].focus()
-  })
-  document.querySelector('#area-cancel').onclick = () => {
-    areaOptions.hidePopover()
-    toggle.focus()
-  }
   document.querySelector('#area-clear').onclick = () => {
     for (const box of boxes) box.checked = false
   }
@@ -635,9 +765,12 @@ function fitsSearch(query, choosingAreas = false) {
   else if (searchLimit.parentElement !== input.form) filterButton.after(searchLimit)
   const url = new URL(input.form.action)
   url.search = query
-  searchLimit.hidden = withLayout(url).search.length - 1 <= 2048 - 384
+  searchLimit.hidden = withLayout(url, true, true).search.length - 1 <= 2048 - 384
   return searchLimit.hidden
 }
+input.form.addEventListener('formdata', event => {
+  event.formData.set('layout', withLayout(new URL(input.form.action), true, true).searchParams.get('layout'))
+})
 input.form.addEventListener('submit', event => {
   const query = new URLSearchParams(new FormData(input.form))
   const done = event.submitter?.id === 'area-done'
@@ -651,15 +784,19 @@ input.form.addEventListener('submit', event => {
       searchLimit.scrollIntoView({ block: 'nearest' })
       return
     }
-    if (filters.open || filters.matches(':popover-open')) cancelFilters()
+    cancelFilters()
     input.focus()
   } else if (done) {
     input.form.addEventListener('formdata', e => e.formData.set('area', query.get('area')), { once: true })
   }
 })
-for (const link of document.querySelectorAll('.filter-chips a:not([data-clear-all])')) {
+for (const link of document.querySelectorAll('.filter-chips a')) {
   link.addEventListener('click', event => {
-    const url = new URL(link.href)
+    const url = withLayout(new URL(link.href), true, true)
+    if (link.hasAttribute('data-clear-all')) {
+      link.href = url.href
+      return
+    }
     if (input.value) url.searchParams.set('q', input.value)
     else url.searchParams.delete('q')
     if (fitsSearch(url.searchParams)) link.href = url.href
@@ -678,7 +815,7 @@ document.querySelector('#jump-close').onclick = () => jump.close()
 jump.addEventListener('close', () => { jumpInput.value = '' })
 // 台帳にだけ入口を置く。点検入力など別画面の入力操作を奪わない。
 document.addEventListener('keydown', event => {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing || event.key.toLowerCase() !== 'k') return
+  if (lockedDialogs || !(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing || event.key.toLowerCase() !== 'k') return
   if (document.querySelector('dialog:modal:not(#menu-drawer, #record-peek, #ledger-jump)')) return
   event.preventDefault()
   if (!jump.open) jump.showModal()
@@ -741,7 +878,7 @@ function attachPicker(input, cross) {
       url.search = new URLSearchParams(new FormData(input.form))
       url.searchParams.set('id', row.dataset.id)
       url.hash = 'detail'
-      location.assign(withLayout(url, false))
+      location.assign(withLayout(url, true, true))
       return
     }
     // 現在の一覧を残したまま、候補の領域・所管・台帳 ID を再照合する。
@@ -896,21 +1033,12 @@ function attachPicker(input, cross) {
   window.addEventListener('pagehide', closePicker)
 }
 
-const preference = document.querySelector('#preference')
-if (preference) {
+function setupPreference() {
+  const preference = document.querySelector('#preference')
+  if (!preference) return
   const button = document.querySelector('#favorite')
   const error = preference.querySelector('[role=alert]')
-  let leaving = false
-  document.addEventListener('submit', event => {
-    if (event.target !== preference && event.target !== displayForm && event.target.method !== 'dialog') leaving = true
-  })
-  document.addEventListener('click', event => {
-    if (event.target.closest('a[href^="/"]:not([data-original])') && !event.ctrlKey && !event.metaKey && !event.shiftKey) leaving = true
-  }, true)
-  window.addEventListener('pageshow', () => {
-    leaving = false
-    button.disabled = false
-  })
+
   async function save(action) {
     const body = new FormData(preference)
     body.set('action', action)
@@ -926,13 +1054,24 @@ if (preference) {
     button.disabled = true
     error.textContent = ''
     try {
-      await save(preference.elements.namedItem('action').value)
-      if (leaving) return
+      const action = preference.elements.namedItem('action')
+      await save(action.value)
+      if (!preference.isConnected) return
+      if (params.get('show') !== 'favorite') {
+        const added = action.value === 'favorite'
+        action.value = added ? 'unfavorite' : 'favorite'
+        button.textContent = added ? 'お気に入りから削除' : 'お気に入りに追加'
+        preference.querySelector('[role=status]').textContent = added ? 'お気に入りに追加しました。' : 'お気に入りから削除しました。'
+        button.disabled = false
+        button.focus()
+        return
+      }
       const url = withLayout(new URL(location.href))
       url.hash = 'favorite'
-      history.replaceState(null, '', url)
+      history.replaceState(history.state, '', url)
       location.reload()
     } catch {
+      if (!preference.isConnected) return
       error.textContent = 'お気に入りの変更を確認できません。再読み込みして確認してください。'
       button.disabled = false
       button.focus()

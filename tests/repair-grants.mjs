@@ -27,7 +27,9 @@ try {
   check(!(await admin(settings)).body.includes('公園1'), '管理資格だけでは台帳の名称を取得しない')
   sql("INSERT INTO feature_limits VALUES ('park','utility',1)")
   const restricted = (await admin(settings)).body
-  check(!restricted.includes('utility_confirm') && !restricted.includes('光熱費') && restricted.includes('修繕履歴の原資料確認'),
+  // 自治体共通の管理メニュー名と、所管ごとに付与できる操作は別に判定する。
+  const grants = restricted.split('<main ')[1]
+  check(!restricted.includes('utility_confirm') && !grants.includes('光熱費') && grants.includes('修繕履歴の原資料確認'),
     '所管で停止した光熱費の操作を隠し、修繕は個別に表示')
   sql("INSERT INTO feature_limits VALUES ('park','repair',1)")
   check(!(await admin(settings)).body.includes('staff2'), 'どの業務も設定できない職員を表示しない')

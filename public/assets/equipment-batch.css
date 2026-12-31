@@ -15,12 +15,6 @@
 .batch-help p { margin: var(--ff-space-2) var(--ff-space-3); }
 :where(#notice) { display: grid; justify-items: start; gap: var(--ff-space-2); }
 :where(#notice) :is(a, button) { display: inline-flex; align-items: center; min-height: var(--ff-control-height); }
-#equipment-batch .ff-selection-bar, #registration {
-  position: static;
-  box-shadow: none;
-  background: var(--ff-tint);
-  border-color: var(--ff-accent);
-}
 .batch-table {
   max-height: max(16rem, 100dvh - 24rem);
   border: var(--line);

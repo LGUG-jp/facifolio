@@ -507,6 +507,7 @@ function initRepairs() {
     form.inert = true
     form.setAttribute('aria-busy', 'true')
     const saving = body.get('action') === 'save'
+    byId('progress').textContent = saving ? '修繕を保存しています。' : '修繕内容を確認しています。'
     let response, data
     try {
       response = await fetch(form.action, { method: 'POST', body, signal: AbortSignal.timeout(30000) })
@@ -521,6 +522,7 @@ function initRepairs() {
     } finally {
       form.inert = false
       form.removeAttribute('aria-busy')
+      byId('progress').textContent = ''
       busy = false
     }
     if (!response.ok) {
@@ -575,8 +577,8 @@ function initRepairs() {
       evidence()
     }
     byId('revise').onclick = () => byId('review').close()
-    byId('close').onclick = () => {
-      if (dirty && !confirm('未保存の入力を破棄して戻りますか？')) return
+    byId('close').onclick = async () => {
+      if (dirty && !await confirmAction('修繕入力の破棄', '未保存の入力を破棄して戻りますか？', '破棄して戻る')) return
       dirty = false
       if (!opener) location.assign(byId('back').href)
       else if (!byId('retry').hidden) location.reload()

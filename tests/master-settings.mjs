@@ -30,7 +30,9 @@ try {
   check((await prepare({ csrf: '' })).status === 403, 'CSRF を検証')
   check((await prepare({ kind: 'unknown' })).status === 404, '分類の許可リスト')
   check((await prepare({ name: '　' })).body.includes('href="#name"'), '空白の名称を拒否しエラーから入力に移動')
-  check((await prepare({ sort_order: '-1' })).status === 422, '負の表示順を拒否')
+  const invalidOrder = await prepare({ sort_order: '-1' })
+  check(invalidOrder.status === 422 && invalidOrder.body.includes('id="menu-toggle"')
+    && invalidOrder.body.includes('href="/?page=master-settings" aria-current="page"'), '負の表示順を拒否し管理メニューと現在地を保つ')
   check((await prepare({ department_id: '1' })).status === 422, '公園種別の部署独自追加をサーバーで拒否')
   const stale = await prepare({ name: '先の入力' })
   const first = await prepare({ name: '<緑地>' })
@@ -193,12 +195,15 @@ try {
   const noEquipment = await prepare(typeChange)
   check(!noEquipment.body.includes('登録済み台帳</dt>') && !noEquipment.body.includes('分類履歴</dt>')
     && !noEquipment.body.includes('点検実績</dt>') && noEquipment.body.includes('閲覧権限がないため'), '設備停止部署の設備種別の件数を非表示')
-  check((await admin(page + '&kind=equipment_type')).body.includes('href="/?page=equipment-settings"'),
+  check((await admin(page + '&kind=equipment_type')).body.split('<main ')[1].includes('href="/?page=equipment-settings"'),
     '自治体で設備管理が有効なら分類設定から設備種別の編集に移れる')
   sql("UPDATE feature_limits SET department_id=NULL WHERE feature='equipment'")
   const settings = await admin(page + '&kind=equipment_type')
-  check(settings.status === 200 && settings.body.includes('href="/?page=domains"') && !settings.body.includes('href="/?page=equipment-settings"'),
+  const [navigation, classification] = settings.body.split('<main ')
+  check(settings.status === 200 && classification.includes('href="/?page=domains"') && !classification.includes('href="/?page=equipment-settings"'),
     '設備停止中も分類を開け、設備設定へのリンクは表示しない')
+  check(navigation.includes('href="/?page=equipment-settings">原資料確認の設定</a>') && !navigation.includes('設備種別・移設'),
+    '設備停止中は共通管理メニューから点検の原資料確認の設定だけに移れる')
   const fieldPreview = await prepare({ ...field, target_entity: 'equipment', name: '灯数', target_type_id: equipment })
   check(fieldPreview.body.includes('閲覧権限がないため') && !fieldPreview.body.includes('対象台帳</dt>')
     && (await admin(page, commit(fieldPreview))).status === 303, '設備の台帳件数を開示せず項目定義を保存可能')

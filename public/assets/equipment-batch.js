@@ -119,12 +119,12 @@ function setupBatch() {
     dirty = true
     focusRow(add())
   }
-  rows.onclick = event => {
+  rows.onclick = async event => {
     const row = event.target.closest('tr')
     if (event.target.matches('.copy')) {
       dirty = true
       focusRow(add(row))
-    } else if (event.target.matches('.remove') && confirm(row.sectionRowIndex + 1 + '行目の入力を削除しますか？')) {
+    } else if (event.target.matches('.remove') && await confirmAction('設備明細の削除', row.sectionRowIndex + 1 + '行目の入力を削除しますか？', '行を削除')) {
       const next = row.nextElementSibling || row.previousElementSibling
       row.remove()
       refresh()
@@ -144,7 +144,7 @@ function setupBatch() {
     cells[cells.indexOf(event.target) + (event.shiftKey ? -1 : 1)]?.focus()
   }
 
-  rows.onpaste = event => {
+  rows.onpaste = async event => {
     const anchor = event.target
     if (!anchor.matches('[data-key]')) return
     const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n$/, '')
@@ -191,7 +191,7 @@ function setupBatch() {
       }
     }
     const range = (start + 1) + '～' + (start + grid.length) + '行目、' + headers[first].dataset.label + '～' + headers[last].dataset.label
-    if (!confirm(range + '\n' + changes.length + 'セルを貼り付けます。上書き ' + overwrite + 'セル、追加 ' + extra.length + '行。種別の対象外は登録しません。')) return
+    if (!await confirmAction('貼り付け先の確認', range + '\n' + changes.length + 'セルを貼り付けます。上書き ' + overwrite + 'セル、追加 ' + extra.length + '行。種別の対象外は登録しません。', '貼り付ける')) return
     for (const [input, value] of changes) input.value = value
     rows.append(...extra)
     for (const row of rows.rows) applicability(row)
@@ -262,6 +262,8 @@ function setupBatch() {
     if (busy) return
     busy = true
     byId('resume').disabled = true
+    form.inert = true
+    byId('progress').textContent = '登録先の権限を確認しています。'
     try {
       const response = await fetch(location.href, { mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(15000) })
       if (!response.ok) throw Error()
@@ -276,6 +278,8 @@ function setupBatch() {
       return
     } finally {
       byId('resume').disabled = false
+      form.inert = false
+      byId('progress').textContent = ''
       busy = false
     }
     clearNotice()
@@ -284,9 +288,11 @@ function setupBatch() {
   }
 
   async function request(list = null) {
-    if (busy) return
+    if (busy || !pending) return
     const saving = !list
     busy = true
+    const panel = saving ? review : form
+    panel.setAttribute('aria-busy', 'true')
     form.inert = review.inert = true
     clearNotice()
     byId('progress').textContent = '全' + rows.rows.length + (saving ? '件を登録しています。' : '件を確認しています。')
@@ -306,6 +312,7 @@ function setupBatch() {
       return problem('確認できませんでした。入力は残っています。もう一度確認してください。')
     } finally {
       form.inert = review.inert = false
+      panel.removeAttribute('aria-busy')
       busy = false
     }
     byId('progress').textContent = ''
@@ -372,8 +379,8 @@ function setupBatch() {
     edit()
   }
   byId('save').onclick = byId('retry').onclick = () => request()
-  byId('reload').onclick = () => {
-    if (!confirm('未保存の全行を破棄して設定を読み込み直しますか？')) return
+  byId('reload').onclick = async () => {
+    if (!await confirmAction('設備入力の破棄', '未保存の全行を破棄して設定を読み込み直しますか？', '破棄して再読込')) return
     dirty = false
     location.reload()
   }

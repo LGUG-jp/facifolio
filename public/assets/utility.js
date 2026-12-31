@@ -4,11 +4,19 @@ function changed(form) {
   return [...form.querySelectorAll('input:not([type=hidden])')].some(input => input.validity.badInput || input.value !== input.defaultValue)
 }
 for (const form of contractForms) {
-  form.addEventListener('submit', event => {
-    const others = contractForms.filter(other => other !== form)
-    if (others.some(changed) && !confirm('別の欄にも未保存の入力があります。保存に成功すると、別の欄の入力は破棄されます。この欄だけ保存しますか？')) {
-      event.preventDefault()
-      event.stopPropagation()
+  let approved = false
+  form.addEventListener('submit', async event => {
+    if (approved || !contractForms.some(other => other !== form && changed(other))) return
+    // 確認中は通常送信と document の保存処理を止め、確定時だけ同じボタンで再送出する。
+    event.preventDefault()
+    event.stopPropagation()
+    if (!await confirmAction('この欄だけ保存',
+      '別の欄にも未保存の入力があります。保存に成功すると、別の欄の入力は破棄されます。', 'この欄だけ保存する')) return
+    approved = true
+    try {
+      form.requestSubmit(event.submitter)
+    } finally {
+      approved = false
     }
   })
 }
