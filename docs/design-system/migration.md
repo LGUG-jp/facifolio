@@ -2,7 +2,7 @@
 
 [設計 #185](https://github.com/LGUG-jp/facifolio/issues/185) で方針を確認し、[移行 #186](https://github.com/LGUG-jp/facifolio/issues/186) で本体の受入を追う。
 設計の合意、個別画面の実装、同一候補版での業務横断の確認を分ける。
-この文書の追加時点では本体の表示は変わらない。
+段階 0 は設計と見本に限り、本体の表示は段階 1 から変更する。
 
 **段階 0：設計と見本**。[確定見本 v4.5](https://github.com/LGUG-jp/facifolio/blob/9867e5e07a07f2ade0c9bd727c3975ac252c2ec6/prototype/design-system/facifolio-v4.5.html) を [開き方](https://github.com/LGUG-jp/facifolio/blob/9867e5e07a07f2ade0c9bd727c3975ac252c2ec6/prototype/README.md) に従って確認する。
 視覚と操作の基準はこの版に固定し、本体と部品を共有する見本帳 v2 とは分ける。
@@ -23,7 +23,7 @@
 
 | 段階と受入先 | 本体への反映 | 次へ進む前に確かめること |
 |---|---|---|
-| 1. [共通ナビ #187](https://github.com/LGUG-jp/facifolio/issues/187) | 既存のトークン、操作部品、共通枠と見本帳に濃紺の初期表示を反映する | 兼務者が現在の領域と所管を識別できる。ナビ収納時もアカウントやログアウトへ到達できる。明色でも同じ配置を検査する |
+| 1. [共通ナビ #187](https://github.com/LGUG-jp/facifolio/issues/187) | 公園・施設台帳に Navy の左ナビを置き、作業面の外周は原則 12px とする。共通書体は端末内の Noto Sans JP を優先する | 兼務者と単一部署の職員が収納中も所管と領域を識別でき、メニューからアカウントとログアウトに到達できる。見本帳で Slate と配置を比較し、ログイン・管理画面でも従来の配置を確認する |
 | 2. [台帳表示 #188](https://github.com/LGUG-jp/facifolio/issues/188) | 3 ペインの独立開閉を保ち、2 ペイン、密度、一覧幅、初期化を追加する | 共有端末で別の職員に表示状態が漏れず、詳細を閉じて元の行へ戻れる |
 | 2. [台帳検索 #189](https://github.com/LGUG-jp/facifolio/issues/189) | 一覧内の地域を複数指定し、横断検索からの移動と分ける | 地域内は OR、他の条件とは AND。無効な指定で範囲を広げず、両検索の候補と確定先を再認可する |
 | 3. [公園詳細 #190](https://github.com/LGUG-jp/facifolio/issues/190) | 基本情報、設備、点検・日誌、修繕履歴、写真・図面の役割を整理する | 同名公園を取り違えずに最新判定と対応経緯を別々に照合できる |

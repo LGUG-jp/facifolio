@@ -44,3 +44,42 @@
   border-color: var(--ff-red);
   box-shadow: inset 0 0 0 1px var(--ff-red);
 }
+.ff-nav {
+  background: var(--ff-nav-bg);
+  color: var(--ff-nav-text);
+}
+.ff-nav .ff-logo-dark { display: var(--ff-nav-logo-dark); }
+.ff-nav .ff-logo-light { display: var(--ff-nav-logo-light); }
+@media (forced-colors: active) {
+  /* SVG 内の文字色は Canvas に追従しないため、ロゴにだけ対応する下地を敷く。 */
+  .ff-nav .ff-logo-dark { forced-color-adjust: none; background: var(--ff-ink); }
+  .ff-nav .ff-logo-light { forced-color-adjust: none; background: var(--ff-paper); }
+}
+.ff-nav .ff-nav-item {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ff-nav-text);
+}
+.ff-nav .ff-nav-item:hover:not(:disabled) {
+  background: var(--ff-nav-hover);
+  border-color: transparent;
+  color: var(--ff-nav-strong);
+}
+.ff-nav .ff-nav-item[aria-current]:not([aria-current="false"]) {
+  position: relative;
+  background: var(--ff-nav-active);
+  color: var(--ff-nav-strong);
+  font-weight: bold;
+}
+.ff-nav .ff-nav-item[aria-current]:not([aria-current="false"])::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-inline-start: 3px solid var(--ff-nav-bar);
+}
+.ff-nav :is(a, button, summary):focus-visible:not(:where([popover] *)) {
+  outline: 3px solid var(--ff-nav-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--ff-nav-halo);
+}

@@ -3,7 +3,7 @@
   --ff-teal: #007C79;
   --ff-mint: #4DE0C5;
   --ff-paper: #FFFFFF;
-  --ff-page: #F7F9FB;
+  --ff-page: #EEF2F6;
   --ff-mist: #F1F6F9;
   --ff-sky: #DCF4FC;
   --ff-tint: #DDF5F0;
@@ -32,7 +32,7 @@
   --ff-space-4: 1.0rem;
   --ff-space-5: 1.25rem;
   --ff-space-6: 1.5rem;
-  --ff-font: "BIZ UDPGothic", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, sans-serif;
+  --ff-font: "Noto Sans JP", "BIZ UDPGothic", "Yu Gothic UI", "Noto Sans CJK JP", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
   --ff-mono: "BIZ UDGothic", Consolas, monospace;
   --ff-xs: .75rem;
   --ff-label: .8125rem;
@@ -43,4 +43,36 @@
   --ff-panel-radius: 10px;
   --ff-row: 3rem;
   --ff-control-height: 2.5rem;
+}
+:root, [data-theme] {
+  --ff-nav-bg: linear-gradient(180deg, #143754, #0E273C);
+  --ff-nav-text: #C4D7E8;
+  --ff-nav-strong: #FFFFFF;
+  --ff-nav-muted: #9BB8D3;
+  --ff-nav-border: #91ADC5;
+  --ff-nav-hover: rgba(255, 255, 255, 0.08);
+  --ff-nav-active: rgba(77, 224, 197, 0.15);
+  --ff-nav-bar: #4DE0C5;
+  --ff-nav-focus: #4DE0C5;
+  --ff-nav-halo: #0E273C;
+  --ff-nav-switch: #091E2F;
+  --ff-nav-selected: #1C4B70;
+  --ff-nav-logo-dark: block;
+  --ff-nav-logo-light: none;
+}
+[data-theme="slate"] {
+  --ff-nav-bg: linear-gradient(180deg, #EAF0F5, #E1E8F0);
+  --ff-nav-text: #374151;
+  --ff-nav-strong: #112F47;
+  --ff-nav-muted: #475569;
+  --ff-nav-border: #576B7F;
+  --ff-nav-hover: rgba(17, 47, 71, 0.06);
+  --ff-nav-active: #FFFFFF;
+  --ff-nav-bar: #005F5E;
+  --ff-nav-focus: #005F5E;
+  --ff-nav-halo: #E6ECF2;
+  --ff-nav-switch: #D3DEE8;
+  --ff-nav-selected: #FFFFFF;
+  --ff-nav-logo-dark: none;
+  --ff-nav-logo-light: block;
 }
