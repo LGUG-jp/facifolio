@@ -122,7 +122,7 @@ const patch = (data, change) => {
 }
 
 // 点検表と同様、実際の入力スクリプトへ架空のDOMとサーバーが返した候補を渡す。
-function parkPicker(html) {
+async function parkPicker(html) {
   const controls = {}
   const node = () => ({
     dataset: {}, style: {}, children: [], value: '', nextElementSibling: {},
@@ -157,7 +157,7 @@ function parkPicker(html) {
   }
   get('new-row').content = { querySelector: () => ({ cloneNode: newRow }) }
   const context = {
-    confirm: () => true, window: node(), innerHeight: 768, innerWidth: 1366,
+    confirmAction: () => true, window: node(), innerHeight: 768, innerWidth: 1366,
     document: { ...node(), getElementById: get, createElement: node, createDocumentFragment: () => ({ ...node(), fragment: true }) },
     Option: class { constructor(label, value) { this.value = String(value) } },
   }
@@ -175,9 +175,9 @@ function parkPicker(html) {
   check(String(input.dataset.id) === '299' && !select.value && select.children.map(o => o.value).join() === ',11',
     'キーボードで同名公園を確定し新公園だけの設備に切替')
   select.value = '11'
-  tbody.paste({ target: input, preventDefault() {}, clipboardData: { getData: () => '#300\t\r\n#1\t#9\r\n' } })
+  await tbody.paste({ target: input, preventDefault() {}, clipboardData: { getData: () => '#300\t\r\n#1\t#9\r\n' } })
   const time = tbody.rows[0].fields.duration_minutes
-  tbody.paste({ target: time, preventDefault() {}, clipboardData: { getData: () => '30\t清掃\n1441\t除草' } })
+  await tbody.paste({ target: time, preventDefault() {}, clipboardData: { getData: () => '30\t清掃\n1441\t除草' } })
   const invalid = tbody.rows[1].fields.duration_minutes
   const link = get('notice').children.find(child => child.href === '#row_2_duration_minutes')
   link?.onclick({ preventDefault() {} })
@@ -276,7 +276,7 @@ try {
   check((await request('work-log&department_id=2&id=301')).status === 404, '別部署の公園指定拒否')
   check((await preview(await payload(rows))).status === 403, '一括資格のない職員を拒否')
   await grant('batch', '1', true)
-  parkPicker((await request(entry)).body)
+  await parkPicker((await request(entry)).body)
   const batch = await payload(rows)
   check((await save(batch)).status === 409 && !count(), '未確認での確定拒否')
   check((await preview({ ...batch, csrf: 'invalid' })).status === 403, 'CSRF')
@@ -340,7 +340,7 @@ try {
   }
   sql('UPDATE master_items SET active=1 WHERE id=2')
   const report = (await request('inspection-history' + scope + '&group=play')).body
-  check(report.includes('8 / 10件（80%）') && (report.match(/未点検/g) || []).length === 2
+  check(report.includes('8 / 10件（80%）') && (report.match(/<td[^>]*>未点検（条件に合う記録なし）<\/td>/g) || []).length === 2
     && sql('SELECT count(*) FROM inspections') === '8', '通常作業で未点検の遊具2件を点検済みにしない')
 
   check(sql("SELECT count(*) FROM work_logs WHERE facility_id=1 AND department_name='旧公園課' AND equipment_type_name='当時の器具分類' AND snapshot_source='historical'") === '1',

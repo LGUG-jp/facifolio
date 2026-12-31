@@ -60,7 +60,7 @@ runInNewContext(readFileSync('public/assets/utility-batch.js', 'utf8'), {
   document: { getElementById: get, createElement: () => element() },
   window: { addEventListener(type, handler) { if (type === 'beforeunload') leave = handler } },
   FormData: class extends Map { constructor(form) { super([['key', form.elements.key.value]]) } },
-  AbortSignal, confirm: () => accept,
+  AbortSignal, confirmAction: () => accept,
   async fetch(url, { body }) {
     requests.push(Object.fromEntries(body))
     const response = replies.shift()
@@ -80,11 +80,11 @@ leave({ preventDefault() { warned = true } })
 check(warned)
 const narrow = get('narrow')
 narrow.value = '東'
-narrow.oninput()
+await narrow.oninput()
 check(!narrow.value && rows.every(row => !row.hidden))
 accept = true
 narrow.value = '東'
-narrow.oninput()
+await narrow.oninput()
 check(get('counts').textContent.includes('表示中 3件・非表示 7件') && get('preview').textContent.includes('3件'))
 check(get('selection-summary').textContent.includes('表示中 3件・非表示 7件'))
 get('bulk').value = 'unknown'
@@ -130,7 +130,7 @@ assert.deepEqual(submitted()[1], { contract_key: '2', facility_id: '12', facilit
 check(focused === notice && notice.children[0].includes('その他の未保存 1件'))
 check(notice.role === 'alert' && notice.className === 'alert')
 check(second.inputs[1]['aria-describedby'] === second.inputs[1].inline.id)
-click('errors')
+await click('errors')
 check(rows.filter(row => !row.hidden).length === 2)
 second.inputs[1].value = '12.30'
 notice.children[2].children.at(-1).onclick()
@@ -149,7 +149,7 @@ replies.push({ status: 422, key: 'next', message: '登録済み', latest: { erro
 ] } })
 await Promise.all([proceed(), proceed()])
 check(requests.length === 4 && requests.at(-1).action === 'save')
-notice.children[1].children.at(-1).onclick()
+await notice.children[1].children.at(-1).onclick()
 replies.push({ checked: 2 })
 await click('preview')
 check(submitted().map(row => row.contract_key).join() === '1,3' && requests.at(-1).key === 'next')

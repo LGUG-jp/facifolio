@@ -102,7 +102,7 @@ try {
     && sql("SELECT count(*) FROM audit_events WHERE action='inspection.create'") === '8', '再送で重複なし')
   check((await save({ ...batch, type: '4' })).error === 'IDEMPOTENCY_CONFLICT', '異なる内容で再送')
   const report = (await request(history + '&group=play')).body
-  check(report.includes('8 / 10件（80%）') && (report.match(/未点検/g) || []).length === 2, '8件だけを数える')
+  check(report.includes('8 / 10件（80%）') && (report.match(/<td[^>]*>未点検（条件に合う記録なし）<\/td>/g) || []).length === 2, '8件だけを数える')
   check(report.includes('&lt;摩耗&gt;') && report.includes('確認中') && report.includes('点検員甲') && report.includes('15'),
     '指摘・対応・点検者・時間とHTMLエスケープ')
   check((await request(history + '&playground=5&type=3&person=m1')).body.includes('点検履歴（1件）'), '独立した絞り込み')
@@ -110,6 +110,8 @@ try {
   const reversed = await request(history + '&type=3&from=2026-04-01&to=2026-03-31')
   check(reversed.status === 422 && reversed.body.includes('href="#to"') && reversed.body.includes('value="3" selected>日常点検')
     && reversed.body.includes('value="2026-04-01"') && !reversed.body.includes('検索条件に合う最新結果'), '期間エラーでも絞り込みを保持')
+  check(reversed.body.includes('id="menu-toggle"') && reversed.body.includes('href="/?page=inspection-coverage&amp;department_id=1&amp;id=1'),
+    '期間エラー後も選択中の公園を引き継いで所管集計に移れる')
   check((await request('inspection-history&department_id=1&id=2&group=play')).body.includes('対象なし'), '分母0')
   const staleType = JSON.parse((await post(request, {
     ...batch, key: hidden((await request(entry)).body, 'key'),

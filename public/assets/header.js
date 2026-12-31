@@ -1,3 +1,108 @@
+// 収納式ではリンクから戻っても本文を覆わない。広い画面の開閉は別に保持する。
+function setupMenu(expanded) {
+  const sidebar = document.querySelector('#ledger-sidebar')
+  const drawer = document.querySelector('#menu-drawer')
+  const menuButton = document.querySelector('#menu-toggle')
+  const closeMenu = document.querySelector('#menu-close')
+  const compact = matchMedia('(max-width: 68rem)')
+  const state = {
+    expanded,
+    setExpanded(value) {
+      state.expanded = value
+      syncMenu()
+    },
+    dispose() {
+      compact.removeEventListener('change', placeMenu)
+    },
+  }
+  function syncMenu() {
+    const docked = !compact.matches && state.expanded
+    sidebar.hidden = !compact.matches && !state.expanded
+    menuButton.hidden = docked
+    menuButton.setAttribute('aria-expanded', String(docked || drawer.open))
+  }
+  function placeMenu() {
+    const moveFocus = sidebar.contains(document.activeElement) || document.activeElement === menuButton
+    sidebar.querySelector(':popover-open')?.hidePopover()
+    if (drawer.open) drawer.close()
+    if (compact.matches) drawer.append(sidebar)
+    else drawer.after(sidebar)
+    syncMenu()
+    if (moveFocus) (menuButton.hidden ? closeMenu : menuButton).focus()
+  }
+  closeMenu.hidden = false
+  menuButton.addEventListener('click', () => {
+    if (compact.matches) drawer.showModal()
+    else state.expanded = true
+    syncMenu()
+    closeMenu.focus()
+  })
+  closeMenu.addEventListener('click', () => {
+    if (drawer.open) drawer.close()
+    else state.expanded = false
+    syncMenu()
+    menuButton.focus()
+  })
+  drawer.addEventListener('close', syncMenu)
+  drawer.addEventListener('click', event => {
+    if (!event.defaultPrevented && event.target.closest('a')) drawer.close()
+  })
+  compact.addEventListener('change', placeMenu)
+  placeMenu()
+  return state
+}
+
+if (document.querySelector('.page-location #menu-toggle')) {
+  let menu = setupMenu(true)
+  document.addEventListener('facifolio:form', () => {
+    menu?.dispose()
+    menu = document.querySelector('.page-location #menu-toggle') ? setupMenu(menu?.expanded ?? true) : null
+  })
+}
+
+// 保存失敗で本文が入れ替わった場合も、その画面の破棄確認・復帰条件を使う。
+function setupEntryReturn() {
+  const button = document.querySelector('[data-entry-return]')
+  if (!button) return
+  const exit = document.querySelector(button.dataset.entryReturn)
+  if (!exit) return
+  button.textContent = exit.textContent.trim()
+  button.hidden = false
+  button.addEventListener('click', event => {
+    if (event.defaultPrevented) return
+    if (exit.matches('summary')) {
+      exit.parentElement.open = true
+      exit.focus()
+      exit.parentElement.scrollIntoView({ block: 'center' })
+    } else {
+      exit.click()
+    }
+  })
+}
+setupEntryReturn()
+document.addEventListener('facifolio:form', setupEntryReturn)
+
+// 確認や保存のための送信は妨げず、新たに追加した画面移動で入力を失わないようにする。
+if (document.querySelector('[data-guard-navigation]')) {
+  const retained = () => Boolean(document.querySelector('main[data-unsaved-input]'))
+  let dirty = retained()
+  document.addEventListener('facifolio:form', () => { dirty = retained() })
+  document.addEventListener('input', event => {
+    if (event.target.closest('main form[method="post"]')) dirty = true
+  })
+  document.addEventListener('click', async event => {
+    if (!dirty || event.defaultPrevented) return
+    const link = event.target.closest('header a, .page-location a, [data-entry-return]')
+    if (!link || link.dataset.entryReturn === 'main .discard > summary') return
+    if (link.matches('a') && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return
+    event.preventDefault()
+    const destination = link.href || document.querySelector(link.dataset.entryReturn).href
+    if (await confirmAction('入力内容の破棄', '未保存の入力を破棄して移動しますか？', '破棄して移動')) {
+      location.assign(destination)
+    }
+  }, true)
+}
+
 // Tab で次の操作に移ったとき、開いたパネルで移動先を隠さない。
 document.addEventListener('focusout', event => {
   const panel = event.target.closest('header')?.querySelector('.bar-panel:popover-open')
@@ -6,3 +111,43 @@ document.addEventListener('focusout', event => {
     panel.hidePopover()
   }
 })
+
+// 閉じるたびに要素を破棄し、Esc や遅れて届く close が次の確認を確定しないようにする。
+window.confirmAction = function (title, detail, action) {
+  if (document.getElementById('action-confirm')) return Promise.resolve(false)
+  const dialog = document.createElement('dialog')
+  dialog.id = 'action-confirm'
+  dialog.className = 'sheet ff-confirm'
+  const heading = document.createElement('h2')
+  heading.id = 'action-confirm-title'
+  heading.textContent = title
+  dialog.setAttribute('aria-labelledby', heading.id)
+  const details = document.createElement('div')
+  details.id = 'action-confirm-details'
+  details.className = 'ff-details'
+  details.tabIndex = 0
+  details.textContent = detail
+  dialog.setAttribute('aria-describedby', details.id)
+  const actions = document.createElement('div')
+  actions.className = 'actions'
+  const cancel = document.createElement('button')
+  cancel.type = 'button'
+  cancel.className = 'secondary'
+  cancel.autofocus = true
+  cancel.textContent = 'キャンセル'
+  cancel.onclick = () => dialog.close()
+  const proceed = document.createElement('button')
+  proceed.type = 'button'
+  proceed.textContent = action
+  proceed.onclick = () => dialog.close('proceed')
+  actions.append(cancel, proceed)
+  dialog.append(heading, details, actions)
+  document.body.append(dialog)
+  return new Promise(resolve => {
+    dialog.onclose = () => {
+      dialog.remove()
+      resolve(dialog.returnValue === 'proceed')
+    }
+    dialog.showModal()
+  })
+}

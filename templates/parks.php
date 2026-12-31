@@ -74,6 +74,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
   </form>
 </dialog>
 <p id="display-message" role="status"></p>
+<span id="record-status" role="status" hidden></span>
 <?php if ($v['jumpFailed']): ?>
   <p class="alert" role="alert">移動先を表示できません。元の条件で一覧を表示しました。</p>
 <?php endif ?>
@@ -121,7 +122,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <p id="search-limit" class="invalid" role="alert" hidden>検索条件が長すぎます。地域の選択数か検索語を減らしてください。</p>
       <?php if (isset($choices['area'])): ?>
         <button type="button" class="secondary" id="area-toggle" popovertarget="area-options" aria-haspopup="dialog" hidden>地域<?= $areas ? ' ' . count($areas) : '' ?></button>
-        <dialog id="area-options" class="ff-guide" popover aria-labelledby="area-title">
+        <dialog id="area-options" class="ff-guide" popover closedby="any" aria-labelledby="area-title">
           <h2 id="area-title">地域（複数選択）</h2>
           <p>選んだ地域のいずれかに一致する対象を表示します。未選択なら全地域です。</p>
           <div class="area-choices">
@@ -137,7 +138,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         </dialog>
       <?php endif ?>
       <button type="button" class="secondary" id="filter-toggle" aria-label="絞り込み" title="絞り込み" popovertarget="ledger-filters" aria-haspopup="dialog"><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-filter"/></svg> <span>絞り込み</span></button>
-      <dialog id="ledger-filters" class="ff-guide" popover aria-labelledby="filter-title">
+      <dialog id="ledger-filters" class="ff-guide" popover closedby="any" aria-labelledby="filter-title">
         <h2 id="filter-title">絞り込み</h2>
         <div class="fields">
           <?php foreach ($choices as $name => [$label, $options]): ?>

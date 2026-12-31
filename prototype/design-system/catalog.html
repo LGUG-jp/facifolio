@@ -737,6 +737,30 @@
 <div class="ff-surface ff-pad"><div class="ff-row" style="margin-bottom:var(--ff-space-5)"><span class="ff-badge ff-success"><svg class="ff-ico" aria-hidden="true"><use href="#i-ok"/></svg>供用中</span><span class="ff-badge ff-warning"><svg class="ff-ico" aria-hidden="true"><use href="#i-warn"/></svg>休止中</span><span class="ff-badge ff-dangerState"><svg class="ff-ico" aria-hidden="true"><use href="#i-error"/></svg>要修繕</span><span class="ff-badge ff-info"><svg class="ff-ico" aria-hidden="true"><use href="#i-info"/></svg>推定</span><span class="ff-badge ff-neutral"><svg class="ff-ico" aria-hidden="true"><use href="#i-idle"/></svg>未入力</span></div><div class="ff-boxrow"><div><div class="ff-notice ff-success"><svg class="ff-ico" aria-hidden="true"><use href="#i-ok"/></svg><div><b>8 件の点検を登録しました</b>未選択の 2 件は未点検のままです。</div></div><div class="ff-notice ff-info"><svg class="ff-ico" aria-hidden="true"><use href="#i-info"/></svg><div><b>検針日が未確認です</b>検針票の日付を確認してください。</div></div></div><div><div class="ff-notice ff-warning"><svg class="ff-ico" aria-hidden="true"><use href="#i-warn"/></svg><div><b>光熱費の執行率が 64% です</b>予算額 100 万円のうち、残りは 36 万円です。</div></div><div class="ff-notice ff-dangerState"><svg class="ff-ico" aria-hidden="true"><use href="#i-error"/></svg><div><b>他の職員が先に更新しました</b>入力内容を保持しています。変更箇所を確認してください。</div></div></div></div></div></section>
 <section id="ledger" tabindex="-1" aria-labelledby="h-ledger"><div class="ff-sect"><h2 id="h-ledger"><span class="ff-idx">08</span>台帳と詳細</h2><p>一覧から選ぶと、右のタブの内容が切り替わります。左右キー・Home・End でもタブを移動できます。同じ名前の公園は地域・管理番号・所在地で区別できます。</p></div>
 <details class="ff-source"><summary>クラス・仕様</summary><code>.ff-ledgerbody</code><code>.ff-choice</code><code>.ff-tabs</code><code>.ff-tab</code><code>role=tablist</code><code>role=tabpanel</code></details>
+<div class="ff-surface ff-pad" id="screen-modes">
+  <h3>本体の画面区分と復帰先</h3>
+  <p>以下は v4.5 の台帳から別の業務へ移るときの配置例です。見本帳の目次は業務ナビではありません。各例の入力や選択は連動しません。</p>
+  <div class="ff-boxrow">
+    <div class="ff-pad">
+      <h4>照会：台帳から修繕履歴へ</h4>
+      <p class="ff-muted">共通ナビ　公園課 ／ 公園管理</p>
+      <strong>みどり公園　P-0012（東部）</strong>
+      <p>履歴でもナビを使えます。台帳に戻ると同じ行の修繕タブを開きます。</p>
+    </div>
+    <div class="ff-pad">
+      <h4>集中作業：点検の一括入力</h4>
+      <p class="ff-muted">復帰バー　公園詳細に戻る ／ 点検入力</p>
+      <strong>みどり公園　P-0012（東部）</strong>
+      <p>左ナビと一覧を閉じます。確認を取り消すと入力に戻ります。</p>
+      <a href="#batch">一括入力の確認を試す</a>
+    </div>
+    <div class="ff-pad">
+      <h4>独立画面：ログイン</h4>
+      <p>業務ナビや前の利用者の対象は表示しません。認証後に利用できる領域へ進みます。</p>
+      <a href="#homeview">ログインの例を見る</a>
+    </div>
+  </div>
+</div>
 <div class="ff-surface"><div class="ff-between ff-demohead"><div class="ff-tools"><svg class="ff-ico" aria-hidden="true"><use href="#i-park"/></svg><h3>公園台帳</h3><span class="ff-tag">青庭市・公園課</span></div><div class="ff-tools"><button class="ff-btn ff-small" id="listToggle" aria-controls="choices" aria-expanded="true"><svg class="ff-ico" aria-hidden="true"><use href="#i-panel"/></svg><span>一覧を隠す</span></button><div class="ff-seg" role="group" aria-label="台帳の表示密度" data-mode="density"><button class="ff-btn" aria-pressed="true" data-value="normal">標準</button><button class="ff-btn" aria-pressed="false" data-value="dense">コンパクト</button></div><button class="ff-btn ff-main ff-small" id="newEntry"><svg class="ff-ico" aria-hidden="true"><use href="#i-plus"/></svg>追加</button></div></div>
 <div class="ff-ledgerbody"><div id="choices"><div class="ff-field">
 <div class="ff-between"><label for="query">公園名・管理番号・所在地</label><small id="count" role="status"></small></div>

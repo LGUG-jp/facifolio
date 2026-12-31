@@ -110,10 +110,10 @@ function addRow(source) {
 rows.append(newRow(log || { facility_id: form.elements.namedItem('id').value }))
 renumber()
 byId('add')?.addEventListener('click', () => addRow())
-rows.addEventListener('click', event => {
+rows.addEventListener('click', async event => {
   const row = event.target.closest('tr')
   if (event.target.matches('.copy')) addRow(row)
-  if (event.target.matches('.remove') && confirm(row.cells[0].textContent + '行目の入力を削除しますか？')) {
+  if (event.target.matches('.remove') && await confirmAction('日誌明細の削除', row.cells[0].textContent + '行目の入力を削除しますか？', '行を削除')) {
     const next = row.nextElementSibling || row.previousElementSibling
     row.remove()
     dirty = true
@@ -308,9 +308,9 @@ function problem(message, input, detail = message) {
     input.setAttribute('aria-describedby', error.id)
     const target = input.closest('tr')
     if (target && rows.rows.length > 1) {
-      assist('エラー行のみ表示', event => {
+      assist('エラー行のみ表示', async event => {
         if (![...rows.rows].some(row => row.hidden)) {
-          if (!confirm('ほかの行の入力を残したまま一時的に隠しますか？ 確認前に全行を再表示します。')) return
+          if (!await confirmAction('エラー行のみ表示', 'ほかの行の入力を残したまま一時的に隠しますか？ 確認前に全行を再表示します。', 'ほかの行を隠す')) return
           for (const row of rows.rows) row.hidden = row !== target
           event.target.textContent = '全行を表示'
         } else {
@@ -332,7 +332,7 @@ function choiceId(candidates, raw) {
 }
 
 // 全セルを変換してからまとめて反映する。公園変更時は新しい公園の設備だけを照合する。
-rows.addEventListener('paste', event => {
+rows.addEventListener('paste', async event => {
   const anchor = event.target
   const first = columns.indexOf(anchor.dataset.key)
   const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n$/, '')
@@ -392,7 +392,7 @@ rows.addEventListener('paste', event => {
     planned.push(replacement)
   }
   const range = (start + 1) + '～' + end + '行目、' + labels[columns[first]] + '～' + labels[columns[last]]
-  if (!confirm(range + 'を貼り付けますか？ 上書き・消去 ' + overwrite + 'セル。公園変更時は旧設備を、公園・設備変更時は当時情報の根拠をクリアします。')) return
+  if (!await confirmAction('貼り付け先の確認', range + 'を貼り付けますか？ 上書き・消去 ' + overwrite + 'セル。公園変更時は旧設備を、公園・設備変更時は当時情報の根拠をクリアします。', '貼り付ける')) return
   closePicker()
   for (const [i, row] of planned.entries()) {
     const old = rows.rows[start + i]
@@ -494,8 +494,8 @@ function compare(latest, body, values) {
     for (const value of fields) row.insertCell().textContent = value == null || value === '' ? '—' : value
   }
   notice.append(table)
-  assist('最新版を確認して再編集', () => {
-    if (!confirm('最新版を確認しましたか？ 入力中の内容で再編集し、確定すると最新版を更新します。')) return
+  assist('最新版を確認して再編集', async () => {
+    if (!await confirmAction('最新版を基に再編集', '最新版を確認しましたか？ 入力中の内容で再編集し、確定すると最新版を更新します。', '再編集する')) return
     form.elements.version.value = latest.version
     // 取消の確認には表示時点の原本が必要。再編集を選んだ場合は先に再読込する。
     byId('cancel').hidden = true
@@ -579,8 +579,8 @@ function failure(status, data, saving) {
     if (log && data.latest?.log && mode === 'edit' && data.latest.log.record_status === 'active') {
       compare(data.latest.log, body, list[0])
     }
-    assist('入力を破棄して再読込', () => {
-      if (!confirm('未保存の入力を破棄しますか？')) return
+    assist('入力を破棄して再読込', async () => {
+      if (!await confirmAction('日誌入力の破棄', '未保存の入力を破棄しますか？', '破棄して再読込')) return
       dirty = false
       location.reload()
     })
@@ -595,6 +595,7 @@ async function request(saving) {
   const panel = saving ? review : form
   panel.inert = true
   panel.setAttribute('aria-busy', 'true')
+  byId('progress').className = 'ff-progress'
   byId('progress').textContent = operation[mode] + '対象 ' + list.length + (saving ? '件を保存中です。' : '件を確認しています。')
   body.set('action', saving ? 'save' : 'preview')
   let response, data
@@ -611,6 +612,7 @@ async function request(saving) {
     panel.inert = !!pending?.uncertain
     panel.removeAttribute('aria-busy')
     byId('progress').textContent = ''
+    byId('progress').className = ''
     busy = false
   }
   if (!response.ok) return failure(response.status, data, saving)
@@ -659,10 +661,12 @@ byId('preview').disabled = false
 byId('cancel')?.addEventListener('click', () => preview('cancel'))
 byId('revise').onclick = edit
 byId('again')?.addEventListener('click', () => {
+  if (busy || !pending) return
   pending.again = true
   request(true)
 })
 byId('save').onclick = () => {
+  if (busy || !pending) return
   pending.again = false
   request(true)
 }

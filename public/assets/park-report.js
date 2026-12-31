@@ -104,7 +104,14 @@ function setupReport(report) {
         throw new Error('帳票画面の応答を確認できません。')
       }
       if (response.redirected) history.replaceState(null, '', response.url)
-      document.getElementById('main').replaceWith(main)
+      // 列設定だけの更新では、開閉状態とドロワーを操作するボタンを引き継ぐ。
+      const previous = document.getElementById('main')
+      const navigation = previous.querySelector('.page-location')
+      if (navigation) {
+        main.querySelector('.page-location')?.remove()
+        main.prepend(navigation)
+      }
+      previous.replaceWith(main)
       document.title = page.title
       setupReport(next)
       result.tabIndex = -1

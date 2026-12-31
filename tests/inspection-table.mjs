@@ -53,7 +53,7 @@ let sends = 0
 const context = {
   window: { addEventListener() {} },
   document: { getElementById: byId, createElement: tag => field(tag) },
-  confirm(text) { confirmations.push(text); return accept },
+  async confirmAction(title, text) { confirmations.push(title + text); return accept },
   FormData: class extends URLSearchParams {
     constructor(source) { super({ key: source.elements.key.value }) }
   },
@@ -78,12 +78,22 @@ byId('all').onclick()
 byId('finding-1').value = '塗装の剥がれ'
 accept = false
 byId('narrow').value = '東'
-byId('narrow').oninput()
+byId('minutes-1').value = '10'
+byId('minutes-2').value = '25'
+await form.onclick({ target: { matches: selector => selector === '.copy', closest: () => rows[0] } })
+check(byId('minutes-2').value === '25' && confirmations.at(-1).includes('東1') && confirmations.at(-1).includes('東2'))
+let prevented = false
+const paste = form.onpaste({ target: byId('minutes-1'), clipboardData: { getData: () => '30\n40' }, preventDefault() { prevented = true } })
+check(prevented)
+await paste
+check(byId('minutes-1').value === '10' && byId('minutes-2').value === '25' && byId('select-2').checked)
+byId('minutes-1').value = byId('minutes-2').value = ''
+await byId('narrow').oninput()
 check(byId('narrow').value === '')
 check(rows.filter(row => !row.hidden).length === 10)
 accept = true
 byId('narrow').value = '東'
-byId('narrow').oninput()
+await byId('narrow').oninput()
 byId('bulk').value = 'normal'
 await byId('apply').onclick()
 check(rows.filter(row => byId('result-' + row.dataset.target).value).length === 3)

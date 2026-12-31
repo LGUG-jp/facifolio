@@ -49,8 +49,10 @@ try {
   const list = await request('facilities&department_id=1&q=中央&status=active')
   check(list.body.includes('page=facility-report') && list.body.includes('back_status=active'), '台帳から絞込条件を引き継ぐ')
   const page = await request(url)
-  check(page.status === 200 && page.body.includes('page=facilities&amp;') && page.body.includes('施設種別')
-    && page.body.includes('0012') && page.body.includes('すべて（2件）') && !page.body.includes('公園'), '施設の列と絞込2件')
+  const [navigation, report] = page.body.split('<main ')
+  check(page.status === 200 && navigation.includes('page=facilities&amp;') && report.includes('施設種別')
+    && report.includes('0012') && report.includes('すべて（2件）') && !report.includes('公園')
+    && !page.body.includes('公園専用') && !page.body.includes('公園用'), '施設の列と絞込2件に公園の項目や列設定が混ざらない')
   const input = { csrf: hidden(page.body, 'csrf'), department_id: '1', q: '中央', back_status: 'active', scope: 'all',
     purpose: '架空帳票', order_management_no: '1', heading_management_no: '番号', order_field_21: '2',
     heading_field_21: '@案内,"欄"', revision: '', action: 'export' }

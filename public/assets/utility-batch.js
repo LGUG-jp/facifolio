@@ -53,7 +53,7 @@ function setupBatch() {
     const node = document.createElement('button')
     node.className = 'secondary'
     node.textContent = text
-    node.onclick = () => { if (!busy && !uncertain) action() }
+    node.onclick = () => { if (!busy && !uncertain) return action() }
     parent.append(' ', node)
     return node
   }
@@ -71,9 +71,9 @@ function setupBatch() {
   }
   include.onchange = counts
 
-  function display(matches, text = '') {
+  async function display(matches, text = '') {
     const hiding = rows.filter(row => visible(row) && dirty(row) && !matches(row))
-    if (hiding.length && !confirm(`選択または入力中の ${hiding.length}件が非表示になります。入力を残して絞り込みますか？`)) {
+    if (hiding.length && !await confirmAction('絞り込みの確認', `選択または入力中の ${hiding.length}件が非表示になります。入力を残して絞り込みますか？`, '絞り込む')) {
       narrow.value = filter
       return
     }
@@ -84,7 +84,7 @@ function setupBatch() {
   }
   narrow.oninput = () => {
     const text = narrow.value
-    display(row => row.title.normalize('NFKC').includes(text.trim().normalize('NFKC')), text)
+    return display(row => row.title.normalize('NFKC').includes(text.trim().normalize('NFKC')), text)
   }
   byId('show').onclick = () => display(() => true)
   byId('errors').onclick = () => display(row => !!row.error)
@@ -379,8 +379,8 @@ function setupBatch() {
         const trigger = button(p, '最新の台帳・当時情報と比較', () => compare(row, p, trigger))
       } else if (/CONFLICT|DUPLICATE/.test(error.reason)) {
         p.append(' 別のタブで最新値を確認してください。')
-        const exclude = button(p, '入力を残して対象から外す', () => {
-          if (!confirm(`${row.title} を再確認の対象から外しますか？`)) return
+        const exclude = button(p, '入力を残して対象から外す', async () => {
+          if (!await confirmAction('再確認の対象を変更', `${row.title} を再確認の対象から外しますか？`, '対象から外す')) return
           row.select.checked = false
           recovery(retry.filter(item => item !== row))
           exclude.disabled = true
@@ -390,8 +390,8 @@ function setupBatch() {
     byId('errors').hidden = !errors.length
   }
 
-  byId('reset-targets').onclick = () => {
-    if (!confirm('元の対象をまとめて再確認するのをやめ、選択を変更しますか？ 入力は残ります。')) return
+  byId('reset-targets').onclick = async () => {
+    if (!await confirmAction('再確認の対象を変更', '元の対象をまとめて再確認するのをやめ、選択を変更しますか？ 入力は残ります。', '選択を変更する')) return
     recovery([])
     clearErrors()
     notice.hidden = true

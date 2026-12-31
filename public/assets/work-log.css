@@ -53,8 +53,22 @@
 #work-log :is(small, .invalid) { display: block; }
 #work-log .danger, #save.danger { color: var(--ff-red); background: var(--ff-danger-bg); border-color: currentColor; margin-right: auto; }
 #save.danger { background: var(--ff-red); color: var(--ff-paper); }
-#park-picker { position: fixed; inset: auto; width: min(31rem, 95vw); overflow: auto; }
-#park-picker ul { max-height: none; }
+/* 表見出しや追従する操作欄より手前で、候補だけをスクロールする。 */
+#park-picker {
+  position: fixed;
+  inset: auto;
+  z-index: 3;
+  width: min(31rem, 95vw);
+  max-width: calc(100% - var(--ff-space-2));
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+#park-picker ul { max-height: none; overflow: visible; }
+@media (forced-colors: active) {
+  #park-picker [aria-selected=true] { outline-color: Highlight; }
+}
+@media print { #park-picker { display: none; } }
 #notice button { margin: var(--ff-space-1); }
 #review #confirmed td { white-space: pre-wrap; min-width: 6rem; max-width: 18rem; }
 #review #confirmed td:first-child { min-width: 2rem; }

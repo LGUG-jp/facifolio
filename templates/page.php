@@ -13,24 +13,39 @@ function csrfInput(): void
   <?php
 }
 
-function managementLinks(array $v): void
+function managementLinks(array $v, string $page): void
 {
+  $groups = [
+    '自治体の基本設定' => [
+      'domain-settings' => '領域・部署と権限',
+      'master-settings' => $v['masterSettings'] ? '分類と追加項目' : null,
+      'equipment-settings' => match (true) {
+        $v['equipmentSettings'] && $v['inspectionSettings'] => '設備種別・移設・原資料確認',
+        $v['equipmentSettings'] => '設備種別・移設の設定',
+        $v['inspectionSettings'] => '原資料確認の設定',
+        default => null,
+      },
+      'attachment-settings' => '写真・図面の容量と権限',
+    ],
+    '業務別の権限' => [
+      'csv-settings' => '台帳のCSV登録・更新・出力',
+      'work-settings' => $v['workSettings'] ? '作業日誌' : null,
+      'repair-grants' => '修繕履歴・光熱費の原資料確認等',
+      'utility-settings' => $v['utilitySettings'] ? '光熱費の一括登録' : null,
+    ],
+  ];
   ?>
   <nav aria-label="管理設定" class="management">
-    <section>
-      <h2>自治体の基本設定</h2>
-      <a href="/?page=domain-settings">領域・部署と権限</a>
-      <?php if ($v['masterSettings']): ?><a href="/?page=master-settings">分類と追加項目</a><?php endif ?>
-      <?php if ($v['equipmentSettings']): ?><a href="/?page=equipment-settings">設備種別・移設・原資料確認</a><?php endif ?>
-      <a href="/?page=attachment-settings">写真・図面の容量と権限</a>
-    </section>
-    <section>
-      <h2>業務別の権限</h2>
-      <a href="/?page=csv-settings">台帳のCSV登録・更新・出力</a>
-      <?php if ($v['workSettings']): ?><a href="/?page=work-settings">作業日誌</a><?php endif ?>
-      <a href="/?page=repair-grants">修繕履歴・光熱費の原資料確認等</a>
-      <?php if ($v['utilitySettings']): ?><a href="/?page=utility-settings">光熱費の一括登録</a><?php endif ?>
-    </section>
+    <?php foreach ($groups as $heading => $links): ?>
+      <section>
+        <h2><?= html($heading) ?></h2>
+        <?php foreach ($links as $route => $label): ?>
+          <?php if ($label !== null): ?>
+            <a href="/?page=<?= html($route) ?>"<?= $page === $route ? ' aria-current="page"' : '' ?>><?= html($label) ?></a>
+          <?php endif ?>
+        <?php endforeach ?>
+      </section>
+    <?php endforeach ?>
   </nav>
   <?php
 }
@@ -92,7 +107,12 @@ function renderPage(string $page, array $v): void
     default => '初期設定：' . $steps[$page],
   };
   $ledger = $page === 'parks' && $v['department'] !== '';
-  $management = in_array($page, ['parks', 'domains'], true) && canManageDomains($v['user']);
+  $management = isset($v['management']);
+  $menu = $ledger ? $v : ($page === 'error' ? null : ($v['menu'] ?? null));
+  $sidebar = $menu !== null;
+  $scoped = isset($menu['departmentId']);
+  $focused = in_array($page, ['new', 'edit', 'fields', 'inspections', 'work-log', 'equipment',
+    'equipment-batch', 'utility-batch', 'equipment-type', 'sharing'], true) || ($page === 'park-csv' && !$sidebar);
   $hasAccount = $page !== 'error' && $v['user'] !== null;
   $error = $v['error'];
   $onboarding = isset($steps[$page]) || $page === 'complete' || $page === 'activate';
@@ -100,15 +120,43 @@ function renderPage(string $page, array $v): void
   $grantPage = in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'repair-grants', 'attachment-settings'], true);
   $ledgerForm = in_array($page, ['new', 'edit'], true)
     || ($page === 'fields' && $v['fields']['entity'] === 'facility');
-  if ($ledger) {
-    $selected = $v['selected'];
-    $baseUrl = '/?page=' . $listPage . '&department_id=' . $v['departmentId'];
+  if ($ledger) $selected = $v['selected'];
+  if ($scoped) {
+    $baseUrl = '/?page=' . ($ledger ? $listPage . '&department_id=' . $menu['departmentId'] : $menu['detail']);
+    $invalidSearch = $ledger && $error !== null;
+    $scope = ['department_id' => $menu['departmentId'], 'id' => $selected['id'] ?? $menu['id'] ?? null,
+      'q' => $invalidSearch ? '' : $menu['q'], 'layout' => $menu['layout'] ?? null] + $menu['backFilters'];
+    if ($menu['canCreate']) {
+      $newLink = '/?' . http_build_query([
+        'page' => $newPage, 'department_id' => $scope['department_id'], 'back_department' => $scope['department_id'],
+        'back_id' => $scope['id'], 'q' => $scope['q'], 'layout' => $scope['layout'],
+      ] + $menu['backFilters'], '', '&', PHP_QUERY_RFC3986);
+    }
   }
-  if ($ledger && $v['canCreate']) {
-    $newLink = '/?' . http_build_query([
-      'page' => $newPage, 'department_id' => $v['departmentId'], 'back_department' => $v['departmentId'],
-      'back_id' => $v['selected']['id'] ?? null, 'q' => $error ? '' : $v['q'],
-    ] + $v['backFilters'], '', '&', PHP_QUERY_RFC3986);
+  if ($focused) {
+    $target = match ($page) {
+      'fields' => $v['fields']['park'],
+      'equipment', 'equipment-batch' => $v['equipment']['park'],
+      'edit' => $v['original'] ?? $v['edit'],
+      'inspections', 'work-log' => $v['park'],
+      default => null,
+    };
+    $exitSelector = match ($page) {
+      'inspections' => '#back',
+      'work-log' => '#return',
+      'equipment-batch', 'utility-batch', 'park-csv' => 'main a[href^="/?page=' . $listPage . '"]:not([target])',
+      'equipment-type' => 'main a[href="/?page=equipment-settings"]:not([target])',
+      'sharing' => 'main a[href="/?page=master-settings"]',
+      default => 'main .discard > summary',
+    };
+    $context = match ($page) {
+      'utility-batch' => $v['batch']['department'] . ' ／ ' . $labelDomain . '管理',
+      'park-csv' => $v['csvUnit']['name'] . ' ／ ' . $labelDomain . '管理',
+      'new' => $labelDomain . 'の登録',
+      'equipment-type', 'sharing' => '管理設定',
+      default => ($page === 'work-log' && !$v['log'] ? '開始時の公園：' : '')
+        . $target['name'] . '（台帳ID ' . $target['id'] . '）',
+    };
   }
   ?>
 <!doctype html>
@@ -171,36 +219,39 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'attachments'): ?><link rel="stylesheet" href="/assets/attachments.css"><?php endif ?>
   <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv', 'utility', 'attachments'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
-<body class="ff-app<?= $ledger ? ' ledger-shell' : ($page === 'login' ? ' sign-in' : '') ?>">
+<body class="ff-app<?= $sidebar ? ' ledger-shell' : ($page === 'login' ? ' sign-in' : '') ?><?= $focused ? ' entry-shell' : '' ?>">
   <a class="skip" href="#main">本文へ移動</a>
-  <?php if ($ledger): ?>
+  <?php if ($sidebar): ?>
     <dialog id="menu-drawer" aria-label="業務メニュー"></dialog>
     <header id="ledger-sidebar" class="ff-nav">
       <?php require __DIR__ . '/ledger-menu.php' ?>
       <?php if ($management): ?>
-        <button type="button" class="secondary ff-nav-item bar-trigger" id="settings-toggle" popovertarget="settings-options">管理設定</button>
+        <button type="button" class="secondary ff-nav-item bar-trigger" id="settings-toggle" popovertarget="settings-options"<?= !$scoped && $page !== 'repairs' ? ' aria-current="true"' : '' ?>>管理設定</button>
         <div id="settings-options" class="ff-guide bar-panel" popover>
-          <?php managementLinks($v) ?>
+          <?php managementLinks($v['management'], $page) ?>
         </div>
       <?php endif ?>
   <?php else: ?>
     <header<?= $hasAccount ? ' class="app-bar"' : '' ?>>
       <picture class="brand">
         <?php if ($hasAccount): ?><source media="(max-width: 44rem)" srcset="/assets/brand/FaciFolio-A5-favicon.svg" width="32" height="32"><?php endif ?>
-        <img src="/assets/brand/FaciFolio-A5-<?= $page === 'login' ? 'light' : 'dark' ?>.svg" width="267" height="60" alt="FaciFolio">
+        <img src="/assets/brand/FaciFolio-A5-<?= ($page === 'login' || $focused) ? 'light' : 'dark' ?>.svg" width="267" height="60" alt="FaciFolio">
       </picture>
       <?php if ($page === 'login'): ?>
         <span class="brand-caption">公園・施設管理システム</span>
       <?php endif ?>
-      <?php if ($v['municipality'] !== ''): ?>
+      <?php if ($focused): ?>
+        <strong class="entry-target"><?= html($context) ?></strong>
+        <button class="secondary" type="button" data-entry-return="<?= html($exitSelector) ?>" hidden></button>
+      <?php elseif ($v['municipality'] !== ''): ?>
         <span class="municipality"><?= html($v['municipality']) ?></span>
       <?php endif ?>
   <?php endif ?>
     <?php if ($hasAccount): ?>
-      <button type="button" class="secondary bar-trigger<?= $ledger ? ' ff-nav-item' : '' ?>" id="account-toggle" popovertarget="account-options"
+      <button type="button" class="secondary bar-trigger<?= $sidebar ? ' ff-nav-item' : '' ?>" id="account-toggle" popovertarget="account-options"
         aria-label="アカウント：<?= html($v['user']['login']) ?>">
         <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-account"/></svg>
-        <span class="bar-label"><?= html($v['user']['login']) ?><?php if ($ledger): ?><small><?= html($v['municipality']) ?></small><?php endif ?></span>
+        <span class="bar-label"><?= html($v['user']['login']) ?><?php if ($sidebar): ?><small><?= html($v['municipality']) ?></small><?php endif ?></span>
       </button>
       <form id="account-options" class="account ff-guide bar-panel" popover action="/?page=logout" method="post">
         <?php csrfInput() ?>
@@ -209,9 +260,9 @@ function renderPage(string $page, array $v): void
         <?php if ($v['municipality'] !== ''): ?><p><?= html($v['municipality']) ?></p><?php endif ?>
         <h2>所属部署</h2>
         <?= $v['accountDepartments'] ? html(implode('、', $v['accountDepartments'])) : '利用できる部署なし' ?>
-        <?php if ($ledger): ?>
+        <?php if ($scoped): ?>
           <h2>現在の所管・領域</h2>
-          <?= html($v['department']) ?> ／ <?= html($labelDomain) ?>管理
+          <?= html($menu['department']) ?> ／ <?= html($labelDomain) ?>管理
         <?php endif ?>
         <button class="secondary">
           <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-logout"/></svg>ログアウト
@@ -227,13 +278,26 @@ function renderPage(string $page, array $v): void
     $page === 'error' => 'sheet recovery',
     isset($v['catalog']), in_array($page, ['equipment-batch', 'utility-batch', 'utility-summary', 'work-history', 'work-summary', 'repairs', 'inspection-coverage'], true) => 'sheet inspections',
     default => 'sheet',
-  } ?>" tabindex="-1">
+  } ?>" tabindex="-1"<?= ($grantPage || in_array($page, ['domain-settings', 'master-settings', 'sharing', 'equipment-type', 'attachments'], true)
+    || ($page === 'fields' && !$ledgerForm)) ? ' data-guard-navigation' : '' ?><?= ($error || ($input && in_array($page, ['equipment-type', 'master-settings'], true))) ? ' data-unsaved-input' : '' ?>>
     <?php if (isset($steps[$page])): ?>
       <ol class="steps" aria-label="初期設定の進行状況">
         <?php foreach ($steps as $id => $label): ?>
           <li<?= $id === $page ? ' aria-current="step"' : '' ?>><?= html($label) ?><?= $id === $page ? '（現在）' : '' ?></li>
         <?php endforeach ?>
       </ol>
+    <?php endif ?>
+    <?php if ($sidebar && !$ledger): ?>
+      <div class="page-location">
+        <button type="button" class="secondary" id="menu-toggle" aria-label="メニューを開く" title="メニューを開く" aria-controls="ledger-sidebar" hidden>
+          <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-menu"/></svg>
+        </button>
+        <?php if ($scoped): ?>
+          <a href="<?= html($baseUrl) ?>"><?= html($menu['department']) ?> ／ <?= html($labelDomain) ?>台帳</a>
+        <?php else: ?>
+          <a href="/?page=domains"><?= $page === 'repairs' ? html($labelDomain) . '管理' : '管理設定' ?></a>
+        <?php endif ?>
+      </div>
     <?php endif ?>
     <div class="heading">
       <h1><?= html($title) ?><?php if ($ledger): ?><span class="ledger-department"><?= html($v['department']) ?></span><?php endif ?></h1>
@@ -334,7 +398,7 @@ function renderPage(string $page, array $v): void
       <?php else: ?>
         <p>利用できる業務領域がありません。業務権限が必要な場合は管理者に連絡してください。</p>
       <?php endif ?>
-      <?php if ($management) managementLinks($v) ?>
+      <?php if ($management) managementLinks($v['management'], $page) ?>
     <?php elseif ($page === 'complete'): ?>
       <p class="success">確定済みです。初期設定は終了し、再開できません。</p>
       <h2>導入担当者から本人へ個別に渡す</h2>

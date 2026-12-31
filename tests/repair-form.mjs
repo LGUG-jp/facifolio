@@ -75,7 +75,7 @@ const context = {
   },
   URLSearchParams, AbortSignal,
   window: { addEventListener(name, fn) { if (name === 'beforeunload') unload = fn } },
-  confirm: () => false,
+  confirmAction: () => false,
   async fetch(url, { body }) {
     sends.push(body.toString())
     const [status, data] = responses.shift()
@@ -110,7 +110,7 @@ byId('repaired_on').value = '2026-04-01'
 byId('repaired_on').oninput()
 check(!byId('confirm-option').hidden && !byId('confirmed').disabled, '資格のある年度は原資料確認可能')
 check(blocksExit(), '未保存警告')
-byId('close').onclick()
+await byId('close').onclick()
 check(!destination && blocksExit(), '破棄を中止')
 for (const id of fields) byId(id).value = String(saved[id] ?? '')
 byId('amount_yen').value = '-1'
@@ -143,7 +143,7 @@ const row = byId('records').children[0].children[0]
 const [correct, cancel] = row.children.at(-1).children
 byId('records').querySelector = () => null
 correct.onclick()
-byId('close').onclick()
+await byId('close').onclick()
 check(focused === correct && !byId('history').hidden, '入力をやめたときは元の訂正操作に復帰')
 filters.from.value = '2026-04-02'
 filters.to.value = '2026-04-01'
@@ -175,8 +175,8 @@ for (const status of [401, 403, 404]) {
   await submit()
   let reloaded = false
   context.location.reload = () => { reloaded = true }
-  context.confirm = () => false
-  byId('close').onclick()
+  context.confirmAction = () => false
+  await byId('close').onclick()
   check(!reloaded && byId('target_name').value === '未保存の修繕名', `${status} で破棄をやめると入力を保持`)
   if (status === 403) {
     byId('repaired_on').value = saved.repaired_on
@@ -188,8 +188,8 @@ for (const status of [401, 403, 404]) {
     responses.push([200, { record: saved, key: 'saved-after-denial' }])
     await byId('save').onclick()
   } else {
-    context.confirm = () => true
-    byId('close').onclick()
+    context.confirmAction = () => true
+    await byId('close').onclick()
   }
   check(reloaded && byId('history').hidden, `${status} 後は保存・破棄から旧権限の履歴を表示せず再取得`)
 }
