@@ -337,6 +337,11 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     unset($_SESSION['repair_grants_saved']);
     return $page;
   }
+  if ($page === 'ledger-display' && $post) {
+    saveLedgerDisplay($db, $_POST);
+    http_response_code(204);
+    exit;
+  }
   if ($page === 'ledger-preference' && $post) {
     saveLedgerPreference($db, $_POST);
     http_response_code(204);
@@ -662,6 +667,11 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   $view['repairRole'] = $repairAccess[$department]['role'] ?? null;
   $view['inspectionRole'] = $domain === 'park' && $department
     ? (inspectionAccess($db, $user['id'])[$department]['role'] ?? null) : null;
+  if ($view['inspectionRole'] && featureEnabled($db, $department, 'park', 'equipment')) {
+    $view['progress'] = ledgerInspectionProgress($db, $department);
+  }
+  $view['display'] = $department
+    ? ledgerDisplay($db, $user['id'], $domain, isset($view['progress'])) : LEDGER_DISPLAY_DEFAULTS;
   $view['workRole'] = $domain === 'park' && $department
     ? (domainAccess($db, $user['id'], 'park', 'work_log')[$department]['role'] ?? null) : null;
   $view['selected'] = null;

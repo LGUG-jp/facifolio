@@ -39,6 +39,41 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     <?php endforeach ?>
   </details>
 <?php endif ?>
+<?php $display = $v['display']; ?>
+<dialog id="display-options" class="ledger-dialog" aria-labelledby="display-title">
+  <form action="/?page=ledger-display" method="post" id="display-form" class="fields">
+    <?php csrfInput() ?>
+    <input type="hidden" name="domain" value="<?= html($domain) ?>">
+    <input type="hidden" name="department_id" value="<?= html($v['departmentId']) ?>">
+    <input type="hidden" name="display_version" value="<?= html($display['version']) ?>">
+    <h2 id="display-title"><?= html($labelDomain) ?>台帳の表示設定</h2>
+    <fieldset><legend>レイアウト</legend>
+      <label><input type="radio" name="panes" value="3"<?= $display['panes'] === 3 ? ' checked' : '' ?>> 3ペイン（一覧と詳細）</label>
+      <label><input type="radio" name="panes" value="2"<?= $display['panes'] === 2 ? ' checked' : '' ?>> 2ペイン（右側に詳細）</label>
+    </fieldset>
+    <fieldset><legend>一覧の密度</legend>
+      <label><input type="radio" name="density" value="standard"<?= $display['density'] === 'standard' ? ' checked' : '' ?>> 標準（52px）</label>
+      <label><input type="radio" name="density" value="compact"<?= $display['density'] === 'compact' ? ' checked' : '' ?>> コンパクト（40px）</label>
+    </fieldset>
+    <div class="field">
+      <label for="list-width">3ペインの一覧幅　<output id="width-value" for="list-width"></output></label>
+      <input id="list-width" type="range" name="width" min="330" max="600" value="<?= html($display['width']) ?>">
+      <small>画面が狭いときは、詳細が読める幅に調整します。</small>
+    </div>
+    <?php if (isset($v['progress'])): ?>
+      <label><input type="checkbox" name="progress" value="1"<?= $display['progress'] ? ' checked' : '' ?>> 一覧に点検進捗を表示（点検済み／稼働中の設備）</label>
+    <?php endif ?>
+    <label><input type="checkbox" name="motion" value="1"<?= $display['motion'] ? ' checked' : '' ?>> 動きを減らす</label>
+    <small>ご本人の<?= html($labelDomain) ?>台帳に保存します。初期化しても検索条件は変わりません。</small>
+    <div class="actions">
+      <button class="secondary" id="display-reset">初期化</button>
+      <button type="button" class="secondary" id="display-cancel">キャンセル</button>
+      <button>適用</button>
+    </div>
+  </form>
+</dialog>
+<p id="display-message" role="status"></p>
+<dialog id="record-peek" class="ledger-dialog" aria-labelledby="detail-title"></dialog>
 <div class="panes">
   <button type="button" class="secondary" id="menu-toggle" aria-label="メニューを開く" title="メニューを開く" aria-controls="ledger-sidebar" hidden>
     <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-menu"/></svg>
@@ -51,9 +86,9 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     <form class="ledger-search" role="search" method="get" action="/">
       <input type="hidden" name="page" value="<?= html($listPage) ?>">
       <input type="hidden" name="department_id" value="<?= html($v['departmentId']) ?>">
-      <label for="q"><?= html($labelDomain) ?>名・よみ・別名・管理番号 <small>100文字以内</small></label>
+      <label for="q"><?= html($labelDomain) ?>名・よみ・別名・管理番号（100文字以内）</label>
       <div class="picker">
-        <input type="search" name="q" id="q" value="<?= html($v['q']) ?>" autocomplete="off"
+        <input type="search" name="q" id="q" value="<?= html($v['q']) ?>" autocomplete="off" placeholder="名称・よみ・別名・管理番号"
           role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions"
           <?php if ($error?->field === 'q'): ?>aria-invalid="true" aria-describedby="error-q"<?php endif ?>>
         <div class="popup" hidden>
@@ -64,7 +99,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <button class="find">検索</button>
       <button type="button" class="secondary" id="filter-toggle" popovertarget="ledger-filters" aria-haspopup="dialog"><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-filter"/></svg>絞り込み<?= $filters ? ' ' . count($filters) : '' ?></button>
       <dialog id="ledger-filters" class="ff-guide" popover aria-labelledby="filter-title">
-        <h2 id="filter-title">絞り込み・表示設定</h2>
+        <h2 id="filter-title">絞り込み</h2>
         <div class="fields">
           <?php foreach ($choices as $name => [$label, $options]): ?>
             <label class="field" for="filter-<?= $name ?>"><?= html($label) ?>
@@ -132,6 +167,10 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
               <small>管理番号 <code><?= html(($park['management_no'] ?? '') === '' ? '未設定' : $park['management_no']) ?></code></small>
               <span><?= html(($park['address'] ?? '') === '' ? ($park['area_master_id_name'] ?? '所在地未設定') : $park['address']) ?></span>
               <small><?= html($park['department']) ?> · 台帳ID <?= html($park['id']) ?></small>
+              <?php if (isset($v['progress'])): ?>
+                <?php $counts = $v['progress'][$park['id']] ?? null; ?>
+                <span class="row-progress">点検 <?= $counts && $counts['total'] ? html($counts['done'] . '/' . $counts['total']) : '対象なし' ?></span>
+              <?php endif ?>
             </a>
           </li>
         <?php endforeach ?>
@@ -141,8 +180,16 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       </div>
     <?php endif ?>
   </details>
+  <div id="list-resizer" role="separator" tabindex="0" aria-label="一覧幅" aria-controls="ledger-list"
+    aria-orientation="vertical" aria-valuemin="330" aria-valuemax="600" hidden></div>
   <section id="detail" tabindex="-1" aria-labelledby="detail-title">
     <div class="detail-bar">
+      <div id="peek-actions" hidden>
+        <button type="button" class="secondary" id="peek-close">閉じる</button>
+        <button type="button" class="secondary" id="peek-prev" disabled>前へ</button>
+        <button type="button" class="secondary" id="peek-next">次へ</button>
+        <button type="button" class="secondary" data-display>表示設定</button>
+      </div>
       <button type="button" class="secondary" id="show-list" aria-controls="ledger-list" hidden>
         <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-panel"/></svg>一覧を表示
       </button>
