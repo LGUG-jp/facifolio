@@ -24,7 +24,7 @@ $fields = static function (string $action, ?array $row = null) use ($state): voi
   <p class="success" role="status">添付 ID <?= html($state['saved']['id']) ?> の<?= html(['create' => '登録', 'replace' => '差替え', 'delete' => '削除', 'restore' => '復元'][$state['saved']['action']]) ?>を受け付けました。</p>
 <?php endif ?>
 <template id="attachments-unknown">
-  保存結果がわかりません。<a href="<?= html($url) ?>" target="_blank" rel="noopener">別のタブで一覧を確認</a>し、未反映の場合に限り 24 時間以内に同じ内容で再送してください。
+  <span data-save-unknown>保存結果がわかりません。<a href="<?= html($url) ?>" target="_blank" rel="noopener">別のタブで一覧を確認</a>し、未反映の場合に限り 24 時間以内に同じ内容で再送してください。</span>
 </template>
 <?php if (!$state['write']): ?>
   <p>閲覧のみ。添付の登録・変更はできません。</p>
