@@ -598,6 +598,7 @@ form.onsubmit = async event => {
 byId('revise').onclick = () => review.close()
 // 入力欄の見えている部分だけでなく、現在の値を印刷する。
 window.addEventListener('beforeprint', () => {
+  byId('print-inspected-on').textContent = byId('inspected_on').value || '未入力'
   for (const input of form.querySelectorAll('#targets td > input, #targets td > select')) {
     input.parentElement.dataset.print = input.selectedOptions?.[0]?.textContent ?? input.value
   }

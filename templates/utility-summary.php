@@ -47,6 +47,7 @@ endif;
 $years = ['current' => (int) $s['year'], 'previous' => (int) $s['year'] - 1];
 $unit = $s['utility_type'] === 'electricity' ? 'kWh' : 'm³';
 $context = $s['department'] . ' ／ ' . UTILITY_TYPES[$s['utility_type']] . ' ／ ' . $s['categories'][$s['category']];
+$printContext = $labelDomain . 'の光熱費 ／ ' . $years['current'] . '年度 ／ ' . $context;
 $query = $s['base'] + ['year' => $s['year'], 'utility_type' => $s['utility_type'], 'category' => $s['category']];
 $metrics = ['amount_yen' => '料金（円）', 'usage_amount' => '使用量（' . $unit . '）'];
 ?>
@@ -84,14 +85,23 @@ $metrics = ['amount_yen' => '料金（円）', 'usage_amount' => '使用量（' 
     <div class="inspection-table" role="region" aria-label="<?= $annual ? '年度計' : '月別比較' ?>" tabindex="0">
       <table>
         <caption>上段・塗りつぶし：<?= $years['current'] ?>年度 ／ 下段・斜線：<?= $years['previous'] ?>年度</caption>
-        <thead><tr>
-          <?php if (!$annual): ?><th scope="col" class="month-link">明細</th><?php endif ?>
-          <th scope="col" class="period"><?= $annual ? '年度' : '検針年月' ?></th>
-          <?php foreach ($metrics as $key => $label): ?>
-            <th scope="col" class="metric" data-metric="<?= html($key) ?>"><?= html($label) ?></th>
-          <?php endforeach ?>
-          <th scope="col">欠測理由・件数</th>
-        </tr></thead>
+        <colgroup>
+          <?php if (!$annual): ?><col class="month-link"><?php endif ?>
+          <col class="period"><col span="3">
+        </colgroup>
+        <thead>
+          <tr class="print-context">
+            <th colspan="<?= $annual ? 4 : 5 ?>"><?= html($printContext) ?></th>
+          </tr>
+          <tr>
+            <?php if (!$annual): ?><th scope="col">明細</th><?php endif ?>
+            <th scope="col"><?= $annual ? '年度' : '検針年月' ?></th>
+            <?php foreach ($metrics as $key => $label): ?>
+              <th scope="col" class="metric" data-metric="<?= html($key) ?>"><?= html($label) ?></th>
+            <?php endforeach ?>
+            <th scope="col">欠測理由・件数</th>
+          </tr>
+        </thead>
         <?php foreach ($groups as $month => $pair): ?>
           <tbody>
           <?php foreach ($years as $series => $year):
@@ -142,9 +152,10 @@ $metrics = ['amount_yen' => '料金（円）', 'usage_amount' => '使用量（' 
   </div>
   <?php if ($s['month'] !== ''):
     $calendarYear = $years['current'] + ((int) $s['month'] < 4 ? 1 : 0);
+    $detailPeriod = sprintf('%d年%d月・%d年%d月の明細', $calendarYear, $s['month'], $calendarYear - 1, $s['month']);
     $sources = ['historical' => '当時の履歴', 'confirmed' => '原資料確認', 'unknown' => '所管または種別が不明', 'estimated' => '最古の履歴から推定']; ?>
     <div class="summary-heading">
-      <h2 id="details" tabindex="-1"><?= $calendarYear ?>年<?= html($s['month']) ?>月・<?= $calendarYear - 1 ?>年<?= html($s['month']) ?>月の明細 ／ <?= html($context) ?></h2>
+      <h2 id="details" tabindex="-1"><?= html($detailPeriod) ?> ／ <?= html($context) ?></h2>
       <a href="#month-<?= html($s['month']) ?>"><?= html($s['month']) ?>月の比較に戻る</a>
     </div>
     <?php if (!$s['details']): ?>
@@ -152,15 +163,21 @@ $metrics = ['amount_yen' => '料金（円）', 'usage_amount' => '使用量（' 
     <?php else: ?>
       <div class="inspection-table" role="region" aria-label="月別明細" tabindex="0">
         <table>
-          <thead><tr>
-            <th scope="col" class="period">対象年月<br>検針日</th>
-            <th scope="col"><?= html($labelDomain) ?>名<br>台帳 ID</th>
-            <th scope="col">契約 ID<br>管理主体</th>
-            <th scope="col">当時の所管・種別<br>根拠</th>
-            <th scope="col">集計区分</th>
-            <th scope="col">状態</th>
-            <?php foreach ($metrics as $label): ?><th scope="col" class="metric"><?= html($label) ?></th><?php endforeach ?>
-          </tr></thead>
+          <colgroup><col class="period"><col span="7"></colgroup>
+          <thead>
+            <tr class="print-context">
+              <th colspan="8"><?= html($printContext) ?> ／ <?= html($detailPeriod) ?></th>
+            </tr>
+            <tr>
+              <th scope="col">対象年月<br>検針日</th>
+              <th scope="col"><?= html($labelDomain) ?>名<br>台帳 ID</th>
+              <th scope="col">契約 ID<br>管理主体</th>
+              <th scope="col">当時の所管・種別<br>根拠</th>
+              <th scope="col">集計区分</th>
+              <th scope="col">状態</th>
+              <?php foreach ($metrics as $label): ?><th scope="col" class="metric"><?= html($label) ?></th><?php endforeach ?>
+            </tr>
+          </thead>
           <tbody>
           <?php foreach ($s['details'] as $row): ?>
             <tr>
