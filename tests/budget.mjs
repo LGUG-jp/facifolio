@@ -51,6 +51,59 @@ function summary(body, item, type = 0) {
   return row.slice(row.indexOf('>') + 1).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 }
 const current = async item => summary((await open()).body, item)
+const compare = { ...scope, compare: '1' }
+function comparison(body, key = 'repair:0') {
+  const group = body.split(`data-comparison="${key}"`)[1]?.split('</tbody>')[0]
+  assert.ok(group, `${key} の年度比較`)
+  return Array.from(group.matchAll(/<tr\b[^>]*>(.*?)<\/tr>/gs), match => match[1])
+}
+const text = row => row.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+function budgetLink(html, anchor) {
+  const href = html.match(new RegExp(`href="([^"]+#${anchor})"`))?.[1]
+  assert.ok(href, `${anchor} へのリンク`)
+  return new URL(href.replaceAll('&amp;', '&'), 'http://localhost')
+}
+
+async function compareRepairs() {
+  const prior = { ...scope, year: '2025' }
+  const previous = async row => save(staff, page, await form(staff, page, [row], prior))
+  await save(admin, config, await form(admin, config, [mode('repair')], prior))
+  await previous(initial('repair', '1000000'))
+  await register(initial('repair', '1000000'))
+  await register(adjust('repair', '200000', '年度比較用補正'))
+  sql('UPDATE repairs SET amount_yen=900000,version=4 WHERE id=2')
+  sql(`INSERT INTO repairs(facility_id,repaired_on,amount_yen,target_name,reason,content,facility_name,
+    department_id_at_event,department_name_at_event,type_unset_at_event,snapshot_source,record_status,created_by,created_at,version)
+    VALUES (1,'2026-03-31',600000,'前年度の門','劣化','塗装','公園1',1,'公園課',1,'historical','active',2,'fixture',1)`)
+  sql('UPDATE facilities SET department_id=2 WHERE id=1')
+  const params = { ...compare, dash: '1', q: '公園' }
+  const body = (await open(staff, page, params)).body
+  const [selected, previousRow, delta] = comparison(body)
+  check(/1,200,000\D+900,000\D+300,000\D+75/.test(text(selected))
+    && /1,000,000\D+600,000\D+400,000\D+60/.test(text(previousRow)), '当時所管で両年度の補正後予算・実績・残額・率を比較')
+  check(/\+200,000\D+\+300,000\D+-100,000\D+\+15(?:\.0+)?\s*ポイント/.test(text(delta)), '実績残は10万円減、執行率は15ポイント増')
+  const detail = budgetLink(previousRow, 'budget-actuals')
+  const conditions = { page: 'budget', domain: 'park', ...params }
+  assert.deepEqual(Object.fromEntries(detail.searchParams), { ...conditions, item: 'repair', target: '0', prior: '1' })
+  const details = (await open(staff, page, detail.searchParams)).body
+  check(details.includes('前年度の門') && !details.includes('計上外の門') && !details.includes('修繕ID 2'),
+    '前年度明細には選択年度の計上分も計上外も混ぜない')
+  assert.deepEqual(Object.fromEntries(budgetLink(details, 'budget-overview').searchParams), conditions)
+  const restricted = (await open(viewer, page, detail.searchParams)).body
+  check(!/前年度の門|600,000/.test(restricted) && /1,000,000\D+0\D+1,000,000/.test(text(comparison(restricted)[1])),
+    '移管先を閲覧できなければ前年度の集計・明細から除く')
+  const settings = await open(admin, config, compare)
+  check(settings.status === 200 && !/data-comparison=|年度比較用補正|900,000|600,000/.test(settings.body),
+    '比較を直接指定しても管理設定に業務データを出さない')
+
+  sql('UPDATE repairs SET amount_yen=900000,version=2 WHERE repaired_on=\'2026-03-31\'')
+  const equal = comparison((await open(staff, page, compare)).body)[2]
+  check(/\+200,000\D+0\D+\+200,000\D+-15(?:\.0+)?\s*ポイント/.test(text(equal)), '前年度実績の訂正で実績差ゼロ・率差は負')
+  await previous({ ...cancel('repair'), date: '2026-03-31' })
+  const unset = comparison((await open(staff, page, compare)).body)
+  check(text(unset[1]).includes('未設定') && /—\D+0\D+—\D+—/.test(text(unset[2])),
+    '前年度予算の取消後は実績差のみ表示し、残額差も率差も出さない')
+}
 
 async function saveWithRetry() {
   const attrs = new Map()
@@ -170,6 +223,11 @@ try {
     VALUES (1,'2026-04-01',30,'門','劣化','塗装','公園1',1,'公園課',1,'historical','active',2,'fixture',1),
     (2,'2027-03-31',20,'柵','破損','交換','公園2',1,'公園課',1,'historical','active',2,'fixture',1)`)
   check(/100\D+50\D+50\D+50/.test(await current('repair')), '修繕予算100・実績50・残50・率50')
+  const lumpPart = text(comparison((await open(staff, page, compare)).body, 'repair:-1')[0])
+  check(!lumpPart.includes('未設定') && /—\s+50\s+—/.test(lumpPart), '一括管理の種別不明の内数に予算未設定を表示しない')
+  const earliest = await open(staff, page, { ...compare, year: '1000' })
+  check(earliest.status === 200 && !earliest.body.includes('前年度と比較') && !earliest.body.includes('data-comparison='),
+    '最小年度では範囲外の前年度を参照しない')
   sql(`INSERT INTO repair_grants(user_id,department_id,facility_id,fiscal_year,operation)
     VALUES (2,1,1,2026,'correct'),(2,1,2,2025,'cancel')`)
   const repairs = (await open(staff, page, { ...scope, item: 'repair', target: '-1' })).body
@@ -204,6 +262,9 @@ try {
   }
   const powerParams = { ...scope, item: 'electricity', target: '0', alert: 'over', dash: '1', q: '公園' }
   const power = (await open(staff, page, powerParams)).body
+  const over = (await open(staff, page, { ...powerParams, compare: '1' })).body
+  check(comparison(over, 'electricity:0').length === 3 && !over.includes('data-comparison="repair:'),
+    '選択年度だけが超過でも前年度と比較し、超過していない費目は除く')
   check(power.includes('対象明細 1件') && power.includes('contract_key=1#billing') && !power.includes('data-budget-row="repair:'),
     '超過費目から対象の契約へ')
   const close = new URL(power.match(/href="([^"]+)#budget-overview">明細を閉じる/)?.[1].replaceAll('&amp;', '&'), 'http://localhost')
@@ -248,6 +309,9 @@ try {
   const cityDetails = (await open(staff, page, { ...scope, item: 'repair', target: '1' })).body
   check(cityDetails.includes('対象明細 0件') && !cityDetails.includes('修繕ID 2'), '予算だけある種別に当時種別不明の明細を混ぜない')
   const byType = (await open()).body
+  const typed = (await open(staff, page, compare)).body
+  check(text(comparison(typed, 'repair:-1')[0]).includes('未配分') && text(comparison(typed, 'repair:1')[1]).includes('比較不可'),
+    '種別別では未配分を区別し、前年度と管理方式の違う内訳を比較しない')
   check(summary(byType, 'repair').includes('8,000,000') && summary(byType, 'repair', 1).includes('5,000,000')
     && summary(byType, 'repair', 2).includes('3,000,000'), '種別内訳の合計だけを使用')
   sql('UPDATE master_items SET active=0,version=version+1 WHERE id=1')
@@ -291,6 +355,8 @@ try {
   await save(staff, page, retry)
   await grant('cancel', '0')
   await rejected(staff, page, retry, '成功済み再送でも取消許可を再検査')
+  await grant('cancel', '1')
+  await compareRepairs()
   sql("INSERT INTO feature_limits VALUES ('park','budget',1)")
   await rejected(staff, page, first, '部署停止後の再送を拒否')
   check([403, 404].includes((await open()).status), '部署停止後の照会を拒否')

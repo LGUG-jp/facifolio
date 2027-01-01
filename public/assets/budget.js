@@ -26,6 +26,15 @@
     const label = cell => grid.tHead.rows[0].cells[cell.parentElement.cellIndex].textContent
     const money = amount => BigInt(amount).toLocaleString('ja-JP') + ' 円'
     let dirty = false
+    // 補正の入力中は年度比較・絞り込み・明細を別タブで照会する。
+    if (!config) form.parentElement.addEventListener('click', event => {
+      if (!dirty && !form.inert) return
+      const link = event.target.closest('[data-budget-toggle], #budget-overview a')
+      if (link) {
+        link.target = '_blank'
+        link.rel = 'noopener'
+      }
+    })
     function beginRequest() {
       if (form.getAttribute('aria-busy') === 'true') return false
       form.setAttribute('aria-busy', 'true')
