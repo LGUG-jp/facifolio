@@ -1,5 +1,32 @@
 'use strict'
 
+function addErrorDescription(field, id) {
+  const hint = field.getAttribute('aria-describedby')
+  field.setAttribute('aria-describedby', hint ? `${hint} ${id}` : id)
+  field.setAttribute('aria-invalid', 'true')
+}
+
+function removeErrorDescription(field, id) {
+  const ids = field.getAttribute('aria-describedby')?.split(/\s+/).filter(token => token !== id)
+  if (ids?.length) field.setAttribute('aria-describedby', ids.join(' '))
+  else field.removeAttribute('aria-describedby')
+  field.removeAttribute('aria-invalid')
+}
+
+function validationExplanation(field) {
+  const state = field.validity
+  if (state.badInput) return '入力形式を確認してください。'
+  if (state.valueMissing) {
+    if (field.type === 'file') return 'ファイルを選択してください。'
+    if (field.type === 'checkbox') return '内容を確認してチェックしてください。'
+    return field.tagName === 'SELECT' ? '選択してください。' : '入力してください。'
+  }
+  if (state.rangeUnderflow) return `${field.min}以上で入力してください。`
+  if (state.rangeOverflow) return `${field.max}以下で入力してください。`
+  if (state.stepMismatch && field.type === 'number' && (!field.step || field.step === '1')) return '整数で入力してください。'
+  return field.validationMessage
+}
+
 // 通常フォームの制約はブラウザーに任せ、検証結果だけを要約する。
 // 独自の全件検証を持つ入力表・ダイアログはそれぞれの復帰処理を使う。
 {
@@ -10,10 +37,7 @@
     const current = feedback.get(field)
     if (!current) return
     const { detail, link, summary } = current
-    const ids = field.getAttribute('aria-describedby')?.split(/\s+/).filter(id => id !== detail.id)
-    if (ids?.length) field.setAttribute('aria-describedby', ids.join(' '))
-    else field.removeAttribute('aria-describedby')
-    field.removeAttribute('aria-invalid')
+    removeErrorDescription(field, detail.id)
     detail.remove()
     link.remove()
     if (!summary.querySelector('a')) summary.remove()
@@ -27,22 +51,12 @@
     return title || field.getAttribute('aria-label') || label.firstElementChild?.textContent.trim() || field.name
   }
 
-  function explanation(field) {
-    const state = field.validity
-    if (state.badInput) return '入力形式を確認してください。'
-    if (state.valueMissing) return field.tagName === 'SELECT' ? '選択してください。' : '入力してください。'
-    if (state.rangeUnderflow) return `${field.min}以上で入力してください。`
-    if (state.rangeOverflow) return `${field.max}以下で入力してください。`
-    if (state.stepMismatch && field.type === 'number' && (!field.step || field.step === '1')) return '整数で入力してください。'
-    return field.validationMessage
-  }
-
   document.addEventListener('invalid', event => {
     const field = event.target
     const form = field.form
     if (event.defaultPrevented || !form?.matches('form.fields, form.search[role=search]') ||
         form.matches('.csv-form, #report, #inspection') || form.noValidate ||
-        !field.closest('.field') || !field.labels?.length || field.closest('dialog, table') ||
+        !field.closest('.field, .onboarding .choice') || !field.labels?.length || field.closest('dialog, table') ||
         field.validity.customError || !field.getClientRects().length) return
     // サーバーが示した説明・再送方法は置き換えない。
     if (field.hasAttribute('aria-invalid') && !feedback.has(field)) return
@@ -68,7 +82,7 @@
     if (!field.id) field.id = `validation-input-${number}`
     detail.id = `validation-message-${number}`
     detail.className = 'invalid'
-    const message = explanation(field)
+    const message = validationExplanation(field)
     detail.textContent = `エラー：${message}`
     link.href = '#' + field.id
     link.textContent = `${describe(field)}：${message}`
@@ -81,11 +95,9 @@
     if (form.classList.contains('search')) {
       link.id = detail.id
     } else {
-      field.closest('.field').append(detail)
+      field.closest('.field, .choice').append(detail)
     }
-    const hint = field.getAttribute('aria-describedby')
-    field.setAttribute('aria-describedby', hint ? `${hint} ${detail.id}` : detail.id)
-    field.setAttribute('aria-invalid', 'true')
+    addErrorDescription(field, detail.id)
     feedback.set(field, { detail, link, summary })
     if (summary.querySelector('a') === link) summary.focus()
   }, true)
@@ -105,7 +117,7 @@
     }
     if (field.validity.valid) return removeFeedback(field)
     const { detail, link } = feedback.get(field)
-    const message = explanation(field)
+    const message = validationExplanation(field)
     if (detail.textContent !== `エラー：${message}`) {
       detail.textContent = `エラー：${message}`
       link.textContent = `${describe(field)}：${message}`

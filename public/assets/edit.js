@@ -122,8 +122,7 @@ function attachmentError(field, message) {
   detail.id = `error-${field.id}`
   detail.textContent = message
   field.after(detail)
-  field.setAttribute('aria-invalid', 'true')
-  field.setAttribute('aria-describedby', detail.id)
+  addErrorDescription(field, detail.id)
   const link = document.createElement('a')
   link.href = '#' + field.id
   const id = form.elements.attachment_id?.value
@@ -138,8 +137,7 @@ function clearAttachmentError(form) {
   if (!detail) return
   const field = detail.previousElementSibling
   detail.remove()
-  field.removeAttribute('aria-invalid')
-  field.removeAttribute('aria-describedby')
+  removeErrorDescription(field, detail.id)
   form.querySelector('.alert').hidden = true
 }
 
@@ -148,7 +146,7 @@ document.addEventListener('invalid', event => {
   if (!field.form?.hasAttribute('data-attachment')) return
   event.preventDefault()
   clearAttachmentError(field.form)
-  attachmentError(field, field.validationMessage)
+  attachmentError(field, validationExplanation(field))
 }, true)
 document.addEventListener('input', event => {
   const form = event.target.form

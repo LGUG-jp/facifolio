@@ -5,9 +5,11 @@
   justify-content: space-between;
   gap: var(--ff-space-3);
 }
-.history-tools { align-items: end; }
-.history-tools form.search { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ff-space-2); }
+.history-tools { align-items: start; }
+.history-tools form.search { flex: 1 1 26rem; align-items: center; gap: var(--ff-space-2); }
+.history-tools .field { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ff-space-2); }
 .history-tools form.search #year { flex: 0 1 7rem; width: 7rem; min-width: 0; }
+.history-tools .validation-summary { order: 1; }
 .history-scope, .history-body { display: grid; gap: var(--ff-space-4); }
 .history-scope {
   grid-template-columns: 1fr 2fr 1fr;

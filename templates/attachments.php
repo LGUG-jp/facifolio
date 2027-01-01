@@ -42,10 +42,10 @@ $fields = static function (string $action, ?array $row = null) use ($state): voi
       <label class="field" for="attachment_kind">区分（必須）<select name="attachment_kind" id="attachment_kind">
         <?php foreach (ATTACHMENT_KINDS as $kind => $label): ?><option value="<?= html($kind) ?>" data-limit="<?= html($state['limits'][$kind . '_bytes']) ?>"><?= html($label) ?></option><?php endforeach ?>
       </select></label>
-      <label class="field" for="file">ファイル（必須）<input type="file" name="file" id="file" accept=".jpg,.jpeg,.png,.pdf" required></label>
+      <label class="field" for="file">ファイル（必須）<input type="file" name="file" id="file" accept=".jpg,.jpeg,.png,.pdf" aria-describedby="file-limits" required></label>
       <button>この<?= $subject['target'] === null ? html($area) : '対象' ?>に登録</button>
     </form>
-    <p>写真：JPEG・PNG（<?= html(number_format($state['limits']['photo_bytes'])) ?> バイトまで） ／ 図面：PDF・JPEG・PNG（<?= html(number_format($state['limits']['drawing_bytes'])) ?> バイトまで）</p>
+    <p id="file-limits">写真：JPEG・PNG（<?= html(number_format($state['limits']['photo_bytes'])) ?> バイトまで） ／ 図面：PDF・JPEG・PNG（<?= html(number_format($state['limits']['drawing_bytes'])) ?> バイトまで）</p>
   </section>
 <?php endif ?>
 <div class="media-bar">
