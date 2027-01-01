@@ -77,7 +77,7 @@ function initRepairs() {
     return child
   }
 
-  const selected = recent && params.get('selected_repair')
+  const selected = (recent || params.has('facility_id')) && params.get('selected_repair')
   if (recent) {
     // ブラウザの履歴から復元された場合も、以前の権限や集計を使い続けない。
     window.addEventListener('pageshow', event => {

@@ -112,6 +112,18 @@ try {
     VALUES (1,'2026-04-01',30,'門','劣化','塗装','公園1',1,'公園課',1,'historical','active',2,'fixture',1),
     (2,'2027-03-31',20,'柵','破損','交換','公園2',1,'公園課',1,'historical','active',2,'fixture',1)`)
   check(/100\D+50\D+50\D+50/.test(await current('repair')), '修繕予算100・実績50・残50・率50')
+  sql(`INSERT INTO repair_grants(user_id,department_id,facility_id,fiscal_year,operation)
+    VALUES (2,1,1,2026,'correct'),(2,1,2,2025,'cancel')`)
+  const repairs = (await open(staff, page, { ...scope, item: 'repair', target: '-1' })).body
+  check(repairs.includes('対象明細 2件') && repairs.includes('selected_repair=1#results')
+    && !repairs.includes('selected_repair=2'), '当時種別不明の明細から該当施設・年度の許可がある修繕だけ訂正へ')
+  sql(`INSERT INTO repairs(facility_id,repaired_on,amount_yen,target_name,reason,content,facility_name,
+    department_id_at_event,type_unset_at_event,snapshot_source,record_status,created_by,created_at,version)
+    VALUES (1,'2026-05-02',777,'計上外の門','劣化','塗装','公園1',NULL,0,'unknown','active',2,'fixture',1)`)
+  const separated = (await open(staff, page, { ...scope, item: 'repair', target: '0' })).body
+  const [included, excluded] = separated.split('計上外（当時所管不明） 1件')
+  check(included.includes('対象明細 2件') && !included.includes('計上外の門') && excluded?.includes('計上外の門'),
+    '所管不明の修繕は同じ年度の全体明細から計上外として別掲')
   sql('UPDATE repairs SET amount_yen=15,version=2 WHERE id=2')
   check(/100\D+45\D+55/.test(await current('repair')), '訂正で残55')
   sql("UPDATE repairs SET record_status='void',voided_at='fixture',void_reason='重複',version=2 WHERE id=1")
@@ -132,9 +144,29 @@ try {
     const row = await current('electricity')
     check(row.includes(amount.toLocaleString('ja-JP')) && (row.match(/注意|超過/)?.[0] ?? '') === warning, `電気 ${amount} ${warning}`)
   }
+  const powerParams = { ...scope, item: 'electricity', target: '0', alert: 'over', dash: '1', q: '公園' }
+  const power = (await open(staff, page, powerParams)).body
+  check(power.includes('対象明細 1件') && power.includes('contract_key=1#billing') && !power.includes('data-budget-row="repair:'),
+    '超過費目から対象の契約へ')
+  const close = new URL(power.match(/href="([^"]+)#budget-overview">明細を閉じる/)?.[1].replaceAll('&amp;', '&'), 'http://localhost')
+  check(['year', 'department_id', 'alert', 'dash', 'q'].every(key => close.searchParams.get(key) === powerParams[key])
+    && !close.searchParams.has('item') && !close.searchParams.has('target'), '明細を閉じても絞り込み・年度・所管・復帰条件を保つ')
+  sql('UPDATE utility_records SET amount_yen=6001')
+  const corrected = (await open(staff, page, powerParams)).body
+  check(corrected.includes('現在は絞り込み条件に該当しません') && corrected.includes('実績額 6,001円')
+    && !corrected.includes('data-budget-row="electricity:0"'), '訂正後に超過が解消しても選択した明細を再集計')
+  check(summary((await open(staff, page, { ...scope, alert: 'watch' })).body, 'electricity').includes('注意'), '注意へ移動')
+  sql('UPDATE utility_records SET amount_yen=10001')
+  const readOnly = (await open(viewer, page, powerParams)).body
+  check(readOnly.includes('対象明細 1件') && !readOnly.includes('contract_key=1#billing'), '閲覧者に光熱費の訂正リンクなし')
+  const invalid = (await open(staff, page, { ...powerParams, target: '0x' })).body
+  check(invalid.includes('指定の実績明細は表示できません') && !invalid.includes('contract_key=1#billing'), '不正な種別は全体に広げない')
   await register(adjust('electricity', '-10000', '残額ゼロ', '2027-03-31'))
   const zero = await current('electricity')
   check(zero.includes('超過') && !/\d\s*[%％]/.test(zero), '0円予算では率なし・超過')
+  const zeroPage = (await open(staff, page, { ...scope, alert: 'zero' })).body
+  check(summary(zeroPage, 'electricity').includes('超過') && !zeroPage.includes('data-budget-row="electricity:-1"'),
+    '0円かつ超過の全体を抽出し、一括管理の内数を除く')
   await grant('cancel', '1')
   await register(cancel('electricity'))
   const unset = await current('electricity')
@@ -152,6 +184,11 @@ try {
   await grant('grant', '1')
   await rejected(staff, page, priorGrant, '再付与しても旧版は失効', [409])
   await register(city, child)
+  const missing = (await open(staff, page, { ...scope, alert: 'unset', item: 'repair', target: '-1' })).body
+  check(missing.includes('data-budget-row="repair:-1"') && !missing.includes('data-budget-row="repair:0"')
+    && missing.includes('対象明細 1件') && missing.includes('全体 1件 ／ 内訳 1件'), '未設定の費目と内訳を別に数える')
+  const cityDetails = (await open(staff, page, { ...scope, item: 'repair', target: '1' })).body
+  check(cityDetails.includes('対象明細 0件') && !cityDetails.includes('修繕ID 2'), '予算だけある種別に当時種別不明の明細を混ぜない')
   const byType = (await open()).body
   check(summary(byType, 'repair').includes('8,000,000') && summary(byType, 'repair', 1).includes('5,000,000')
     && summary(byType, 'repair', 2).includes('3,000,000'), '種別内訳の合計だけを使用')

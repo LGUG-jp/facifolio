@@ -95,6 +95,30 @@ try {
     FROM rows x JOIN utility_contracts c ON c.id=x.id JOIN facilities f ON f.id=c.facility_id
       JOIN utility_readings r ON r.contract_id=c.id AND r.billing_ym=x.ym`)
 
+  const periods = JSON.parse(app.php('-r', `require 'src/bootstrap.php';
+    echo json_encode(array_map(fn($date) => utilityPeriodMonths(2025, $date),
+      ['2025-03-31','2025-04-01','2025-05-01','2026-01-01','2026-03-31','2026-04-01']));`))
+  const fiscal = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3]
+  assert.deepEqual(periods, [[], [], [4], fiscal.slice(0, 9), fiscal.slice(0, 11), fiscal], '当年度は前月まで、過年度は翌3月まで')
+  const deltas = JSON.parse(app.php('-r', `require 'src/bootstrap.php';
+    $base = ['amount_yen'=>'100','usage_amount'=>'1','reasons'=>[]];
+    $rows = [];
+    foreach (['1.1','1.10000000000000000001','0.9','0.89999999999999999999','0'] as $value) {
+      $rate = utilityDelta(['usage_amount'=>$value]+$base, $base, 'usage_amount', $over);
+      $rows[] = [$rate,$over];
+    }
+    foreach (['使用量不明','料金未入力','請求なし','明細未入力','検針日未確認'] as $reason) {
+      $partial = ['amount_yen'=>'125','usage_amount'=>'0.5','reasons'=>[$reason=>1]];
+      $rows[] = [utilityDelta($partial,$base,'amount_yen'),utilityDelta($base,$partial,'usage_amount')];
+    }
+    $rows[] = utilityDelta($base,['amount_yen'=>'0']+$base,'amount_yen');
+    echo json_encode($rows);`))
+  assert.deepEqual(deltas, [
+    ['+10.0%', false], ['+10.0%', true], ['-10.0%', false], ['-10.0%', true], ['-100.0%', true],
+    ['+25.0%', null], [null, '+100.0%'], [null, null], [null, null], [null, null], null
+  ], '10%超は丸め前に判定し、前年ゼロ・一部欠測は該当指標だけ比較しない')
+  checks += 2
+
   const ledger = await viewer('parks&department_id=1&id=1&q=公園1&status=active&layout=10-42')
   const entry = link(ledger.body, { page: 'utility-summary', domain: 'park', department_id: '1', id: '1', q: '公園1', back_status: 'active' })
   const back = Object.fromEntries(new URLSearchParams(`page=${entry}`))
@@ -112,6 +136,21 @@ try {
   values(all, '2025-09', null, null)
   values(all, '2026-03', '10', '1')
   values(all, '2025', '9223372036854775905', '5.75000000000000000001')
+  const period = all.split('class="summary-period"')[1].split('</section>')[0]
+  check(period.match(/前年同期比 —/g)?.length === 2 && period.includes('年度計を参照'),
+    '過年度の期間計は年度計と共用し、部分欠測の増減率を示さない')
+  for (const [month, follow, reason, id] of [['5','missing','明細未入力','4'], ['6','amount','料金未入力','2'], ['9','unread','検針日未確認','2']]) {
+    const filtered = await summary({ month, follow })
+    const detail = filtered.split('id="details"')[1]
+    check(detail.includes(`${reason} 1件`) && detail.includes(`契約 ID ${id}`) && detail.match(/契約 ID \d+/g)?.length === 1,
+      `${reason}だけを当年度から抽出`)
+    const clear = link(detail, { page: 'utility-summary', month }, '#details')
+    check(!clear.includes('follow='), '同月の比較明細に戻る')
+  }
+  link(period, { page: 'utility-summary', year: '2025', category: 'all', month: '3', id: '1', layout: '10-42' }, '#details')
+  check(all.includes('参考 -50.0%') && all.includes('参考 +260.0%'), '月別の使用量で増減いずれも10%超を示す')
+  const future = await summary({ year: '9998' })
+  check(future.includes('前月までに終了した月がありません') && !future.includes('対象月の明細：'), '未来の年度に前年同期計を表示しない')
   for (const reason of ['明細未入力', '料金未入力', '請求なし', '使用量不明', '検針日未確認']) {
     const count = reason === '検針日未確認' ? 6 : 1
     check(new RegExp(`${reason}\\s*${count}件`).test(all), `欠測理由と件数: ${reason}`)
@@ -140,6 +179,14 @@ try {
   values(second, '2025', '7', '3.5')
   values(second, '2025-05', null, null)
   check(second.includes('第二公園') && second.includes('明細未入力') && !second.includes('取消種別'), '取消のみの契約は検針日当時の履歴で分類')
+  const may = { page: 'utility', domain: 'park', department_id: '1', id: '2', utility_type: 'electricity', billing_ym: '2025-05' }
+  const contract = link(second, may, '#contract-4')
+  check(second.includes('契約を確認（別タブ）') && !second.includes('明細を入力（別タブ）')
+    && (await viewer(contract)).body.includes('閲覧のみ'), '閲覧職員は未入力の契約を参照できるが登録に誘導しない')
+  const staff = await summary({ id: '1', category: 'id:12', month: '5' }, request)
+  const billing = link(staff, { ...may, contract_key: '4' }, '#billing')
+  check(/target="_blank" rel="noopener">明細を入力（別タブ）/.test(staff)
+    && (await request(billing)).body.includes('月別明細を登録'), '元の選択台帳ではなく明細行の台帳・契約で入力を開く')
   values(await summary({ category: 'unknown' }), '2025', '80', null)
   values(await summary({ category: 'unset' }), '2025', null, '0.25')
   const confirmed = await summary({ category: 'confirmed', month: '3' })
@@ -149,6 +196,10 @@ try {
   const unread = await summary({ category: 'unread', month: '9' })
   values(unread, '2025', null, null)
   check(unread.includes('検針日未確認') && unread.includes('管理組合&lt;東&gt;'), '検針日を補完せず確認対象を表示')
+  const unconfirmed = await summary({ category: 'unread', month: '9' }, request)
+  const reading = link(unconfirmed, { ...may, id: '1', billing_ym: '2025-09' }, '#contract-2')
+  check(unconfirmed.includes('検針日を入力（別タブ）') && (await request(reading)).body.includes('id="reading-2"'),
+    '未確認は契約を自動選択せず検針日入力へ')
   const water = await summary({ utility_type: 'water', month: '4' })
   values(water, '2025', '53', '7.25')
   values(water, '2024', null, null)
@@ -164,6 +215,8 @@ try {
   check(empty.includes('対象なし') && !empty.includes('前年限定'), '契約開始前の月に値や管理主体を表示しない')
   values(empty, '2022', null, null)
   sql("UPDATE facilities SET status='retired' WHERE id=2")
+  const retired = await summary({ category: 'id:12', month: '5' }, request)
+  check(!retired.includes('明細を入力（別タブ）') && retired.includes('契約を確認（別タブ）'), '廃止後は登録職員でも契約参照のみ')
   values(await summary({ category: 'id:12' }), '2025', '7', '3.5')
   sql("UPDATE utility_records SET record_status='void' WHERE contract_id=3")
   values(await summary({ category: 'id:11' }), '2025-04', '9223372036854775807', '0.99999999999999999999')

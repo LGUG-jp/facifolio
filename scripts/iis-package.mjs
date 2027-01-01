@@ -5,6 +5,8 @@ import { dirname, join, relative } from 'node:path'
 
 // 配布対象の追加は明示的に行う。開発ファイルや実設定をディレクトリごと取り込まない。
 const sources = [
+  'src/dashboard.php', 'src/dashboard-work.php', 'templates/dashboard.php', 'templates/dashboard-work.php',
+  'public/assets/dashboard.css', 'public/assets/dashboard.js',
   'migrations/0018_park_attachments.sql', 'bin/attachment-maintenance.php', 'src/attachments.php',
   'src/attachment-files.php', 'src/attachment-settings.php', 'templates/attachments.php', 'templates/attachment-settings.php',
   'public/assets/attachments.css',

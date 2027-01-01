@@ -3,6 +3,7 @@
   <symbol id="i-inspection" viewBox="0 0 24 24"><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 3h6a1 1 0 0 1 1 1v3H8V4a1 1 0 0 1 1-1ZM8 14l3 3 5-6"/></symbol>
   <symbol id="i-repair" viewBox="0 0 24 24"><path d="M21 6.8a6.5 6.5 0 0 1-8.3 8.3l-5.4 5.4a2.7 2.7 0 0 1-3.8-3.8l5.4-5.4A6.5 6.5 0 0 1 17.2 3l-4.3 4.3 3.8 3.8L21 6.8Z"/></symbol>
   <symbol id="i-utility" viewBox="0 0 24 24"><path d="M12 2C9 6 4 11 4 15a8 7 0 0 0 16 0c0-4-5-9-8-13ZM13 9l-4 5h6l-4 5"/></symbol>
+  <symbol id="i-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="10" rx="1"/><rect x="14" y="3" width="7" height="6" rx="1"/><rect x="3" y="17" width="7" height="4" rx="1"/><rect x="14" y="13" width="7" height="8" rx="1"/></symbol>
   <symbol id="i-budget" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h1m3 0h1m3 0h1M8 14h1m3 0h1m3 0h1M8 18h1m3 0h1m3 0h1"/></symbol>
   <symbol id="i-csv" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></symbol>
   <symbol id="i-park" viewBox="0 0 24 24"><path d="M12 21v-9m0 4 4-4M3 21h18M8 17a5 5 0 0 1-2-9 6 6 0 0 1 12 0 5 5 0 0 1-2 9"/></symbol>

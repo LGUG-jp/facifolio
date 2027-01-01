@@ -6,6 +6,7 @@ $section = match ($page) {
   'utility-summary', 'utility' => 'utility',
   'repairs' => 'repair',
   'budget' => 'budget',
+  'dashboard' => 'dashboard',
   'park-report', 'park-csv', 'history-import' => 'csv',
   default => 'ledger',
 };
@@ -13,6 +14,8 @@ $current = static fn(bool $active): string => $active ? ' aria-current="page"' :
 $recentRepairs = !empty($v['repairs']['recent']);
 if ($scoped) {
   $domainScope = ledgerSuffix(['domain' => $domain] + $scope);
+  $yearScope = ledgerSuffix(array_filter(['year' => $v['dashboard']['year'] ?? $v['budget']['year'] ?? $v['utilitySummary']['year'] ?? null]));
+  $dashboardUrl = $v['dashboardBack'] ?? ('/?page=dashboard' . $domainScope . $yearScope . ledgerSuffix($v['dashboard']['compare'] ?? []));
   $canReport = !empty($menu['reportAvailable']) && !$invalidSearch;
 }
 ?>
@@ -69,6 +72,7 @@ if ($scoped) {
   <?php endif ?>
   <nav id="ledger-menu" aria-label="<?= html($labelDomain) ?>台帳の操作">
     <h2>所管全体</h2>
+    <a class="ff-nav-item" data-register href="<?= html($dashboardUrl) ?>"<?= $current($page === 'dashboard') ?>><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-dashboard"/></svg>ダッシュボード</a>
     <details name="business" data-section="ledger"<?= $section === 'ledger' ? ' open' : '' ?>>
       <summary class="ff-nav-item"><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-ledger"/></svg>台帳</summary>
       <a class="ff-nav-item" href="<?= html($baseUrl) ?>"<?= $current($ledger) ?>><?= html($labelDomain) ?>台帳</a>
@@ -99,7 +103,7 @@ if ($scoped) {
       </details>
     <?php endif ?>
     <?php if (!empty($menu['budgetAvailable'])): ?>
-      <a class="ff-nav-item" data-register href="/?page=budget<?= html($domainScope) ?>"<?= $current($page === 'budget') ?>><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-budget"/></svg>簡易予算</a>
+      <a class="ff-nav-item" data-register href="/?page=budget<?= html($domainScope . $yearScope) ?>"<?= $current($page === 'budget') ?>><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-budget"/></svg>簡易予算</a>
     <?php endif ?>
     <?php if (!empty($menu['utilityAvailable'])): ?>
       <details name="business" data-section="utility"<?= $section === 'utility' ? ' open' : '' ?>>
@@ -107,7 +111,7 @@ if ($scoped) {
         <?php if (!empty($menu['utilityBatch'])): ?>
           <a class="ff-nav-item" data-register href="/?page=utility-batch<?= html($domainScope) ?>">月次一括入力</a>
         <?php endif ?>
-        <a class="ff-nav-item" data-register href="/?page=utility-summary<?= html($domainScope) ?>"<?= $current($page === 'utility-summary') ?>>年度集計・前年同月比較</a>
+        <a class="ff-nav-item" data-register href="/?page=utility-summary<?= html($domainScope . $yearScope) ?>"<?= $current($page === 'utility-summary') ?>>年度集計・前年同月比較</a>
       </details>
     <?php endif ?>
     <?php if (!empty($menu['historyKinds']) || $canReport || !empty($menu['importAvailable']) || $menu['csvAvailable']): ?>

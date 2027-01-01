@@ -17,6 +17,8 @@ foreach (['6000' => '', '6001' => '注意', '10000' => '注意', '10001' => '超
   $repair = budgetSummaryRow(0, '全体', '10000', (string) $yen, 0, false);
   summaryCheck($repair['warning'] === ($yen > 10000 ? '超過' : ''), "修繕費 $yen 円");
 }
+summaryCheck(budgetRate('1000', '10000', '100') === ['10.0', false]
+  && budgetRate('1001', '10000', '100') === ['10.0', true], '増加率10%ちょうどと表示丸め前の超過');
 $row = budgetSummaryRow(0, '全体', null, '1', 0, true);
 summaryCheck($row['balance'] === null && $row['rate'] === null && $row['warning'] === '', '未設定');
 $row = budgetSummaryRow(0, '全体', '0', '1', 0, true);
@@ -59,6 +61,11 @@ $state = ['domain' => 'park', 'unit' => 1, 'year' => 2026, 'admin' => false, 'ty
   'items' => ['repair' => $lump, 'electricity' => $lump, 'water' => $lump, 'custom1' => $lump]];
 $summary = budgetSummary($db, 1, $state);
 $repair = $summary['repair'];
+$compact = budgetSummary($db, 1, $state, false)['repair'];
+summaryCheck($compact['rows'] === $repair['rows'] && !$compact['details'], '一覧は予算画面と同じ判定で明細を含まない');
+summaryCheck(array_column($repair['details'], 'type') === [-1, 42, -1]
+  && array_column($repair['details'], 'excluded') === [false, false, true], '当時種別不明の内数と所管不明の計上外を区別');
+summaryCheck(!budgetAlertMatches($repair['rows'][1], 'unset', 'lump_sum'), '部署一括の内数は未設定に数えない');
 summaryCheck($repair['rows'][0]['balance'] === '50' && $repair['rows'][1]['actual'] === '20', '年度・現所管・当時所管・領域と種別不明');
 summaryCheck(array_column($repair['details'], 'amount') === ['20','30','600']
   && str_contains($repair['details'][2]['note'], '集計外'), '設備非開示と当時所管不明の別掲');
@@ -88,6 +95,7 @@ $db->exec("INSERT INTO utility_contracts(facility_id,utility_type,manager,effect
 $summary = budgetSummary($db, 1, $state);
 $power = $summary['electricity']['rows'][0];
 summaryCheck($power['missing'] === 1 && $power['actual'] === '61' && $power['warning'] === '注意', '判明額と請求なし・未入力');
+summaryCheck(budgetSummary($db, 1, $state, false)['electricity']['rows'][0] === $power, '注意と料金未入力を一覧でも維持');
 summaryCheck($summary['water']['rows'][0]['actual'] === '0' && !$summary['water']['details'], '別費目');
 $db->exec("UPDATE utility_records SET record_status='void' WHERE billing_ym='2026-06'");
 $power = budgetSummary($db, 1, $state)['electricity']['rows'][0];

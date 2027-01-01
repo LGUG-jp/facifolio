@@ -106,6 +106,7 @@
 
     function changed(cell) {
       dirty = true
+      form.setAttribute('data-edited', '')
       saved.hidden = true
       if (notice.hidden) return
       const summary = notice.querySelector('.budget-problem')

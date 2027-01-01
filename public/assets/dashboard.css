@@ -1,0 +1,85 @@
+.sheet.dashboard {
+  width: min(96rem, 100% - 2 * var(--gutter));
+  padding: var(--ff-space-4);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ff-space-3);
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.dashboard .heading, .dashboard form, .dash-total, .dash-priorities {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ff-space-2);
+}
+.dashboard .heading, .dash-total { justify-content: space-between; }
+.dashboard .dash-year input { width: 6rem; }
+.dashboard .dash-print { display: none; }
+.dashboard small, .dash-panels p { color: var(--ff-muted); font-size: var(--ff-label); font-weight: normal; }
+.dashboard summary { color: var(--ff-accent); padding: var(--ff-space-2); font-size: var(--ff-sm); cursor: pointer; }
+.dash-priorities, .dash-panels > section, .dash-links a {
+  padding: var(--ff-space-3);
+  border: var(--line);
+  border-radius: var(--ff-radius);
+}
+.dash-priorities { background: var(--ff-mist); }
+.dash-priorities > :is(details, small) { flex-basis: 100%; }
+.dash-priorities > details > summary { width: fit-content; padding: var(--ff-space-1); }
+.dash-actions, .dash-links, .dash-panels { display: grid; gap: var(--ff-space-2); }
+.dash-actions { flex: 1 1 36rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.dash-actions + .dash-actions { margin-top: var(--ff-space-2); }
+.dash-action { background: var(--ff-paper); border-inline-start: var(--ff-space-1) solid var(--ff-amber); }
+.dash-action.urgent { border-color: var(--ff-red); }
+.dash-action.urgent strong, .dashboard .over { color: var(--ff-red); }
+.dashboard .watch { color: var(--ff-amber); }
+.dash-action summary, .dash-action a { display: inline-block; padding: var(--ff-space-2); background: none; }
+.dash-action summary { display: list-item; }
+.dash-action > a { width: 100%; }
+.dash-action strong { margin-inline-start: var(--ff-space-1); }
+.dash-panels { grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr)); align-items: start; }
+.dash-panels:empty { display: none; }
+.dash-panels > section { display: grid; gap: var(--ff-space-3); scroll-margin-top: var(--ff-space-4); }
+.dashboard table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.dashboard :is(td, th) { padding: var(--ff-space-2) var(--ff-space-1); border-bottom: var(--line); text-align: end; vertical-align: top; }
+.dashboard th:first-child { text-align: start; }
+.dashboard thead { background: var(--ff-mist); }
+.dashboard #finance th:nth-child(2) { width: 31%; }
+.dashboard #finance th:last-child { width: 18%; }
+.dashboard #finance td:nth-child(2), .dashboard #finance td span { font-weight: bold; }
+.dashboard select[name=dash_category] { flex: 1 1 8rem; }
+.dash-total strong { font-size: var(--ff-lg); }
+.dash-chart { display: grid; grid-template-columns: repeat(12, 1fr); }
+.dash-chart a { display: grid; justify-items: center; align-content: end; font-size: var(--ff-label); }
+.dash-chart svg { width: 100%; max-height: 6rem; border-bottom: var(--line); }
+.dash-chart text { fill: var(--ff-ink); font-size: 11px; }
+#energy[data-type=electricity] { --series: var(--ff-power-cost); }
+#energy[data-type=water] { --series: var(--ff-water-cost); }
+#energy[data-type=electricity][data-metric=usage_amount] { --series: var(--ff-power-usage); }
+#energy[data-type=water][data-metric=usage_amount] { --series: var(--ff-water-usage); }
+.dash-chart .current { fill: var(--series); }
+.dash-chart .previous { fill: none; stroke: var(--ff-secondary); stroke-dasharray: 3 1; }
+.dash-links { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.dash-links a { background: var(--ff-mist); }
+.dash-links strong { display: block; color: var(--ff-ink); }
+@container (min-width: 42rem) {
+  .dashboard > .heading, .dashboard > .dash-year { grid-row: 2; grid-column: 1; }
+  .dashboard > .heading { justify-self: start; }
+  .dashboard > .dash-year { justify-self: end; }
+}
+@container (width < 26rem) {
+  .dash-chart { grid-template-columns: repeat(6, 1fr); }
+  .dashboard form > * { max-width: 100%; }
+}
+@media (forced-colors: active) {
+  .dash-chart .current, .dash-chart text { fill: CanvasText; }
+  .dash-chart .previous { stroke: CanvasText; }
+}
+@media print {
+  @page { size: A4 landscape; }
+  .sheet.dashboard { width: 100%; max-width: none; padding: 0; margin: 0; }
+  .dashboard form, .dashboard .page-location { display: none; }
+  .dashboard .dash-print { display: block; }
+  .dash-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-panels > section, .dashboard tr, .dash-action { break-inside: avoid; }
+  .dashboard { color: currentColor; }
+}

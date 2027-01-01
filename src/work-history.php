@@ -115,14 +115,27 @@ function workPeriod(array $filters): array
   return [$from, $to];
 }
 
+const WORK_REPORT_SCOPE = " FROM work_logs l JOIN facilities f ON f.id=l.facility_id
+    LEFT JOIN equipments e ON e.id=l.equipment_id AND e.facility_id=f.id
+    WHERE f.department_id=:department AND f.domain='park'
+      AND (l.equipment_id IS NULL OR (CAST(:equipment AS INTEGER)=1 AND e.id IS NOT NULL))";
+
+// 年度の概況では履歴・候補・本文を取得しない。1人当たりの時間を人数分だけ加算する。
+function workAnnualTotals(PDO $db, int $department, string $from, string $to): array
+{
+  $query = $db->prepare('SELECT count(*) AS jobs, count(*) - count(l.duration_minutes) AS missing,
+    coalesce(sum(l.duration_minutes * (SELECT count(*) FROM work_log_workers WHERE work_log_id=l.id)), 0) AS minutes'
+    . WORK_REPORT_SCOPE . " AND l.record_status='active' AND l.work_on BETWEEN :start AND :end");
+  $query->execute(['department' => $department, 'equipment' => (int) featureEnabled($db, $department, 'park', 'equipment'),
+    'start' => $from, 'end' => $to]);
+  return $query->fetch();
+}
+
 function workReport(PDO $db, int $department, array $filters, ?int $editor, bool $export): array
 {
   $equipment = featureEnabled($db, $department, 'park', 'equipment');
   // 候補も当時名を使う。現所管の履歴からのみ取得し、入力用マスタの改名や停止で消さない。
-  $scope = " FROM work_logs l JOIN facilities f ON f.id=l.facility_id
-    LEFT JOIN equipments e ON e.id=l.equipment_id AND e.facility_id=f.id
-    WHERE f.department_id=:department AND f.domain='park'
-      AND (l.equipment_id IS NULL OR (CAST(:equipment AS INTEGER)=1 AND e.id IS NOT NULL))";
+  $scope = WORK_REPORT_SCOPE;
   $params = ['department' => $department, 'equipment' => (int) $equipment];
   $choices = ['facility_id' => [], 'work_type_id' => [], 'person_id' => [], 'status' => WORK_STATUSES];
   $parks = $db->prepare("SELECT id, name, management_no FROM facilities WHERE department_id=? AND domain='park' ORDER BY search_name, id");

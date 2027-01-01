@@ -35,6 +35,18 @@ function repairVendors(PDO $db, int $unit): array
   return $query->fetchAll();
 }
 
+function recentRepairStart(string $to): string
+{
+  return (new DateTimeImmutable($to))->modify('-29 days')->format('Y-m-d');
+}
+
+function recentRepairScope(bool $equipment): string
+{
+  return " FROM repairs r JOIN facilities f ON r.facility_id=f.id
+    WHERE f.domain=? AND f.department_id=? AND r.record_status='active' AND r.repaired_on BETWEEN ? AND ?"
+    . ($equipment ? '' : ' AND r.equipment_id IS NULL');
+}
+
 // 現在の領域・所管を起点に候補と明細を同じ読取時点で絞る。当時の所管は認可に使わない。
 function repairPage(PDO $db, array &$view, array $input): void
 {
@@ -53,7 +65,7 @@ function repairPage(PDO $db, array &$view, array $input): void
     $today = substr(nowJst(), 0, 10);
     $to = equipmentDate($input, 'until', '基準日') ?? $today;
     if ($to > $today) throw new HttpError(422, '基準日は本日以前にしてください。');
-    $from = (new DateTimeImmutable($to))->modify('-29 days')->format('Y-m-d');
+    $from = recentRepairStart($to);
     $recent = ['mode' => $input['recent'], 'name' => $access[$department]['name'],
       'department' => $department, 'from' => $from, 'to' => $to];
   }
@@ -63,10 +75,7 @@ function repairPage(PDO $db, array &$view, array $input): void
     $equipment = featureEnabled($db, $unit, $domain, 'equipment');
     if (($recent['mode'] ?? '') === 'summary') {
       $query = $db->prepare("SELECT r.id,r.repaired_on,r.facility_id,r.facility_name,r.target_name,
-          r.equipment_name,CAST(r.amount_yen AS TEXT) AS amount_yen,r.record_status
-        FROM repairs r JOIN facilities f ON r.facility_id=f.id
-        WHERE f.domain=? AND f.department_id=? AND r.record_status='active' AND r.repaired_on BETWEEN ? AND ?"
-        . ($equipment ? '' : ' AND r.equipment_id IS NULL'));
+          r.equipment_name,CAST(r.amount_yen AS TEXT) AS amount_yen,r.record_status" . recentRepairScope($equipment));
       $query->execute([$domain, $unit, $recent['from'], $recent['to']]);
       $records = $query->fetchAll();
       continue;

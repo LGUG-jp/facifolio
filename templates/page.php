@@ -96,6 +96,7 @@ function renderPage(string $page, array $v): void
     'utility-batch' => $labelDomain . 'の光熱費の月次一括入力',
     'utility-summary' => $labelDomain . 'の光熱費の年度集計・前年同月比較',
     'utility-settings' => '光熱費の一括新規登録権限',
+    'dashboard' => $labelDomain . 'のダッシュボード',
     'budget' => $labelDomain . 'の簡易予算',
     'budget-config' => $labelDomain . 'の予算管理方式・年度費目',
     'budget-settings' => '予算の一括登録・取消権限',
@@ -231,6 +232,8 @@ function renderPage(string $page, array $v): void
   <?php if ($page === 'utility-batch'): ?><link rel="stylesheet" href="/assets/utility-batch.css"><?php endif ?>
   <?php if ($page === 'utility-batch'): ?><script src="/assets/utility-batch.js" defer></script><?php endif ?>
   <?php if ($page === 'utility'): ?><link rel="stylesheet" href="/assets/utility.css"><script src="/assets/utility.js" defer></script><?php endif ?>
+  <?php if ($page === 'dashboard'): ?><link rel="stylesheet" href="/assets/dashboard.css"><?php endif ?>
+  <?php if (in_array($page, ['dashboard', 'utility-summary', 'budget'], true)): ?><script src="/assets/dashboard.js" defer></script><?php endif ?>
   <?php if ($page === 'utility-summary'): ?><link rel="stylesheet" href="/assets/utility-summary.css"><?php endif ?>
   <?php if ($page === 'budget' || $page === 'budget-config'): ?><link rel="stylesheet" href="/assets/budget.css"><script src="/assets/budget.js" defer></script><?php endif ?>
   <?php if ($page === 'master-settings'): ?><link rel="stylesheet" href="/assets/master-settings.css"><?php endif ?>
@@ -311,6 +314,7 @@ function renderPage(string $page, array $v): void
   <main id="main" class="<?= match (true) {
     $onboarding => 'sheet onboarding',
     $ledger => 'ledger',
+    $page === 'dashboard' => 'sheet dashboard',
     $ledgerForm => 'sheet ledger-form',
     $page === 'login' => 'login',
     $page === 'staff-accounts' => 'sheet staff-accounts',
@@ -333,6 +337,9 @@ function renderPage(string $page, array $v): void
         </button>
         <?php if ($scoped): ?>
           <a href="<?= html($baseUrl) ?>"><?= html($menu['department']) ?> ／ <?= html($labelDomain) ?>台帳</a>
+          <?php if (isset($v['dashboardBack'])): ?>
+            <a href="<?= html($v['dashboardBack']) ?>">ダッシュボードに戻る</a>
+          <?php endif ?>
         <?php else: ?>
           <a href="/?page=domains"><?= $page === 'repairs' ? html($labelDomain) . '管理' : '管理設定' ?></a>
         <?php endif ?>
@@ -455,6 +462,8 @@ function renderPage(string $page, array $v): void
       </div>
     <?php elseif (in_array($page, ['staff-accounts', 'reset-password', 'change-password', 'fields', 'master-settings', 'sharing', 'repairs', 'repair-grants', 'history-import', 'park-csv', 'park-report', 'utility', 'utility-batch', 'utility-summary', 'attachments', 'attachment-settings'], true)): ?>
       <?php require __DIR__ . '/' . $page . '.php' ?>
+    <?php elseif ($page === 'dashboard'): ?>
+      <?php require __DIR__ . '/dashboard.php' ?>
     <?php elseif ($page === 'budget' || $page === 'budget-config'): ?>
       <?php require __DIR__ . '/budget.php' ?>
     <?php elseif ($page === 'work-log'): ?>
