@@ -82,8 +82,23 @@ function readWorkDraft(PDO $db, array $scope, array $input, array $catalog): arr
   $item = $query->fetch();
   if (!$item) throw new HttpError(404, '下書きが見つかりません。期限切れ、確定済みまたは破棄済みの可能性があります。');
   $values = (array)json_decode($item['payload'], false, 8, JSON_THROW_ON_ERROR);
+  // 所管と設備の閲覧範囲が保たれている場合だけ、撤去済み設備を選び直せる。
+  $retired = false;
+  if ($catalog['equipmentEnabled']) {
+    $check = $db->prepare("SELECT 1 FROM equipments WHERE id=? AND facility_id=? AND status='retired'");
+    foreach ($values['rows'] as $row) {
+      if ($row->equipment_id === '' || isset($catalog['equipment'][$row->equipment_id])
+          || !isset($catalog['parks'][$row->facility_id])) continue;
+      $check->execute([$row->equipment_id, $row->facility_id]);
+      if (!$check->fetchColumn()) continue;
+      $row->equipment_id = '';
+      unset($row->type_name_at_event);
+      $retired = true;
+    }
+  }
   unset($item['payload']);
   $draft = $item + workDraftData($values, $catalog, true);
+  if ($retired) $draft['warning'] = '撤去済みの設備を外しました。対象を確認してください。'.$draft['warning'];
   if (isset($input['draft_version']) && $input['draft_version'] !== (string)$item['version']) {
     throw new HttpError(409, '別の操作で下書きが更新されました。', reason: 'VERSION_CONFLICT',
       latest: ['draft' => $draft, 'key' => newKey()]);

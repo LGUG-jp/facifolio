@@ -180,6 +180,21 @@ try {
     check(count === (action === 'create' ? 4 : 1), '監査を重複なく記録 ' + action)
   }
   check(sql("SELECT count(*) FROM audit_events WHERE details LIKE '%架空の清掃%'") === '0', '監査に本文を含めない')
+  sql("INSERT INTO template_applications VALUES ('park',1,'2026-01-01','setup',1,'fixture')")
+  sql("INSERT INTO master_items(domain,template_key,category,name) VALUES ('park','park.etype.bench','equipment_type','ベンチ')")
+  sql("INSERT INTO equipments(facility_id,name,type_master_id,quantity,registration_kind,created_by,created_at) VALUES(1,'架空設備',2,1,'new',1,'2025-01-01')")
+  const equipment = { ...data, csrf: batch.csrf, key: key(),
+    rows: JSON.stringify([{ ...rows[0], equipment_id: '1' }, rows[1]]) }
+  const active = await post('draft', equipment)
+  const link = entry + '&draft_id=' + active.draft_id
+  sql("UPDATE equipments SET status='retired',version=version+1 WHERE id=1")
+  sql("INSERT INTO feature_limits VALUES ('park','equipment',1)")
+  await read(link, 404)
+  sql("DELETE FROM feature_limits WHERE feature='equipment'")
+  const cleared = restored(await read(link))
+  check(cleared.warning && cleared.rows[0].equipment_id === '' && cleared.rows[1].content === rows[1].content,
+    '同じ所管の撤去済み設備だけ選択を解除し別公園の内容も残す')
+  await post('discard', { ...drop, key: key(), draft_id: active.draft_id })
   console.log(`work-drafts: ${checks} 件検証`)
 } finally {
   await app.dispose()

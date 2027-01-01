@@ -563,6 +563,9 @@
   }
 
   function compareDraft(latest, body, list) {
+    // 新規保存の応答を失ってから競合した場合も、新規操作に戻さない。
+    form.inert = true
+    history.replaceState(null, '', draftUrl(latest.id))
     const table = document.createElement('table')
     table.className = 'work-comparison'
     function line(label, before, after) {
@@ -592,6 +595,7 @@
       if (!await confirmAction('下書きの再編集', '最新版を確認しましたか？ 次に更新すると、入力中の内容で下書きを置き換えます。', '再編集する')) return
       // 新規保存の応答が失われた後で別のタブが更新した場合は、ID もここで初めて確定する。
       selectDraft(latest.id, latest.version)
+      form.inert = false
       dirty = true
       clearNotice()
       byId('work_on').focus()
@@ -757,7 +761,7 @@
   }
 
   function preview(mode, action) {
-    if (busy || pending) return
+    if (busy || pending || form.inert) return
     if ([...rows.rows].some(row => row.hidden)) {
       clearNotice()
       return problem('全行を再表示しました。全件の内容を確認してから進んでください。')
@@ -808,6 +812,47 @@
     if (busy || !pending) return
     pending.again = false
     request(true)
+  }
+  // 別タブでのログアウト・利用者交代後に、前の利用者の入力を表示しない。
+  if (!log) {
+    const lock = document.createElement('section')
+    lock.id = 'work-lock'
+    lock.hidden = true
+    const message = document.createElement('p')
+    const retry = document.createElement('button')
+    retry.textContent = '本人と権限を再確認'
+    const login = document.createElement('a')
+    login.href = '/?page=login'
+    login.target = '_blank'
+    login.rel = 'noopener'
+    login.textContent = '別タブでログイン'
+    lock.append(message, retry, login)
+    document.body.prepend(lock)
+    let generation = 0
+    async function checkOwner() {
+      const current = ++generation
+      lock.hidden = false
+      retry.disabled = true
+      message.textContent = '本人と権限を確認しています。'
+      if (document.hidden) return
+      try {
+        const response = await fetchSameOrigin(location.href, { cache: 'no-store' })
+        if (!response.ok) throw Error()
+        const fresh = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('work-log')
+        if (!fresh || fresh.dataset.actor !== form.dataset.actor) throw Error()
+        if (current !== generation || document.hidden) return
+        form.elements.csrf.value = fresh.elements.csrf.value
+        if (pending) pending.body.set('csrf', fresh.elements.csrf.value)
+        lock.hidden = true
+      } catch {
+        if (current !== generation) return
+        message.textContent = '入力を非表示にしています。通信状態とログイン中の利用者、閲覧権限を確認してください。'
+        retry.disabled = false
+      }
+    }
+    retry.onclick = checkOwner
+    document.addEventListener('visibilitychange', checkOwner)
+    if (document.hidden) checkOwner()
   }
   // 共用端末の履歴から復帰したときは前の利用者の入力を表示せず、改めて本人を確認する。
   window.addEventListener('pagehide', event => {
