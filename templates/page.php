@@ -82,7 +82,7 @@ function renderPage(string $page, array $v): void
     'utility-batch' => $labelDomain . 'の光熱費の月次一括入力',
     'utility-summary' => $labelDomain . 'の光熱費の年度集計・前年同月比較',
     'utility-settings' => '光熱費の一括新規登録権限',
-    'attachments' => '公園の写真・図面',
+    'attachments' => $labelDomain . 'の写真・図面',
     'attachment-settings' => '写真・図面の容量と削除・復元権限',
     'inspections' => '点検を登録',
     'inspection-coverage' => '所管の点検率と未点検一覧',

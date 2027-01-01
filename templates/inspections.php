@@ -99,6 +99,18 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       </table>
     </div>
   <?php endif ?>
+  <?php if ($records['cancelled']): ?>
+    <details>
+      <summary>取消済み点検の写真・図面（<?= count($records['cancelled']) ?>件・閲覧のみ）</summary>
+      <ul>
+        <?php foreach ($records['cancelled'] as $item): ?>
+          <li><a href="/?page=attachments<?= html(ledgerSuffix($scope + ['target_type' => 'inspection', 'target_id' => $item['id']])) ?>">
+            <?= html($item['inspected_on']) ?> ／ <?= html($targets[$item['equipment_id'] ?? 0]['label']) ?> ／ 点検ID <?= html($item['id']) ?>
+          </a></li>
+        <?php endforeach ?>
+      </ul>
+    </details>
+  <?php endif ?>
   <h2>点検履歴（<?= count($records['history']) ?>件）</h2>
   <?php if (!$records['history']): ?><p class="empty">条件に合う点検履歴はありません。</p><?php else: ?>
     <div class="inspection-table" tabindex="0" role="region" aria-label="点検履歴">
@@ -107,7 +119,11 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
         <tbody>
           <?php foreach ($records['history'] as $item): ?>
             <tr>
-              <td><?= html($item['inspected_on']) ?></td><th scope="row"><?= html($targets[$item['equipment_id'] ?? 0]['label']) ?></th>
+              <td><?= html($item['inspected_on']) ?>
+                <?php if ($v['canViewAttachments']): ?>
+                  <br><a href="/?page=attachments<?= html(ledgerSuffix($scope + ['domain' => 'park', 'target_type' => 'inspection', 'target_id' => $item['id']])) ?>">点検ID <?= html($item['id']) ?>の写真・図面</a>
+                <?php endif ?>
+              </td><th scope="row"><?= html($targets[$item['equipment_id'] ?? 0]['label']) ?></th>
               <td><?= html($item['department_name_at_event'] ?? '不明') ?> ／ <?= html($item['type_name_at_event'] ?? '—') ?>
                 （<?= ['confirmed' => '確認済み', 'unknown' => '当時情報不明', 'estimated' => '推定', 'historical' => '履歴あり'][$item['snapshot_source']] ?>）
                 <?php if ($item['snapshot_source'] === 'confirmed'): ?>

@@ -35,7 +35,7 @@ const template = readFileSync('templates/repairs.php', 'utf8')
 for (const [, id] of template.matchAll(/ id="([^"]+)"/g)) nodes.set(id, Object.assign(element(), { id }))
 const facilities = [1, 2].map(id => ({
   id, name: '中央公園', department_name: '架空課', role: 'staff', status: 'active',
-  department_id: id, confirm_years: id === 2 ? [2026] : [],
+  department_id: id, attachments: id === 2, confirm_years: id === 2 ? [2026] : [],
   equipment_enabled: true, equipment: [{ id, name: '設備' + id, status: 'active' }],
 }))
 const vendors = { 1: [{ id: 1, name: '業者1' }], 2: [{ id: 2, name: '業者2' }] }
@@ -140,7 +140,12 @@ byId('history').dataset.repairs = JSON.stringify({ facilities, vendors, records:
 context.location.search = '?page=repairs&facility_id=2'
 context.initRepairs()
 const row = byId('records').children[0].children[0]
-const [correct, cancel] = row.children.at(-1).children
+const [correct, cancel, , before, after] = row.children.at(-1).children
+for (const [cell, stage] of [[before, 'before'], [after, 'after']]) {
+  const link = new URL(cell.children[0].href, 'http://localhost').searchParams
+  check(link.get('id') === '2' && link.get('department_id') === '2' && link.get('target_id') === '71'
+    && link.get('target_type') === 'repair_' + stage, '修繕前後を同じ明細の別の添付先へ案内 ' + stage)
+}
 byId('records').querySelector = () => null
 correct.onclick()
 await byId('close').onclick()

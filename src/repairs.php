@@ -71,6 +71,7 @@ function repairPage(PDO $db, array &$view, array $input): void
       $records = $query->fetchAll();
       continue;
     }
+    $attachments = featureEnabled($db, $unit, $domain, 'attachment');
     $grants = $staff ? repairGrants($db, $user, $unit) : [];
     $vendors[$unit] = $staff ? repairVendors($db, $unit) : [];
     $query = $db->prepare('SELECT id,name,management_no,address,reading,alias,status,department_id
@@ -78,7 +79,7 @@ function repairPage(PDO $db, array &$view, array $input): void
     $query->execute([$domain, $unit]);
     foreach ($query as $facility) {
       $facilities[$facility['id']] = $facility + ['role' => $role['role'], 'department_name' => $role['name'],
-        'equipment_enabled' => $equipment, 'equipment' => [],
+        'equipment_enabled' => $equipment, 'equipment' => [], 'attachments' => $attachments,
         'confirm_years' => array_keys(array_filter($grants[$facility['id']] ?? [], fn($g) => isset($g['confirm'])))];
     }
     if ($equipment && $staff) {

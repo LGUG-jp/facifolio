@@ -58,7 +58,12 @@ try {
   $db->exec('PRAGMA foreign_keys=ON');
   attachmentMigrationCheck($db->query('PRAGMA integrity_check')->fetchColumn() === 'ok');
   attachmentMigrationCheck($db->query('SELECT max(version) FROM schema_migrations')->fetchColumn() === '0017_utility_contracts.sql');
-  migrate($db);
+  foreach (glob(dirname(__DIR__) . '/migrations/*.sql') as $file) {
+    if (basename($file) < '0018') continue;
+    if (basename($file) >= '0022') break;
+    $db->exec(file_get_contents($file));
+    $db->prepare('INSERT INTO schema_migrations VALUES (?,?)')->execute([basename($file), nowJst()]);
+  }
   attachmentMigrationCheck($db->query($scopes)->fetchAll(PDO::FETCH_NUM) === $limits);
   $db->exec("INSERT INTO feature_limits VALUES ('park','attachment',NULL),('park','attachment',1)");
   attachmentMigrationReject($db, "INSERT INTO feature_limits VALUES ('park','attachment',NULL)", 'UNIQUE');
@@ -107,12 +112,58 @@ try {
     attachmentMigrationCheck(!$db->query('SELECT 1 FROM attachment_delete_grants')->fetchColumn());
   }
 
+  $limits = $db->query($scopes)->fetchAll(PDO::FETCH_NUM);
+  $db->exec("$grant; CREATE TRIGGER stop_targets BEFORE INSERT ON schema_migrations WHEN NEW.version='0022_attachment_targets.sql'
+    BEGIN SELECT RAISE(ABORT,'stop targets'); END");
+  try {
+    migrate($db);
+    throw new RuntimeException('添付先の移行失敗が検出されませんでした。');
+  } catch (PDOException $e) {
+    attachmentMigrationCheck(str_contains($e->getMessage(), 'stop targets'));
+  }
+  attachmentMigrationCheck(!$db->query("SELECT 1 FROM pragma_table_info('attachments') WHERE name='target_type'")->fetchColumn());
+  attachmentMigrationCheck($db->query('SELECT * FROM attachment_delete_grants')->fetch(PDO::FETCH_NUM) === [1,1,1,'2026-04-01']);
+  $db->exec('DROP TRIGGER stop_targets');
   migrate($db);
+  migrate($db);
+  attachmentMigrationCheck($db->query($scopes)->fetchAll(PDO::FETCH_NUM) === $limits);
+  attachmentMigrationCheck($db->query('SELECT domain FROM attachment_delete_grants')->fetchAll(PDO::FETCH_COLUMN) === ['park']);
+  attachmentMigrationCheck($db->query('SELECT target_type,target_id FROM attachments')->fetch(PDO::FETCH_NUM) === ['ledger',null]);
   attachmentMigrationCheck($db->query('SELECT revision,storage_key FROM attachment_versions ORDER BY revision')
     ->fetchAll(PDO::FETCH_KEY_PAIR) === [1 => $key, 2 => $next]);
   attachmentMigrationCheck($db->query('SELECT version,current_revision,delete_reason FROM attachments WHERE id=1')
     ->fetch(PDO::FETCH_NUM) === [3,2,'誤登録']);
   attachmentMigrationCheck($db->query('SELECT photo_bytes FROM attachment_limits')->fetchColumn() === 50);
+  $db->exec("INSERT INTO feature_limits VALUES ('facility','attachment',1);
+    INSERT INTO user_department_roles VALUES (1,1,'facility','staff');
+    INSERT INTO attachment_delete_grants VALUES (1,1,'facility',1,'2026-04-01');
+    DELETE FROM user_department_roles WHERE domain='park'");
+  attachmentMigrationCheck($db->query('SELECT domain FROM attachment_delete_grants')->fetchAll(PDO::FETCH_COLUMN) === ['facility']);
+  $db->exec("UPDATE user_department_roles SET role='viewer' WHERE domain='facility'");
+  attachmentMigrationCheck(!$db->query('SELECT 1 FROM attachment_delete_grants')->fetchColumn());
+  $db->exec("INSERT INTO repairs(facility_id,repaired_on,target_name,reason,content,amount_yen,facility_name,
+    type_unset_at_event,snapshot_source,record_status,created_by,created_at,version)
+    VALUES (2,'2026-04-01','入口','故障','交換',100,'中央',1,'unknown','active',1,'2026-04-01',1)");
+  $add = "INSERT INTO attachments(facility_id,attachment_kind,created_by,created_at,target_type,target_id) VALUES";
+  attachmentMigrationReject($db, "$add (1,'photo',1,'2026-04-02','ledger',1)", 'CHECK');
+  foreach (['equipment','inspection','work_log','repair_before','repair_after'] as $type) {
+    attachmentMigrationReject($db, "$add (1,'photo',1,'2026-04-02','$type',1)", 'attachment target');
+    attachmentMigrationReject($db, "$add (2,'photo',1,'2026-04-02','$type',NULL)", 'attachment target');
+  }
+  $repair = "$add (2,'photo',1,'2026-04-02','repair_before',1)";
+  $db->exec("BEGIN IMMEDIATE; $repair;
+    $insert (2,1,lower(hex(randomblob(16))),'修繕前.png','image/png',100,'$hash','$hash',1,'2026-04-02');
+    COMMIT");
+  attachmentMigrationReject($db, "UPDATE attachments SET target_type='repair_after' WHERE id=2", 'attachment identity');
+  attachmentMigrationReject($db, 'UPDATE attachments SET target_id=2 WHERE id=2', 'attachment identity');
+  attachmentMigrationReject($db, 'UPDATE repairs SET facility_id=1', 'attached repair');
+  attachmentMigrationReject($db, 'DELETE FROM repairs', 'attached repair');
+  $db->exec("UPDATE repairs SET record_status='void',voided_at='2026-04-03',void_reason='重複'");
+  attachmentMigrationReject($db, $repair, 'attachment target');
+  attachmentMigrationReject($db, 'UPDATE attachment_versions SET attachment_id=2,revision=2 WHERE attachment_id=1 AND revision=1', 'immutable attachment version');
+  attachmentMigrationReject($db, 'DELETE FROM attachment_versions WHERE attachment_id=1 AND revision=1', 'immutable attachment version');
+  attachmentMigrationReject($db, 'UPDATE attachments SET version=2 WHERE id=2', 'attachment readonly');
+  attachmentMigrationReject($db, "$insert (2,2,lower(hex(randomblob(16))),'新.png','image/png',100,'$hash','$hash',1,'2026-04-03')", 'attachment readonly');
   attachmentMigrationCheck(!$db->query('PRAGMA foreign_key_check')->fetch());
 } finally {
   $db = null;

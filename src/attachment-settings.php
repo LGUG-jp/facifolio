@@ -9,16 +9,16 @@ function attachmentLimits(PDO $db): array
 function attachmentSettings(PDO $db, array $actor): array
 {
   if (!canManageDomains($actor)) throw new HttpError(403, '自治体の設定権限が必要です。');
-  $query = $db->prepare("SELECT r.user_id,r.department_id,u.login,d.name,g.user_id IS NOT NULL AS allowed
+  $query = $db->prepare("SELECT r.user_id,r.department_id,r.domain,u.login,d.name,g.user_id IS NOT NULL AS allowed
     FROM user_department_roles r JOIN users u ON r.user_id=u.id JOIN departments d ON r.department_id=d.id
     JOIN memberships m ON m.user_id=u.id AND m.department_id=d.id
-    LEFT JOIN attachment_delete_grants g ON g.user_id=u.id AND g.department_id=d.id
-    WHERE r.domain='park' AND r.role='staff' AND m.active AND u.active AND u.id<>? ORDER BY d.id,u.login");
+    LEFT JOIN attachment_delete_grants g ON g.user_id=u.id AND g.department_id=d.id AND g.domain=r.domain
+    WHERE r.role='staff' AND m.active AND u.active AND u.id<>? ORDER BY d.id,u.login,r.domain");
   $query->execute([$actor['id']]);
   $targets = [];
   foreach ($query as $row) {
-    if ($row['allowed'] || featureEnabled($db, $row['department_id'], 'park', 'attachment')) {
-      $targets[$row['user_id'] . '-' . $row['department_id']] = $row;
+    if ($row['allowed'] || featureEnabled($db, $row['department_id'], $row['domain'], 'attachment')) {
+      $targets[$row['user_id'] . '-' . $row['department_id'] . '-' . $row['domain']] = $row;
     }
   }
   $limits = attachmentLimits($db);
@@ -63,10 +63,11 @@ function changeAttachmentSettings(PDO $db, array $input): void
       if (($input['allow'] ?? '') !== (string) $after) throw new HttpError(422, '許可状態を確認してください。');
       $reason = textField($input, 'reason', '変更理由');
       $end = textField($input, 'end_condition', '終了条件', 100, (bool) $after);
-      $change = $db->prepare($after ? 'INSERT INTO attachment_delete_grants(user_id,department_id,granted_by,granted_at) VALUES(?,?,?,?)'
-        : 'DELETE FROM attachment_delete_grants WHERE user_id=? AND department_id=?');
-      $change->execute($after ? [$target, $unit, $actor['id'], nowJst()] : [$target, $unit]);
-      $details = ['department_id' => $unit, 'domain' => 'park'] + compact('before', 'after', 'reason', 'end');
+      $domain = $row['domain'];
+      $change = $db->prepare($after ? 'INSERT INTO attachment_delete_grants(user_id,department_id,domain,granted_by,granted_at) VALUES(?,?,?,?,?)'
+        : 'DELETE FROM attachment_delete_grants WHERE user_id=? AND department_id=? AND domain=?');
+      $change->execute($after ? [$target, $unit, $domain, $actor['id'], nowJst()] : [$target, $unit, $domain]);
+      $details = ['department_id' => $unit] + compact('domain', 'before', 'after', 'reason', 'end');
     } else {
       throw new HttpError(400, '操作を確認してください。');
     }
@@ -78,12 +79,11 @@ function changeAttachmentSettings(PDO $db, array $input): void
 
 function auditAttachmentRevocations(PDO $db, int $actor, int $target, string $cause, ?int $unit = null, ?string $domain = null): void
 {
-  if ($domain !== null && $domain !== 'park') return;
-  $query = $db->prepare('SELECT department_id FROM attachment_delete_grants WHERE user_id=?');
+  $query = $db->prepare('SELECT department_id,domain FROM attachment_delete_grants WHERE user_id=?');
   $query->execute([$target]);
   foreach ($query as $row) {
-    if ($unit === null || $unit === $row['department_id']) {
-      audit($db, $actor, 'attachment.grant', $target, $row + ['domain' => 'park', 'before' => 1, 'after' => 0, 'cause' => $cause]);
+    if (($unit === null || $unit === $row['department_id']) && ($domain === null || $domain === $row['domain'])) {
+      audit($db, $actor, 'attachment.grant', $target, $row + ['before' => 1, 'after' => 0, 'cause' => $cause]);
     }
   }
 }

@@ -491,15 +491,16 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         <div id="panel-attachments">
           <div class="actions">
             <h2>写真・図面（<?= count($v['attachmentRows']) ?>件）</h2>
-            <?php $manage = $v['canCreate'] && $selected['status'] !== 'retired'; ?>
-            <a class="button secondary" href="<?= html('/?page=attachments' . $inspectionScope) ?>"><?= $manage ? '添付を登録・管理' : '添付の詳細一覧' ?></a>
+            <?php $manage = $v['canCreate'] && $selected['status'] !== 'retired';
+              $attachmentUrl = '/?page=attachments' . ($domain === 'facility' ? '&domain=facility' : ''); ?>
+            <a class="button secondary" href="<?= html($attachmentUrl . $inspectionScope) ?>"><?= $manage ? '添付を登録・管理' : '添付の詳細一覧' ?></a>
           </div>
           <?php if (!$v['attachmentRows']): ?>
-            <p class="empty">この公園には写真・図面が登録されていません。</p>
+            <p class="empty">この<?= html($labelDomain) ?>には写真・図面が登録されていません。</p>
           <?php else: ?>
             <ul class="attachment-gallery">
             <?php foreach ($v['attachmentRows'] as $file):
-              $base = '/?page=attachments&department_id=' . $v['departmentId'] . '&id=' . $selected['id']
+              $base = $attachmentUrl . '&department_id=' . $v['departmentId'] . '&id=' . $selected['id']
                 . '&attachment_id=' . $file['id'] . '&revision=' . $file['current_revision'];
               $title = ATTACHMENT_KINDS[$file['attachment_kind']] . ' ID ' . $file['id'] . '（第' . $file['current_revision'] . '版）';
               ?>
@@ -515,7 +516,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
                 <strong><?= html($title) ?></strong>
                 <span><?= html($file['original_filename']) ?></span>
                 <a data-original href="<?= html($base . '&file=original') ?>" aria-label="<?= html($title . 'の原本をダウンロード') ?>">原本をダウンロード</a>
-                <a data-register href="<?= html('/?page=attachments' . $inspectionScope . '#attachment-' . $file['id']) ?>"><?= $manage ? '管理' : '詳細' ?>（添付 ID <?= html($file['id']) ?>）</a>
+                <a data-register href="<?= html($attachmentUrl . $inspectionScope . '#attachment-' . $file['id']) ?>"><?= $manage ? '管理' : '詳細' ?>（添付 ID <?= html($file['id']) ?>）</a>
               </li>
             <?php endforeach ?>
             </ul>

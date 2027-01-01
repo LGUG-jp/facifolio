@@ -69,6 +69,9 @@ $today = substr(nowJst(), 0, 10);
       <?php endforeach ?>
       <?php $entity = 'equipment'; require __DIR__ . '/fields-detail.php' ?>
     </dl>
+    <?php if ($v['canViewAttachments'] && !isset($row['target_equipment'])): ?>
+      <a class="button secondary" href="<?= html('/?page=attachments' . $equipmentScope . '&domain=park&target_type=equipment&target_id=' . $row['id']) ?>">設備ID <?= html($row['id']) ?>の写真・図面</a>
+    <?php endif ?>
     <?php if ($v['inspectionRole']): ?>
       <a class="button secondary" href="<?= html('/?page=inspection-history' . $inspectionScope . '&target=' . $row['id']) ?>">この設備の点検履歴</a>
     <?php endif ?>
