@@ -98,7 +98,7 @@ function initRepairs() {
   function showRecent() {
     const { rows, total } = repairSummary(records)
     const latest = rows.slice(0, 5)
-    byId('total').textContent = '期間全体　' + rows.length + '件　合計 ' + yen(total) + '円'
+    byId('total').textContent = '期間全体　' + rows.length.toLocaleString('ja-JP') + '件　合計 ' + yen(total) + '円'
     byId('recent-count').textContent = latest.length ? '最新' + latest.length + '件' : '該当する修繕はありません。'
     params.set('recent', 'detail')
     params.delete('selected_repair')
@@ -227,14 +227,14 @@ function initRepairs() {
     const item = facility(applied.facility_id)
     byId('range').textContent = (item ? `${item.department_name} ／ ${item.name}（台帳ID ${item.id}）`
       : recent?.name || '閲覧できる全所管') + '　' + repairPeriod(applied)
-    byId('amount').textContent = '有効な修繕 ' + rows.length + '件　合計 ' + yen(total) + '円' +
+    byId('amount').textContent = '有効な修繕 ' + rows.length.toLocaleString('ja-JP') + '件　合計 ' + yen(total) + '円' +
       (rows.length ? '' : '　該当する明細はありません。')
     const body = document.createDocumentFragment()
     for (const record of rows) resultRow(body, record)
     byId('records').replaceChildren(body)
     byId('results').hidden = !rows.length
     byId('cancelled').hidden = !cancelled.length
-    byId('cancelled').querySelector('summary').textContent = `取消済み（集計対象外）${cancelled.length}件`
+    byId('cancelled').querySelector('summary').textContent = `取消済み（集計対象外）${cancelled.length.toLocaleString('ja-JP')}件`
     const list = byId('cancelled').querySelector('ul')
     list.replaceChildren()
     for (const record of cancelled) {

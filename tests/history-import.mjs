@@ -42,7 +42,8 @@ try {
   }
   const preview = async () => {
     const result = await post('preview')
-    check(result.status === 200 && result.body.includes('&lt;補修&gt;') && result.body.includes('架空施設'), '施設修繕の確認')
+    check(result.status === 200 && result.body.includes('&lt;補修&gt;') && result.body.includes('架空施設')
+      && result.body.includes('費用：1,000'), '施設修繕の確認と費用の桁区切り')
     return { key: hidden(result.body, 'key') }
   }
   for (const action of ['edit', 'cancel']) {

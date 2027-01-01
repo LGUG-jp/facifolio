@@ -300,6 +300,7 @@
     function describe(row) {
       return cells(row).filter(cell => !cell.disabled).map(cell => {
         const value = cell.selectedOptions ? cell.selectedOptions[0]?.textContent : cell.value.trim()
+        if (cell.dataset.field === 'amount' && /^[+-]?\d{1,15}$/.test(value)) return `${label(cell)}：${money(value)}`
         return `${label(cell)}：${value || '未入力'}`
       }).join(' ／ ')
     }

@@ -54,7 +54,7 @@ $detailLink = static fn(array $override) => '/?' . http_build_query($base + work
   if (!$report[$key]) continue;
   ?>
   <div class="heading">
-    <h2 id="work-<?= $key ?>" tabindex="-1"><?= $heading ?>（<?= count($report[$key]) ?>件） ／ <?= $key === 'rows' ? '集計対象' : '集計・CSV対象外' ?></h2>
+    <h2 id="work-<?= $key ?>" tabindex="-1"><?= $heading ?>（<?= html(groupDigits(count($report[$key]))) ?>件） ／ <?= $key === 'rows' ? '集計対象' : '集計・CSV対象外' ?></h2>
     <a href="#work-totals">集計結果へ戻る</a>
   </div>
   <div class="inspection-table work-records" role="region" tabindex="0" aria-label="<?= $heading ?>">
@@ -78,18 +78,18 @@ $detailLink = static fn(array $override) => '/?' . http_build_query($base + work
               <?php if ($row['confirmation_reference']): ?>参照番号 <?= html($row['confirmation_reference']) ?><?php endif ?></td>
             <td><?= html($row['work_type_name']) ?>（ID <?= $row['work_type_id'] ?>）<br><?= WORK_STATUSES[$row['status']] ?></td>
             <td><?= nl2br(html($row['content'])) ?></td><td><?= html(workWorkerNames($row['workers'])) ?></td>
-            <td><?= html($row['duration_minutes'] ?? '未入力') ?></td>
-            <td><?= $key === 'rows' ? html($row['minutes'] ?? '未入力') : '対象外' ?></td>
+            <td><?= html(groupDigits($row['duration_minutes'] ?? '未入力')) ?></td>
+            <td><?= $key === 'rows' ? html(groupDigits($row['minutes'] ?? '未入力')) : '対象外' ?></td>
             <td>
               <?php if ($row['reason'] !== ''): ?>理由　<?= html($row['reason']) ?><?php endif ?>
               <?php if (isset($report['versions'][$row['id']])): ?>
                 <details>
-                  <summary>旧版（<?= count($report['versions'][$row['id']]) ?>件・対象外）</summary>
+                  <summary>旧版（<?= html(groupDigits(count($report['versions'][$row['id']]))) ?>件・対象外）</summary>
                   <?php foreach ($report['versions'][$row['id']] as $old): ?>
                     <p><strong>旧版 <?= html($old['version']) ?></strong> ／ <?= html($old['work_on']) ?> ／ <?= html($old['facility_name']) ?>
                       ／ <?= html($old['equipment_name'] ?? '公園全体') ?> ／ <?= html($old['work_type_name']) ?>
                       ／ <?= WORK_STATUSES[$old['status']] ?> ／ <?= html($old['content']) ?>
-                      ／ <?= html(workWorkerNames($old['workers'])) ?> ／ <?= html($old['duration_minutes'] ?? '未入力') ?>（分／人）
+                      ／ <?= html(workWorkerNames($old['workers'])) ?> ／ <?= html(groupDigits($old['duration_minutes'] ?? '未入力')) ?>（分／人）
                       <?= html($old['reason']) ?></p>
                   <?php endforeach ?>
                 </details>

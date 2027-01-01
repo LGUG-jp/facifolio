@@ -58,7 +58,7 @@ function personCandidates(PDO $db, string $role, int $department): array
 // 選択中の公園とその設備だけをまとめて読む。移設先や移設元へ権限を引き継がない。
 function fieldHistory(PDO $db, int $department, int $park): array
 {
-  $query = $db->prepare("SELECT h.* FROM (
+  $query = $db->prepare("SELECT h.*, d.data_type FROM (
       SELECT recorded_at, facility_id, equipment_id, field_id, label, unit, value_state, value_raw, option_label,
         NULL AS type_name, NULL AS area_name, NULL AS management_name, NULL AS type_id, NULL AS area_id, NULL AS management_id, id
       FROM field_value_history WHERE facility_id = ? OR equipment_id IN (SELECT id FROM equipments WHERE facility_id = ?)
@@ -67,6 +67,7 @@ function fieldHistory(PDO $db, int $department, int $park): array
         type_name, area_name, management_name, type_id, area_id, management_id, id
       FROM classification_history WHERE facility_id = ? OR equipment_id IN (SELECT id FROM equipments WHERE facility_id = ?)
     ) h LEFT JOIN equipments e ON e.id = h.equipment_id
+    LEFT JOIN custom_field_definitions d ON d.id = h.field_id
     JOIN facilities f ON f.id = coalesce(h.facility_id, e.facility_id)
     WHERE f.id = ? AND f.department_id = ? AND f.domain = 'park'
     ORDER BY h.recorded_at DESC, h.id DESC");

@@ -31,7 +31,7 @@ $invalid = static function (string $id) use ($error): void {
       <input id="q" type="search" name="q" maxlength="100" value="<?= html($q) ?>"></div>
     <div class="actions"><button>検索</button><a href="/?page=staff-accounts">条件を解除</a><a href="#create">職員の新規発行へ</a></div>
   </form>
-  <h2>職員一覧（<?= count($v['staffList']) ?>件）</h2>
+  <h2>職員一覧（<?= html(groupDigits(count($v['staffList']))) ?>件）</h2>
   <?php if (!$v['staffList']): ?><p>該当する職員はいません。</p><?php else: ?>
     <ul>
     <?php foreach ($v['staffList'] as $row): ?>

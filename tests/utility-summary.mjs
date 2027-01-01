@@ -136,8 +136,14 @@ try {
   values(all, '2025-09', null, null)
   values(all, '2026-03', '10', '1')
   values(all, '2025', '9223372036854775905', '5.75000000000000000001')
+  const dashboard = await viewer('dashboard&domain=park&department_id=1&year=2025')
+  check(dashboard.status === 200 && dashboard.body.includes('電気・検針日未確認 <strong>6件</strong>')
+    && dashboard.body.includes('9月（1件）'), '検針日未確認の合計と月別を同じ単位で表示')
+  const caption = '4月：当年度 9,223,372,036,854,775,815 ／ 前年度 25 円'
+  check(dashboard.body.includes(`aria-label="${caption}"`) && dashboard.body.includes(`title="${caption}"`),
+    'グラフの読み上げとホバーの料金が大きくても丸めず区切る')
   const period = all.split('class="summary-period"')[1].split('</section>')[0]
-  check(period.match(/前年同期比 —/g)?.length === 2 && period.includes('年度計を参照'),
+  check(period.includes('料金 — ／ 使用量 —') && !period.includes('<table'),
     '過年度の期間計は年度計と共用し、部分欠測の増減率を示さない')
   for (const [month, follow, reason, id] of [['5','missing','明細未入力','4'], ['6','amount','料金未入力','2'], ['9','unread','検針日未確認','2']]) {
     const filtered = await summary({ month, follow })
@@ -170,8 +176,8 @@ try {
     && !/第二公園|管理組合<東>|別課契約|会館契約|水道専用|2025-03-31/.test(details.body), '両年度の当時情報・契約と検針日を選択月と種別で限定')
   check(details.body.includes('2025年4月・2024年4月の明細') && details.body.split('class="summary-heading"')[1]?.split('</div>')[0].includes('href="#month-4"')
     && details.body.includes('id="month-4" aria-current="true"'), '両年度の4月を明記し、選択中の比較行に戻れる')
-  const lines = details.body.replaceAll(',', '').split('id="details"').at(-1)
-  check(['9223372036854775807', '0.99999999999999999999', '0.00000000000000000002', '1.25'].every(value => lines.includes(value)),
+  const lines = details.body.split('id="details"').at(-1)
+  check(['9,223,372,036,854,775,807', '0.99999999999999999999', '0.00000000000000000002', '1.25'].every(value => lines.includes(value)),
     '月計の根拠となる各契約の明細を丸めない')
   const target = link(details.body, { page: 'parks', department_id: '1', id: '1', q: '公園1', status: 'active', layout: '10-42' }, '#detail')
   check((await viewer(target)).status === 200, '明細から台帳の検索・選択・表示位置へ復帰')

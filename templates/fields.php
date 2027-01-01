@@ -50,9 +50,12 @@ if ($equipment) $hidden['equipment_id'] = $row['id'];
           if ($sent === null && !$old && !isset($input["state_$id"])) continue;
           $states = ['none' => 'なし', 'unknown' => '不明', 'clear' => '消去'];
           $saved = $old['value_raw'] ?? $d['options'][$old['option_id'] ?? '']['label'] ?? $states[$old['value_state'] ?? ''] ?? '未入力';
+          if (isset($old['value_raw']) && in_array($d['data_type'], ['number', 'integer'], true)) $saved = groupDigits($saved);
           $submitted = $sent ?? '送信なし';
           if ($sent === '') {
             $submitted = $states[$input["state_$id"] ?? ''] ?? '未入力';
+          } elseif ($sent !== null && in_array($input["datatype_$id"] ?? '', ['number', 'integer'], true)) {
+            $submitted = groupDigits($sent);
           } elseif ($sent !== null && ($input["datatype_$id"] ?? '') === 'select' && $d['data_type'] === 'select') {
             $submitted = ($d['options'][$sent]['label'] ?? '利用できません') . '（ID ' . $sent . '）';
           }
@@ -84,7 +87,9 @@ if ($equipment) $hidden['equipment_id'] = $row['id'];
         $old = $fieldForm['values'][$id] ?? [];
         ?>
         <p><?= html($d['label']) ?>（項目ID <?= html($id) ?>）　
-          <?= html($old['value_raw'] ?? $d['options'][$old['option_id'] ?? '']['label'] ?? ['unknown' => '不明', 'none' => 'なし'][$old['value_state'] ?? ''] ?? '未入力') ?>
+          <?= html(isset($old['value_raw']) && in_array($d['data_type'], ['number', 'integer'], true)
+            ? groupDigits($old['value_raw'])
+            : ($old['value_raw'] ?? $d['options'][$old['option_id'] ?? '']['label'] ?? ['unknown' => '不明', 'none' => 'なし'][$old['value_state'] ?? ''] ?? '未入力')) ?>
         </p>
       <?php endforeach ?>
     </div>

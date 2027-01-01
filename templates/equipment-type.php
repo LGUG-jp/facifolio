@@ -63,9 +63,9 @@ $stateName = static fn(int $status): string => $status ? '有効' : '無効';
         <dt>変更後</dt><dd><?= html($after['name'] . ' ／ ' . $stateName($after['active']) . ' ／ 表示順 ' . $after['sort_order']) ?></dd>
         <?php if ($type !== null): ?>
           <dt>登録済み設備</dt>
-          <dd><?= $usage === null ? '業務の閲覧権限がないため非表示' : html('閲覧できる所管で ' . $usage['total'] . ' 件（うち撤去済み ' . $usage['retired'] . ' 件）') ?></dd>
+          <dd><?= $usage === null ? '業務の閲覧権限がないため非表示' : html('閲覧できる所管で ' . groupDigits($usage['total']) . ' 件（うち撤去済み ' . groupDigits($usage['retired']) . ' 件）') ?></dd>
           <?php foreach ($v['typeState']['impact'] as $caption => $count): ?>
-            <dt><?= html($caption) ?></dt><dd><?= html($count) ?> 件</dd>
+            <dt><?= html($caption) ?></dt><dd><?= html(groupDigits($count)) ?> 件</dd>
           <?php endforeach ?>
         <?php endif ?>
       </dl>

@@ -53,9 +53,11 @@ $link = static fn(array $filter) => '/?' . http_build_query($conditions + $filte
             <tr><th scope="row"><?= $label ?></th>
               <?php if (!$total): ?><td colspan="3">対象なし</td>
               <?php else: ?>
-                <td><a href="<?= html($link(['group' => $key, 'show' => 'all'])) ?>" aria-label="<?= $label ?>の点検済み <?= $done ?> / <?= $total ?>件、全対象を表示"<?= $group === $key && $show === 'all' ? ' aria-current="true"' : '' ?>><?= $done ?> / <?= $total ?>件</a></td>
+                <?php $coverage = html(groupDigits($done)) . ' / ' . html(groupDigits($total));
+                $missing = html(groupDigits($total - $done)); ?>
+                <td><a href="<?= html($link(['group' => $key, 'show' => 'all'])) ?>" aria-label="<?= $label ?>の点検済み <?= $coverage ?>件、全対象を表示"<?= $group === $key && $show === 'all' ? ' aria-current="true"' : '' ?>><?= $coverage ?>件</a></td>
                 <td><?= round(100 * $done / $total, 1) ?>%</td>
-                <td><a href="<?= html($link(['group' => $key, 'show' => 'missing'])) ?>" aria-label="<?= $label ?>の未点検 <?= $total - $done ?>件を表示"<?= $group === $key && $show === 'missing' ? ' aria-current="true"' : '' ?>><?= $total - $done ?>件</a></td>
+                <td><a href="<?= html($link(['group' => $key, 'show' => 'missing'])) ?>" aria-label="<?= $label ?>の未点検 <?= $missing ?>件を表示"<?= $group === $key && $show === 'missing' ? ' aria-current="true"' : '' ?>><?= $missing ?>件</a></td>
               <?php endif ?>
             </tr>
           <?php endforeach ?>
@@ -63,10 +65,9 @@ $link = static fn(array $filter) => '/?' . http_build_query($conditions + $filte
       </table>
     </div>
     <p>期間内に1回以上点検した対象を数えます。公園全体の分母は所管する全公園です。<?php if ($v['equipment']): ?>設備は台帳の1行を1件と数えます。<?php endif ?></p>
-    <small>点検済みの欄で全対象、未点検の欄で残りの対象を表示します。</small>
   </section>
   <section class="fields">
-    <h2 id="targets" tabindex="-1"><?= $v['groups'][$group] ?>の<?= $show === 'missing' ? '未点検' : '全対象' ?>（<?= $v['count'] ?>件）</h2>
+    <h2 id="targets" tabindex="-1"><?= $v['groups'][$group] ?>の<?= $show === 'missing' ? '未点検' : '全対象' ?>（<?= html(groupDigits($v['count'])) ?>件）</h2>
     <?php if (!$v['rows']): ?>
       <p class="empty"><?= match (true) {
         $v['offset'] > 0 => 'このページに表示する対象はありません。',
@@ -98,7 +99,7 @@ $link = static fn(array $filter) => '/?' . http_build_query($conditions + $filte
     <?php if ($v['offset'] || $v['count'] > 50): ?>
       <nav class="actions" aria-label="明細のページ">
         <?php if ($v['offset']): ?><a href="<?= html($link(compact('group','show') + ['start' => $v['rows'] ? max(1, $v['offset'] - 49) : 1])) ?>"><?= $v['rows'] ? '前へ' : '先頭へ' ?></a><?php endif ?>
-        <?php if ($v['rows']): ?><?= $v['offset'] + 1 ?>～<?= $v['offset'] + count($v['rows']) ?>件目<?php endif ?>
+        <?php if ($v['rows']): ?><?= html(groupDigits($v['offset'] + 1)) ?>～<?= html(groupDigits($v['offset'] + count($v['rows']))) ?>件目<?php endif ?>
         <?php if ($v['offset'] + 50 < $v['count']): ?><a href="<?= html($link(compact('group','show') + ['start' => $v['offset'] + 51])) ?>">次へ</a><?php endif ?>
       </nav>
     <?php endif ?>

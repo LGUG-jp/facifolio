@@ -169,11 +169,11 @@ function workRow(PDO $db, array $catalog, ?array $old, string $date, mixed $obje
   if (!isset(WORK_STATUSES[$row['status']])) throw new HttpError(422, '作業状態を選んでください。', 'status');
   $duration = $row['duration_minutes'];
   if ($duration !== '' && (!preg_match('/\A[0-9]{1,4}\z/', $duration) || (int) $duration > 1440)) {
-    throw new HttpError(422, '時間は0～1440分または空欄にしてください。', 'duration_minutes');
+    throw new HttpError(422, '時間は0～1,440分または空欄にしてください。', 'duration_minutes');
   }
   $content = mb_trim(str_replace(["\r\n", "\r"], "\n", $row['content']));
   if ($content === '' || mb_strlen($content) > 1000 || preg_match('/\p{Cc}/u', str_replace("\n", '', $content))) {
-    throw new HttpError(422, '作業内容は1000文字以内で入力してください。', 'content');
+    throw new HttpError(422, '作業内容は1,000文字以内で入力してください。', 'content');
   }
   $equipmentId = $equipment['id'] ?? null;
   $sameEquipment = $old && $old['equipment_id'] === $equipmentId;

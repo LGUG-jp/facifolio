@@ -5,7 +5,7 @@ $equipmentScope = '&department_id=' . $v['departmentId'] . '&id=' . $selected['i
 $equipmentUrl = '/?page=equipment' . $equipmentScope . '&mode=';
 $today = substr(nowJst(), 0, 10);
 ?>
-<h2>設備（<?= count($v['equipmentRows']) ?>件）</h2>
+<h2>設備（<?= html(groupDigits(count($v['equipmentRows']))) ?>件）</h2>
 <?php if ($v['canCreate'] && $selected['status'] !== 'retired'): ?>
   <div class="actions">
     <a class="button secondary" href="<?= html($equipmentUrl . 'incoming') ?>">移設元を記録せずに登録</a>
@@ -49,7 +49,7 @@ $today = substr(nowJst(), 0, 10);
     </summary>
     <div class="equipment-body">
     <dl>
-      <dt>数量</dt><dd><?= html($row['quantity']) ?></dd>
+      <dt>数量</dt><dd><?= html(groupDigits($row['quantity'])) ?></dd>
       <dt>備考</dt><dd><?= html($row['note'] !== '' ? $row['note'] : 'なし') ?></dd>
       <dt>当初設置日</dt><dd><?= html($row['installed_on'] ?? '不明') ?></dd>
       <dt>通算使用年数</dt>

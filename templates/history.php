@@ -24,7 +24,7 @@ $total = array_sum(array_map('count', $groups));
 <div class="history-scope">
   <div>対象年度<strong><?= html($year) ?>年度</strong><?= html($year) ?>年4月〜<?= html((int) $year + 1) ?>年3月</div>
   <div>現在の所管<strong><?= html($v['department']) ?></strong></div>
-  <div>登録記録<strong><?= $total ?>件</strong>登録時の部署 <?= count($groups) ?>件</div>
+  <div>登録記録<strong><?= html(groupDigits($total)) ?>件</strong>登録時の部署 <?= html(groupDigits(count($groups))) ?>件</div>
 </div>
 <?php if (!$groups): ?>
   <p class="info">該当する登録記録はありません。別の年度を指定してください。</p>
@@ -36,14 +36,14 @@ $total = array_sum(array_map('count', $groups));
         $names = array_unique(array_column($rows, 'department'));
         $label = count($names) === 1 ? ($names[0] ?? '当時の部署名不明') : '登録時の部署名は明細に表示';
         ?>
-        <a href="#unit-<?= html($unit) ?>"><?= html($label) ?>（部署ID <?= html($unit) ?>） <?= count($rows) ?>件</a>
+        <a href="#unit-<?= html($unit) ?>"><?= html($label) ?>（部署ID <?= html($unit) ?>） <?= html(groupDigits(count($rows))) ?>件</a>
       <?php endforeach ?>
     </nav>
     <div>
       <?php foreach ($groups as $unit => $rows): ?>
         <section id="unit-<?= html($unit) ?>" tabindex="-1">
           <div class="heading">
-            <h2>部署ID <?= html($unit) ?> の登録明細（<?= count($rows) ?>件）</h2>
+            <h2>部署ID <?= html($unit) ?> の登録明細（<?= html(groupDigits(count($rows))) ?>件）</h2>
             <a href="#units">部署別件数に戻る</a>
           </div>
           <table aria-label="部署ID <?= html($unit) ?> の登録明細">

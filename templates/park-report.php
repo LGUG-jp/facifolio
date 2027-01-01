@@ -8,7 +8,7 @@ $columns = $report['columns'];
 $labels = $report['labels'];
 ?>
 <div class="heading">
-  <p>検索語　<strong><?= html($report['q'] !== '' ? $report['q'] : '指定なし') ?></strong> ／ 絞り込み条件 <?= count($report['filters']) ?>件</p>
+  <p>検索語　<strong><?= html($report['q'] !== '' ? $report['q'] : '指定なし') ?></strong> ／ 絞り込み条件 <?= groupDigits(count($report['filters'])) ?>件</p>
   <a href="/?page=<?= html($report['detail']) ?>"><?= html($report['department']['name']) ?>の<?= html($labelDomain) ?>台帳に戻る</a>
 </div>
 <?php if (!empty($v['reportSaved'])): ?><p role="status" class="success">この所管で使う列設定を保存しました。</p><?php endif ?>
@@ -21,7 +21,7 @@ $labels = $report['labels'];
   <div class="report-layout">
   <fieldset class="fields" id="report-scope" tabindex="-1" aria-describedby="report-count scope-error">
     <legend>出力範囲</legend>
-    <label class="choice"><input type="radio" name="scope" value="all"<?= !$selectedOnly ? ' checked' : '' ?>>一覧の絞り込み結果すべて（<?= count($report['parks']) ?>件）</label>
+    <label class="choice"><input type="radio" name="scope" value="all"<?= !$selectedOnly ? ' checked' : '' ?>>一覧の絞り込み結果すべて（<?= html(groupDigits(count($report['parks']))) ?>件）</label>
     <label class="choice"><input type="radio" name="scope" value="selected"<?= $selectedOnly ? ' checked' : '' ?>>下で選んだ<?= html($labelDomain) ?>のみ</label>
     <strong id="report-count" role="status"></strong>
     <strong id="scope-error" class="invalid" hidden></strong>

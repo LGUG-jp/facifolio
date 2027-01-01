@@ -144,7 +144,7 @@ function attachmentReceipt(PDO $db, array $scope, string $hash): ?int
 function checkAttachmentLimit(PDO $db, string $kind, int $bytes): void
 {
   $limit = attachmentLimits($db)[$kind . '_bytes'];
-  if ($bytes > $limit) throw new HttpError(422, ATTACHMENT_KINDS[$kind] . "は{$limit}バイト以下にしてください。", 'file');
+  if ($bytes > $limit) throw new HttpError(422, ATTACHMENT_KINDS[$kind] . 'は' . groupDigits($limit) . 'バイト以下にしてください。', 'file');
 }
 
 function saveAttachment(PDO $db, string $root, array $input, array $file): array

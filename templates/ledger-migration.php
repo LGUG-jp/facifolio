@@ -2,9 +2,11 @@
 declare(strict_types=1);
 $plan = $v['migrationPlan'] ?? [];
 $csv = $v['migrationCsv'] ?? '';
-$display = static fn(?array $value): string => $value === null ? '未入力' : match ($value['value_state']) {
+$display = static fn(?array $value, string $type): string => $value === null ? '未入力' : match ($value['value_state']) {
   'unknown' => '不明（状態）', 'none' => 'なし（状態）',
-  default => $value['option_id'] === null ? '「' . $value['value_raw'] . '」' : '選択肢ID ' . $value['option_id'],
+  default => $value['option_id'] === null
+    ? '「' . (in_array($type, ['integer', 'number'], true) ? groupDigits($value['value_raw']) : $value['value_raw']) . '」'
+    : '選択肢ID ' . $value['option_id'],
 };
 ?>
 <a href="/?page=master-settings">分類と追加項目に戻る</a>
@@ -25,7 +27,7 @@ $display = static fn(?array $value): string => $value === null ? '未入力' : m
         <?php if ($row['type'] !== ''): ?><p><?= html($row['type_name']) ?>（種別ID <?= html($row['source_type']) ?> → <?= html($row['type']) ?>）</p><?php endif ?>
         <p><?= html($row['label']) ?>（項目ID <?= html($row['source_field']) ?> → <?= html($row['field']) ?>、<?= html(MASTER_FIELD_TYPES[$row['datatype']] . ' ' . $row['unit']) ?>）</p>
         <?php if ($row['option'] !== ''): ?><p><?= html($row['option_label']) ?>（選択肢ID <?= html($row['source_option']) ?> → <?= html($row['option']) ?>）</p><?php endif ?>
-        <p><?= html($display($item['old'])) ?> → <?= $item['new'] === null ? '消去' : html($display($item['new'])) ?><?= $item['old'] === $item['new'] ? '（変更なし）' : '' ?></p>
+        <p><?= html($display($item['old'], $row['datatype'])) ?> → <?= $item['new'] === null ? '消去' : html($display($item['new'], $row['datatype'])) ?><?= $item['old'] === $item['new'] ? '（変更なし）' : '' ?></p>
       </section>
     <?php endforeach ?>
     <div class="actions">

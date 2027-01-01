@@ -75,7 +75,7 @@ try {
     ['inspection-history&department_id=1&id=1', '手すりのぐらつき'],
     ['repairs&domain=park', '舗装のひび割れ'],
     ['work-history&department_id=1&id=1&year=2025', '園路の落ち葉清掃'],
-    ['utility-summary&domain=park&department_id=1&year=2025', 'data-ym="2025-08" data-metric="amount_yen">81000<'],
+    ['utility-summary&domain=park&department_id=1&year=2025', 'data-ym="2025-08" data-metric="amount_yen">81,000<'],
   ]) {
     const response = await actor(host, page)
     check(response.status === 200 && response.body.includes(label), page)
@@ -109,6 +109,8 @@ try {
   check(june.status === 200 && june.body.includes('2025年6月・明細未入力 3件')
     && !june.body.split('id="details"')[1].includes('2024-06'), '未入力だけを当年から抽出')
   check(overview.body.includes('66.7%（6 / 9）'), '点検率と実数の分母・分子を併記')
+  check(overview.body.includes('延べ1,440分') && overview.body.includes('-84,465'), '延べ時間と予算超過の符号付き残額を3桁区切りで表示')
+  check(/最近の修繕（\d{4}-\d{2}-\d{2} ～ \d{4}-\d{2}-\d{2}）/.test(overview.body), '修繕期間は年を区切らず開始日と終了日を表示')
   const returnTo = destination(june.body, 'dashboard', { ...scope, dash_type: 'water', dash_metric: 'usage_amount' }, '#energy')
   check((await actor(host, returnTo)).body.includes('data-type="water" data-metric="usage_amount"'), '台帳と比較条件を復元')
   for (const target of ['inspection-coverage', 'work-summary', 'repairs']) {

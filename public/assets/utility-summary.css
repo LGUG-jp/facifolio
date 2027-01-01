@@ -19,7 +19,7 @@
   gap: var(--ff-space-1) var(--ff-space-3);
 }
 .period-links a { padding-block: var(--ff-space-1); }
-.summary-charts, .summary-notes {
+.summary-charts {
   display: grid;
   gap: var(--ff-space-4);
   align-items: start;
@@ -27,7 +27,6 @@
 .summary-charts h2 { margin-bottom: var(--ff-space-2); }
 .summary-notes {
   margin-top: var(--ff-space-3);
-  gap: var(--ff-space-2);
   color: var(--ff-secondary);
 }
 .summary-heading {
@@ -117,7 +116,7 @@
   header, .skip, .summary-heading a, .summary-search, .utility-summary .actions,
   .period-links, .utility-summary [target="_blank"] { display: none; }
   .sheet.inspections { display: block; width: 100%; margin: 0; border: none; padding: 0; }
-  .utility-summary, .summary-charts, .summary-notes, .summary-heading, .utility-summary .inspection-table { display: block; overflow: visible; }
+  .utility-summary, .summary-charts, .summary-heading, .utility-summary .inspection-table { display: block; overflow: visible; }
   .summary-charts section { margin-block: var(--ff-space-3); }
   .summary-charts tr { height: auto; }
   .utility-summary table, .summary-charts .annual table { min-width: 0; font-size: var(--ff-xs); }

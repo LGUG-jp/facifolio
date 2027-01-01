@@ -11,16 +11,11 @@ $hidden = static function (array $values): void {
     <input type="hidden" name="<?= html($name) ?>" value="<?= html($value) ?>">
   <?php }
 };
-$number = static function (?string $value): string {
-  if ($value === null) return '—';
-  $parts = explode('.', $value);
-  $parts[0] = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', $parts[0]);
-  return html(implode('.', $parts));
-};
+$number = static fn(?string $value): string => $value === null ? '—' : html(groupDigits($value));
 ?>
-<form class="dash-year" action="/" method="get">
+<form class="search dash-year" action="/" method="get" role="search">
   <?php $hidden($base + $d['compare']) ?>
-  <label>対象年度 <input type="number" name="year" min="1000" max="9998" required value="<?= $year ?>"></label>
+  <label class="field">対象年度（必須）<input type="number" name="year" min="1000" max="9998" required value="<?= $year ?>"></label>
   <button class="secondary">表示</button>
   <button type="button" class="secondary" id="dash-print" hidden>印刷</button>
 </form>
@@ -38,7 +33,7 @@ $number = static function (?string $value): string {
           <?php if (count($action['months'] ?? []) > 1): ?>
             <details><summary><?= html($action['label']) ?> <strong><?= html($action['value']) ?></strong></summary>
               <?php foreach ($action['months'] as $row): ?>
-                <a href="<?= html($row['url']) ?>"><?= $row['month'] ?>月（<?= $row['count'] ?>件）</a>
+                <a href="<?= html($row['url']) ?>"><?= $row['month'] ?>月（<?= groupDigits($row['count']) ?>件）</a>
               <?php endforeach ?>
             </details>
           <?php else: ?>
@@ -49,7 +44,9 @@ $number = static function (?string $value): string {
       </div>
     <?php endforeach ?>
     <?php if (count($d['actions']) > 3): ?></details><?php endif ?>
-    <small>年度内の集計です。<?= $energy ? '光熱費の入力確認は前月まで。' : '' ?><?= !empty($menu['inspectionRole']) ? '設備の判定は全期間の最新記録。' : '' ?></small>
+    <?php if ($energy || !empty($menu['inspectionRole'])): ?>
+      <small><?= $energy ? '光熱費の入力確認：前月まで' : '' ?> <?= !empty($menu['inspectionRole']) ? '設備判定：全期間の最新記録' : '' ?></small>
+    <?php endif ?>
   <?php endif ?>
 </section>
 <div class="dash-panels">
@@ -70,13 +67,13 @@ $number = static function (?string $value): string {
               <?php else: ?><?= html($item['name']) ?>（参照不可）<?php endif ?>
             </th>
             <td><?= $number($row['balance']) ?></td>
-            <td><?= $row['rate'] === null ? '—' : html($row['rate']) . '%' ?></td>
+            <td><?= $row['rate'] === null ? '—' : $number($row['rate']) . '%' ?></td>
             <td><span class="<?= $status === '超過' ? 'over' : ($status === '注意' ? 'watch' : '') ?>"><?= html($status) ?></span></td>
           </tr>
         <?php endforeach ?>
         </tbody>
       </table>
-      <p>記録当時の所管で、閲覧できる実績の判明分を集計。費目名から明細を確認できます。</p>
+      <p>記録当時の所管 ／ 閲覧可能な実績の判明分</p>
       <?php if (array_filter(array_column($d['budgets'], 'note'))): ?>
         <details><summary>集計範囲の注意点</summary>
           <?php foreach ($d['budgets'] as $item): if ($item['note'] !== ''): ?>
@@ -115,7 +112,7 @@ $number = static function (?string $value): string {
       <?php else: ?>
         <div class="dash-total">
           <a href="<?= html($summaryUrl) ?>">年度計（判明分） <strong><?= $number($energy['totals']['current'][$metric]) ?> <?= $unit ?></strong></a>
-          <?php if ($months): ?><a href="<?= html($summaryUrl) ?>#period">前年同期比（4月～<?= end($months) ?>月） <?= html($period['delta'][$metric] ?? '—') ?></a><?php endif ?>
+          <?php if ($months): ?><a href="<?= html($summaryUrl) ?>#period">前年同期比（4月～<?= end($months) ?>月） <?= $number($period['delta'][$metric]) ?></a><?php endif ?>
         </div>
         <?php $max = 0;
         foreach ($energy['months'] as $pair) $max = max($max, (float) $pair['current'][$metric], (float) $pair['previous'][$metric]); ?>
@@ -124,7 +121,7 @@ $number = static function (?string $value): string {
           <?php foreach ($energy['months'] as $month => $pair):
             $values = [];
             foreach (['current', 'previous'] as $series) $values[] = $pair[$series][$metric] ?? '—';
-            $caption = $month . '月：当年度 ' . $values[0] . ' ／ 前年度 ' . $values[1] . ' ' . $unit; ?>
+            $caption = $month . '月：当年度 ' . groupDigits($values[0]) . ' ／ 前年度 ' . groupDigits($values[1]) . ' ' . $unit; ?>
             <a href="<?= html($summaryUrl . '&month=' . $month) ?>#details" aria-label="<?= html($caption) ?>" title="<?= html($caption) ?>">
               <svg viewBox="0 0 30 70" aria-hidden="true" focusable="false">
                 <?php foreach ($values as $i => $value):
@@ -139,13 +136,13 @@ $number = static function (?string $value): string {
             </a>
           <?php endforeach ?>
         </div>
-        <p>現所管 ／ 左：当年度　右：前年度（<?= $unit ?>）　—：値なし。月を選ぶと両年度の明細を表示します。</p>
+        <p>現所管 ／ 左：当年度　右：前年度（<?= $unit ?>）　—：値なし</p>
         <details><summary>月別の数値と欠測理由</summary>
           <table><thead><tr><th>月</th><th>当年度</th><th>前年度</th><th>当年度の内訳</th></tr></thead><tbody>
           <?php foreach ($energy['months'] as $month => $pair): ?>
             <tr><th scope="row"><a href="<?= html($summaryUrl . '&month=' . $month) ?>#details"><?= $month ?>月</a></th>
               <td><?= $number($pair['current'][$metric]) ?></td><td><?= $number($pair['previous'][$metric]) ?></td>
-              <td><?php foreach ($pair['current']['reasons'] as $reason => $count): ?><?= html($reason) ?> <?= $count ?>件 <?php endforeach ?></td></tr>
+              <td><?php foreach ($pair['current']['reasons'] as $reason => $count): ?><?= html($reason) ?> <?= groupDigits($count) ?>件 <?php endforeach ?></td></tr>
           <?php endforeach ?>
           </tbody></table>
         </details>

@@ -66,7 +66,7 @@ function dashboardPage(PDO $db, array &$view, array $input): void
           if ($count) $months[] = ['month' => $month, 'count' => $count, 'url' => $url . '&month=' . $month . '&follow=' . $key . '#details'];
         }
         if ($months) $actions[] = ['priority' => $priority, 'label' => $label . '・' . $reason,
-          'value' => array_sum(array_column($months, 'count')) . ($reason === '検針日未確認' ? '候補' : '件'),
+          'value' => groupDigits(array_sum(array_column($months, 'count'))) . '件',
           'months' => $months, 'url' => $months[0]['url']];
       }
       if ($code === $type) {
@@ -98,7 +98,7 @@ function dashboardPage(PDO $db, array &$view, array $input): void
     foreach (['over' => [20, '予算超過'], 'watch' => [60, '光熱費予算の注意'], 'unset' => [70, '予算未設定']] as $alert => [$priority, $label]) {
       if (!isset($counts[$alert])) continue;
       $values = [];
-      foreach ($counts[$alert] as $group => $count) $values[] = $group . ' ' . $count . '件';
+      foreach ($counts[$alert] as $group => $count) $values[] = $group . ' ' . groupDigits($count) . '件';
       $actions[] = ['priority' => $priority, 'label' => $label, 'value' => implode(' ／ ', $values),
         'url' => '/?' . http_build_query(['page' => 'budget', 'alert' => $alert] + $links)];
     }

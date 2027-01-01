@@ -3,7 +3,7 @@ declare(strict_types=1);
 ?>
 <a href="/?page=master-settings">分類と追加項目の設定へ戻る</a>
 <?php if ($v['shareSaved']): ?>
-  <p class="success" role="status"><?= html($v['shareSaved']) ?> 件の設定を取り込みました。</p>
+  <p class="success" role="status"><?= html(groupDigits($v['shareSaved'])) ?> 件の設定を取り込みました。</p>
 <?php endif ?>
 <div class="sharing">
 <p>公園・共通の有効な分類と公園の追加項目を JSON で受け渡します。1 ファイル 400 件、512 KiB までです。</p>
@@ -79,7 +79,7 @@ declare(strict_types=1);
               <td id="candidate-<?= $i ?>"><?= html($row['name']) ?><small><?= html(shareDetails($row)) ?></small>
                 <?php if (isset($entry['reference_name'])): ?><small>参照先の名称　<?= html($entry['reference_name']) ?></small><?php endif ?>
                 <?php if ($row['kind'] === 'field' && $entry['action'] === 'add' && $row['is_required']): ?>
-                  <?= $entry['departments'] ? '閲覧範囲の未入力 ' . $entry['impact']['うち未入力'] . ' 件' : '台帳の閲覧権限がないため件数は非表示です。' ?>
+                  <?= $entry['departments'] ? '閲覧範囲の未入力 ' . html(groupDigits($entry['impact']['うち未入力'])) . ' 件' : '台帳の閲覧権限がないため件数は非表示です。' ?>
                 <?php endif ?>
               </td>
               <td>

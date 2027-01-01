@@ -74,7 +74,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       $set = array_filter($targets, fn($t) => $t['group'] === $key);
       $count = count(array_intersect_key($latest, $set));
       ?>
-      <strong><?= $name ?>　<?= !$set ? '対象なし' : $count . ' / ' . count($set) . '件（' . round(100 * $count / count($set), 1) . '%）' ?></strong>
+      <strong><?= $name ?>　<?= !$set ? '対象なし' : html(groupDigits($count)) . ' / ' . html(groupDigits(count($set))) . '件（' . round(100 * $count / count($set), 1) . '%）' ?></strong>
     <?php endforeach ?>
   </div>
   <?php if ($equipmentEnabled): ?><small>台帳の状態が「すべて」の場合は撤去済みも含め、設備は台帳の1行を1件と数えます。</small><?php endif ?>
@@ -100,7 +100,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
   <?php endif ?>
   <?php if ($records['cancelled']): ?>
     <details>
-      <summary>取消済み点検の写真・図面（<?= count($records['cancelled']) ?>件・閲覧のみ）</summary>
+      <summary>取消済み点検の写真・図面（<?= html(groupDigits(count($records['cancelled']))) ?>件・閲覧のみ）</summary>
       <ul>
         <?php foreach ($records['cancelled'] as $item): ?>
           <li><a href="/?page=attachments<?= html(ledgerSuffix($scope + ['target_type' => 'inspection', 'target_id' => $item['id']])) ?>">
@@ -110,7 +110,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       </ul>
     </details>
   <?php endif ?>
-  <h2>点検履歴（<?= count($records['history']) ?>件）</h2>
+  <h2>点検履歴（<?= html(groupDigits(count($records['history']))) ?>件）</h2>
   <?php if (!$records['history']): ?><p class="empty">条件に合う点検履歴はありません。</p><?php else: ?>
     <div class="inspection-table" tabindex="0" role="region" aria-label="点検履歴">
       <table>
@@ -130,7 +130,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
                 <?php endif ?>
               </td>
               <td><?= html($item['inspection_type_name']) ?></td><td><?= html($item['inspector_name']) ?></td>
-              <td><?= html($item['duration_minutes'] ?? '未入力') ?></td><td><?= INSPECTION_RESULTS[$item['result_code']] ?></td>
+              <td><?= html(groupDigits($item['duration_minutes'] ?? '未入力')) ?></td><td><?= INSPECTION_RESULTS[$item['result_code']] ?></td>
               <td><?= html($item['finding']) ?></td><td><?= html($item['action_taken']) ?></td>
             </tr>
           <?php endforeach ?>
@@ -178,7 +178,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
         <p>実施した行を選びます。一括設定と初回の登録は、表示中の選択行が対象です。隠れた行も含める場合は、操作のたびに対象を確認してください。</p>
         <p>全件が未保存になった場合は、エラー行だけを表示して修正しても、元の登録対象を全件再表示して確認します。</p>
         <p>時間から対応までの列に表を貼り付けられます。結果は表示名で入力してください。<?php if ($equipmentEnabled): ?>「時間↓」は次の表示行に時間だけを複製します。<?php endif ?></p>
-        <p>「前回結果」は点検日が最も新しい有効な判定です。選ぶと対象名や指摘、対応を確認できます。今回の結果には転記しません。</p>
+        <p>「前回結果」から指摘と対応を確認できます。</p>
         <p>点検当時の所管<?= $equipmentEnabled ? '・設備種別' : '' ?>は履歴から自動適用します。履歴がない場合は各行で根拠を選択してください。推定には履歴のない項目の最古の値を使います。</p>
         <?php if ($equipmentEnabled): ?><p>遊具種別を指定すると未設定の台帳にも反映します。</p><?php endif ?>
       </dialog>

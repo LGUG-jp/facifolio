@@ -118,8 +118,8 @@ $stateOptions = static function (): void { ?>
               </td>
               <td><button class="secondary" aria-label="契約 ID <?= html($id) ?> の値を他の選択行に複製">複製</button></td>
             <?php elseif ($row['usage_state'] !== null): ?>
-              <td><?= html(UTILITY_STATES[$row['usage_state']]) ?></td><td><?= html($row['usage_amount'] ?? '—') ?></td>
-              <td><?= html($row['amount_yen'] ?? ($row['usage_state'] === 'no_bill' ? '—' : '未入力')) ?></td><td colspan="2">参照のみ</td>
+              <td><?= html(UTILITY_STATES[$row['usage_state']]) ?></td><td><?= html(groupDigits($row['usage_amount'] ?? '—')) ?></td>
+              <td><?= $row['amount_yen'] !== null ? html(groupDigits($row['amount_yen'])) : ($row['usage_state'] === 'no_bill' ? '—' : '未入力') ?></td><td colspan="2">参照のみ</td>
             <?php else: ?><td colspan="5"><?= $row['status'] === 'retired' ? '廃止済み・参照のみ' : '契約画面で検針日を確認してください。' ?></td><?php endif ?>
           </tr>
         <?php endforeach ?>

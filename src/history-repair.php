@@ -85,6 +85,6 @@ function historyRepairSummary(array $record): string
   $parts = [$record['repaired_on'], $record['target_name'], $record['reason'], $record['content']];
   if ($record['equipment_id']) $parts[] = "設備ID {$record['equipment_id']}（{$record['equipment_name']}）";
   if ($record['vendor_id']) $parts[] = "業者ID {$record['vendor_id']}（{$record['vendor_name']}）";
-  $parts[] = $record['amount_yen'] . ' 円';
+  $parts[] = groupDigits($record['amount_yen']) . ' 円';
   return implode(' ／ ', $parts);
 }

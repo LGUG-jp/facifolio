@@ -14,11 +14,11 @@ function dashboardWork(PDO $db, array $user, string $domain, int $unit, int $yea
       $total = $coverage['totals'][$group];
       $done = $coverage['done'][$group];
       $missing = $total - $done;
-      $rate = $total ? round(100 * $done / $total, 1) . "%（{$done} / {$total}）" : '対象なし';
+      $rate = $total ? round(100 * $done / $total, 1) . '%（' . groupDigits($done) . ' / ' . groupDigits($total) . '）' : '対象なし';
       $url = '/?page=inspection-coverage' . ledgerSuffix($period + compact('group') + $scope);
       $links[] = ['label' => "{$name}の年度点検率", 'value' => $rate, 'url' => $url . '&show=all'];
       if ($missing) {
-        $actions[] = ['priority' => 50, 'label' => "{$name}の未点検", 'value' => $missing . '件',
+        $actions[] = ['priority' => 50, 'label' => "{$name}の未点検", 'value' => groupDigits($missing) . '件',
           'url' => $url . '&show=missing#targets'];
       }
     }
@@ -32,7 +32,7 @@ function dashboardWork(PDO $db, array $user, string $domain, int $unit, int $yea
       foreach (['prohibited' => 10, 'repair_needed' => 30] as $judgement => $priority) {
         if (!$counts[$judgement]) continue;
         $actions[] = ['priority' => $priority, 'label' => INSPECTION_RESULTS[$judgement],
-          'value' => $counts[$judgement] . '設備',
+          'value' => groupDigits($counts[$judgement]) . '設備',
           'url' => '/?page=parks' . ledgerSuffix(['department_id' => $unit, 'judgement' => $judgement])];
       }
     }
@@ -40,7 +40,7 @@ function dashboardWork(PDO $db, array $user, string $domain, int $unit, int $yea
   if ($domain === 'park' && isset(domainAccess($db, $user['id'], 'park', 'work_log')[$unit])) {
     $totals = workAnnualTotals($db, $unit, $from, $to);
     $links[] = ['label' => '年度の作業日誌',
-      'value' => "{$totals['jobs']}件・延べ{$totals['minutes']}分・時間未入力{$totals['missing']}件",
+      'value' => groupDigits($totals['jobs']) . '件・延べ' . groupDigits($totals['minutes']) . '分・時間未入力' . groupDigits($totals['missing']) . '件',
       'url' => '/?page=work-summary' . ledgerSuffix(compact('year') + workReturnParams($scope, 'q'))];
   }
   if (isset(domainAccess($db, $user['id'], $domain, 'repair')[$unit])) {
@@ -54,7 +54,7 @@ function dashboardWork(PDO $db, array $user, string $domain, int $unit, int $yea
       ++$count;
       $amount = utilityAdd($amount, $yen);
     }
-    $links[] = ['label' => "最近の修繕（$start ～ $until）", 'value' => "{$count}件・{$amount}円",
+    $links[] = ['label' => "最近の修繕（{$start} ～ {$until}）", 'value' => groupDigits($count) . '件・' . groupDigits($amount) . '円',
       'url' => '/?page=repairs&recent=summary' . ledgerSuffix(compact('domain', 'until') + $scope)];
   }
   return compact('actions', 'links');

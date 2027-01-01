@@ -13,7 +13,9 @@
   gap: var(--ff-space-2);
 }
 .dashboard .heading, .dash-total { justify-content: space-between; }
-.dashboard .dash-year input { width: 6rem; }
+.dashboard .dash-year { justify-content: end; }
+.dashboard .dash-year .field { display: flex; align-items: center; flex-wrap: wrap; }
+.dashboard .dash-year input { flex: none; width: 6rem; }
 .dashboard .dash-print { display: none; }
 .dashboard small, .dash-panels p { color: var(--ff-muted); font-size: var(--ff-label); font-weight: normal; }
 .dashboard summary { color: var(--ff-accent); padding: var(--ff-space-2); font-size: var(--ff-sm); cursor: pointer; }
@@ -64,7 +66,7 @@
 @container (min-width: 42rem) {
   .dashboard > .heading, .dashboard > .dash-year { grid-row: 2; grid-column: 1; }
   .dashboard > .heading { justify-self: start; }
-  .dashboard > .dash-year { justify-self: end; }
+  .dashboard > .dash-year { justify-self: end; max-width: calc(100% - 16rem); }
 }
 @container (width < 26rem) {
   .dash-chart { grid-template-columns: repeat(6, 1fr); }

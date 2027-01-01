@@ -147,7 +147,7 @@ $control = static function (string $key, bool $required = true, string $hint = '
       <h3>適用先と影響</h3>
       <dl>
         <?php if ($change['options']): ?><dt>初期選択肢</dt><dd><?= html(implode('、', $change['options'])) ?></dd><?php endif ?>
-        <?php foreach ($preview['impact'] as $key => $count): ?><dt><?= html($key) ?></dt><dd><?= html($count) ?> 件</dd><?php endforeach ?>
+        <?php foreach ($preview['impact'] as $key => $count): ?><dt><?= html($key) ?></dt><dd><?= html(groupDigits($count)) ?> 件</dd><?php endforeach ?>
       </dl>
       <p><?= $preview['departments'] ? '業務の件数は閲覧できる所管のみです。' : '業務の閲覧権限がないため、台帳と履歴の件数は非表示です。' ?></p>
       <?php if ($old && $current['name'] !== ($after['label'] ?? $after['name'])): ?>
@@ -185,7 +185,7 @@ $control = static function (string $key, bool $required = true, string $hint = '
   <div class="master-columns">
   <section class="fields">
     <div class="heading">
-      <h2><?= html($label) ?>の一覧（<?= count($state['rows']) ?> 件）</h2>
+      <h2><?= html($label) ?>の一覧（<?= html(groupDigits(count($state['rows']))) ?> 件）</h2>
       <?php if ($kind !== 'equipment_type'): ?><a href="<?= $old ? html($list) : '' ?>#add"><?= html($label) ?>を追加</a><?php endif ?>
       <?php if ($old): ?><a href="#add">編集中の設定へ</a><?php endif ?>
     </div>

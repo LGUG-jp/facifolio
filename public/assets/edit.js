@@ -202,7 +202,7 @@ document.addEventListener('submit', async event => {
     const field = form.elements.file
     const limit = Number((form.elements.attachment_kind?.selectedOptions[0] ?? field).dataset.limit)
     if (body.get('file').size > limit) {
-      attachmentError(field, `ファイルは ${limit.toLocaleString()} バイト以下にしてください。`)
+      attachmentError(field, `ファイルは ${limit.toLocaleString('ja-JP')} バイト以下にしてください。`)
       return
     }
   }
