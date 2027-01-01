@@ -11,18 +11,25 @@ export async function verifyFavorite(check) {
     const response = Promise.withResolvers()
     const action = { value: 'unfavorite' }
     const button = { removeAttribute() { this.ariaDisabled = null } }
-    const alert = {}, status = {}
+    const alert = {}, status = {}, recordStatus = { hidden: true }
     const form = {
       isConnected: true, elements: { namedItem: () => action },
       addEventListener(type, listener) { this.submit = () => listener({ preventDefault() {} }) },
       getAttribute: () => '/?page=ledger-preference',
       querySelector: selector => selector === '[role=alert]' ? alert : status,
     }
+    const register = {}
     let posts = 0, updated
     const context = {
-      document: { querySelector: selector => selector === '#preference' ? form : button },
+      document: {
+        querySelector: selector => selector === '#preference' ? form : button,
+        querySelectorAll: () => [register],
+      },
       URL, AbortSignal, FormData: class extends Map { constructor() { super() } }, location, params: location.searchParams,
-      pendingRecord: null, savingRemoval: null, lockedDialogs: null, openList() {}, withLayout: url => url,
+      peek: { contains: () => scene === '失敗' }, recordStatus, panes: { before() {} },
+      pendingRecord: null, savingPreference: null, lockedDialogs: null, clearedFavorite: false,
+      history: { replaceState(state, title, target) { location.href = target.href } },
+      openList() {}, withLayout: url => url,
       switchRecord(url, mode) { updated = { url, mode } },
       fetch(url, { body }) {
         if (body.get('action') === 'recent') return { status: 204 }
@@ -31,6 +38,14 @@ export async function verifyFavorite(check) {
       },
     }
     runInNewContext(setup + '\nsetupPreference()', context)
+    if (scene === '解除' || scene === '通常一覧') {
+      context.pendingRecord = {}
+      const blocked = form.submit()
+      check(posts === 0 && !button.ariaDisabled && alert.textContent.includes('更新中'),
+        scene + ' 先に別の照会を始めた場合は旧表示からの変更を送らない')
+      await blocked
+      context.pendingRecord = null
+    }
     const pending = form.submit()
     await form.submit()
     check(posts === 1 && button.ariaDisabled === 'true', scene + ' 応答待ちの二重送信を防ぐ')
@@ -45,8 +60,15 @@ export async function verifyFavorite(check) {
     } else if (scene === '失敗') {
       check(!updated && !button.ariaDisabled && action.value === 'unfavorite' && alert.textContent.includes('確認'),
         '失敗時は解除扱いにせず再操作できる')
+      check(!recordStatus.hidden && recordStatus.textContent === alert.textContent, '詳細を閉じた後は一覧にも失敗を表示')
     } else if (scene === '通常一覧') {
       check(!updated && action.value === 'favorite' && status.textContent.includes('削除'), '通常一覧はその場で変更')
-    } else check(!updated, scene + ' のときに遅い解除応答で選択を戻さない')
+    } else {
+      check(!updated, scene + ' のときに遅い解除応答で選択を戻さない')
+      if (scene === '別の行を照会中') {
+        check(context.clearedFavorite && register.inert && !location.searchParams.has('id'),
+          '別の行の取得完了前に解除した ID を URL から外し、旧詳細のリンクを止める')
+      }
+    }
   }
 }

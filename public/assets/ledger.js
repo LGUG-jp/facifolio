@@ -566,6 +566,11 @@ document.addEventListener('click', event => {
   }
   anchor.href = link.href
   if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  // 解除直後に同じ行を押しても、選択解除のための一覧更新は中断しない。
+  if (row && anchor === selectedRow && params.get('show') === 'favorite' && (savingPreference || clearedFavorite)) {
+    event.preventDefault()
+    return
+  }
   // 一覧そのものへの復元に失敗した場合、ハッシュ移動だけでは再認可されない。
   if (retryDialog.contains(anchor) && link.search === location.search) {
     event.preventDefault()
@@ -591,7 +596,8 @@ retryDialog.querySelector('button').onclick = () => {
   switchRecord(new URL(location.href), 'history')
 }
 let pendingRecord
-let savingRemoval
+let savingPreference
+let clearedFavorite = false
 let loadingFavorites = false
 let lockedDialogs
 function lockRecord() {
@@ -627,7 +633,10 @@ function loadRecordPage(url) {
 }
 peek.addEventListener('close', () => {
   // 詳細を閉じて検索を始めても、解除後の一覧更新は続ける。
-  if (!peek.open && !document.body.inert && pendingRecord && !loadingFavorites) cancelRecord()
+  if (!peek.open && !document.body.inert && pendingRecord && !loadingFavorites) {
+    cancelRecord()
+    if (clearedFavorite) switchRecord(new URL(location.href), 'unfavorite')
+  }
 })
 // 履歴に HTML は保存しない。戻る・進むでも同じ所管と台帳 ID をサーバーで再認可する。
 window.addEventListener('popstate', event => {
@@ -651,8 +660,8 @@ async function switchRecord(url, mode = 'select') {
   recordStatus.hidden = false
   recordStatus.textContent = id ? `台帳ID ${id} の詳細を読み込んでいます。` : '一覧を読み込んでいます。'
   // 解除より先に次の一覧が確定すると、外した行が残る。保存の成否にかかわらず最新の選択だけを照会する。
-  if (savingRemoval) {
-    await savingRemoval.catch(() => {})
+  if (savingPreference && (params.get('show') === 'favorite' || id === params.get('id'))) {
+    await savingPreference.catch(() => {})
     if (signal.aborted) return
   }
   let page
@@ -671,9 +680,15 @@ async function switchRecord(url, mode = 'select') {
     page = new DOMParser().parseFromString(html, 'text/html')
   } catch {
     if (signal.aborted) return
-    if (removed) {
-      cancelRecord()
-      throw new Error()
+    if (clearedFavorite) {
+      // 解除は確定済み。次の行の取得にも失敗した場合は、解除前の登録先を使わせない。
+      panes.before(recordStatus)
+      recordStatus.textContent = 'お気に入りから削除しましたが、一覧を確認できませんでした。'
+      if (!lockedDialogs) lockRecord()
+      retryDialog.querySelector('#retry-message').textContent =
+        recordStatus.textContent + '一覧の読み込みを再試行してください。Esc で一覧に戻ります。'
+      retryDialog.showModal()
+      return
     }
     if (restoring) {
       // 移動先の履歴を残す。再試行か次の履歴移動まで旧詳細の操作は再開しない。
@@ -711,7 +726,7 @@ async function switchRecord(url, mode = 'select') {
     history.pushState({ ledgerRecord: true }, '', url)
   }
   const focus = document.activeElement
-  if (removed) history.replaceState(history.state, '', url)
+  clearedFavorite = false
   params = url.searchParams
   layout = readLayout(params)
   document.title = page.title
@@ -723,7 +738,10 @@ async function switchRecord(url, mode = 'select') {
     displayDialog.before(nextMissing)
   }
   missing?.remove()
-  if (register) register.href = nextRegister.getAttribute('href')
+  if (register) {
+    register.href = nextRegister.getAttribute('href')
+    register.inert = false
+  }
   list.replaceChildren(...nextList.childNodes)
   if (nextList.className === 'empty' || list.className === 'empty') {
     list.className = nextList.className
@@ -1140,18 +1158,21 @@ function setupPreference() {
     event.preventDefault()
     // disabled は操作元のフォーカスを失う。送信だけ止め、応答時にもフォーカスを動かさない。
     if (button.ariaDisabled === 'true') return
+    if (pendingRecord || lockedDialogs) {
+      error.textContent = '一覧の更新中です。表示を確認してからもう一度操作してください。'
+      return
+    }
     button.ariaDisabled = 'true'
     error.textContent = ''
     preference.querySelector('[role=status]').textContent = ''
     try {
       const action = preference.elements.namedItem('action')
-      const removal = params.get('show') === 'favorite' && action.value === 'unfavorite'
       const saving = save(action.value)
-      if (removal) savingRemoval = saving
+      savingPreference = saving
       try {
         await saving
       } finally {
-        if (savingRemoval === saving) savingRemoval = null
+        if (savingPreference === saving) savingPreference = null
       }
       if (!preference.isConnected) return
       if (params.get('show') !== 'favorite') {
@@ -1162,30 +1183,36 @@ function setupPreference() {
         button.removeAttribute('aria-disabled')
         return
       }
-      // 次の選択や履歴移動が始まっていたら、その要求を取り消さない。
-      if (lockedDialogs || pendingRecord) {
-        button.removeAttribute('aria-disabled')
-        return
-      }
+      // 履歴移動では既に URL が変わっているので書き換えない。
+      if (lockedDialogs) return
       const url = new URL(location.href)
       if (action.value === 'unfavorite') {
         // 未適用の検索フォームではなく、現在の URL の条件で選択を外す。
         openList()
         url.searchParams.delete('id')
         url.hash = 'results'
-        try {
-          await switchRecord(withLayout(url, false), 'unfavorite')
-        } finally {
-          if (preference.isConnected) button.removeAttribute('aria-disabled')
+        // 一覧更新中も検索や別行選択は許し、解除前の台帳へつながるリンクだけを止める。
+        for (const link of document.querySelectorAll('#detail a, #ledger-menu a[data-register], .heading a[data-register]')) {
+          link.inert = true
         }
+        history.replaceState(history.state, '', withLayout(url, false))
+        clearedFavorite = true
+        // 別の行を選んだ場合は、その照会で一覧と登録先を更新する。
+        if (!pendingRecord) await switchRecord(url, 'unfavorite')
         return
       }
+      if (pendingRecord) return
       url.hash = 'favorite'
       history.replaceState(history.state, '', withLayout(url))
       location.reload()
     } catch {
       if (!preference.isConnected) return
       error.textContent = 'お気に入りの変更を確認できません。再読み込みして確認してください。'
+      if (!peek.open && peek.contains(preference) && !pendingRecord) {
+        panes.before(recordStatus)
+        recordStatus.hidden = false
+        recordStatus.textContent = error.textContent
+      }
       button.removeAttribute('aria-disabled')
     }
   })
