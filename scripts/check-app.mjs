@@ -42,7 +42,7 @@ const groups = [
   [process.execPath, 'tests/ledger.mjs', 'ledger', 187],
   [process.execPath, 'tests/recent-records.mjs', 'recent-records', 11],
   [process.execPath, 'tests/registration.mjs', 'registration', 69],
-  [process.execPath, 'tests/passwords.mjs', 'passwords', 37],
+  [process.execPath, 'tests/passwords.mjs', 'passwords', 51],
   [process.execPath, 'tests/staff-accounts.mjs', 'staff-accounts', 46],
   [process.execPath, 'tests/credential-recovery.mjs', 'credential-recovery', 10],
   [process.execPath, 'tests/domains.mjs', 'domains', 110],
