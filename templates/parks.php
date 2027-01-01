@@ -283,7 +283,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         <button type="button" class="secondary" id="peek-close">閉じる</button>
         <button type="button" class="secondary" id="peek-prev" disabled>前へ</button>
         <button type="button" class="secondary" id="peek-next">次へ</button>
-        <button type="button" class="secondary" data-display>表示設定</button>
+        <?php displaySettingsButton() ?>
       </div>
       <button type="button" class="secondary" id="show-list" aria-controls="ledger-list" hidden>
         <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-panel"/></svg>一覧を表示

@@ -6,6 +6,15 @@ function html(string|int $value): string
   return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function displaySettingsButton(): void
+{
+  ?>
+  <button class="secondary display-trigger" type="button" data-display aria-haspopup="dialog" aria-label="表示設定" title="表示設定" hidden>
+    <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-settings"/></svg>
+  </button>
+  <?php
+}
+
 function csrfInput(): void
 {
   ?>
@@ -276,6 +285,15 @@ function renderPage(string $page, array $v): void
             <?php if (!empty($menu[$right])): ?><p><?= html($label) ?></p><?php endif ?>
           <?php endforeach ?>
         <?php endif ?>
+        <?php if ($ledger): ?>
+          <button class="secondary" type="button" data-display aria-haspopup="dialog" hidden>表示設定</button>
+        <?php elseif ($scoped): ?>
+          <a href="<?= html(explode('#', $baseUrl, 2)[0]) ?>#display-options"><?= html($labelDomain) ?>台帳の表示設定</a>
+        <?php else: ?>
+          <?php foreach ($v['domains'] as $area => $route): ?>
+            <a href="/?page=<?= html($route) ?>#display-options"<?= $focused ? ' target="_blank" rel="noopener"' : '' ?>><?= html(DOMAIN_NAMES[$area]) ?>台帳の表示設定<?= $focused ? '（別タブ）' : '' ?></a>
+          <?php endforeach ?>
+        <?php endif ?>
         <a href="/?page=change-password">パスワード変更</a>
         <button class="secondary">
           <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-logout"/></svg>ログアウト
@@ -320,7 +338,7 @@ function renderPage(string $page, array $v): void
         <a class="button secondary" href="/?page=equipment-settings">設備種別・移設・原資料確認の設定</a>
       <?php endif ?>
       <?php if ($ledger): ?>
-        <button class="secondary" type="button" data-display aria-haspopup="dialog" hidden>表示設定</button>
+        <?php displaySettingsButton() ?>
       <?php endif ?>
       <?php if ($ledger && $v['canCreate']): ?>
         <a class="button add" data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a>

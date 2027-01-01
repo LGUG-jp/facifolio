@@ -107,6 +107,16 @@ header {
 }
 .bar-panel a:hover, .management a:hover, .domain-choices a:hover { text-decoration: underline; background: var(--ff-tint); }
 .account button { display: flex; width: 100%; margin-top: var(--ff-space-6); }
+.account [data-display] {
+  margin-top: var(--ff-space-2);
+  justify-content: flex-start;
+  padding: var(--ff-space-2);
+  border: 0;
+  color: var(--ff-accent);
+  background: transparent;
+}
+.account [data-display]:hover { background: var(--ff-tint); text-decoration: underline; }
+.ledger .display-trigger { width: var(--ff-control-height); padding: 0; }
 #settings-options { width: min(38rem, 100vw - 2 * var(--gutter)); }
 .management, .domain-choices {
   display: grid;
