@@ -398,17 +398,35 @@ function saveLedgerPreference(PDO $db, array $input): void
   $department = positiveId($input['department_id'] ?? '');
   $id = positiveId($input['id'] ?? '');
   $action = $input['action'] ?? '';
-  transaction($db, function () use ($db, $domain, $department, $id, $action) {
+  $authorize = function () use ($db, $domain, $department, $id) {
     $user = currentUser($db)['id'];
     if (!isset(LEDGERS[$domain]) || !isset(domainAccess($db, $user, $domain)[$department])) {
       throw new HttpError(404, '対象が見つかりません。');
     }
     findPark($db, $department, $id, $domain);
+    return $user;
+  };
+  if ($action === 'recent') {
+    // 認可と先頭の照合を同じ読取時点で行う。変更が必要なら書込ロック取得後に再認可する。
+    $db->beginTransaction();
+    try {
+      if (latestLedgerPreference($db, $authorize(), $department, $domain)['id'] === $id) return;
+    } finally {
+      $db->rollBack();
+    }
+  }
+  transaction($db, function () use ($db, $authorize, $domain, $department, $id, $action) {
+    $user = $authorize();
     $scope = [$user, $department, $id];
     if ($action === 'recent') {
+      $latest = latestLedgerPreference($db, $user, $department, $domain);
+      if ($latest['id'] === $id) return;
+      // 同一ミリ秒の連続操作でも ID の大小にかかわらず最後に選んだ台帳を先頭にする。
       $db->prepare("INSERT INTO ledger_preferences(user_id, department_id, facility_id, recent_at)
-        VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-        ON CONFLICT(user_id, department_id, facility_id) DO UPDATE SET recent_at = excluded.recent_at")->execute($scope);
+        VALUES (?, ?, ?, max(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+          coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', ?, '+0.001 seconds'), '')))
+        ON CONFLICT(user_id, department_id, facility_id) DO UPDATE SET recent_at = excluded.recent_at")
+        ->execute([...$scope, $latest['recent_at']]);
     } elseif ($action === 'favorite' || $action === 'unfavorite') {
       $db->prepare('INSERT INTO ledger_preferences(user_id, department_id, facility_id, favorite) VALUES (?, ?, ?, ?)
         ON CONFLICT(user_id, department_id, facility_id) DO UPDATE SET favorite = excluded.favorite')
@@ -417,4 +435,14 @@ function saveLedgerPreference(PDO $db, array $input): void
       throw new HttpError(422, '台帳の操作を確認してください。');
     }
   });
+}
+
+function latestLedgerPreference(PDO $db, int $user, int $department, string $domain): array
+{
+  $query = $db->prepare('SELECT f.id, p.recent_at FROM ledger_preferences p
+    JOIN facilities f ON f.id = p.facility_id AND f.department_id = p.department_id
+    WHERE p.user_id = ? AND p.department_id = ? AND f.domain = ? AND p.recent_at IS NOT NULL
+    ORDER BY p.recent_at DESC, f.id DESC LIMIT 1');
+  $query->execute([$user, $department, $domain]);
+  return $query->fetch() ?: ['id' => null, 'recent_at' => null];
 }

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 const AUTH_IDLE_SECONDS = 1800;
+const AUTH_LEDGER_SYNC_SECONDS = 30;
 const AUTH_MAX_SECONDS = 28800;
 const AUTH_TOKEN_SECONDS = 900;
 const LOGIN_WINDOW_SECONDS = 900;
@@ -220,8 +221,9 @@ function login(PDO $db, string $login, #[SensitiveParameter] string $password): 
     if ($replacement !== null) {
       $db->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([$replacement, $user['id']]);
     }
+    // 他の職員が台帳を照会中でも、DB 未反映の最終操作が期限内なら削除しない。
     $db->prepare('DELETE FROM auth_sessions WHERE last_seen_at <= ? OR started_at <= ? OR session_hash = ?')
-      ->execute([$now - AUTH_IDLE_SECONDS, $now - AUTH_MAX_SECONDS, hash('sha256', $_SESSION['auth'] ?? '')]);
+      ->execute([$now - AUTH_IDLE_SECONDS - (AUTH_LEDGER_SYNC_SECONDS - 1), $now - AUTH_MAX_SECONDS, hash('sha256', $_SESSION['auth'] ?? '')]);
     renewSession();
     $_SESSION['auth'] = newKey();
     $db->prepare('INSERT INTO auth_sessions (session_hash, user_id, started_at, last_seen_at) VALUES (?, ?, ?, ?)')
@@ -237,26 +239,36 @@ function login(PDO $db, string $login, #[SensitiveParameter] string $password): 
   securityLog('login_success', $user['id']);
 }
 
-function currentUser(PDO $db, bool $touch = false): array
+function currentUser(PDO $db, bool $touch = false, bool $deferTouch = false): array
 {
   $key = hash('sha256', $_SESSION['auth'] ?? '');
-  $now = time();
-  $params = [$key, $now - AUTH_IDLE_SECONDS, $now - AUTH_MAX_SECONDS];
-  $query = $db->prepare('SELECT u.id, u.login, u.is_admin, s.last_seen_at FROM auth_sessions s JOIN users u ON u.id = s.user_id
-    WHERE s.session_hash = ? AND s.last_seen_at > ? AND s.started_at > ? AND u.active = 1');
-  $query->execute($params);
+  $query = $db->prepare('SELECT u.id, u.login, u.is_admin, s.last_seen_at, s.started_at
+    FROM auth_sessions s JOIN users u ON u.id = s.user_id WHERE s.session_hash = ? AND u.active = 1');
+  $query->execute([$key]);
   $user = $query->fetch();
-  if (!$user) {
+  $query->closeCursor();
+  $now = time();
+  // 同じ PHP セッションの台帳操作だけを補う。DB の行が失効・更新されていれば引き継がない。
+  $activity = $_SESSION['ledger_activity'] ?? null;
+  $seen = $user['last_seen_at'] ?? 0;
+  if ($activity && $activity['base'] === $seen) {
+    $seen = $activity['at'];
+  }
+  if (!$user || $seen <= $now - AUTH_IDLE_SECONDS || $user['started_at'] <= $now - AUTH_MAX_SECONDS) {
     securityLog('session_denied');
     throw new HttpError(401, 'ログインしてください。');
   }
+  unset($user['started_at']);
   if ($touch && $user['last_seen_at'] < $now) {
-    $query->closeCursor();
-    // 待機中に失効したセッションの期限は延長しない。
+    if ($deferTouch && $now - $user['last_seen_at'] < AUTH_LEDGER_SYNC_SECONDS) {
+      $_SESSION['ledger_activity'] = ['base' => $user['last_seen_at'], 'at' => $now];
+      return $user;
+    }
+    // 待機中に失効したセッションの期限は延長しない。照合時と同じ行・利用時刻で再判定する。
     $update = $db->prepare('UPDATE auth_sessions SET last_seen_at = unixepoch() WHERE session_hash = ?
-      AND last_seen_at > unixepoch() - ? AND started_at > unixepoch() - ?
+      AND last_seen_at = ? AND unixepoch() < ? + ? AND started_at > unixepoch() - ?
       AND EXISTS (SELECT 1 FROM users WHERE id = auth_sessions.user_id AND active = 1)');
-    $update->execute([$key, AUTH_IDLE_SECONDS, AUTH_MAX_SECONDS]);
+    $update->execute([$key, $user['last_seen_at'], $seen, AUTH_IDLE_SECONDS, AUTH_MAX_SECONDS]);
     if (!$update->rowCount()) {
       throw new HttpError(401, 'ログインしてください。');
     }

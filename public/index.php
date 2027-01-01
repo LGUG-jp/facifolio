@@ -119,7 +119,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   }
   $page = $facilityPages[$page] ?? $page;
   $view['page'] = $page;
-  $user = currentUser($db, !$post);
+  $user = currentUser($db, !$post, deferTouch: in_array($page, ['parks', 'ledger-search'], true));
   if ($post) {
     checkCsrf($_POST['csrf'] ?? '');
     if ($page === 'new' || $page === 'edit') {
