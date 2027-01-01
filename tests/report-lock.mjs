@@ -97,7 +97,18 @@ async function trial(kind, mixed) {
       assert.ok(timing, 'ロックの計測値なし')
       const [outcome, wait, held, done] = timing.split(',')
       assert.ok(busy || (outcome === 'COMMIT' && response.status === (page === 'edit' ? 303 : 200)), page + ' ' + response.status)
-      if (!busy && page.endsWith('-report')) assert.equal(response.body.split('\r\n').length, 302)
+      if (!busy && page.endsWith('-report')) {
+        const [head, ...rows] = response.body.split('\r\n')
+        assert.equal(head, ['ID', ...Array.from({ length: 20 }, (_, i) => '項目' + (i + 1))].join(','))
+        assert.equal(rows.pop(), '')
+        const expected = new Set(Array.from({ length: 300 }, (_, i) => String(i + (facility ? 301 : 1))))
+        for (const row of rows) {
+          const id = row.split(',', 1)[0]
+          assert.ok(expected.delete(id))
+          assert.equal(row, id + (',値' + id).repeat(20))
+        }
+        assert.equal(expected.size, 0)
+      }
       if (!busy && page === 'park-csv') assert.ok(response.body.includes('50件の更新'))
       const sample = { entered, done: Number(done), page, start, end, busy, outcome, wait: wait / 1e6, held: held / 1e6 }
       assert.ok(sample.done >= entered && Number.isFinite(sample.wait) && (outcome === 'busy' || Number.isFinite(sample.held)))
