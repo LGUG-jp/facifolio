@@ -23,7 +23,8 @@ function select(path) {
   app.env.FACIFOLIO_CONFIG_PATH = join(path, 'config', 'config.json')
 }
 function sample() {
-  return ['facilities', 'equipments', 'inspections', 'repairs', 'work_logs', 'utility_records'].map(table =>
+  return ['facilities', 'equipments', 'inspections', 'repairs', 'work_logs', 'utility_records',
+    'budgets', 'budget_modes', 'budget_revisions'].map(table =>
     app.php('-r', `require 'src/bootstrap.php'; $db=connectDb(loadConfig());
       $rows=$db->query("SELECT * FROM ${table} ORDER BY id")->fetchAll();
       foreach ($rows as &$row) unset($row['created_at'], $row['updated_at']);
@@ -79,6 +80,11 @@ try {
     const response = await actor(host, page)
     check(response.status === 200 && response.body.includes(label), page)
   }
+  const budget = await actor(host, 'budget&domain=park&department_id=1&year=2025')
+  const row = item => budget.body.split(`data-budget-row="${item}:0"`)[1]?.split('</tr>')[0] ?? ''
+  check(budget.status === 200 && budget.body.includes('夏季の追加配分') && row('electricity').includes('220,000')
+    && row('electricity').includes('注意'), '電気料金の補正と注意')
+  check(row('water').includes('超過') && row('repair').includes('未設定'), '水道のゼロ円超過と修繕の未設定を区別')
   check((await actor(host, 'staff-accounts')).status === 403, '台帳担当者には職員管理を許可しない')
   const admin = client()
   const credentials = { login: 'demo-admin', password: randomBytes(18).toString('hex') }
