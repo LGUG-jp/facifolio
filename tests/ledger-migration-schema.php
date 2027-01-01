@@ -41,7 +41,21 @@ try {
   $db = new PDO('sqlite:' . $backup);
   $db->exec('PRAGMA foreign_keys=ON');
   migrationScopeCheck($db->query('PRAGMA integrity_check')->fetchColumn() === 'ok');
+  $db->exec("CREATE TRIGGER fail_history BEFORE INSERT ON schema_migrations WHEN NEW.version='0026_history_import.sql'
+    BEGIN SELECT RAISE(ABORT,'stop'); END");
+  try {
+    migrate($db);
+    throw new RuntimeException('履歴移行の失敗が検出されませんでした。');
+  } catch (PDOException $e) {
+    migrationScopeCheck(str_contains($e->getMessage(), 'stop'));
+  }
+  migrationScopeCheck(!$db->query("SELECT 1 FROM sqlite_schema WHERE name LIKE 'history_import_%'")->fetchColumn());
+  $db->exec('DROP TRIGGER fail_history');
   migrate($db);
+  migrationScopeCheck($db->query('SELECT count(*) FROM history_import_grants')->fetchColumn() === 6);
+  migrationScopeCheck($db->query('SELECT sum(allowed) FROM history_import_grants')->fetchColumn() === 0);
+  $db->exec("UPDATE history_import_grants SET allowed=1 WHERE feature='repair'");
+  migrationScopeCheck($db->query('SELECT sum(allowed) FROM history_import_grants')->fetchColumn() === 2);
   foreach (['facility_csv_grants', 'equipment_import_grants'] as $table) {
     migrationScopeCheck($db->query("SELECT user_id,allowed FROM $table")->fetchAll(PDO::FETCH_KEY_PAIR) === [1 => 0]);
     $db->exec("UPDATE $table SET allowed=1");
@@ -59,6 +73,7 @@ try {
   foreach (['facility_csv_grants', 'equipment_import_grants'] as $table) {
     migrationScopeCheck($db->query("SELECT allowed FROM $table")->fetchColumn() === 0);
   }
+  migrationScopeCheck($db->query('SELECT sum(allowed) FROM history_import_grants')->fetchColumn() === 0);
   migrationScopeCheck($db->query('SELECT updated FROM facility_csv_updates')->fetchColumn() === 1);
   migrationScopeCheck(!$db->query('PRAGMA foreign_key_check')->fetch());
 } finally {

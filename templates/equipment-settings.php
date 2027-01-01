@@ -77,6 +77,8 @@ $settings = $v['settings'];
 <p>表示した部署が所管する公園間での設備移設（移設元の撤去を含む）を許可または解除します。保存後すぐに反映します。</p>
 <?php elseif ($action === 'work-confirmation-grant'): ?>
 <p>履歴から分からない当時の所管や設備種別を、原資料の参照番号とともに登録できます。日誌の訂正には別に訂正資格が必要です。</p>
+<?php elseif (EQUIPMENT_GRANTS[$action]['table'] === 'history_import_grants'): ?>
+<p>この部署と業務の履歴移行だけを許可します。原資料の確認、一括登録、訂正や取消に必要な資格は別に設定してください。</p>
 <?php elseif ($action === 'facility-csv-grant'): ?>
 <p>表示した部署の既存施設について、追加項目のCSV更新だけを許可します。</p>
 <?php elseif ($action === 'equipment-import-grant'): ?>
