@@ -195,6 +195,7 @@ try {
   const plans = (await request(ledger)).body
   check(plans.includes(`attachment_id=${planId}&amp;revision=1&amp;file=original`)
     && !plans.includes(`attachment_id=${planId}&amp;revision=1&amp;file=thumbnail`), '台帳のPDF図面は原本へのリンクのみ')
+  check((await request(page + '&plan=' + planId + '&revision=1')).status === 404, 'PDFでは配置画面を開かない')
   const download = await request(`${page}&attachment_id=${planId}&file=original`)
   check(download.headers.get('content-type') === pdf.type && download.body.equals(pdf.bytes)
     && (await request(`${page}&attachment_id=${planId}&file=thumbnail`)).status === 404, 'PDF 図面は原本だけ配信')

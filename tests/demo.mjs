@@ -40,6 +40,7 @@ try {
   check(result.status === 0 && !result.stderr && !/[a-f0-9]{32}/.test(result.stdout), '認証情報を出力せず生成')
   select(root)
   const sql = app.sql
+  check(sql("SELECT count(*) FROM plan_markers p JOIN equipments e ON e.id=p.equipment_id WHERE e.name='すべり台' AND e.facility_id=1") === '2', '同名の遊具2台を配置')
   const before = sample()
   const original = readFileSync(join(root, 'db', 'facifolio.sqlite'))
   check(generate(root, 'large').status === 1 && original.equals(readFileSync(join(root, 'db', 'facifolio.sqlite'))), '再実行で DB を変更しない')

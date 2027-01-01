@@ -248,6 +248,7 @@ function renderPage(string $page, array $v): void
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
   <?php // edit.js はエラー応答の body だけを差し替えるため、送信元でも読み込む。 ?>
   <?php if ($page === 'error' || in_array($page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv', 'history-import'], true)): ?><link rel="stylesheet" href="/assets/recovery.css"><?php endif ?>
+  <?php if (isset($v['plan'])): ?><script src="/assets/plan-markers.js" defer></script><?php endif ?>
   <?php if ($page === 'attachments'): ?><link rel="stylesheet" href="/assets/attachments.css"><?php endif ?>
   <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv', 'history-import', 'utility', 'attachments'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>

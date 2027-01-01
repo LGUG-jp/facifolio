@@ -10,6 +10,7 @@ const sources = [
   'migrations/0018_park_attachments.sql', 'bin/attachment-maintenance.php', 'src/attachments.php',
   'src/attachment-files.php', 'src/attachment-settings.php', 'templates/attachments.php', 'templates/attachment-settings.php',
   'public/assets/attachments.css',
+  'migrations/0028_plan_markers.sql', 'src/plan-markers.php', 'templates/plan-markers.php', 'public/assets/plan-markers.js',
   'migrations/0016_facility_import.sql', 'migrations/0025_ledger_migration.sql',
   'migrations/0026_history_import.sql', 'src/history-import.php', 'templates/history-import.php',
   'migrations/0027_color_preferences.sql', 'src/color-preferences.php', 'templates/color-preferences.php',

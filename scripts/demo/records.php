@@ -33,12 +33,14 @@ function demoRecords(PDO $db, int $scale): void
         $label = array_keys($equipment)[$n % count($equipment)];
         $type = $equipment[$label];
         insertEquipment($db, $user, $unit, $id, [
-          'name' => $label . (intdiv($n, 4) + 1), 'number' => "E-$i-$n", 'quantity' => 1,
+          'name' => $i === 1 && in_array($n, [0,4], true) ? $label : $label . (intdiv($n, 4) + 1), 'number' => "E-$i-$n", 'quantity' => 1,
           'type' => $masters['park.etype.' . $type], 'installed' => '2022-04-01', 'note' => '', 'changes' => [],
         ], 'new', playground: $type === 'playground' ? $masters['park.ptype.slide'] : null);
       }
     }
   }
+
+  demoPlan($db, $user, loadConfig()['storage_path']);
 
   // 新規 DB の初期履歴だけを、最初の業務日以前から有効にする。
   $db->exec("UPDATE departments SET effective_from='2022-04-01';
@@ -52,6 +54,34 @@ function demoRecords(PDO $db, int $scale): void
   }
   demoBudgets($db, $unit, $user, $scale);
   if ($db->query('PRAGMA foreign_key_check')->fetch()) throw new RuntimeException();
+}
+
+// 新しいデモ専用領域の公園1に、同名の遊具を2台置く。
+function demoPlan(PDO $db, int $user, string $root): void
+{
+  $key = newKey();
+  $path = attachmentPath($root, $key, false);
+  $thumb = attachmentPath($root, $key, true);
+  $image = imagecreatetruecolor(1000, 600);
+  imagefill($image, 0, 0, 0xe3efde);
+  imagefilledrectangle($image, 465, 0, 535, 600, 0xfffdf5);
+  imagefilledrectangle($image, 0, 270, 1000, 330, 0xfffdf5);
+  foreach ([[250,180], [750,420]] as [$x,$y]) {
+    imagefilledellipse($image, $x, $y, 240, 150, 0xf9dfac);
+    imagerectangle($image, $x-45, $y-25, $x+45, $y+25, 0x754b15);
+  }
+  if (!imagepng($image, $path)) throw new RuntimeException();
+  writeAttachmentThumbnail($path, 'image/png', $thumb);
+  $db->prepare("INSERT INTO attachments(facility_id,attachment_kind,target_type,created_by,created_at)
+    VALUES(1,'drawing','ledger',?,?)")->execute([$user, nowJst()]);
+  $id = (int)$db->lastInsertId();
+  $db->prepare("INSERT INTO attachment_versions(attachment_id,revision,storage_key,original_filename,mime_type,
+    size_bytes,sha256,thumbnail_sha256,created_by,created_at) VALUES(?,1,?,'遊具広場.png','image/png',?,?,?,?,?)")
+    ->execute([$id, $key, filesize($path), hash_file('sha256',$path), hash_file('sha256',$thumb), $user, nowJst()]);
+  $db->prepare("INSERT INTO plan_markers(attachment_id,revision,equipment_id,x,y)
+    SELECT ?,1,id,CASE management_no WHEN 'E-1-0' THEN 0.25 ELSE 0.75 END,
+      CASE management_no WHEN 'E-1-0' THEN 0.3 ELSE 0.7 END
+    FROM equipments WHERE facility_id=1 AND management_no IN ('E-1-0','E-1-4')")->execute([$id]);
 }
 
 function demoBudgets(PDO $db, int $unit, int $user, int $scale): void
