@@ -35,6 +35,22 @@
         link.rel = 'noopener'
       }
     })
+    const search = budgetField('search')
+    function syncExport() {
+      const output = budgetField('export')
+      if (!output) return
+      const changed = ['year', 'kind'].some(key => search.elements[key].value !== output.elements[key].value)
+      output.querySelector('button').disabled = changed
+      output.querySelector('[role=status]').textContent = changed ? '条件を変更したら「表示」を押してください。' : ''
+    }
+    if (!config) {
+      search.addEventListener('input', syncExport)
+      window.addEventListener('pageshow', syncExport)
+      search.addEventListener('submit', () => {
+        search.target = dirty || form.inert ? '_blank' : '_self'
+        search.rel = 'noopener'
+      })
+    }
     function beginRequest() {
       if (form.getAttribute('aria-busy') === 'true') return false
       form.setAttribute('aria-busy', 'true')
@@ -438,6 +454,10 @@
           const rows = [...body.rows].map(row => makeRow(fields(row), template))
           budgetField('template').replaceWith(template)
           budgetField('overview').replaceWith(doc.getElementById('budget-overview'))
+          if (search.elements.kind) {
+            search.elements.kind.replaceWith(doc.getElementById('budget-search').elements.kind)
+            syncExport()
+          }
           body.replaceChildren(...rows)
           numberRows()
           for (const name of ['revision', 'key']) form.elements[name].value = fresh.elements[name].value

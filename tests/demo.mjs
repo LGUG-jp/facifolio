@@ -85,12 +85,44 @@ try {
   check(budget.status === 200 && budget.body.includes('夏季の追加配分') && row('electricity').includes('220,000')
     && row('electricity').includes('注意'), '電気料金の補正と注意')
   check(row('water').includes('超過') && row('repair').includes('未設定'), '水道のゼロ円超過と修繕の未設定を区別')
-  const comparison = await actor(host, 'budget&domain=park&department_id=1&year=2025&compare=1')
+  const comparisonPage = 'budget&domain=park&department_id=1&year=2025&compare=1'
+  const comparison = await actor(host, comparisonPage)
   const electricity = comparison.body.split('data-comparison="electricity:0"')[1]?.split('</tbody>')[0] ?? ''
   const [current, prior, difference] = electricity.split('</tr>')
   check(comparison.status === 200 && /220,000.*168,930.*51,070/s.test(current)
     && /180,000.*116,100.*63,900/s.test(prior) && /40,000.*52,830.*-12,830/s.test(difference),
     '電気料金の補正後予算と実績が増え、実績残は前年より減る')
+  async function comparisonCsv(body) {
+    const form = body.match(/<form\b[^>]*id="budget-export"[^>]*>.*?<\/form>/s)?.[0]
+    const action = form?.match(/action="\/\?page=([^"]+)"/)?.[1]
+    assert.ok(action && form.includes('method="post"'), '年度比較の CSV 出力フォーム')
+    const fields = new URLSearchParams()
+    for (const [, name, value] of form.matchAll(/<input\b[^>]*name="([^"]+)"[^>]*value="([^"]*)"/g)) {
+      fields.append(name, value)
+    }
+    const csv = await actor(host, action.replaceAll('&amp;', '&'), fields)
+    check(csv.status === 200 && csv.rawCsv && csv.body.endsWith('\r\n'), '年度比較の CSV を取得')
+    return JSON.parse(app.php('-r', `
+      $file=fopen("php://memory","w+");
+      fwrite($file,$argv[1]);
+      rewind($file);
+      $header=fgetcsv($file,escape:"");
+      $rows=[];
+      while ($row=fgetcsv($file,escape:"")) $rows[]=array_combine($header,$row);
+      echo json_encode($rows,JSON_THROW_ON_ERROR);
+    `, '--', csv.body))
+  }
+  const rows = await comparisonCsv(comparison.body)
+  const power = rows.find(entry => entry.費目コード === 'electricity' && entry.対象ID === '0')
+  check(power?.年度 === '2025' && power.前年度 === '2024' && power.警告 === '注意'
+    && power['実績残（円）'] === '51070' && power['前年度実績残（円）'] === '63900'
+    && power['実績残差（円）'] === '-12830', '比較表と CSV で電気料金の両年度の実績残と前年差が一致')
+  check(rows.some(entry => entry.費目コード === 'water' && entry['予算額（円）'] === '0' && entry.警告 === '超過')
+    && rows.some(entry => entry.費目コード === 'repair' && entry['予算額（円）'] === '' && entry.状態.includes('未設定')),
+    '比較 CSV で水道の 0 円予算と修繕の未設定を区別')
+  const watch = await actor(host, comparisonPage + '&alert=watch')
+  assert.deepEqual([...watch.body.matchAll(/data-comparison="([^"]+)"/g)].map(match => match[1]), ['electricity:0'])
+  assert.deepEqual(await comparisonCsv(watch.body), [power], '注意に絞ると比較表と CSV は電気料金だけ')
   const priorActual = await actor(host, destination(electricity, 'budget', {
     domain: 'park', department_id: '1', year: '2025', compare: '1', item: 'electricity', target: '0', prior: '1',
   }, '#budget-actuals'))

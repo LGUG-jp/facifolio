@@ -103,6 +103,52 @@ function budgetComparison(array $row, string $mode, ?array $previousItem, array 
   return compact('previous', 'difference', 'reason');
 }
 
+const BUDGET_ALERTS = ['' => 'すべて', 'over' => '超過', 'watch' => '注意', 'unset' => '予算未設定', 'zero' => '0円予算'];
+
+// 絞り込みは選択年度の行に適用し、前年度は同じ費目・種別の行だけを対応付ける。
+function budgetOverview(PDO $db, array $user, array $state, bool $compare, string $alert, string $kind,
+                        bool $details = false, bool $prior = false): array
+{
+  $summary = budgetSummary($db, $user['id'], $state, $details && !$prior);
+  $previous = null;
+  if ($compare) {
+    $previous = budgetState($db, $user, $state['domain'], $state['unit'], $state['year'] - 1);
+    $previous['summary'] = budgetSummary($db, $user['id'], $previous, $prior);
+  }
+  $counts = array_fill_keys(array_keys(BUDGET_ALERTS), [0, 0]);
+  $kinds = ['' => 'すべて', 0 => '全体のみ'];
+  $visible = [];
+  foreach ($summary as $code => $group) {
+    $mode = $state['items'][$code]['mode'];
+    foreach ($group['rows'] as $row) {
+      $type = $row['type'];
+      if ($type !== 0) $kinds[$type] = $row['label'];
+      if ($kind !== '' && $kind !== (string) $type) continue;
+      foreach (BUDGET_ALERTS as $key => $_) {
+        if (!budgetAlertMatches($row, $key, $mode)) continue;
+        ++$counts[$key][(int) ($type !== 0)];
+        if ($key === $alert) $visible[$code][] = $row;
+      }
+    }
+  }
+  // 年度切替や予算取消で種別がなくなっても、全件には戻さない。
+  if (!isset($kinds[$kind])) {
+    if ($kind !== '-1') positiveId($kind);
+    $kinds[$kind] = '指定した種別（該当なし）';
+  }
+  return $state + compact('summary', 'previous', 'prior', 'alert', 'kind', 'counts', 'kinds', 'visible');
+}
+
+function budgetComparisonRows(array $budget, string $code): Generator
+{
+  $previous = $budget['previous'];
+  $oldItem = $previous['items'][$code] ?? null;
+  $previousByType = array_column($previous['summary'][$code]['rows'] ?? [], null, 'type');
+  foreach ($budget['visible'][$code] as $row) {
+    yield [$row, budgetComparison($row, $budget['items'][$code]['mode'], $oldItem, $previousByType)];
+  }
+}
+
 function budgetAlertMatches(array $row, string $alert, string $mode): bool
 {
   return match ($alert) {

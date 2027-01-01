@@ -50,7 +50,7 @@ function route(PDO $db, string $requestPage, bool $post, array &$view): string
   $facilityPages = ['facilities' => 'parks', 'facility-new' => 'new', 'facility-edit' => 'edit',
     'facility-report' => 'park-report', 'facility-csv' => 'park-csv'];
   $view['domain'] = isset($facilityPages[$page]) ? 'facility' : 'park';
-  if (in_array($page, ['dashboard', 'history-import', 'history', 'repairs', 'utility', 'utility-batch', 'utility-summary', 'budget', 'budget-config', 'attachments'], true) && ($_GET['domain'] ?? '') === 'facility') {
+  if (in_array($page, ['dashboard', 'history-import', 'history', 'repairs', 'utility', 'utility-batch', 'utility-summary', 'budget', 'budget-config', 'budget-csv', 'attachments'], true) && ($_GET['domain'] ?? '') === 'facility') {
     $view['domain'] = 'facility';
   }
   $page = $facilityPages[$page] ?? $page;
@@ -250,6 +250,10 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     attachmentPage($db, $view, $_GET);
     return $page;
   }
+  if ($page === 'budget-csv') {
+    if (!$post || ($_GET['domain'] ?? '') !== $domain) throw new HttpError(404, '対象が見つかりません。');
+    sendBudgetCsv($db, $domain, $_POST);
+  }
   if ($page === 'budget' || $page === 'budget-config') {
     return budgetRoute($db, $page, $post, $user, $view);
   }
@@ -386,21 +390,18 @@ function budgetRoute(PDO $db, string $page, bool $post, array $user, array &$vie
     throw new HttpError(422, '年度は1000から9998までの西暦4桁で指定してください。', 'year');
   }
   $state = budgetState($db, $user, $domain, $unit, (int) $year, $config);
-  $details = isset($_GET['item'], $_GET['target']);
-  $previous = null;
-  $prior = false;
-  if (!$config && $year !== '1000' && ($_GET['compare'] ?? '') === '1') {
-    $prior = $details && ($_GET['prior'] ?? '') === '1';
-    $previous = budgetState($db, $user, $domain, $unit, (int) $year - 1, false);
-    $previous['summary'] = budgetSummary($db, $user['id'], $previous, $prior);
+  if (!$config) {
+    $details = isset($_GET['item'], $_GET['target']);
+    $compare = $year !== '1000' && ($_GET['compare'] ?? '') === '1';
+    $alert = $_GET['alert'] ?? '';
+    $state = budgetOverview($db, $user, $state, $compare, isset(BUDGET_ALERTS[$alert]) ? $alert : '',
+      $compare ? ($_GET['kind'] ?? '') : '', $details, $compare && $details && ($_GET['prior'] ?? '') === '1');
   }
   $return = $config ? ['back' => ['department_id' => $unit], 'detail' => 'domain-settings']
     : parkLedgerReturn($_GET, $unit, $domain);
   $view['budget'] = $state + [
     'departments' => $departments, 'base' => compact('page', 'domain') + $return['back'],
     'detail' => $return['detail'], 'key' => newKey(),
-    'summary' => $config ? [] : budgetSummary($db, $user['id'], $state, $details && !$prior),
-    'previous' => $previous, 'prior' => $prior,
   ];
   if (!$config) dashboardOrigin($view, 'budget', $_GET);
   return $page;

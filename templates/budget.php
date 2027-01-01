@@ -13,27 +13,15 @@ $money = static fn(string|int|null $amount): string => $amount === null ? '—' 
 $budgetAmount = static fn(array $row, string $mode): string => $row['budget'] !== null
   ? $money($row['budget']) : (budgetAlertMatches($row, 'unset', $mode) ? '未設定' : '—');
 $base = $budget['base'] + ['year' => $year];
-$previous = $budget['previous'];
-$prior = $budget['prior'];
+$previous = $budget['previous'] ?? null;
+$prior = $budget['prior'] ?? false;
 $detailYear = $prior ? $previous : $budget;
 $selection = [];
 $selectedRow = null;
-$alerts = ['' => 'すべて', 'over' => '超過', 'watch' => '注意', 'unset' => '予算未設定', 'zero' => '0円予算'];
-$alert = $_GET['alert'] ?? '';
-if ($config || !is_string($alert) || !isset($alerts[$alert])) $alert = '';
+$alert = $budget['alert'] ?? '';
 if (!$config) {
-  $counts = array_fill_keys(array_keys($alerts), [0, 0]);
-  $visible = [];
-  foreach ($budget['summary'] as $code => $summary) {
-    $mode = $budget['items'][$code]['mode'];
-    foreach ($summary['rows'] as $row) {
-      foreach ($alerts as $key => $label) {
-        if (!budgetAlertMatches($row, $key, $mode)) continue;
-        ++$counts[$key][(int) ($row['type'] !== 0)];
-        if ($key === $alert) $visible[$code][] = $row;
-      }
-    }
-  }
+  $counts = $budget['counts'];
+  $visible = $budget['visible'];
   $requested = $_GET['item'] ?? null;
   if (is_string($requested) && !empty($detailYear['summary'][$requested]['available'])) {
     foreach ($detailYear['summary'][$requested]['rows'] as $row) {
@@ -46,13 +34,15 @@ if (!$config) {
   }
 }
 $toggle = $alert === '' ? $base : $base + ['alert' => $alert];
-if ($previous) $base['compare'] = 1;
-else $toggle['compare'] = 1;
+if ($previous) {
+  $base['compare'] = 1;
+  if ($budget['kind'] !== '') $base['kind'] = $budget['kind'];
+} else $toggle['compare'] = 1;
 $query = $alert === '' ? $base : $base + ['alert' => $alert];
 $latest = '/?' . http_build_query($query + $selection);
 ?>
 <div class="budget">
-  <form method="get" action="/" class="search" role="search">
+  <form id="budget-search" method="get" action="/" class="search" role="search">
     <?php foreach ($budget['base'] as $name => $value): ?>
       <?php if ($config && $name === 'department_id'): ?>
         <label class="field">部署<select name="department_id" required>
@@ -67,6 +57,13 @@ $latest = '/?' . http_build_query($query + $selection);
     <?php if ($alert !== ''): ?><input type="hidden" name="alert" value="<?= html($alert) ?>"><?php endif ?>
     <?php if ($previous): ?><input type="hidden" name="compare" value="1"><?php endif ?>
     <label class="field">対象年度（必須）<input type="number" name="year" min="1000" max="9998" value="<?= $year ?>" required></label>
+    <?php if ($previous): ?>
+      <label class="field">集計対象<select name="kind">
+        <?php foreach ($budget['kinds'] as $id => $label): ?>
+          <option value="<?= html($id) ?>"<?= (string) $id === $budget['kind'] ? ' selected' : '' ?>><?= html($label) ?></option>
+        <?php endforeach ?>
+      </select></label>
+    <?php endif ?>
     <button class="secondary">表示</button>
     <?php if (!$config && $year > 1000): ?>
       <a data-budget-toggle href="<?= html('/?' . http_build_query($toggle)) ?>"><?= $previous ? '単年度に戻る' : '前年度と比較' ?></a>
@@ -90,10 +87,22 @@ $latest = '/?' . http_build_query($query + $selection);
     </div>
   <?php else: ?>
     <?php if ($previous): ?>
-      <h3>年度比較　<?= $year ?>年度と<?= $year - 1 ?>年度（各4月〜翌3月の登録実績）</h3>
+      <div class="heading">
+        <h3>年度比較　<?= $year ?>年度と<?= $year - 1 ?>年度（各4月〜翌3月の登録実績）</h3>
+        <?php if ($budget['staff'] && $visible): ?>
+          <form id="budget-export" method="post" action="/?page=budget-csv&amp;domain=<?= html($budget['domain']) ?>" target="_blank" rel="noopener">
+            <?php csrfInput() ?>
+            <?php foreach (['department_id' => $budget['unit'], 'year' => $year, 'alert' => $alert, 'kind' => $budget['kind']] as $field => $value): ?>
+              <input type="hidden" name="<?= $field ?>" value="<?= html($value) ?>">
+            <?php endforeach ?>
+            <button class="secondary">比較CSVを出力</button>
+            <span role="status"></span>
+          </form>
+        <?php endif ?>
+      </div>
     <?php endif ?>
     <nav class="budget-alerts" aria-label="執行状況の絞り込み">
-      <?php foreach ($alerts as $key => $label): ?>
+      <?php foreach (BUDGET_ALERTS as $key => $label): ?>
         <a href="<?= html('/?' . http_build_query($key === '' ? $base : $base + ['alert' => $key])) ?>"<?= $key === $alert ? ' aria-current="page"' : '' ?>>
           <strong><?= html($label) ?></strong>
           <span>全体 <?= groupDigits($counts[$key][0]) ?>件 ／ 内訳 <?= groupDigits($counts[$key][1]) ?>件</span>
@@ -101,7 +110,7 @@ $latest = '/?' . http_build_query($query + $selection);
       <?php endforeach ?>
     </nav>
     <?php if (!$visible): ?>
-      <p>該当する予算はありません。<a href="<?= html('/?' . http_build_query($base)) ?>">すべて表示</a></p>
+      <p>該当する予算はありません。<a href="<?= html('/?' . http_build_query(array_diff_key($base, ['kind' => true]))) ?>">すべて表示</a></p>
     <?php elseif ($previous): ?>
       <?php require __DIR__ . '/budget-comparison.php' ?>
     <?php else: ?>

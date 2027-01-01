@@ -94,6 +94,20 @@ function exportLedgerReport(PDO $db, array $input, array &$view, string $domain)
   exit;
 }
 
+function sendBudgetCsv(PDO $db, string $domain, array $input): never
+{
+  $file = fopen('php://temp', 'w+b');
+  if (!$file) throw new RuntimeException('CSV 作成に失敗しました。');
+  try {
+    prepareBudgetCsv($db, $file, $domain, $input);
+    csvHeaders('budget-comparison-' . $domain . '-' . $input['year'] . '.csv');
+    fpassthru($file);
+  } finally {
+    fclose($file);
+  }
+  exit;
+}
+
 function workSummary(PDO $db, array &$view, array $input): void
 {
   loadWorkSummary($db, $view, $input);
