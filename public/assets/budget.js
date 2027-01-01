@@ -189,6 +189,10 @@
       const staged = []
       for (const [index, line] of lines.entries()) {
         const old = body.rows[first + index]
+        if (old?.hidden) {
+          clear()
+          return message('非表示の行に重なるため貼り付けませんでした。全行を表示しました。対象を確認してください。')
+        }
         const row = makeRow(!whole && old ? fields(old) : null)
         const range = cells(row)
         for (const [offset, raw] of line.split('\t').entries()) {
@@ -332,6 +336,13 @@
           const next = fields(makeRow(old, template))
           const line = document.createElement('p')
           line.textContent = `${row.sectionRowIndex + 1}行目　入力：${describe(row)} ／ 変更前：${current(old)} ／ 最新：${current(next)}`
+          if (!config && old.action.value !== 'initial') {
+            const id = f => JSON.parse(f.item.selectedOptions[0]?.dataset.ids ?? '{}')[f.type.value]
+            if (id(old) !== id(next)) {
+              compatible = false
+              line.textContent += ' ／ 元の予算が取り消されたため、この入力は再適用できません。'
+            }
+          }
           notice.append(line)
           if (old.item.selectedOptions[0]?.dataset.mode !== next.item.selectedOptions[0]?.dataset.mode ||
             Object.keys(old).some(name => old[name].value !== next[name].value || old[name].disabled !== next[name].disabled ||
@@ -369,7 +380,7 @@
       button('権限と最新の状態を確認', () => compare(pending))
     }
 
-    async function save(payload, uncertain = false) {
+    async function save(payload, retry = false) {
       if (busy) return
       busy = form.inert = true
       message(`${body.rows.length}行を保存中です。`)
@@ -385,11 +396,12 @@
       if (response?.ok && data?.ok === true) {
         dirty = false
         history.replaceState({ ...history.state, budgetSaved: true }, '', form.dataset.latest)
+        history.scrollRestoration = 'manual'
         location.reload()
         return
       }
       const denied = [401, 403].includes(response?.status)
-      if (uncertain || response?.ok || !data?.message || response.status === 500) {
+      if (response?.ok || !data?.message || response.status === 500 || (retry && denied)) {
         message(`保存結果が不明です。入力を保持しています。登録状況を確認し、未反映の場合のみ同じ内容で再送してください。${data?.request ? `（障害識別子 ${data.request}）` : ''}`)
         latestLink()
         button('同じ内容で再送', () => save(payload, true))

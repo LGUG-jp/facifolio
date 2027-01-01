@@ -158,6 +158,7 @@ try {
   sql('UPDATE master_items SET active=0,version=version+1 WHERE id=1')
   await register({ ...adjust('repair', '500', '旧種別への補正'), type: '1' })
   check(summary((await open()).body, 'repair', 1).includes('5,000,500'), '種別無効化後も既存の配分を補正')
+  check((await open()).body.includes('都市公園（ID 1）</td>'), '変更履歴に当時名と種別IDを併記')
   await register(cancel('repair', '1'))
   await rejected(admin, config, await setup(mode('repair')), '一部取消だけでは方式変更不可', [409, 422])
   await register(cancel('repair', '2'))
@@ -178,6 +179,9 @@ try {
   await configure({ ...item, item: custom, name: '清掃予算' })
   await rejected(staff, page, pending, '費目変更後に旧版拒否', [409])
   await configure({ ...item, item: custom, name: '清掃予算', active: '0' })
+  const audit = JSON.parse(sql("SELECT details FROM audit_events WHERE action='budget.item' ORDER BY id DESC LIMIT 1"))
+  check(audit.before.name === '清掃予算' && audit.before.active && audit.after.name === '清掃予算' && !audit.after.active,
+    '年度費目の変更前後を監査で照合')
   await rejected(staff, page, await input(initial(custom, '12345')), '無効費目への新規登録', [404, 422])
   sql("INSERT INTO departments(name,effective_from) VALUES ('別課','2020-01-01')")
   sql('INSERT INTO memberships VALUES (2,2,1)')

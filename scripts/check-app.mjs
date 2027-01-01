@@ -59,7 +59,7 @@ const groups = [
   [process.execPath, 'tests/utility-batch-table.mjs', 'utility-batch-table', 31],
   [process.execPath, 'tests/utility-summary.mjs', 'utility-summary', 57],
   ['php', 'tests/budget-summary.php', 'budget-summary', 26],
-  [process.execPath, 'tests/budget.mjs', 'budget', 84],
+  [process.execPath, 'tests/budget.mjs', 'budget', 86],
   ['php', 'tests/attachment-migration.php', 'attachment-migration', 58],
   [process.execPath, 'tests/attachments.mjs', 'attachments', 102],
   [process.execPath, 'tests/attachment-recovery.mjs', 'attachment-recovery', 49],

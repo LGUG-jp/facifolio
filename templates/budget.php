@@ -94,7 +94,8 @@ $latest = '/?' . http_build_query($budget['base'] + ['year' => $year]);
         <table><thead><tr><th>適用日</th><th>費目</th><th>対象</th><th>操作</th><th>金額（円）</th><th>理由</th><th>登録者</th></tr></thead><tbody>
           <?php foreach ($budget['history'] as $entry): ?>
             <tr><td><?= html($entry['date']) ?></td><td><?= html($budget['items'][$entry['item']]['name']) ?></td>
-              <td><?= html($entry['type_name']) ?></td><td><?= $actions[$entry['action']] ?></td><td class="budget-number"><?= $money($entry['amount']) ?></td>
+              <td><?= html($entry['type_name']) ?><?= $entry['type'] ? '（ID ' . html($entry['type']) . '）' : '' ?></td>
+              <td><?= $actions[$entry['action']] ?></td><td class="budget-number"><?= $money($entry['amount']) ?></td>
               <td><?= html($entry['reason']) ?></td><td><?= html($entry['user']) ?></td></tr>
           <?php endforeach ?>
         </tbody></table>
@@ -131,6 +132,7 @@ $latest = '/?' . http_build_query($budget['base'] + ['year' => $year]);
             <?php foreach ($budget['items'] as $code => $item): ?>
               <option value="<?= html($code) ?>" data-active="<?= (int)$item['active'] ?>" data-mode="<?= html($item['mode']) ?>"
                 <?php if (!$config): ?>data-amounts="<?= html(json_encode($item['amounts'], JSON_THROW_ON_ERROR)) ?>"
+                  data-ids="<?= html(json_encode($budget['budgetIds'][$code] ?? [], JSON_THROW_ON_ERROR)) ?>"
                   data-retired="<?= html(json_encode(array_intersect_key($budget['retiredTypes'], $item['amounts']), JSON_THROW_ON_ERROR)) ?>"<?php endif ?>><?= html($item['name']) ?></option>
             <?php endforeach ?>
           </select></td>

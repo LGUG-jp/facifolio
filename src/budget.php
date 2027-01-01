@@ -29,7 +29,7 @@ function budgetState(PDO $db, array $user, string $domain, int $unit, int $year,
   if ($year < 1000 || $year > 9998) throw new HttpError(422, '年度は1000～9998の西暦で入力してください。', 'year');
   $scope = [$domain, $unit, $year];
   $versions = [$scope, $user['id'], $config, $department, $staff, $grants];
-  $items = $history = $types = $retiredTypes = [];
+  $items = $history = $types = $retiredTypes = $budgetIds = [];
   foreach (BUDGET_ITEMS as $code => $name) {
     $items[$code] = ['name' => $name, 'active' => true, 'mode' => '', 'amounts' => []];
   }
@@ -59,6 +59,7 @@ function budgetState(PDO $db, array $user, string $domain, int $unit, int $year,
     $query->execute($scope);
     foreach ($query as $row) {
       $items[$row['item_code']]['amounts'][$row['type_id'] ?? 0] = $row['amount'];
+      $budgetIds[$row['item_code']][$row['type_id'] ?? 0] = (string) $row['id'];
       if ($row['type_id'] !== null && !isset($types[$row['type_id']])) {
         $retiredTypes[$row['type_id']] = $row['type_name'];
       }
@@ -69,7 +70,7 @@ function budgetState(PDO $db, array $user, string $domain, int $unit, int $year,
   }
   $revision = hash('sha256', serialize([$versions, $items, $types]));
   return compact('domain', 'unit', 'department', 'year', 'staff', 'batch', 'cancel', 'revision', 'items', 'types', 'retiredTypes', 'history')
-    + ['admin' => $config];
+    + ['admin' => $config, 'budgetIds' => $budgetIds];
 }
 
 function budgetHistory(PDO $db, array $scope): array
@@ -240,9 +241,16 @@ function budgetRequest(PDO $db, string $domain, array $input, bool $config = fal
       $identity = serialize($target);
       try {
         if (isset($seen[$identity])) throw new HttpError(422, '同じ対象が重複しています。', 'item', 'BUSINESS_DUPLICATE');
+        $previous = $state['items'][$target[1]] ?? null;
         $code = saveBudgetRow($db, $state, $row, $actor, $now);
         if ($action !== 'item' || $target[1] !== '') $seen[$identity] = true;
-        audit($db, $actor, 'budget.' . $action, $action === 'item' ? null : (int) $db->lastInsertId(), $details + ['item' => $code]);
+        $event = $details + ['item' => $code];
+        if ($action === 'item') {
+          $fields = ['name' => true, 'active' => true];
+          $event['before'] = $previous === null ? null : array_intersect_key($previous, $fields);
+          $event['after'] = array_intersect_key($state['items'][$code], $fields);
+        }
+        audit($db, $actor, 'budget.' . $action, $action === 'item' ? null : (int) $db->lastInsertId(), $event);
       } catch (HttpError $error) {
         $line = $index + 1;
         throw new HttpError($error->status, "{$line}行目：" . $error->getMessage(), "rows.$index." . $error->field, $error->reason);
