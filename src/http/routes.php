@@ -386,12 +386,21 @@ function budgetRoute(PDO $db, string $page, bool $post, array $user, array &$vie
     throw new HttpError(422, '年度は1000から9998までの西暦4桁で指定してください。', 'year');
   }
   $state = budgetState($db, $user, $domain, $unit, (int) $year, $config);
+  $details = isset($_GET['item'], $_GET['target']);
+  $previous = null;
+  $prior = false;
+  if (!$config && $year !== '1000' && ($_GET['compare'] ?? '') === '1') {
+    $prior = $details && ($_GET['prior'] ?? '') === '1';
+    $previous = budgetState($db, $user, $domain, $unit, (int) $year - 1, false);
+    $previous['summary'] = budgetSummary($db, $user['id'], $previous, $prior);
+  }
   $return = $config ? ['back' => ['department_id' => $unit], 'detail' => 'domain-settings']
     : parkLedgerReturn($_GET, $unit, $domain);
   $view['budget'] = $state + [
     'departments' => $departments, 'base' => compact('page', 'domain') + $return['back'],
     'detail' => $return['detail'], 'key' => newKey(),
-    'summary' => $config ? [] : budgetSummary($db, $user['id'], $state, isset($_GET['item'], $_GET['target'])),
+    'summary' => $config ? [] : budgetSummary($db, $user['id'], $state, $details && !$prior),
+    'previous' => $previous, 'prior' => $prior,
   ];
   if (!$config) dashboardOrigin($view, 'budget', $_GET);
   return $page;
