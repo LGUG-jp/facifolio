@@ -44,6 +44,7 @@
       notice.hidden = true
       for (const row of body.rows) row.hidden = false
       for (const cell of body.querySelectorAll('[aria-invalid]')) {
+        cell.removeAttribute('id')
         cell.removeAttribute('aria-invalid')
         cell.removeAttribute('aria-describedby')
         cell.nextElementSibling.remove()
@@ -51,20 +52,33 @@
     }
 
     function error(cell, text) {
-      const title = cell.getAttribute('aria-label')
-      message(`${title}：${text} 保存済み 0 件、エラー 1 件、ほか ${body.rows.length - 1} 件も未保存です。`)
+      const summary = document.createElement('div')
+      summary.className = 'budget-problem'
+      const heading = document.createElement('strong')
+      heading.textContent = `入力内容を確認してください（未保存：${body.rows.length}行）`
+      const link = document.createElement('a')
+      cell.id = 'budget-invalid'
+      link.href = `#${cell.id}`
+      link.textContent = `${cell.getAttribute('aria-label')}：${text}`
+      link.onclick = event => {
+        event.preventDefault()
+        cell.focus()
+      }
+      summary.append(heading, link)
+      notice.replaceChildren(summary)
       if (body.rows.length > 1) button('エラー行だけを表示', event => {
         const filter = !body.querySelector('tr[hidden]')
         for (const row of body.rows) row.hidden = filter && !row.contains(cell)
         event.currentTarget.textContent = filter ? '全行を表示' : 'エラー行だけを表示'
       })
-      button('入力欄へ移動', () => cell.focus())
       const detail = document.createElement('span')
       detail.id = 'budget-error'
       detail.textContent = text
       cell.after(detail)
       cell.setAttribute('aria-invalid', 'true')
       cell.setAttribute('aria-describedby', detail.id)
+      notice.hidden = false
+      notice.focus()
     }
 
     function changed() {
@@ -412,6 +426,12 @@
         return
       }
       form.elements.key.value = data.key
+      const match = response.status === 422 && /^rows\.(\d+)\.(\w+)$/.exec(data.field)
+      const cell = match && body.rows[match[1]] && fields(body.rows[match[1]])[match[2]]
+      if (cell && !cell.disabled) {
+        form.inert = false
+        return error(cell, data.message.replace(/^\d+行目：/, ''))
+      }
       message(`${data.message} 保存済み 0 件。未保存の ${body.rows.length} 行を保持しています。`)
       if (denied) return resume(null)
       if (response.status === 409) {
@@ -420,9 +440,6 @@
         return
       }
       form.inert = false
-      const match = /^rows\.(\d+)\.(\w+)$/.exec(data.field)
-      const cell = match && body.rows[match[1]] && fields(body.rows[match[1]])[match[2]]
-      if (cell && !cell.disabled) error(cell, data.message)
       if (response.status === 503) button('再確認して保存', () => form.requestSubmit())
     }
 

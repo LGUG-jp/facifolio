@@ -112,7 +112,7 @@ $latest = '/?' . http_build_query($budget['base'] + ['year' => $year]);
       <p>Tab・Shift+Tab で前後、Enter で次の欄へ移動します。表の列順でタブ区切りの値を貼り付けられます。選択欄には表示名、日付には YYYY-MM-DD を使います。<?= $multiple ? '改行で次の行に進み、全行をまとめて保存します。' : '一度に保存できるのは 1 行です。' ?></p>
     <?php endif ?>
     <noscript>入力には JavaScript が必要です。</noscript>
-    <div id="budget-notice" role="alert" tabindex="-1" hidden></div>
+    <div id="budget-notice" class="alert" role="alert" tabindex="-1" hidden></div>
     <form id="budget-form" method="post" action="/?page=<?= $config ? 'budget-config' : 'budget' ?>&amp;domain=<?= html($budget['domain']) ?>"
         data-actor="<?= html($v['user']['id']) ?>" data-latest="<?= html($latest) ?>" autocomplete="off" novalidate>
       <?php csrfInput() ?>
