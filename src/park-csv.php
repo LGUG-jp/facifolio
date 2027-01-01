@@ -375,7 +375,7 @@ function submittedFacilityMapping(array $input, string $csv): array
   return $mapping;
 }
 
-function ledgerCsvPage(PDO $db, array $actor, bool $post, array &$view, string $domain): void
+function processLedgerCsv(PDO $db, array $actor, bool $post, array &$view, string $domain): void
 {
   if ($post) $actor = currentUser($db, true);
   $input = $post ? $_POST : $_GET;
@@ -403,7 +403,7 @@ function ledgerCsvPage(PDO $db, array $actor, bool $post, array &$view, string $
   if (!in_array($action, ['columns', 'preview', 'edit', 'cancel', 'save'], true)) throw new HttpError(400, '操作を確認してください。');
   if ($action === 'cancel' || $action === 'edit') {
     unset($_SESSION['park_csv'][saveKey($_POST)]);
-    if ($action === 'cancel') redirectTo($view['detail']);
+    if ($action === 'cancel') return;
   }
   $csv = $_POST['csv'] ?? '';
   if (!is_string($csv) || !mb_check_encoding($csv, 'UTF-8') || str_contains($csv, "\0")) {
@@ -420,6 +420,7 @@ function ledgerCsvPage(PDO $db, array $actor, bool $post, array &$view, string $
     $mapping[$label] = $_POST['column_' . hash('sha256', $label)] ?? '';
   }
   $revision = $_POST['revision'] ?? '';
+  $failure = $request = null;
   try {
     if ($create) {
       $reserved = ['id', 'version', 'department', 'department_id', 'domain', '台帳id', '公園id',
@@ -447,8 +448,8 @@ function ledgerCsvPage(PDO $db, array $actor, bool $post, array &$view, string $
     // 入力エラーや競合時も、送信時に指定した列対応とその版は維持する。
     $failure = $error;
   }
-  $db->beginTransaction();
-  try {
+  readSnapshot($db, function () use ($db, &$view, $user, $unit, $create, $domain, $type, $action,
+    $headers, $mapping, $remember, $revision, $failure, $request) {
     $access = ledgerCsvAccess($db, currentUser($db)['id'], $unit, $create, $domain);
     $view['csvUnit'] = $access;
     [$preset, $currentRevision] = ledgerCsvPreset($db, $user, $unit, $create, $domain, $type);
@@ -479,7 +480,5 @@ function ledgerCsvPage(PDO $db, array $actor, bool $post, array &$view, string $
     $_SESSION['park_csv'][$key] = ['hash' => hash('sha256', serialize($request)), 'proof' => $proof];
     $_SESSION['park_csv'] = array_slice($_SESSION['park_csv'], -10, null, true);
     $view += compact('plan', 'key');
-  } finally {
-    $db->rollBack();
-  }
+  });
 }

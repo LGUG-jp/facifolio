@@ -1,6 +1,7 @@
 # アーキテクチャ案
 
-状態：設計案（技術方針の経緯は [ADR 0001](adr/0001-technology-stack.md)（提案）、実装規約・IIS/Docker 配布構成は [実装規約・配布構成](implementation-conventions.md) を参照）。本番コードは未実装。業務上の仕様は [要求仕様](requirements.md)、データ構造は [データモデル](data-model.md) を正本とする。
+状態：設計案および現行構成の整理（技術方針の経緯は [ADR 0001](adr/0001-technology-stack.md)（提案）、実装規約・IIS/Docker 配布構成は [実装規約・配布構成](implementation-conventions.md) を参照）。
+業務上の仕様は [要求仕様](requirements.md)、データ構造は [データモデル](data-model.md) を正本とする。
 
 ## 全体構成
 
@@ -10,8 +11,8 @@
 Windows Server / IIS + FastCGI（ZIP配布）
 または Linux / Docker（Apache + PHP 単一コンテナ）
     │ public/ のみ公開
-    ├─ HTML / CSS / ビルド済みJavaScript
-    └─ PHP（画面・業務API・認証/認可）
+    ├─ HTML / CSS / Vanilla JavaScript（ビルドなし）
+    └─ PHP（public/index.php → src/http/ → src/）
          ├─ 施設・設備、点検・修繕、料金・予算、添付
          ├─ PDO_SQLITE → ローカルSQLite DB
          └─ 添付ファイル保存領域（非公開）
@@ -23,28 +24,28 @@ Windows Server / IIS + FastCGI（ZIP配布）
 
 | 層 | 責務 |
 |---|---|
-| UI | HTML/CSS/Vanilla TypeScript。画面状態、入力支援、検索、SVGによる配置・グラフ。ブラウザから直接DBを操作しない |
-| HTTP入口 | ルーティング、認証・認可、CSRF、入力検証、レスポンス、統一的なエラー処理 |
-| 業務 | 施設/設備/点検/修繕/料金/予算/添付の処理と集計。年度・点検率・予算閾値の処理は共通化 |
-| 永続化 | PDOとパラメータ化クエリ、トランザクション、マイグレーション、参照整合性 |
+| UI | HTML・CSS・Vanilla JavaScript（ビルドなし、TypeScript は未導入）。画面状態、入力支援、検索、SVG による配置・グラフ。ブラウザから直接 DB を操作しない |
+| HTTP 入口 | `public/index.php` から `src/http/` を読み込み、ルーティング、認証・認可呼出し、CSRF 検証、入力検証、レスポンス、統一的なエラー処理を担う |
+| 業務 | `src/` 直下のモジュールで施設・設備・点検・修繕・料金・予算・添付の処理と集計を行う。年度・点検率・予算閾値の処理は共通化 |
+| 永続化 | PDO とパラメータ化クエリ、読取スナップショット（`readSnapshot(PDO $db, callable $read): mixed`）、書込トランザクション、マイグレーション、参照整合性 |
 | 運用 | 環境設定、監査、ログ、バックアップ/復元、配備・更新、エクスポート |
 
 画面と業務処理のインターフェース、APIの粒度・形式は設計で決定する。UI上の検証だけで登録・閲覧の許可を決めない。不要な自作フレームワーク、抽象化、ORMの導入は避け、標準技術で明確に責務を分離する。
 
-## ディレクトリ構成案
+## ディレクトリ構成
 
 ```text
-public/        # 唯一の公開ルート（IIS サイトルート / Apache DocumentRoot）。入口、配信資材のみ
-src/           # PHPの業務・永続化・HTTP処理
-templates/     # PHP等の画面テンプレート（方式確定後）
-resources/     # TypeScript等のビルド前資材
-migrations/    # DBスキーマ変更
-config/        # 設定ひな形（実設定は配布コードと分離）
+public/         # 唯一の公開ルート（IIS サイトルート / Apache DocumentRoot）。index.php と assets/ の配信資材のみ
+src/            # PHP の業務・永続化処理（src/http/ に HTTP 入口のルーティング、ハンドラ、レスポンス、エラー変換を配置）
+templates/      # PHP 画面テンプレート
+bin/            # 初期化・移行・保守用 CLI スクリプト
+migrations/     # DB スキーマ変更
 data-templates/ # 標準テンプレート宣言的データ（JSON 等）
-scripts/       # 開発、配備、検査・更新支援
-tests/         # 自動テスト
-docs/          # 仕様・設計・運用
-prototype/     # 参照実装。配布対象外を基本とする
+deploy/         # Docker・IIS 向けの配備設定と運用スクリプト
+scripts/        # 検査・テスト・配布物作成支援
+tests/          # 自動テスト
+docs/           # 仕様・設計・運用
+prototype/      # 参照実装。配布対象外を基本とする
 ```
 
 DB、添付、バックアップ、ログ、実設定はpublic外の管理領域（Dockerではローカル永続ボリューム／マウント）に置き、配布ZIP上書きやコンテナ再作成の対象に含めない。具体的な設定注入・配布構成規約は [実装規約・配布構成](implementation-conventions.md)（#20）を参照し、#4で検証する。

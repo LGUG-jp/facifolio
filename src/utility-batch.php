@@ -218,12 +218,7 @@ function utilityBatchRequest(PDO $db, string $domain, array $input): array
   currentUser($db, true);
   if ($action === 'preview') {
     unset($_SESSION['utility_previews'][$key]);
-    $db->beginTransaction();
-    try {
-      return processUtilityBatch($db, $domain, $input, $rows, $key, false);
-    } finally {
-      $db->rollBack();
-    }
+    return readSnapshot($db, fn() => processUtilityBatch($db, $domain, $input, $rows, $key, false));
   }
   try {
     $result = transaction($db, function () use ($db, $domain, $input, $rows, $key) {

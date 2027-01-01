@@ -146,7 +146,7 @@ function changeStaffAccount(PDO $db, array $input): array
   return ['staff' => $after, 'issuedToken' => $token];
 }
 
-function staffAccountPage(PDO $db, array &$view, array $input, bool $post): void
+function processStaffAccount(PDO $db, array &$view, array $input, bool $post): ?int
 {
   $q = textField($input, 'q', '検索条件', 100, false);
   $view['staffQuery'] = $q;
@@ -160,10 +160,10 @@ function staffAccountPage(PDO $db, array &$view, array $input, bool $post): void
     $view['input'] = [];
     if ($result['issuedToken'] === null) {
       $_SESSION['staff_saved'] = $result['staff']['id'];
-      redirectTo('staff-accounts&user_id=' . $result['staff']['id'] . '&q=' . rawurlencode($q));
+      return $result['staff']['id'];
     }
     $view += $result;
-    return;
+    return null;
   }
   if (!canManageDomains($view['user'])) throw new HttpError(403, '自治体の設定権限が必要です。');
   if (($input['user_id'] ?? '') !== '') {
@@ -183,4 +183,5 @@ function staffAccountPage(PDO $db, array &$view, array $input, bool $post): void
   $units = $db->prepare('SELECT id,name FROM departments WHERE effective_from<=:today AND (effective_to IS NULL OR effective_to>:today) ORDER BY id');
   $units->execute(['today' => substr(nowJst(), 0, 10)]);
   $view['staffUnits'] = array_diff_key($units->fetchAll(PDO::FETCH_KEY_PAIR), $view['staff']['units'] ?? []);
+  return null;
 }

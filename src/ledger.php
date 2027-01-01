@@ -408,12 +408,8 @@ function saveLedgerPreference(PDO $db, array $input): void
   };
   if ($action === 'recent') {
     // 認可と先頭の照合を同じ読取時点で行う。変更が必要なら書込ロック取得後に再認可する。
-    $db->beginTransaction();
-    try {
-      if (latestLedgerPreference($db, $authorize(), $department, $domain)['id'] === $id) return;
-    } finally {
-      $db->rollBack();
-    }
+    $latest = readSnapshot($db, fn() => latestLedgerPreference($db, $authorize(), $department, $domain));
+    if ($latest['id'] === $id) return;
   }
   transaction($db, function () use ($db, $authorize, $domain, $department, $id, $action) {
     $user = $authorize();

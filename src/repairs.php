@@ -339,12 +339,7 @@ function processRepair(PDO $db, string $domain, array $input, bool $save): array
 function repairRequest(PDO $db, string $domain, array $input): array
 {
   if (($input['action'] ?? '') === 'preview') {
-    $db->beginTransaction();
-    try {
-      return processRepair($db, $domain, $input, false);
-    } finally {
-      $db->rollBack();
-    }
+    return readSnapshot($db, fn() => processRepair($db, $domain, $input, false));
   }
   if (($input['action'] ?? '') !== 'save') throw new HttpError(400, '操作を確認してください。');
   $result = transaction($db, function () use ($db, $domain, $input) {

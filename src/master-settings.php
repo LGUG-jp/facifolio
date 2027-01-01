@@ -470,12 +470,8 @@ function saveMasterSetting(PDO $db, int $actor, array $state, array $change): vo
   ]);
 }
 
-function masterSettingsPage(PDO $db, bool $post, array $user, array &$view): void
+function processMasterSettings(PDO $db, bool $post, array $user, array &$view): void
 {
-  if (isset($_GET['migration'])) {
-    ledgerMigrationPage($db, $post, $user, $view);
-    return;
-  }
   if (!$post) {
     $view['migrationAvailable'] = (bool) migrationScopes($db, $user);
     $view['masterState'] = masterSettingState($db, $user, $_GET);
@@ -529,11 +525,6 @@ function masterSettingsPage(PDO $db, bool $post, array $user, array &$view): voi
     $view['preview'] = $_SESSION['master_preview'] = $result;
   } elseif ($action === 'apply') {
     $_SESSION['masterSaved'] = true;
-    if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === 'master-settings') {
-      http_response_code(204);
-      exit;
-    }
-    redirectTo(masterSettingsReturn($view['masterState']));
   }
 }
 

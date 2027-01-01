@@ -251,23 +251,19 @@ function applySharedItem(PDO $db, array $user, array $entry): void
   saveMasterSetting($db, $user['id'], $state, $change);
 }
 
-function sharingPage(PDO $db, bool $post, array $user, array &$view): void
+function loadSharing(PDO $db, array $user, array &$view): void
 {
-  $action = $post ? ($_POST['action'] ?? '') : '';
-  if ($post) {
-    $db->beginTransaction();
-  }
-  try {
-    if ($post) {
-      $user = currentUser($db);
-    }
-    requireMasterAdmin($db, $user);
-    $view['shareItems'] = shareItems($db);
-    $view['shareSaved'] = $_SESSION['shareSaved'] ?? null;
-    unset($_SESSION['shareSaved']);
-    if (!$post) {
-      return;
-    }
+  requireMasterAdmin($db, $user);
+  $view['shareItems'] = shareItems($db);
+  $view['shareSaved'] = $_SESSION['shareSaved'] ?? null;
+  unset($_SESSION['shareSaved']);
+}
+
+function processSharing(PDO $db, array &$view, string $action): ?string
+{
+  $user = readSnapshot($db, function () use ($db, &$view, $action) {
+    $user = currentUser($db);
+    loadSharing($db, $user, $view);
     if ($action === 'preview') {
       $file = $_FILES['package'] ?? [];
       shareCheck(($file['error'] ?? null) === UPLOAD_ERR_OK && $file['size'] <= SHARE_LIMIT && is_uploaded_file($file['tmp_name']));
@@ -279,15 +275,12 @@ function sharingPage(PDO $db, bool $post, array $user, array &$view): void
       $view['preview'] = $_SESSION['sharePreview'] = [
         'actor' => $user['id'], 'nonce' => newKey(), 'plan' => sharePlan($db, $items, $user['id']),
       ];
-      return;
     }
-  } finally {
-    if ($post) {
-      $db->rollBack();
-    }
-  }
+    return $user;
+  });
+  if ($action === 'preview') return null;
   if ($action === 'export') {
-    $json = transaction($db, function () use ($db) {
+    return transaction($db, function () use ($db) {
       $actor = currentUser($db);
       requireMasterAdmin($db, $actor);
       $items = [];
@@ -308,10 +301,6 @@ function sharingPage(PDO $db, bool $post, array $user, array &$view): void
       audit($db, $actor['id'], 'settings.export', null, ['keys' => array_column($items, 'key')]);
       return $json;
     });
-    header('Content-Type: application/json; charset=UTF-8');
-    header('Content-Disposition: attachment; filename="facifolio-config.json"');
-    echo $json;
-    exit;
   }
   $preview = $_SESSION['sharePreview'] ?? null;
   if (!$preview || $preview['actor'] !== $user['id'] || !hash_equals($preview['nonce'], $_POST['nonce'] ?? '')) {
@@ -319,7 +308,7 @@ function sharingPage(PDO $db, bool $post, array $user, array &$view): void
   }
   if ($action === 'revise') {
     unset($_SESSION['sharePreview']);
-    return;
+    return null;
   }
   shareCheck($action === 'apply');
   $count = transaction($db, function () use ($db, $preview, &$view) {
@@ -359,9 +348,5 @@ function sharingPage(PDO $db, bool $post, array $user, array &$view): void
     throw new HttpError(409, '確認後に設定が変更されました。取り込みを取り消しました。');
   }
   $_SESSION['shareSaved'] = $count;
-  if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === 'sharing') {
-    http_response_code(204);
-    exit;
-  }
-  redirectTo('sharing');
+  return null;
 }

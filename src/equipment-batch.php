@@ -216,12 +216,7 @@ function equipmentBatchRequest(PDO $db, array $input): array
   $key = saveKey($input);
   if ($action === 'preview') {
     unset($_SESSION['equipment_previews'][$key]);
-    $db->beginTransaction();
-    try {
-      return processEquipmentBatch($db, $input, $rows, false);
-    } finally {
-      $db->rollBack();
-    }
+    return readSnapshot($db, fn() => processEquipmentBatch($db, $input, $rows, false));
   }
   $result = transaction($db, function () use ($db, $input, $rows) {
     $db->exec('SAVEPOINT equipment_rows');

@@ -194,13 +194,10 @@ function ledgerReportPage(PDO $db, int $user, array $input, array &$view, string
   }
 }
 
-function exportLedgerReport(PDO $db, array $input, array &$view, string $domain): never
+function prepareLedgerReport(PDO $db, $file, array $input, array &$view, string $domain): void
 {
-  $file = fopen('php://temp', 'w+b');
-  if (!$file) throw new RuntimeException('CSV 作成に失敗しました。');
   try {
-    $db->beginTransaction();
-    try {
+    [$user, $columns, $rows] = readSnapshot($db, function () use ($db, $file, $input, &$view, $domain, &$purpose) {
       $user = currentUser($db)['id'];
       $state = ledgerReportState($db, $user, $input, $domain);
       $view['report'] = $state;
@@ -211,9 +208,8 @@ function exportLedgerReport(PDO $db, array $input, array &$view, string $domain)
       // ここから先の失敗時に、旧所管の一覧をエラー画面へ戻さない。
       unset($view['report']);
       writeLedgerReport($db, $file, $state, $rows, $columns);
-    } finally {
-      $db->rollBack();
-    }
+      return [$user, $columns, $rows];
+    });
 
     // 読取終了後に権限や所管が変わり得る。生成済みの全対象と列を再認可してから監査する。
     transaction($db, function () use ($db, $user, $domain, $input, $columns, $rows, $purpose) {
@@ -229,29 +225,17 @@ function exportLedgerReport(PDO $db, array $input, array &$view, string $domain)
         'scope' => $input['scope'], 'count' => count($rows), 'purpose' => $purpose, 'ids' => array_keys($rows),
       ]);
     });
-    header('Content-Type: text/csv; charset=UTF-8');
-    header('Content-Disposition: attachment; filename="' . LEDGERS[$domain] . '.csv"');
-    fpassthru($file);
   } catch (Throwable $error) {
     if (isset($purpose) && (!($error instanceof HttpError) || in_array($error->status, [409, 503], true))) {
       // 生成中の所管変更や書込待ちの後も、入力は現在の権限で見える一覧にだけ戻す。
-      $db->beginTransaction();
-      try {
-        $view['report'] = ledgerReportState($db, currentUser($db)['id'], $input, $domain);
-      } finally {
-        $db->rollBack();
-      }
+      $view['report'] = readSnapshot($db, fn() => ledgerReportState($db, currentUser($db)['id'], $input, $domain));
     }
     throw $error;
-  } finally {
-    fclose($file);
   }
-  exit;
 }
 
-function ledgerReportPost(PDO $db, array $input, array &$view, string $domain): string
+function saveLedgerReportColumns(PDO $db, array $input, array &$view, string $domain): string
 {
-  if (($input['action'] ?? '') === 'export') exportLedgerReport($db, $input, $view, $domain);
   $rows = transaction($db, function () use ($db, $input, &$view, $domain) {
     $user = currentUser($db, true)['id'];
     $state = ledgerReportState($db, $user, $input, $domain);

@@ -429,7 +429,8 @@ Esc で閉じるとメニューアイコンにフォーカスが戻る。
 
 ### 台帳と業務機能の認可
 
-- 経路から `park` または `facility` を決める。表示時は同じ読取トランザクションで、保存・再送時は `transaction` の中で `currentUser($db)` を取得する。
+- HTTP 入口は `public/index.php` から `src/http/` を読み込み、ルーティング・ハンドラ・レスポンス・エラー変換を `src/` の業務処理と分離する。
+- 経路から `park` または `facility` を決める。表示時は `readSnapshot(PDO $db, callable $read): mixed`（引数なしのコールバックを実行して値を返し、例外時も含め `finally` でロールバックする）の中で、保存・再送時は `transaction` の中で `currentUser($db)` を取得する。
 - `domainAccess($db, $userId, $domain, $feature)` のキーは部署 ID。選択した ID の行だけを使う。`viewer` と `staff` は閲覧でき、登録・編集は `staff` に限る。親台帳の領域と現所管も照合する。
 - `parkAccess($db, $userId)` は公園台帳用。`featureEnabled($db, $department, $domain, $feature)` は機能の有効状態だけを返す。両台帳は `ledger`、公園の設備は `equipment`、点検は `inspection`、作業日誌は `work_log`、両領域の修繕は `repair` を使う。設備を指定した修繕は `equipment` も確認する。
 - `canManageDomains($user)` は自治体の設定資格を判定する。業務の閲覧・編集や監査ログ閲覧の許可には使わない。
@@ -439,11 +440,13 @@ Esc で閉じるとメニューアイコンにフォーカスが戻る。
 
 PHP CLI と Node.js 22 以降で `node scripts/check-app.mjs` を実行する。
 既定では各テスト群を順に実行する。CI と同じく並列で実行するには `--parallel` を付ける。利用可能な CPU 数に応じて最大 4 群を同時に実行する。
-PHP 8.4 以上と必須拡張（GD の JPEG・PNG 対応を含む）を確認し、PHP の構文、`declare(strict_types=1);` と直接呼び出す関数の定義を調べる。設定・移行と HTTP 結合テストには独立した一時領域を使う。
+PHP 8.4 以上と必須拡張（GD の JPEG・PNG 対応を含む）を確認し、PHP の構文検査に加え、`scripts/check-php.php` で各ファイルの先頭の `declare(strict_types=1);`、直接呼び出す関数の定義、および DB・HTTP の境界を調べる。
+具体的には、`src/`・`public/`・`bin/`・`templates/`（`src/database.php` を除く）での直接の `beginTransaction()` 呼出しを禁止して読取の `readSnapshot` と書込の `transaction` を強制し、`src/http/` を除く `src/` での `exit`・`header()`・`http_response_code()` の直接呼出しを禁止する。
+設定・移行と HTTP 結合テストには独立した一時領域を使う。
 PHP の組み込みサーバーを複数起動するため、ループバックへの接続を許可する。
 動的な呼び出しや型の整合までは静的検査で保証しない。
 サーバーで HTML を生成し、CSS と、一覧の表示位置や通信断時の入力を保持する JavaScript を直接配信する。
-本体検査では `public/assets/` 以下の `.js` をサブディレクトリも含めて列挙し、`node --check` で構文を確認する。検査数を表示し、対象が 0 件なら失敗とする。試作 HTML 内のスクリプトは別に検査する。開発用のビルドは不要である。
+本体検査では `scripts/check-public-js.mjs` で `public/assets/` 以下の `.js` をサブディレクトリも含めて列挙し、`node --check` の構文確認に加え、`'use strict';` で始まる IIFE での包囲と `common.js` 以外での `fetch` 直接参照の有無を調べる。検査数を表示し、対象が 0 件なら失敗とする。試作 HTML 内のスクリプトは別に検査する。Vanilla JavaScript を直接配信しているため、開発用のビルドは不要である。
 
 本体の各スクリプトは `(() => {` と `})()` で全体を囲み、冒頭に `'use strict';` を置く。通信は `common.js` の `window.FaciFolio.fetchSameOrigin` を使う。既定は同一オリジン限定、転送拒否、15 秒で中断。保存やファイル転送では処理に応じて制限時間を指定する。台帳詳細だけは転送を検知して通常の画面遷移に戻すため、`manual` で自動追従を止める。
 
@@ -654,7 +657,7 @@ Node.js が空ファイルを 1 件の成功と数える場合があるため、
 
 [ロードマップ](roadmap.md)の最初の公園登録から本体のコードとして扱う。
 全業務の設計や両配布方式の検証完了を一括した着手条件にしない。
-PHP と TypeScript の検査、業務テスト、ビルドは[検証計画案](verification.md)に従い、対象を初めて追加する PR に含める。
+PHP と JavaScript の検査、業務テスト、配布物作成は[検証計画案](verification.md)に従う。フロントエンドのビルド工程と TypeScript は導入していない。
 本実装または実用目的の継続開発・保守の開始前に、秘密情報の機械検査を含む必須検査がマージ前に機能することを [#2](https://github.com/LGUG-jp/facifolio/issues/2) で確認する。
 公開 push・PR 前の秘密情報検査は、設計・試作段階でも[リリース方針](release.md)に従う。
 

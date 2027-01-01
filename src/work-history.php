@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 const WORK_FILTERS = ['year', 'from', 'to', 'facility_id', 'work_type_id', 'person_id', 'status', 'content'];
 
-function workSummary(PDO $db, array &$view, array $input): void
+function loadWorkSummary(PDO $db, array &$view, array $input): void
 {
   $unit = positiveId($input['department_id'] ?? '');
   $access = domainAccess($db, $view['user']['id'], 'park', 'work_log');
@@ -69,9 +69,8 @@ function workSummaryReturn(array $scope, array $parsed): string
   return '/?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
 }
 
-function workHistory(PDO $db, ?array $park, int $department, array $input, string $role): array
+function loadWorkHistory(PDO $db, ?array $park, int $department, array $input, string $role, bool $export): array
 {
-  $export = $_SERVER['REQUEST_METHOD'] === 'POST';
   $allowed = ['page', 'department_id', 'id', 'q', 'layout', 'closed', 'scroll', 'summary', ...WORK_FILTERS];
   if ($export) array_push($allowed, 'csrf', 'csv');
   if (array_diff(array_keys($input), $allowed)) throw new HttpError(422, '日誌の検索条件を確認してください。');
@@ -82,7 +81,7 @@ function workHistory(PDO $db, ?array $park, int $department, array $input, strin
   $format = $input['csv'] ?? '';
   if (!in_array($format, ['detail', 'summary'], true)) throw new HttpError(422, 'CSVの種類を選択してください。');
   // 画面表示時の権限は流用しない。監査確定後までヘッダーも本文も送らない。
-  $report = transaction($db, function () use ($db, $department, $park, $filters, $format) {
+  return transaction($db, function () use ($db, $department, $park, $filters, $format) {
     $user = currentUser($db)['id'];
     if ((domainAccess($db, $user, 'park', 'work_log')[$department]['role'] ?? null) !== 'staff') {
       throw new HttpError(403, '日誌を出力する権限がありません。');
@@ -96,7 +95,6 @@ function workHistory(PDO $db, ?array $park, int $department, array $input, strin
     ]);
     return $report;
   });
-  sendWorkCsv($report, $format);
 }
 
 function workPeriod(array $filters): array
@@ -169,7 +167,6 @@ function workReport(PDO $db, int $department, array $filters, ?int $editor, bool
     $content = textField($filters, 'content', '作業内容', 100, false);
   } catch (HttpError $error) {
     if ($export) throw $error;
-    http_response_code($error->status);
     return compact('choices', 'filters', 'error');
   }
 
@@ -243,11 +240,8 @@ function workCsvCell(string|int|null $value): string|int|null
   return $value;
 }
 
-function sendWorkCsv(array $report, string $format): never
+function writeWorkCsv($out, array $report, string $format): void
 {
-  header('Content-Type: text/csv; charset=UTF-8');
-  header('Content-Disposition: attachment; filename="work-' . $format . '.csv"');
-  $out = fopen('php://output', 'wb');
   fwrite($out, "\xEF\xBB\xBF");
   $write = static function (array $cells) use ($out): void {
     fputcsv($out, array_map('workCsvCell', $cells), ',', '"', '', "\r\n");
@@ -271,6 +265,4 @@ function sendWorkCsv(array $report, string $format): never
       $write([$id, $group['name'], $group['count'], $group['minutes'], $group['missing']]);
     }
   }
-  fclose($out);
-  exit;
 }
