@@ -67,7 +67,12 @@ function savePlanMarker(PDO $db, array $input): string
     if (attachmentReceipt($db, $scope, $hash) !== null) return $url;
     if ($versions !== [(string)$drawing['version'], (string)$equipment['equipment_version'], (string)$expected]
         || ($action === 'place') !== ($equipment['x'] === null)) {
-      throw new HttpError(409, '図面・設備・位置が変更されました。再読込して位置を確認してください。', reason: 'VERSION_CONFLICT');
+      // 図面と設備が同一の版に限り、再認可した最新の位置と比較できる。
+      if ($versions[0] === (string)$drawing['version'] && $versions[1] === (string)$equipment['equipment_version']) {
+        throw new HttpError(409, '位置が変更されました。', reason: 'VERSION_CONFLICT',
+          latest: ['x' => $equipment['x'], 'y' => $equipment['y'], 'version' => $expected]);
+      }
+      throw new HttpError(409, '図面または設備が変更されました。再読込して確認してください。', reason: 'VERSION_CONFLICT');
     }
     if ($expected === 0) {
       $save = $db->prepare('INSERT INTO plan_markers(x,y,attachment_id,revision,equipment_id) VALUES(?,?,?,?,?)');

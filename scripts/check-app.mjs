@@ -78,7 +78,7 @@ const groups = [
   ['php', 'tests/budget-summary.php', 'budget-summary', 26],
   [process.execPath, 'tests/budget.mjs', 'budget', 86],
   ['php', 'tests/attachment-migration.php', 'attachment-migration', 58],
-  [process.execPath, 'tests/plan-markers.mjs', 'plan-markers', 48],
+  [process.execPath, 'tests/plan-markers.mjs', 'plan-markers', 51],
   [process.execPath, 'tests/attachments.mjs', 'attachments', 102],
   [process.execPath, 'tests/attachment-recovery.mjs', 'attachment-recovery', 49],
   [process.execPath, 'tests/attachment-settings.mjs', 'attachment-settings', 26],

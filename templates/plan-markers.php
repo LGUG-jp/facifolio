@@ -4,13 +4,14 @@ declare(strict_types=1);
 $plan = $v['plan'];
 $drawing = $plan['drawing'];
 $revision = $drawing['current_revision'];
+$filters = ledgerFilters($_GET, 'back_');
 $identity = ['plan' => $drawing['id'], 'revision' => $revision];
 $planUrl = $url . ledgerSuffix($identity);
 $photo = $url . ledgerSuffix(['attachment_id' => $drawing['id'], 'revision' => $revision, 'file' => 'original']);
 ?>
 <section id="plan" aria-labelledby="plan-title">
   <div class="media-bar">
-    <h2 id="plan-title"><?= html($facility['name']) ?> ／ <?= html($drawing['original_filename']) ?> （第<?= html($revision) ?>版）</h2>
+    <h2 id="plan-title"><?= html($facility['name']) ?>（台帳 ID <?= html($facility['id']) ?>） ／ <?= html($drawing['original_filename']) ?> （第<?= html($revision) ?>版）</h2>
     <a class="button secondary" href="<?= html($url . '#attachment-' . $drawing['id']) ?>">添付一覧に戻る</a>
   </div>
   <?php if ($plan['saved']): ?>
@@ -56,13 +57,14 @@ $photo = $url . ledgerSuffix(['attachment_id' => $drawing['id'], 'revision' => $
             <button type="button" class="danger" id="plan-clear">配置を解除</button>
           </div>
           <div class="alert" role="alert" tabindex="-1" hidden></div>
-          <a href="<?= html($planUrl) ?>" hidden id="plan-reload">図面を再読込</a>
+          <button type="button" class="secondary" id="plan-review" hidden>最新の位置を確認して再編集</button>
+          <a href="<?= html($planUrl) ?>" hidden id="plan-reload">変更を破棄して再読込</a>
         </form>
       <?php endif ?>
       <ol id="plan-list">
         <?php foreach ($plan['equipment'] as $equipment):
           $eid = $equipment['id'];
-          $detailUrl = '/?page=' . LEDGERS[$facility['domain']] . ledgerSuffix($state['back'] + $identity + ['selected' => $eid]) . '#equipment-' . $eid;
+          $detailUrl = '/?page=' . LEDGERS[$facility['domain']] . ledgerSuffix($state['back'] + $filters + $identity + ['selected' => $eid]) . '#equipment-' . $eid;
           ?>
           <li data-equipment="<?= $eid ?>" data-version="<?= $equipment['equipment_version'] ?>" data-marker="<?= $equipment['marker_version'] ?>"
               data-x="<?= html((string)$equipment['x']) ?>" data-y="<?= html((string)$equipment['y']) ?>"

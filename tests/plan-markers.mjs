@@ -41,6 +41,7 @@ try {
     const result = await actor('attachments', { ...fields, key: key(), ...values })
     assert.equal(result.status, status, `${values.action || 'place'} ${result.error}`)
     checks++
+    return result
   }
   await post(403, { csrf: 'bad' })
   await post(404, { equipment_id: 3 })
@@ -59,11 +60,16 @@ try {
   const move = { action: 'move', marker_version: 1, x: '0.125' }
   const second = { ...move, csrf: hidden((await other(plan)).body, 'csrf') }
   await post(303, move)
-  await post(409, { ...second, x: '0.9' }, other)
+  const conflict = await post(409, { ...second, x: '0.9' }, other)
+  assert.deepEqual(JSON.parse(conflict.body).latest, { x: 0.125, y: 1, version: 2 })
+  const filtered = await request(plan + '&back_show=favorite')
+  check(filtered.body.includes('&amp;show=favorite&amp;plan=1'), '詳細で台帳の絞り込みを維持')
+  check((await request(detail + '&back_show=favorite&show=favorite')).body.includes('back_show=favorite&amp;plan=1'), '図面への復帰条件を維持')
   const position = () => sql('SELECT x FROM plan_markers WHERE equipment_id=1 AND revision=1')
   check(position() === '0.125', '先行移動を保持')
   sql("UPDATE user_department_roles SET role='viewer' WHERE user_id=2")
-  await post(403, { ...second, marker_version: 2 }, other)
+  const denied = await post(403, { ...second, marker_version: 2 }, other)
+  check(JSON.parse(denied.body).latest === null, '失権時は比較値を返さない')
   check(!(await other(plan)).body.includes('id="plan-form"'), '閲覧者には配置フォームを出さない')
   for (const feature of ['attachment', 'equipment']) {
     sql(`INSERT INTO feature_limits VALUES ('park','${feature}',1)`)

@@ -49,11 +49,11 @@ main.sheet { width: min(72rem, 100% - 2 * var(--gutter)); }
 #plan-image:has(#plan-preview:not([hidden])) img { cursor: crosshair; }
 #plan-image a, #plan-preview {
   position: absolute; transform: translate(-50%, -50%); border-radius: 50%;
-  border: 2px solid white; background: #123959; color: white; box-shadow: 0 0 0 1px #123959;
+  border: 2px solid var(--ff-paper); background: var(--ff-ink); color: var(--ff-paper); box-shadow: 0 0 0 1px var(--ff-ink);
   min-width: 2rem; height: 2rem; text-align: center; line-height: 1.7rem; font-weight: bold;
 }
-#plan-image a:is(:focus, :hover, [aria-current]), #plan-preview { z-index: 1; outline: 3px solid #bc4800; }
-#plan-preview { pointer-events: none; background: #963500; z-index: 2; }
+#plan-image a:is(:focus, :hover, [aria-current]), #plan-preview { z-index: 1; outline: 3px solid var(--ff-amber); }
+#plan-preview { pointer-events: none; background: var(--ff-amber); z-index: 2; }
 #plan-list { margin: 0; padding-inline-start: 2.4rem; max-height: 49vh; overflow: auto; }
 #plan-list li { padding: var(--ff-space-2); border-bottom: var(--line); }
 #plan-list li[aria-current] { box-shadow: inset 4px 0 var(--ff-accent); background: var(--ff-tint); }
