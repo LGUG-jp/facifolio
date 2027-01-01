@@ -66,7 +66,7 @@
       if (!hasChanges()) return
       event.preventDefault()
       const destination = link.href || document.querySelector(link.dataset.entryReturn).href
-      if (await confirmAction('入力内容の破棄', '未保存の入力を破棄して移動しますか？', '破棄して移動')) {
+      if (await confirmAction('入力内容の破棄', '未保存の入力を破棄して移動しますか？', '破棄して移動', { danger: true })) {
         location.assign(destination)
       }
     }, true)
@@ -82,7 +82,7 @@
   })
 
   // 閉じるたびに要素を破棄し、Esc や遅れて届く close が次の確認を確定しないようにする。
-  window.confirmAction = function (title, detail, action) {
+  window.confirmAction = function (title, detail, action, { danger = false } = {}) {
     if (byId('action-confirm')) return Promise.resolve(false)
     const dialog = document.createElement('dialog')
     dialog.id = 'action-confirm'
@@ -109,7 +109,12 @@
     proceed.type = 'button'
     proceed.textContent = action
     proceed.onclick = () => dialog.close('proceed')
-    actions.append(cancel, proceed)
+    if (danger) {
+      proceed.className = 'danger'
+      actions.append(proceed, cancel)
+    } else {
+      actions.append(cancel, proceed)
+    }
     dialog.append(heading, details, actions)
     document.body.append(dialog)
     return new Promise(resolve => {

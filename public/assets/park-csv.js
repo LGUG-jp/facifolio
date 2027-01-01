@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const { byId } = window.FaciFolio
+  const { byId, addErrorDescription, removeErrorDescription } = window.FaciFolio
 
   // 確定時の競合では edit.js が本文だけを置き換える。
   function initCsv() {
@@ -11,7 +11,7 @@
     if (alert) csvCorrections(input, alert)
     const sizeError = document.createElement('small')
     sizeError.className = 'invalid'
-    sizeError.id = 'csv-size-error'
+    sizeError.id = 'error-csv-size'
     sizeError.hidden = true
     input.after(sizeError)
     const checkSize = () => {
@@ -21,11 +21,9 @@
       sizeError.hidden = !message
       sizeError.textContent = message
       if (message) {
-        input.setAttribute('aria-invalid', 'true')
-        input.setAttribute('aria-describedby', sizeError.id)
+        addErrorDescription(input, sizeError.id)
       } else {
-        input.removeAttribute('aria-invalid')
-        input.removeAttribute('aria-describedby')
+        removeErrorDescription(input, sizeError.id)
         byId('csv-size-summary')?.remove()
       }
     }
@@ -163,14 +161,13 @@
       if (link) link.textContent = field.labels[0].textContent + '：' + link.textContent
       const detail = document.createElement('small')
       detail.className = 'invalid'
-      detail.id = 'csv-field-error'
+      detail.id = 'error-csv-field'
       detail.textContent = alert.textContent.trim()
       field.after(detail)
-      field.setAttribute('aria-describedby', detail.id)
+      addErrorDescription(field, detail.id)
       field.addEventListener('input', () => {
         detail.remove()
-        field.removeAttribute('aria-invalid')
-        field.removeAttribute('aria-describedby')
+        removeErrorDescription(field, detail.id)
         if (multiple) alert.prepend('前回の確認結果です。修正後にもう一度確認してください。 ')
         else alert.hidden = true
       }, { once: true })
@@ -201,11 +198,23 @@
   document.addEventListener('facifolio:form', initCsv)
 
   // 入力・列対応・確認の間は通常のフォーム送信。確定だけは応答を受け取るまで画面を離れない。
-  let csvTransition = false
-  document.addEventListener('submit', event => {
-    if (event.target.matches('.csv-form')) csvTransition = event.submitter?.value !== 'save'
+  let csvTransition
+  window.addEventListener('submit', event => {
+    const form = event.target
+    // edit.js が確定を引き受けた後、通常の POST だけを保護する。
+    if (event.defaultPrevented || !form.matches('.csv-form')) return
+    if (csvTransition || form.getAttribute('aria-busy') === 'true') return event.preventDefault()
+    csvTransition = form
+    form.setAttribute('aria-busy', 'true')
+    // disabled にすると送信ボタンの action まで POST から消える。
+    form.inert = true
   })
-  window.addEventListener('pageshow', () => { csvTransition = false })
+  window.addEventListener('pageshow', () => {
+    if (!csvTransition) return
+    csvTransition.inert = false
+    csvTransition.removeAttribute('aria-busy')
+    csvTransition = null
+  })
   window.addEventListener('beforeunload', event => {
     if (csvTransition || !document.querySelector('.csv-form [name=csv]')?.value) return
     event.preventDefault()

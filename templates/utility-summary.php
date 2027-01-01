@@ -147,7 +147,7 @@ $monthUrl = static fn(int $month): string => '/?' . http_build_query($query + ['
         </colgroup>
         <thead>
           <tr class="print-context">
-            <th colspan="<?= $annual ? 4 : 5 ?>"><?= html($printContext) ?></th>
+            <td colspan="<?= $annual ? 4 : 5 ?>"><b><?= html($printContext) ?></b></td>
           </tr>
           <tr>
             <?php if (!$annual): ?><th scope="col">明細</th><?php endif ?>
@@ -234,7 +234,7 @@ $monthUrl = static fn(int $month): string => '/?' . http_build_query($query + ['
           <colgroup><col class="period"><col span="7"></colgroup>
           <thead>
             <tr class="print-context">
-              <th colspan="8"><?= html($printContext) ?> ／ <?= html($detailPeriod) ?></th>
+              <td colspan="8"><b><?= html($printContext) ?> ／ <?= html($detailPeriod) ?></b></td>
             </tr>
             <tr>
               <th scope="col">対象年月<br>検針日</th>

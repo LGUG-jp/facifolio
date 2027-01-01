@@ -332,12 +332,12 @@
       }
     }
     const range = names(shown.slice(start, start + grid.length))
-    const overwrite = changes.filter(([input]) => input.value).length
+    const overwrite = changes.filter(([input, value]) => input.value && input.value !== value).length
     const fields = ['時間', '結果', '指摘', '対応']
     const last = first + Math.max(...grid.map(line => line.length)) - 1
     if (!await confirmAction('貼り付け先の確認',
       range + '\n' + fields[first] + '～' + fields[last] + '、' + digits(changes.length) + 'セル（上書き ' + digits(overwrite) + 'セル）。実施した行は別途選択してください。',
-      '貼り付ける')) return
+      overwrite ? '上書きして貼り付ける' : '貼り付ける', { danger: overwrite > 0 })) return
     for (const [input, value] of changes) {
       input.value = value
       clearField(input)
@@ -479,7 +479,7 @@
       })
     }
     if (conflicts) noticeButton('入力を破棄して再読込', async () => {
-      if (!await confirmAction('点検入力の破棄', '未保存の入力をすべて破棄しますか？', '破棄して再読込')) return
+      if (!await confirmAction('点検入力の破棄', '未保存の入力をすべて破棄しますか？', '破棄して再読込', { danger: true })) return
       dirty = false
       location.reload()
     })
@@ -715,7 +715,7 @@
     const minutes = cell(source, 'minutes').value
     if (input.value && !await confirmAction('時間の上書き',
       label(source) + '（' + (minutes ? minutesText(minutes) + '分' : '空欄') + '）から\n' + label(next) + '（現在 ' + minutesText(input.value) + '分）へコピーします。',
-      minutes ? '上書きする' : '時間を消去する')) return
+      minutes ? '上書きする' : '時間を消去する', { danger: true })) return
     input.value = minutes
     clearField(input)
     counts()

@@ -22,7 +22,7 @@ $route = '/?page=history-import' . ledgerSuffix(['domain' => $domain, 'kind' => 
     <p>台帳、日付、操作と明細を照合してください。確定後は一括で元に戻せません。</p>
     <div class="csv-table" tabindex="0" role="region" aria-label="移行内容">
       <table>
-        <thead><tr><th>行・移行元履歴ID</th><th>台帳ID・名称</th><th>版・操作</th><th>照合結果</th><th>移行元の明細</th></tr></thead>
+        <thead><tr><th scope="col">行・移行元履歴ID</th><th scope="col">台帳ID・名称</th><th scope="col">版・操作</th><th scope="col">照合結果</th><th scope="col">移行元の明細</th></tr></thead>
         <tbody>
         <?php foreach ($preview['rows'] as $number => $row): $item = $preview['plan'][$number]; ?>
           <tr><th scope="row"><?= html($number) ?>行目 ／ <?= html($row['source_id']) ?></th>

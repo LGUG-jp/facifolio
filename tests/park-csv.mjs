@@ -31,6 +31,7 @@ async function localFile() {
     form: { querySelector: () => ({}) }, value: '', addEventListener(name, fn) { this[name] = fn },
     setCustomValidity(text) { this.error = text }, after(detail) { this.detail = detail },
     dispatchEvent(event) { this[event.type]() },
+    getAttribute(name) { return this[name] },
     setAttribute(name, value) { this[name] = value }, removeAttribute(name) { delete this[name] },
   }
   const elements = { 'csv-file': picker, csv: editor, 'csv-message': {} }
@@ -54,6 +55,16 @@ async function localFile() {
   check(editor.error.includes('256 KiB') && editor.value.endsWith('12')
     && editor['aria-describedby'] === editor.detail.id && editor.detail.textContent === editor.error && !editor.detail.hidden,
     '容量超過を送信前に欄の近くで知らせ入力を保持')
+  editor['aria-describedby'] += ' hint-csv error-csv'
+  editor.input()
+  editor.value = editor.value.slice(0, -1)
+  editor.input()
+  check(editor['aria-invalid'] === 'true' && editor['aria-describedby'] === 'hint-csv error-csv',
+    '容量を直しても他のエラーと補足は維持')
+  context.window.FaciFolio.removeErrorDescription(editor, 'error-csv')
+  check(!editor['aria-invalid'] && editor['aria-describedby'] === 'hint-csv', '補足だけならエラーを解除')
+  editor.value += '2'
+  editor.input()
   editor.value = editor.value.slice(0, -1)
   editor.input()
   check(editor.error === '' && editor.detail.hidden && !editor['aria-invalid'], '256 KiBまで修正すると送信可能')

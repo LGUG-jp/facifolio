@@ -164,7 +164,12 @@
     const attachment = form.hasAttribute('data-attachment')
     const inlineSave = attachment || form.hasAttribute('data-utility')
     if (csv) {
-      if ((event.submitter?.value || form.elements.namedItem('action')?.value) !== 'save') return
+      if (event.defaultPrevented) return
+      if (form.getAttribute('aria-busy') === 'true') return event.preventDefault()
+      if ((event.submitter?.value || form.elements.namedItem('action')?.value) !== 'save') {
+        if (pendingSaves.has(form)) event.preventDefault()
+        return
+      }
     } else if (!inlineSave && !form.matches('form[action="/?page=facility-new"], form[action="/?page=facility-edit"], form[action="/?page=edit"], form[action="/?page=equipment"], form[action="/?page=fields"], form[action="/?page=new"]')) return
     event.preventDefault()
     const button = event.submitter ?? form.querySelector('button')

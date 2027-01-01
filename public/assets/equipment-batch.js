@@ -29,7 +29,7 @@
         if (!event.isComposing) corrected(csv)
       }
       byId('switch-csv').onclick = async () => {
-        if (dirty && !await confirmAction('入力方法の切替', '現在の入力を破棄して切り替えますか？', '破棄して切替')) return
+        if (dirty && !await confirmAction('入力方法の切替', '現在の入力を破棄して切り替えますか？', '破棄して切替', { danger: true })) return
         clearNotice()
         dirty = false
         csv.value = ''
@@ -194,7 +194,7 @@
       if (event.target.matches('.copy')) {
         dirty = true
         focusRow(add(row))
-      } else if (event.target.matches('.remove') && await confirmAction('設備明細の削除', row.sectionRowIndex + 1 + '行目の入力を削除しますか？', '行を削除')) {
+      } else if (event.target.matches('.remove') && await confirmAction('設備明細の削除', row.sectionRowIndex + 1 + '行目の入力を削除しますか？', '行を削除', { danger: true })) {
         const next = row.nextElementSibling || row.previousElementSibling
         row.remove()
         refresh()
@@ -272,7 +272,8 @@
         }
       }
       const range = (start + 1) + '～' + (start + grid.length) + '行目、' + headers[first].dataset.label + '～' + headers[last].dataset.label
-      if (!await confirmAction('貼り付け先の確認', range + '\n' + changes.length + 'セルを貼り付けます。上書き ' + overwrite + 'セル、追加 ' + extra.length + '行。種別の対象外は登録しません。', '貼り付ける')) return
+      if (!await confirmAction('貼り付け先の確認', range + '\n' + changes.length + 'セルを貼り付けます。上書き ' + overwrite + 'セル、追加 ' + extra.length + '行。種別の対象外は登録しません。',
+        overwrite ? '上書きして貼り付ける' : '貼り付ける', { danger: overwrite > 0 })) return
       for (const [input, value] of changes) input.value = value
       rows.append(...extra)
       for (const row of rows.rows) applicability(row)
@@ -547,7 +548,7 @@
     }
     byId('save').onclick = byId('retry').onclick = () => request()
     byId('reload').onclick = async () => {
-      if (!await confirmAction('設備入力の破棄', '未保存の全行を破棄して設定を読み込み直しますか？', '破棄して再読込')) return
+      if (!await confirmAction('設備入力の破棄', '未保存の全行を破棄して設定を読み込み直しますか？', '破棄して再読込', { danger: true })) return
       dirty = false
       location.reload()
     }

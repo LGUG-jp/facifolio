@@ -119,7 +119,7 @@
   rows.addEventListener('click', async event => {
     const row = event.target.closest('tr')
     if (event.target.matches('.copy')) addRow(row)
-    if (event.target.matches('.remove') && await confirmAction('日誌明細の削除', row.cells[0].textContent + '行目の入力を削除しますか？', '行を削除')) {
+    if (event.target.matches('.remove') && await confirmAction('日誌明細の削除', row.cells[0].textContent + '行目の入力を削除しますか？', '行を削除', { danger: true })) {
       const next = row.nextElementSibling || row.previousElementSibling
       row.remove()
       dirty = true
@@ -417,7 +417,8 @@
       planned.push(replacement)
     }
     const range = (start + 1) + '～' + end + '行目、' + labels[columns[first]] + '～' + labels[columns[last]]
-    if (!await confirmAction('貼り付け先の確認', range + 'を貼り付けますか？ 上書き・消去 ' + overwrite + 'セル。公園変更時は旧設備を、公園・設備変更時は当時情報の根拠をクリアします。', '貼り付ける')) return
+    if (!await confirmAction('貼り付け先の確認', range + 'を貼り付けますか？ 上書き・消去 ' + overwrite + 'セル。公園変更時は旧設備を、公園・設備変更時は当時情報の根拠をクリアします。',
+      overwrite ? '上書きして貼り付ける' : '貼り付ける', { danger: overwrite > 0 })) return
     closePicker()
     for (const [i, row] of planned.entries()) {
       const old = rows.rows[start + i]
@@ -606,7 +607,7 @@
         compare(data.latest.log, body, list[0])
       }
       assist('入力を破棄して再読込', async () => {
-        if (!await confirmAction('日誌入力の破棄', '未保存の入力を破棄しますか？', '破棄して再読込')) return
+        if (!await confirmAction('日誌入力の破棄', '未保存の入力を破棄しますか？', '破棄して再読込', { danger: true })) return
         dirty = false
         location.reload()
       })

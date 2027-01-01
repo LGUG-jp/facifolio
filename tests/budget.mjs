@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { loadAsset } from './asset-vm.mjs'
 import { editFixture, hidden } from './fixture.mjs'
 
 const app = await editFixture(3)
@@ -51,7 +52,58 @@ function summary(body, item, type = 0) {
 }
 const current = async item => summary((await open()).body, item)
 
+async function saveWithRetry() {
+  const attrs = new Map()
+  const editor = {
+    dataset: { latest: '/?page=budget-config' }, elements: { key: {} },
+    getAttribute: name => attrs.get(name), setAttribute: (name, value) => attrs.set(name, value),
+    removeAttribute: name => attrs.delete(name),
+  }
+  const option = { value: '', dataset: {} }
+  const fields = Object.entries({ action: 'item', item: '', mode: '', name: '', active: '1' })
+    .map(([field, value], cellIndex) => ({
+      dataset: { field }, value, parentElement: { cellIndex }, validity: { valid: true }, setAttribute() {},
+    }))
+  Object.assign(fields[1], { options: [option], selectedOptions: [option] })
+  const row = { cells: [{}], sectionRowIndex: 0, querySelectorAll: selector => selector === 'button' ? [] : fields }
+  const body = { rows: [], append(item) { this.rows.push(item) }, addEventListener() {}, querySelectorAll: () => [] }
+  const actions = []
+  const notice = { focus() {}, setAttribute() {}, replaceChildren() {}, append(item) { actions.push(item) } }
+  const elements = {
+    'budget-form': editor, 'budget-notice': notice, 'budget-check': {}, 'budget-submit': {}, 'budget-title': {},
+    'budget-grid': { tBodies: [body], tHead: { rows: [{ cells: fields }] } },
+    'budget-template': { content: { querySelector: () => row } },
+    'budget-review': { showModal() {}, close() {}, querySelector: () => ({ replaceChildren() {}, append() {} }) },
+  }
+  const sent = []
+  let reloaded = false
+  loadAsset('budget.js')({
+    history: { replaceState() {} }, location: { reload() { reloaded = true } },
+    AbortSignal, FormData: class extends Map { constructor() { super() } }, addEventListener() {},
+    document: { getElementById: id => elements[id], importNode: node => node, createElement: () => ({}) },
+    fetch: async (_, { body }) => {
+      sent.push(body)
+      if (sent.length === 1) throw new TypeError()
+      return Response.json({ ok: true })
+    },
+  })
+  fields.find(cell => cell.dataset.field === 'name').value = '修繕'
+  editor.onsubmit({ preventDefault() {} })
+  const save = elements['budget-submit'].onclick
+  const first = save()
+  save()
+  check(attrs.get('aria-busy') === 'true' && sent.length === 1 && editor.inert, '予算保存の連打では1回だけ送信')
+  await first
+  const retry = actions.find(action => action.textContent === '同じ内容で再送')
+  check(!attrs.has('aria-busy') && editor.inert && retry && !reloaded, '応答消失時は処理中を解除し入力を保持')
+  const second = retry.onclick()
+  check(attrs.get('aria-busy') === 'true' && sent.length === 2 && sent[0] === sent[1], '予算再送中は同じ内容を保護')
+  await second
+  check(!attrs.has('aria-busy') && reloaded, '予算保存後は処理中を解除して再読込')
+}
+
 try {
+  await saveWithRetry()
   sql('UPDATE users SET is_admin=1 WHERE id=1')
   sql('DELETE FROM user_department_roles WHERE user_id=1')
   sql("UPDATE user_department_roles SET role='viewer' WHERE user_id=3")

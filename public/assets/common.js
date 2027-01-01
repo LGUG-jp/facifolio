@@ -69,15 +69,18 @@
 
   function addErrorDescription(field, id) {
     const hint = field.getAttribute('aria-describedby')
-    field.setAttribute('aria-describedby', hint ? `${hint} ${id}` : id)
+    if (!hint?.split(/\s+/).includes(id)) field.setAttribute('aria-describedby', hint ? `${hint} ${id}` : id)
     field.setAttribute('aria-invalid', 'true')
   }
 
   function removeErrorDescription(field, id) {
-    const ids = field.getAttribute('aria-describedby')?.split(/\s+/).filter(token => token !== id)
+    const ids = field.getAttribute('aria-describedby')?.split(/\s+/).filter(token => token && token !== id)
     if (ids?.length) field.setAttribute('aria-describedby', ids.join(' '))
     else field.removeAttribute('aria-describedby')
-    field.removeAttribute('aria-invalid')
+    // ヒントや単位だけが残った場合はエラー扱いにしない。
+    if (!ids?.some(token => token.startsWith('error-') || token.startsWith('validation-message-'))) {
+      field.removeAttribute('aria-invalid')
+    }
   }
 
   function validationExplanation(field) {

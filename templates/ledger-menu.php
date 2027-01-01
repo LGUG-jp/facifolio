@@ -20,8 +20,10 @@ if ($scoped) {
 }
 ?>
 <div class="nav-brand">
-  <img class="ff-logo-dark" src="/assets/brand/FaciFolio-A5-dark.svg" width="267" height="60" alt="FaciFolio">
-  <img class="ff-logo-light" src="/assets/brand/FaciFolio-A5-light.svg" width="267" height="60" alt="FaciFolio">
+  <a href="/" class="brand-home" aria-label="FaciFolio ホームへ戻る">
+    <img class="ff-logo-dark" src="/assets/brand/FaciFolio-A5-dark.svg" width="267" height="60" alt="FaciFolio">
+    <img class="ff-logo-light" src="/assets/brand/FaciFolio-A5-light.svg" width="267" height="60" alt="FaciFolio">
+  </a>
   <button type="button" class="secondary ff-nav-item" id="menu-close" aria-label="メニューを閉じる" title="メニューを閉じる" hidden>
     <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-panel"/></svg>
   </button>
@@ -54,16 +56,16 @@ if ($scoped) {
     <button type="button" class="secondary ff-nav-item bar-trigger" id="scope-toggle" popovertarget="scope-options" aria-label="部署を切り替え：<?= html($menu['department']) ?>">
       <?= html($menu['department']) ?>
     </button>
-    <div id="scope-options" class="ff-guide bar-panel" popover>
+    <nav id="scope-options" class="ff-guide bar-panel" popover aria-label="部署を切り替え">
       <small>現在の所管・領域</small>
       <strong><?= html($menu['department']) ?> ／ <?= html($labelDomain) ?>管理</strong>
-      <h2>部署を切り替え</h2>
+      <p class="menu-label">部署を切り替え</p>
       <?php foreach ($menu['departments'] as $id => $name): ?>
         <?php if ($id !== $menu['departmentId']): ?>
           <a href="/?page=<?= html($listPage) ?>&amp;department_id=<?= html($id) ?>"><?= html($name) ?></a>
         <?php endif ?>
       <?php endforeach ?>
-    </div>
+    </nav>
   <?php else: ?>
     <strong class="nav-department"><?= html($menu['department']) ?></strong>
   <?php endif ?>
@@ -71,7 +73,7 @@ if ($scoped) {
     <strong class="nav-department" aria-current="page"><?= html($title) ?></strong>
   <?php endif ?>
   <nav id="ledger-menu" aria-label="<?= html($labelDomain) ?>台帳の操作">
-    <h2>所管全体</h2>
+    <p class="menu-label">所管全体</p>
     <a class="ff-nav-item" data-register href="<?= html($dashboardUrl) ?>"<?= $current($page === 'dashboard') ?>><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-dashboard"/></svg>ダッシュボード</a>
     <details name="business" data-section="ledger"<?= $section === 'ledger' ? ' open' : '' ?>>
       <summary class="ff-nav-item"><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-ledger"/></svg>台帳</summary>

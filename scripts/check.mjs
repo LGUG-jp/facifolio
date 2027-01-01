@@ -3,13 +3,16 @@ import { lstatSync, readFileSync, writeSync } from 'node:fs'
 import { posix } from 'node:path'
 import { Script } from 'node:vm'
 
-function checkDocs() {
-  // 新規文書もステージする前から検査する。Git のパス区切りは Windows でも /。
+function projectFiles() {
+  // 新規ファイルもステージする前から検査する。Git のパス区切りは Windows でも /。
   const paths = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
   })
-  const files = new Set(paths.split('\0').filter(Boolean))
+  return new Set(paths.split('\0').filter(Boolean))
+}
+
+function checkDocs(files) {
   let docs = 0
   const missing = []
   let count = 0
@@ -48,6 +51,38 @@ function checkDocs() {
 
 function readText(path) {
   return readFileSync(path, 'utf8').replaceAll('\r\n', '\n')
+}
+
+function checkTableHeaders(files) {
+  let count = 0
+  const missing = []
+  for (const path of files) {
+    if (!path.startsWith('templates/') || !path.endsWith('.php')) continue
+    const stat = lstatSync(path, { throwIfNoEntry: false })
+    if (!stat) continue
+    if (!stat.isFile()) throw new Error(`通常のファイルではありません（${path}）`)
+    // PHP を実行せず、分岐の両側を検査する。属性内の ?> でタグを切らず、行番号も保つ。
+    const html = readText(path).replace(/<\?(?:php|=)[\s\S]*?(?:\?>|$)|<!--[\s\S]*?-->/gi,
+      block => block.replace(/[^\n]+/g, ' '))
+    let inHead = false
+    for (const tag of html.matchAll(/<(\/?thead|th)(?=[\s>])(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+      const name = tag[1].toLowerCase()
+      if (name !== 'th') {
+        inHead = name === 'thead'
+        continue
+      }
+      if (!inHead) continue
+      count++
+      const scope = tag[0].match(/(?:^<th)(?:[^>"']|"[^"]*"|'[^']*')*?\sscope\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/i)
+      if (!/^("col"|'col'|col)$/i.test(scope?.[1])) {
+        const line = html.slice(0, tag.index).split('\n').length
+        missing.push(`${path}:${line} <thead> 内の <th> に scope="col" が必要です`)
+      }
+    }
+  }
+  if (!count) throw new Error('検査する列見出しがありません')
+  if (missing.length) throw new Error(missing.join('\n'))
+  writeSync(1, `テンプレートの列見出し ${count} 件を確認しました\n`)
 }
 
 // 単一ファイルでの利用を前提に、静的に記述された import の読込先を調べる。
@@ -146,7 +181,11 @@ const args = process.argv.slice(2)
 if (args.length > 1 || (args.length && !['docs', 'prototype'].includes(args[0]))) {
   throw new Error('使い方: node scripts/check.mjs [docs|prototype]')
 }
-if (!args.length || args[0] === 'docs') checkDocs()
+if (!args.length || args[0] === 'docs') {
+  const files = projectFiles()
+  checkDocs(files)
+  if (!args.length) checkTableHeaders(files)
+}
 if (!args.length || args[0] === 'prototype') {
   checkPrototype('prototype/design-system/facifolio-v4.5.html')
   checkPrototype('prototype/design-system/catalog.html', true)

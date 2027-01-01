@@ -28,6 +28,20 @@ try {
   for (const patch of [{ name: '　' }, { name: '種'.repeat(101) }, { sort_order: '-1' }, { active: '0' }]) {
     check((await admin(page, { ...create, ...patch })).status === 422, `種別追加時の不正値 ${Object.keys(patch)[0]}`)
   }
+  const duplicate = await admin(page, { ...create, name: '遊具', sort_order: '-1' })
+  check(duplicate.status === 422 && duplicate.error === 'BUSINESS_DUPLICATE'
+    && duplicate.body.includes('href="#name"') && duplicate.body.includes('href="#sort_order"')
+    && !duplicate.body.includes('href="#active"') && !duplicate.body.includes('この内容で確定'),
+    '重複名と表示順の不正を同時に知らせ、追加画面の修正可能な欄だけへ案内する')
+  const invalid = await admin(page, { ...first, name: '　', sort_order: '-1', active: '0' })
+  check(invalid.status === 422 && invalid.body.includes('value="-1"') && invalid.body.includes('value="0" selected')
+    && sql('SELECT version FROM master_items WHERE id=1') === '1', '複数の入力不備では更新せず、表示順と無効の選択を保持する')
+  for (const [id, message] of [['name', '設備種別名を入力'], ['sort_order', '表示順は'], ['active', '少なくとも 1 件']]) {
+    const control = invalid.body.match(new RegExp(`<(?:input|select)[^>]* id="${id}"[^>]*>`))?.[0]
+    check(invalid.body.includes(`href="#${id}"`) && control?.includes('aria-invalid="true"')
+      && control.includes(`aria-describedby="error-${id}"`)
+      && new RegExp(`id="error-${id}">[^<]*${message}`).test(invalid.body), `要約から ${id} 欄へ移動でき、対応する説明を参照する`)
+  }
   const preview = await admin(page, create)
   check(preview.body.includes('この内容で確定') && sql("SELECT count(*) FROM master_items WHERE category='equipment_type'") === '1',
     '別カテゴリと同名は許可し、確認前は保存しない')

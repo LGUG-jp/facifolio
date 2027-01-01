@@ -61,7 +61,7 @@ $latest = '/?' . http_build_query($query + $selection);
   <?php if ($config): ?>
     <p>費目名・有効状態はこの年度の全領域・全部署に適用します。管理方式は表示中の領域・部署だけに適用します。</p>
     <div class="inspection-table" role="region" aria-label="予算設定" tabindex="0">
-      <table><thead><tr><th>費目</th><th>実績の集計元</th><th>状態</th><th>管理方式</th></tr></thead><tbody>
+      <table><thead><tr><th scope="col">費目</th><th scope="col">実績の集計元</th><th scope="col">状態</th><th scope="col">管理方式</th></tr></thead><tbody>
         <?php foreach ($budget['items'] as $code => $item): ?>
           <tr data-budget-item="<?= html($code) ?>"><th scope="row"><?= html($item['name']) ?></th>
             <td><?= html(BUDGET_ITEMS[$code] ?? '自動集計なし') ?></td>
@@ -160,7 +160,7 @@ $latest = '/?' . http_build_query($query + $selection);
     </details>
     <details><summary>予算の変更履歴（<?= groupDigits(count($budget['history'])) ?>件）</summary>
       <div class="inspection-table" role="region" aria-label="予算の変更履歴" tabindex="0">
-        <table><thead><tr><th>適用日</th><th>費目</th><th>対象</th><th>操作</th><th>金額（円）</th><th>理由</th><th>登録者</th></tr></thead><tbody>
+        <table><thead><tr><th scope="col">適用日</th><th scope="col">費目</th><th scope="col">対象</th><th scope="col">操作</th><th scope="col">金額（円）</th><th scope="col">理由</th><th scope="col">登録者</th></tr></thead><tbody>
           <?php foreach ($budget['history'] as $entry): ?>
             <tr><td><?= html($entry['date']) ?></td><td><?= html($budget['items'][$entry['item']]['name']) ?></td>
               <td><?= html($entry['type_name']) ?><?= $entry['type'] ? '（ID ' . html($entry['type']) . '）' : '' ?></td>
@@ -230,9 +230,9 @@ $latest = '/?' . http_build_query($query + $selection);
         </label>
       <?php endif ?>
       <div class="inspection-table" role="region" aria-label="入力表" tabindex="0">
-        <table id="budget-grid"><thead><tr><th>行</th><th>操作</th><th>費目</th>
-          <?php if ($config): ?><th>管理方式</th><th>費目名</th><th>状態</th>
-          <?php else: ?><th>対象</th><th>当初額・増減額（円）</th><th>適用日</th><th>理由</th><?php if ($multiple): ?><th>入力行</th><?php endif ?><?php endif ?>
+        <table id="budget-grid"><thead><tr><th scope="col">行</th><th scope="col">操作</th><th scope="col">費目</th>
+          <?php if ($config): ?><th scope="col">管理方式</th><th scope="col">費目名</th><th scope="col">状態</th>
+          <?php else: ?><th scope="col">対象</th><th scope="col">当初額・増減額（円）</th><th scope="col">適用日</th><th scope="col">理由</th><?php if ($multiple): ?><th scope="col">入力行</th><?php endif ?><?php endif ?>
         </tr></thead><tbody></tbody></table>
       </div>
       <div class="actions">

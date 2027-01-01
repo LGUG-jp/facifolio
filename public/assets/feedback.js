@@ -15,7 +15,8 @@
       const { detail, link, summary } = current
       removeErrorDescription(field, detail.id)
       detail.remove()
-      link.remove()
+      const entry = link.parentElement.tagName === 'LI' ? link.parentElement : link
+      entry.remove()
       if (!summary.querySelector('a')) summary.remove()
       feedback.delete(field)
     }
@@ -82,13 +83,14 @@
       const field = event.target
       if (event.isComposing || composing.has(field)) return
       if (!feedback.has(field)) {
-        // 台帳の 422 だけを解除し、競合・結果不明時の案内と離脱警告は残す。
-        if (field.getAttribute('aria-invalid') !== 'true' || !field.closest('.ledger-form')) return
+        // 422 の該当項目だけを解除し、競合・結果不明時の案内と離脱警告は残す。
+        if (field.getAttribute('aria-invalid') !== 'true' || !field.id) return
         if (field.tagName === 'SELECT' ? field.selectedOptions[0]?.defaultSelected : field.value === field.defaultValue) return
-        const link = document.querySelector('[data-ledger-validation] a')
+        const summary = document.querySelector('[data-ledger-validation]')
+        const link = summary?.querySelector(`a[href="#${CSS.escape(field.id)}"]`)
         const detail = byId(`error-${field.id}`)
-        if (!detail || link?.getAttribute('href') !== `#${field.id}`) return
-        feedback.set(field, { detail, link, summary: link.parentElement })
+        if (!detail || !link) return
+        feedback.set(field, { detail, link, summary })
         return removeFeedback(field)
       }
       if (field.validity.valid) return removeFeedback(field)

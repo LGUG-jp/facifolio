@@ -20,28 +20,44 @@ function equipmentTypeState(PDO $db, array $user, ?int $id): array
 function equipmentTypeChange(PDO $db, array $state, array $input): array
 {
   $type = $state['type'];
-  $name = textField($input, 'name', '設備種別名');
-  $query = $db->prepare("SELECT 1 FROM master_items WHERE domain = 'park' AND category = 'equipment_type' AND name = ? AND id != ?");
-  $query->execute([$name, $type['id'] ?? 0]);
-  if ($query->fetchColumn()) {
-    throw new HttpError(422, '同じ名前の公園設備種別があります。無効な種別も確認してください。', 'name', 'BUSINESS_DUPLICATE');
+  $errors = [];
+  $reason = null;
+  try {
+    $name = textField($input, 'name', '設備種別名');
+  } catch (HttpError $error) {
+    $errors['name'] = $error->getMessage();
+  }
+  if (isset($name)) {
+    $query = $db->prepare("SELECT 1 FROM master_items WHERE domain = 'park' AND category = 'equipment_type' AND name = ? AND id != ?");
+    $query->execute([$name, $type['id'] ?? 0]);
+    if ($query->fetchColumn()) {
+      $errors['name'] = '同じ名前の公園設備種別があります。無効な種別も確認してください。';
+      $reason = 'BUSINESS_DUPLICATE';
+    }
   }
   $order = $input['sort_order'] ?? '';
   if ((int) $order < 0 || (string) (int) $order !== $order) {
-    throw new HttpError(422, '表示順は 0 以上の整数にしてください。', 'sort_order');
+    $errors['sort_order'] = '表示順は 0 以上の整数にしてください。';
   }
   $active = $input['active'] ?? '';
-  if (!in_array($active, ['0', '1'], true) || ($type === null && $active !== '1')) {
+  if ($type !== null) {
+    if (!in_array($active, ['0', '1'], true)) {
+      $errors['active'] = '利用状態を確認してください。';
+    } elseif ($type['active'] === 1 && $active === '0' && !$db->query("SELECT 1 FROM master_items
+        WHERE domain = 'park' AND category = 'equipment_type' AND active = 1 LIMIT 1 OFFSET 1")->fetchColumn()) {
+      $errors['active'] = '公園の設備種別は少なくとも 1 件を有効にしてください。';
+    }
+  }
+  if ($errors) {
+    $first = array_key_first($errors);
+    throw new HttpError(422, $errors[$first], $first, $reason, fieldErrors: count($errors) > 1 ? $errors : []);
+  }
+  // 追加時は利用状態が固定で、修正できる欄がないため要約には含めない。
+  if ($type === null && $active !== '1') {
     throw new HttpError(422, '利用状態を確認してください。', 'active');
   }
-  if ($type !== null) {
-    if ($type['active'] === 1 && $active === '0' && !$db->query("SELECT 1 FROM master_items
-        WHERE domain = 'park' AND category = 'equipment_type' AND active = 1 LIMIT 1 OFFSET 1")->fetchColumn()) {
-      throw new HttpError(422, '公園の設備種別は少なくとも 1 件を有効にしてください。', 'active');
-    }
-    if ($type['name'] === $name && $type['active'] === (int) $active && $type['sort_order'] === (int) $order) {
-      throw new HttpError(422, '変更する項目を指定してください。', 'name');
-    }
+  if ($type !== null && $type['name'] === $name && $type['active'] === (int) $active && $type['sort_order'] === (int) $order) {
+    throw new HttpError(422, '変更する項目を指定してください。', 'name');
   }
   return ['name' => $name, 'sort_order' => (int) $order, 'active' => (int) $active];
 }

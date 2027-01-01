@@ -138,7 +138,7 @@ $number = static fn(?string $value): string => $value === null ? '—' : html(gr
         </div>
         <p>現所管 ／ 左：当年度　右：前年度（<?= $unit ?>）　—：値なし</p>
         <details><summary>月別の数値と欠測理由</summary>
-          <table><thead><tr><th>月</th><th>当年度</th><th>前年度</th><th>当年度の内訳</th></tr></thead><tbody>
+          <table><thead><tr><th scope="col">月</th><th scope="col">当年度</th><th scope="col">前年度</th><th scope="col">当年度の内訳</th></tr></thead><tbody>
           <?php foreach ($energy['months'] as $month => $pair): ?>
             <tr><th scope="row"><a href="<?= html($summaryUrl . '&month=' . $month) ?>#details"><?= $month ?>月</a></th>
               <td><?= $number($pair['current'][$metric]) ?></td><td><?= $number($pair['previous'][$metric]) ?></td>

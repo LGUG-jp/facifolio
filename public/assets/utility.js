@@ -14,7 +14,7 @@
       event.preventDefault()
       event.stopPropagation()
       if (!await confirmAction('この欄だけ保存',
-        '別の欄にも未保存の入力があります。保存に成功すると、別の欄の入力は破棄されます。', 'この欄だけ保存する')) return
+        '別の欄にも未保存の入力があります。保存に成功すると、別の欄の入力は破棄されます。', 'この欄だけ保存する', { danger: true })) return
       approved = true
       try {
         form.requestSubmit(event.submitter)
