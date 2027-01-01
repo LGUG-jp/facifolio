@@ -14,6 +14,14 @@ const EQUIPMENT_GRANTS = [
     'label' => '閲覧者の施設帳票CSV出力権限', 'event' => 'facility.report_grant'],
   'work-confirmation-grant' => ['feature' => 'work_log', 'table' => 'work_confirmation_grants', 'label' => '日誌の原資料確認資格', 'event' => 'work_log.confirmation_grant'],
   'work-batch-grant' => ['feature' => 'work_log', 'table' => 'work_batch_grants', 'label' => '日誌の一括登録資格', 'event' => 'work_log.batch_grant'],
+  'park-budget-grant' => ['feature' => 'budget', 'table' => 'budget_batch_grants',
+    'label' => '公園の予算の一括登録権限', 'event' => 'budget.batch_grant'],
+  'facility-budget-grant' => ['domain' => 'facility', 'feature' => 'budget', 'table' => 'budget_batch_grants',
+    'label' => '施設の予算の一括登録権限', 'event' => 'budget.batch_grant'],
+  'park-budget-cancel' => ['feature' => 'budget', 'table' => 'budget_cancel_grants',
+    'label' => '公園の予算の取消権限', 'event' => 'budget.cancel_grant'],
+  'facility-budget-cancel' => ['domain' => 'facility', 'feature' => 'budget', 'table' => 'budget_cancel_grants',
+    'label' => '施設の予算の取消権限', 'event' => 'budget.cancel_grant'],
   'park-utility-grant' => ['feature' => 'utility', 'table' => 'utility_batch_grants',
     'label' => '公園の光熱費の一括新規登録権限', 'event' => 'utility.batch_grant'],
   'facility-utility-grant' => ['domain' => 'facility', 'feature' => 'utility', 'table' => 'utility_batch_grants',
@@ -43,6 +51,7 @@ function grantSettingsPage(string $feature): string
     'ledger' => 'csv-settings',
     'work_log' => 'work-settings',
     'utility' => 'utility-settings',
+    'budget' => 'budget-settings',
     default => 'equipment-settings',
   };
 }

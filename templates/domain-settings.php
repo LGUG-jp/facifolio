@@ -114,6 +114,12 @@ function settingsFields(array $state, string $action, string $domain = '', int $
   </details>
   <?php if (isset($state['applications'][$code])): ?>
   <p>無効にしても過去の記録は残ります。台帳を無効にすると、その領域の業務機能も利用できません。部署では自治体の制限を解除できません。</p>
+  <?php if ($v['enabled'][$code][0]['budget']): ?>
+    <nav class="settings-links" aria-label="<?= html($name) ?>の予算設定">
+      <a href="/?page=budget-config&amp;domain=<?= html($code) ?>"><?= html($name) ?>の予算管理方式・年度費目</a>
+      <a href="/?page=budget-settings">予算の一括登録・取消権限</a>
+    </nav>
+  <?php endif ?>
   <?php foreach ([0 => '自治体全体'] + $state['departments'] as $unit => $unitName): ?>
     <?php $reopen = in_array($retry, ['feature', 'role'], true) && ($input['domain'] ?? '') === $code && ($input['department_id'] ?? '') === (string) $unit ?>
     <?php $enabled = $v['enabled'][$code][$unit] ?>
@@ -154,6 +160,7 @@ function settingsFields(array $state, string $action, string $domain = '', int $
               <strong><?= html($name) ?>管理 ／ <?= $unit ? 'この部署のみ' : 'すべての部署' ?></strong>
               <p><?= html($unitName) ?> ／ <?= html($title) ?>を<?= $limited ? '制限解除します。ほかの制限は残ります。' : '停止します。記録は削除せず、表示・保存・再送を停止します。' ?></p>
               <?php if ($feature === 'ledger' && !$limited): ?><p>この領域の業務機能もすべて停止します。</p><?php endif ?>
+              <?php if (in_array($feature, ['utility', 'repair'], true) && !$limited): ?><p>停止中は対応する予算の実績残・執行率・警告を確認できません。</p><?php endif ?>
               <?php if ($feature !== 'ledger' && !$enabled['ledger']): ?><p>台帳の停止中は利用できません。この変更は台帳の再開後に反映されます。</p><?php endif ?>
               <?php if (!$limited): ?>
                 <?php $impact = $state['impact'][$code][$unit][$feature] ?? [] ?>

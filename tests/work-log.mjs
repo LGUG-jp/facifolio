@@ -24,7 +24,7 @@ function migration() {
       INSERT INTO feature_limits VALUES ('park','inspection',1),('facility','ledger',NULL);
       CREATE TRIGGER stop_work BEFORE INSERT ON schema_migrations WHEN NEW.version LIKE '0010%'
       BEGIN SELECT RAISE(ABORT,'stop'); END");
-    $limits = fn() => $db->query('SELECT * FROM feature_limits ORDER BY domain')->fetchAll(PDO::FETCH_NUM);
+    $limits = fn() => $db->query('SELECT * FROM feature_limits ORDER BY domain,feature,department_id')->fetchAll(PDO::FETCH_NUM);
     $before = $limits();
     $rollback = false;
     try { migrate($db); }
@@ -35,7 +35,9 @@ function migration() {
     $db->exec('DROP TRIGGER stop_work');
     migrate($db);
     migrate($db);
-    $retained = $before === $limits();
+    $expected = [...$before, ['park','budget',null], ['facility','budget',null]];
+    sort($expected);
+    $retained = $expected === $limits();
     $db->exec("INSERT INTO feature_limits VALUES ('park','work_log',NULL),('park','work_log',1)");
     $unique = false;
     try { $db->exec("INSERT INTO feature_limits VALUES ('park','work_log',NULL)"); }

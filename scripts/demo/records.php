@@ -50,7 +50,31 @@ function demoRecords(PDO $db, int $scale): void
     if ($facility['domain'] === 'park') demoParkHistory($db, $facility, $user, $worker, $masters);
     demoUtilities($db, $facility, $user);
   }
+  demoBudgets($db, $unit, $user, $scale);
   if ($db->query('PRAGMA foreign_key_check')->fetch()) throw new RuntimeException();
+}
+
+function demoBudgets(PDO $db, int $unit, int $user, int $scale): void
+{
+  $admin = $db->query("SELECT id FROM users WHERE login='demo-admin'")->fetchColumn();
+  $now = nowJst();
+  $db->exec("DELETE FROM feature_limits WHERE feature='budget' AND domain='park' AND department_id IS NULL");
+  $db->prepare("UPDATE budget_batch_grants SET allowed=1 WHERE domain='park' AND user_id=? AND department_id=?")
+    ->execute([$user, $unit]);
+  $mode = $db->prepare("INSERT INTO budget_modes(domain,department_id,fiscal_year,item_code,mode,created_by,created_at)
+    VALUES ('park',?,2025,?,?,?,?)");
+  $initial = $db->prepare("INSERT INTO budgets(domain,department_id,fiscal_year,item_code,initial_yen,created_by,created_at)
+    VALUES ('park',?,2025,?,?,?,?)");
+  foreach (['electricity' => 200000 * $scale, 'water' => 0, 'repair' => null] as $item => $amount) {
+    $mode->execute([$unit, $item, $item === 'repair' ? 'by_type' : 'lump_sum', $admin, $now]);
+    if ($amount === null) continue;
+    $initial->execute([$unit, $item, $amount, $user, $now]);
+    if ($item === 'electricity') {
+      $db->prepare("INSERT INTO budget_revisions(budget_id,action,amount_yen,effective_date,reason,created_by,created_at)
+        VALUES (?,'adjust',?,'2025-09-01','夏季の追加配分',?,?)")
+        ->execute([$db->lastInsertId(), 20000 * $scale, $user, $now]);
+    }
+  }
 }
 
 function demoParkHistory(PDO $db, array $park, int $user, int $worker, array $masters): void

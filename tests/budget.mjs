@@ -1,0 +1,205 @@
+import assert from 'node:assert/strict'
+import { editFixture, hidden } from './fixture.mjs'
+
+const app = await editFixture(3)
+const { sql, actors: [{ request: admin }, { request: staff }, { request: viewer }] } = app
+const page = 'budget&domain=park'
+const config = 'budget-config&domain=park'
+const scope = { department_id: '1', year: '2026' }
+let checks = 0
+function check(ok, label) {
+  assert.ok(ok, label)
+  checks++
+}
+const open = (actor = staff, route = page, params = scope) => actor(`${route}&${new URLSearchParams(params)}`)
+async function form(actor, route, rows, params = scope) {
+  const { status, body } = await open(actor, route, params)
+  assert.equal(status, 200, route)
+  return { ...params, csrf: hidden(body, 'csrf'), revision: hidden(body, 'revision'), key: hidden(body, 'key'),
+    rows: JSON.stringify(rows) }
+}
+const input = (...rows) => form(staff, page, rows)
+const setup = row => form(admin, config, [row])
+const mode = (item, mode = 'lump_sum') => ({ action: 'mode', item, mode })
+const initial = (item, amount, type = '0') => ({ action: 'initial', item, amount, type })
+const adjust = (item, amount, reason, date = '2026-08-01') => ({ action: 'adjust', item, type: '0', amount, reason, date })
+const cancel = (item, type = '0') => ({ action: 'cancel', item, type, reason: '配分見直し', date: '2027-03-31' })
+async function save(actor, route, fields) {
+  const response = await actor(route, fields)
+  check(response.status === 200 && JSON.parse(response.body).ok === true, `${route} ${fields.rows}: ${response.body}`)
+}
+const configure = async row => save(admin, config, await setup(row))
+const register = async (...rows) => save(staff, page, await input(...rows))
+async function rejected(actor, route, fields, label, expected = [403, 404]) {
+  const response = await actor(route, fields)
+  check(expected.includes(response.status), `${label}: ${response.status}`)
+  return response.body
+}
+async function grant(operation, allow) {
+  const { body } = await admin('budget-settings')
+  const action = `park-budget-${operation}`
+  const section = body.split(`value="${action}"`)[1].split('</form>')[0]
+  assert.equal(hidden(section, 'allow'), allow)
+  const response = await admin('budget-settings', { csrf: hidden(body, 'csrf'), action, allow,
+    revision: hidden(section, 'revision'), user_id: '2', department_id: '1', reason: '年度担当', end_condition: '異動時', confirm: '1' })
+  check(response.status === 303, `${operation} 許可変更 ${allow}`)
+}
+function summary(body, item, type = 0) {
+  const row = body.split(`data-budget-row="${item}:${type}"`)[1]?.split('</tr>')[0]
+  assert.ok(row, `${item}:${type} の集計行`)
+  return row.slice(row.indexOf('>') + 1).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+}
+const current = async item => summary((await open()).body, item)
+
+try {
+  sql('UPDATE users SET is_admin=1 WHERE id=1')
+  sql('DELETE FROM user_department_roles WHERE user_id=1')
+  sql("UPDATE user_department_roles SET role='viewer' WHERE user_id=3")
+  sql(`INSERT INTO template_applications VALUES ('park',3,'2026-01-01','setup',1,'fixture'),
+    ('facility',1,'2026-01-01','setup',1,'fixture')`)
+  sql("INSERT INTO user_department_roles VALUES (2,1,'facility','staff')")
+  sql(`INSERT INTO master_items(domain,template_key,category,name) VALUES
+    ('park','park.city','facility_type','都市公園'),('park','park.child','facility_type','児童遊園')`)
+  for (const domain of ['park', 'facility']) {
+    await rejected(staff, `budget&domain=${domain}&department_id=1&year=2026`, undefined, `${domain} 初期無効`)
+    const { body } = await admin('domain-settings')
+    const enabled = await admin('domain-settings', { csrf: hidden(body, 'csrf'), revision: hidden(body, 'revision'),
+      action: 'feature', feature: 'budget', domain, enabled: '1', department_id: '0', confirm: '1' })
+    check(enabled.status === 303, `${domain} 予算有効化`)
+  }
+  check((await staff('budget-settings')).status === 403, '職員は追加許可を管理できない')
+  check((await open(staff, config)).status === 403, '職員は設定画面を開けない')
+  check([403, 404].includes((await open(admin)).status), '管理専任者は業務画面を開けない')
+  const electricity = initial('electricity', '1000000')
+  const water = initial('water', '0')
+  await rejected(staff, page, await input(electricity), '方式未選択', [422])
+  await rejected(staff, page, await input(mode('electricity')), '業務画面で方式設定不可', [403, 422])
+  await configure(mode('electricity'))
+  await configure(mode('water'))
+  await configure(mode('repair'))
+  await rejected(admin, config, await setup(electricity), '管理画面で当初登録不可', [403, 422])
+  await rejected(staff, page, await input(electricity, water), '一括許可が必要')
+  const first = await input(electricity)
+  const stale = await input(water)
+  await rejected(staff, page, { ...first, csrf: '' }, 'CSRF 拒否', [403])
+  await save(staff, page, first)
+  await save(staff, page, first)
+  await rejected(staff, page, { ...first, rows: stale.rows }, '同じキーで内容変更', [409])
+  await rejected(staff, page, stale, '古い版で上書き不可', [409])
+  await register(adjust('electricity', '200000', '追加配分'))
+  await register(adjust('electricity', '-50000', '節電分', '2027-03-31'))
+  const ledger = (await open(viewer)).body
+  check(summary(ledger, 'electricity').includes('1,150,000') && ['1,000,000', '200,000', '50,000', '追加配分', '節電分']
+    .every(value => ledger.includes(value)), '閲覧者が当初・増減・変更後を照合')
+  const privateData = /1,?150,?000|追加配分|節電分/
+  check(!privateData.test((await open(admin, config)).body), '設定画面には金額・履歴を出さない')
+  await rejected(viewer, page, { ...await input(water), csrf: hidden(ledger, 'csrf') }, '閲覧者の直接登録')
+  await rejected(staff, page, await input(adjust('water', '1', '未設定')), '未設定の増額', [422])
+  await rejected(staff, page, await input(adjust('electricity', '-1150001', '過大')), '変更後が負になる減額', [422])
+  await rejected(staff, page, await input(adjust('electricity', '1', '翌年度', '2027-04-01')), '年度境界', [422])
+  await grant('grant', '1')
+  const repair = initial('repair', '100')
+  const error = await rejected(staff, page, await input(water, initial('repair', '-1')), '不正な後続行', [422])
+  check(JSON.parse(error).field === 'rows.1.amount' && sql('SELECT count(*) FROM budgets') === '1', 'セル位置と全件取消')
+  await register(water, repair)
+  await rejected(staff, page, await input(cancel('water')), '一括許可だけでは取消不可')
+  await rejected(admin, config, await setup(mode('water', 'by_type')), '0 円でも方式変更不可', [409, 422])
+  await register(adjust('water', '1', 'ゼロから増額'))
+  check(!/未設定/.test(await current('water')), '0 円からの増額が有効')
+
+  sql(`INSERT INTO repairs(facility_id,repaired_on,amount_yen,target_name,reason,content,facility_name,
+    department_id_at_event,department_name_at_event,type_unset_at_event,snapshot_source,record_status,created_by,created_at,version)
+    VALUES (1,'2026-04-01',30,'門','劣化','塗装','公園1',1,'公園課',1,'historical','active',2,'fixture',1),
+    (2,'2027-03-31',20,'柵','破損','交換','公園2',1,'公園課',1,'historical','active',2,'fixture',1)`)
+  check(/100\D+50\D+50\D+50/.test(await current('repair')), '修繕予算100・実績50・残50・率50')
+  sql('UPDATE repairs SET amount_yen=15,version=2 WHERE id=2')
+  check(/100\D+45\D+55/.test(await current('repair')), '訂正で残55')
+  sql("UPDATE repairs SET record_status='void',voided_at='fixture',void_reason='重複',version=2 WHERE id=1")
+  check(/100\D+15\D+85/.test(await current('repair')), '取消で残85')
+  sql('UPDATE repairs SET amount_yen=61,version=3 WHERE id=2')
+  check(!/注意|超過/.test(await current('repair')), '修繕は61%で注意なし')
+  sql(`INSERT INTO utility_contracts(facility_id,utility_type,manager,effective_from,created_by,created_at)
+    VALUES (1,'electricity','管理者','2026-04-01',2,'fixture')`)
+  sql(`INSERT INTO utility_readings(contract_id,billing_ym,reading_date,version,updated_by,updated_at)
+    VALUES (1,'2026-04','2026-04-10',1,2,'fixture')`)
+  sql(`INSERT INTO utility_records(facility_id,utility_type,contract_id,billing_ym,reading_date,usage_state,usage_amount,
+    amount_yen,manager,facility_name,department_id_at_event,department_name_at_event,type_unset_at_event,snapshot_source,
+    created_by,created_at,record_status) VALUES (1,'electricity',1,'2026-04','2026-04-10','measured','1',6000,
+    '管理者','公園1',1,'公園課',1,'historical',2,'fixture','active')`)
+  await register(adjust('electricity', '-1140000', '年度末調整', '2027-03-31'))
+  for (const [amount, warning] of [[6000, ''], [6001, '注意'], [10000, '注意'], [10001, '超過']]) {
+    sql(`UPDATE utility_records SET amount_yen=${amount}`)
+    const row = await current('electricity')
+    check(row.includes(amount.toLocaleString('ja-JP')) && (row.match(/注意|超過/)?.[0] ?? '') === warning, `電気 ${amount} ${warning}`)
+  }
+  await register(adjust('electricity', '-10000', '残額ゼロ', '2027-03-31'))
+  const zero = await current('electricity')
+  check(zero.includes('超過') && !/\d\s*[%％]/.test(zero), '0円予算では率なし・超過')
+  await grant('cancel', '1')
+  await register(cancel('electricity'))
+  const unset = await current('electricity')
+  check(unset.includes('10,001') && !/超過|注意|\d\s*[%％]|[-−]10,001/.test(unset), '取消後も実績だけ残る')
+  await rejected(staff, page, await input(adjust('electricity', '1', '取消後')), '取消後の増額', [422])
+  await register(cancel('repair'))
+  await configure(mode('repair', 'by_type'))
+  const city = initial('repair', '5000000', '1')
+  const child = initial('repair', '3000000', '2')
+  await rejected(staff, page, await input(city, repair), '種別と一括の混在', [422])
+  const priorGrant = await input(city, child)
+  await grant('grant', '0')
+  await rejected(staff, page, priorGrant, '一括許可を保存時に再検査', [403, 409])
+  await rejected(staff, page, await input(city, child), '取消許可だけでは一括不可')
+  await grant('grant', '1')
+  await rejected(staff, page, priorGrant, '再付与しても旧版は失効', [409])
+  await register(city, child)
+  const byType = (await open()).body
+  check(summary(byType, 'repair').includes('8,000,000') && summary(byType, 'repair', 1).includes('5,000,000')
+    && summary(byType, 'repair', 2).includes('3,000,000'), '種別内訳の合計だけを使用')
+  sql('UPDATE master_items SET active=0,version=version+1 WHERE id=1')
+  await register({ ...adjust('repair', '500', '旧種別への補正'), type: '1' })
+  check(summary((await open()).body, 'repair', 1).includes('5,000,500'), '種別無効化後も既存の配分を補正')
+  check((await open()).body.includes('都市公園（ID 1）</td>'), '変更履歴に当時名と種別IDを併記')
+  await register(cancel('repair', '1'))
+  await rejected(admin, config, await setup(mode('repair')), '一部取消だけでは方式変更不可', [409, 422])
+  await register(cancel('repair', '2'))
+  await configure(mode('repair'))
+  await register(initial('repair', '8000000'))
+  check((await current('repair')).includes('8,000,000'), '全取消後に一括へ切替、旧額を加えない')
+
+  const disable = (item, name) => ({ action: 'item', item, name, active: '0' })
+  const off = [disable('repair', '修繕費'), disable('electricity', '電気料金'), disable('water', '水道料金')]
+  await rejected(admin, config, await form(admin, config, off), '最後の有効費目は無効にできない', [422])
+  const item = { action: 'item', item: '', name: '委託予算', active: '1' }
+  await configure(item)
+  const custom = (await open(admin, config)).body.match(/data-budget-item="(custom[^"]+)"/)?.[1]
+  assert.ok(custom)
+  await rejected(admin, config, await setup(item), '年度内同名禁止', [422])
+  await configure(mode(custom))
+  const pending = await input(initial(custom, '12345'))
+  await configure({ ...item, item: custom, name: '清掃予算' })
+  await rejected(staff, page, pending, '費目変更後に旧版拒否', [409])
+  await configure({ ...item, item: custom, name: '清掃予算', active: '0' })
+  const audit = JSON.parse(sql("SELECT details FROM audit_events WHERE action='budget.item' ORDER BY id DESC LIMIT 1"))
+  check(audit.before.name === '清掃予算' && audit.before.active && audit.after.name === '清掃予算' && !audit.after.active,
+    '年度費目の変更前後を監査で照合')
+  await rejected(staff, page, await input(initial(custom, '12345')), '無効費目への新規登録', [404, 422])
+  sql("INSERT INTO departments(name,effective_from) VALUES ('別課','2020-01-01')")
+  sql('INSERT INTO memberships VALUES (2,2,1)')
+  sql("INSERT INTO user_department_roles VALUES (2,2,'park','staff')")
+  for (const [route, params] of [[page, { ...scope, year: '2025' }], [page, { ...scope, department_id: '2' }],
+    ['budget&domain=facility', scope]]) {
+    const other = await open(staff, route, params)
+    check(other.status === 200 && !privateData.test(other.body) && !/8,000,000|10,001/.test(other.body)
+      && (params.year !== '2025' || !other.body.includes('清掃予算')), `${route} ${JSON.stringify(params)} の範囲分離`)
+  }
+  const retry = await input(cancel('repair'))
+  await save(staff, page, retry)
+  await grant('cancel', '0')
+  await rejected(staff, page, retry, '成功済み再送でも取消許可を再検査')
+  sql("INSERT INTO feature_limits VALUES ('park','budget',1)")
+  await rejected(staff, page, first, '部署停止後の再送を拒否')
+  check([403, 404].includes((await open()).status), '部署停止後の照会を拒否')
+  console.log(`budget: ${checks} 件検証`)
+} finally {
+  await app.dispose()
+}

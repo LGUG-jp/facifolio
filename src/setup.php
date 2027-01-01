@@ -71,7 +71,7 @@ function defaultLabels(array $templates): array
   }
   $groups[] = '初回の登録項目：名称・所管部署（独自項目の設定は不要）';
   foreach (array_intersect_key(DOMAIN_FEATURES, $templates) as $domain => $features) {
-    $groups[] = DOMAIN_NAMES[$domain] . '管理で初期有効：' . implode('、', $features);
+    $groups[] = DOMAIN_NAMES[$domain] . '管理で初期有効：' . implode('、', array_diff_key($features, ['budget' => true]));
   }
   return $groups;
 }

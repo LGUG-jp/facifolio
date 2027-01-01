@@ -118,7 +118,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   $facilityPages = ['facilities' => 'parks', 'facility-new' => 'new', 'facility-edit' => 'edit',
     'facility-report' => 'park-report', 'facility-csv' => 'park-csv'];
   $view['domain'] = isset($facilityPages[$page]) ? 'facility' : 'park';
-  if (in_array($page, ['history', 'repairs', 'utility', 'utility-batch', 'utility-summary', 'attachments'], true) && ($_GET['domain'] ?? '') === 'facility') {
+  if (in_array($page, ['history', 'repairs', 'utility', 'utility-batch', 'utility-summary', 'budget', 'budget-config', 'attachments'], true) && ($_GET['domain'] ?? '') === 'facility') {
     $view['domain'] = 'facility';
   }
   $page = $facilityPages[$page] ?? $page;
@@ -191,7 +191,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
         }
       }
       // 保存とは別に最新の認可で入力候補を読み直す。失効・対象消失後は再表示しない。
-      if (!in_array($page, ['equipment', 'equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'fields', 'edit'], true)
+      if (!in_array($page, ['equipment', 'equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'budget-settings', 'fields', 'edit'], true)
           || ($error instanceof HttpError && !in_array($error->status, [409, 422, 503], true))) {
         throw $error;
       }
@@ -201,7 +201,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
         loadAccountScope($db, $view);
         if ($page === 'edit') {
           $view['original'] = editLedgerContext($db, $view, $_POST);
-        } elseif (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings'], true)) {
+        } elseif (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'budget-settings'], true)) {
           $view['settings'] = equipmentSettings($db, $view['user'], $page);
           loadPageMenu($db, $page, $view);
         } else {
@@ -311,6 +311,7 @@ function ledgerMenuRights(PDO $db, array $user, string $domain, array $access, ?
   $repairAccess = domainAccess($db, $user['id'], $domain, 'repair');
   $view['repairAvailable'] = (bool) $repairAccess;
   $view['utilityAvailable'] = $department && featureEnabled($db, $department, $domain, 'utility');
+  $view['budgetAvailable'] = $department && featureEnabled($db, $department, $domain, 'budget');
   $view['utilityBatch'] = $view['canCreate'] && $view['utilityAvailable']
     && utilityBatchGrant($db, $user['id'], $domain, $department) !== null;
   $view['repairRole'] = $repairAccess[$department]['role'] ?? null;
@@ -337,15 +338,16 @@ function reloadPostMenu(PDO $db, string $page, array &$view): void
 function loadPageMenu(PDO $db, string $page, array &$view): void
 {
   $settings = in_array($page, ['staff-accounts', 'domain-settings', 'master-settings', 'equipment-settings', 'attachment-settings',
-    'csv-settings', 'work-settings', 'repair-grants', 'utility-settings'], true);
+    'csv-settings', 'work-settings', 'repair-grants', 'utility-settings', 'budget-settings', 'budget-config'], true);
   if (!$settings && !in_array($page, ['parks', 'domains', 'history', 'inspection-history', 'inspection-coverage',
-    'work-history', 'work-summary', 'repairs', 'utility', 'utility-summary', 'attachments', 'park-report', 'park-csv'], true)) return;
+    'work-history', 'work-summary', 'repairs', 'utility', 'utility-summary', 'budget', 'attachments', 'park-report', 'park-csv'], true)) return;
   $user = $view['user'];
   if (canManageDomains($user)) {
     $view['management'] = [
       'equipmentSettings' => featureEnabled($db, null, 'park', 'equipment'),
       'inspectionSettings' => featureEnabled($db, null, 'park', 'inspection'),
       'utilitySettings' => hasUtilitySettings($db),
+      'budgetSettings' => featureEnabled($db, null, 'park', 'budget') || featureEnabled($db, null, 'facility', 'budget'),
       'workSettings' => featureEnabled($db, null, 'park', 'work_log'),
       'masterSettings' => featureEnabled($db, null, 'park', 'ledger'),
     ];
@@ -361,7 +363,7 @@ function loadPageMenu(PDO $db, string $page, array &$view): void
     'history' => LEDGERS[$domain] . ledgerSuffix($view['back'] + $view['filters']),
     'utility-summary' => $view['utilitySummary']['detail'],
     'park-report' => $view['report']['detail'],
-    'attachments', 'utility' => $view[$page]['detail'],
+    'attachments', 'utility', 'budget' => $view[$page]['detail'],
     default => $view['detail'],
   };
   parse_str(explode('#', $detail, 2)[0], $back);
@@ -438,6 +440,38 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       redirectTo($target);
     }
     attachmentPage($db, $view, $_GET);
+    return $page;
+  }
+  if ($page === 'budget' || $page === 'budget-config') {
+    if (($_GET['domain'] ?? '') !== $domain) throw new HttpError(404, '対象が見つかりません。');
+    $config = $page === 'budget-config';
+    if ($post) {
+      budgetRequest($db, $domain, $_POST, $config);
+      header('Content-Type: application/json; charset=UTF-8');
+      echo json_encode(['ok' => true], JSON_THROW_ON_ERROR);
+      exit;
+    }
+    $departments = [];
+    if ($config) {
+      if (!canManageDomains($user)) throw new HttpError(403, '予算の設定権限がありません。');
+      foreach ($db->query('SELECT id, name FROM departments ORDER BY id') as $row) {
+        if (featureEnabled($db, $row['id'], $domain, 'budget')) $departments[$row['id']] = $row['name'];
+      }
+      if (!$departments) throw new HttpError(404, '簡易予算を利用できる部署がありません。');
+    }
+    $unit = positiveId($_GET['department_id'] ?? (string) array_key_first($departments));
+    $year = $_GET['year'] ?? (string) repairYear(nowJst());
+    if (!preg_match('/\A[1-9][0-9]{3}\z/', $year) || $year === '9999') {
+      throw new HttpError(422, '年度は1000から9998までの西暦4桁で指定してください。', 'year');
+    }
+    $state = budgetState($db, $user, $domain, $unit, (int) $year, $config);
+    $return = $config ? ['back' => ['department_id' => $unit], 'detail' => 'domain-settings']
+      : parkLedgerReturn($_GET, $unit, $domain);
+    $view['budget'] = $state + [
+      'departments' => $departments, 'base' => compact('page', 'domain') + $return['back'],
+      'detail' => $return['detail'], 'key' => newKey(),
+      'summary' => $config ? [] : budgetSummary($db, $user['id'], $state),
+    ];
     return $page;
   }
   if ($page === 'utility-summary') {
@@ -576,7 +610,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     }
     return $page;
   }
-  if (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings'], true)) {
+  if (in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'budget-settings'], true)) {
     $view['settingsSaved'] = !empty($_SESSION['settingsSaved']);
     unset($_SESSION['settingsSaved']);
     if ($post) {
@@ -937,7 +971,7 @@ try {
     echo json_encode(['message' => $error->getMessage(), 'reason' => $reason], JSON_THROW_ON_ERROR);
     exit;
   }
-  if (in_array($_GET['page'] ?? '', ['inspections', 'equipment-batch', 'work-log', 'repairs', 'utility', 'utility-batch', 'attachments'], true) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+  if (in_array($_GET['page'] ?? '', ['inspections', 'equipment-batch', 'work-log', 'repairs', 'utility', 'utility-batch', 'budget', 'budget-config', 'attachments'], true) && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=UTF-8');
     echo json_encode([
       'message' => $error->getMessage(), 'field' => $error->field, 'reason' => $reason,
@@ -996,7 +1030,7 @@ try {
     'domain-settings' => isset($view['settings'], $view['enabled']) && in_array($error->status, [409, 422], true),
     'attachment-settings' => isset($view['attachmentSettings']),
     'repair-grants' => isset($view['grants']),
-    'equipment-settings', 'work-settings', 'csv-settings', 'utility-settings' => isset($view['settings']),
+    'equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'budget-settings' => isset($view['settings']),
     'equipment-type' => isset($view['typeState']) && in_array($error->status, [409, 422, 500, 503], true),
     'standard' => isset($view['types']),
     'confirm', 'new' => isset($view['key']) && !in_array($error->status, [401, 403, 404], true),
@@ -1032,7 +1066,7 @@ try {
       $view['submitted'] = array_intersect_key($labels, $view['input']);
     }
     // 初回の読取りもできない場合は、認可情報を補わず元の送信内容だけで再試行する。
-    if (in_array($_GET['page'] ?? '', ['equipment', 'equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'equipment-type', 'fields', 'master-settings'], true)
+    if (in_array($_GET['page'] ?? '', ['equipment', 'equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'budget-settings', 'equipment-type', 'fields', 'master-settings'], true)
         && isset($_SESSION['csrf'], $_POST['csrf']) && is_string($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])
         && in_array($error->status, [401, 403, 404, 503], true)) {
       $labels = [
@@ -1045,6 +1079,7 @@ try {
       ];
       if ($_GET['page'] === 'csv-settings') $labels['allow'] = EQUIPMENT_GRANTS[$_POST['action'] ?? '']['label'] ?? 'CSV権限';
       if ($_GET['page'] === 'utility-settings') $labels['allow'] = EQUIPMENT_GRANTS[$_POST['action'] ?? '']['label'] ?? '光熱費の一括登録権限';
+      if ($_GET['page'] === 'budget-settings') $labels['allow'] = EQUIPMENT_GRANTS[$_POST['action'] ?? '']['label'] ?? '予算の権限';
       if ($_GET['page'] === 'work-settings') {
         $labels['allow'] = '作業日誌の権限操作';
         $labels['facility_id'] = '公園の台帳ID';

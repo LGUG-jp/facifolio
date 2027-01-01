@@ -1,0 +1,54 @@
+.budget, #budget-overview, #budget-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ff-space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.budget > h2 {
+  padding: var(--ff-space-2) var(--ff-space-3);
+  background: var(--ff-tint);
+  border-inline-start: var(--ff-space-1) solid var(--ff-teal);
+}
+.budget-totals small { display: block; color: var(--ff-secondary); font-size: var(--ff-label); font-weight: normal; }
+.budget-totals tbody tr:not(:first-child) th { padding-inline-start: var(--ff-space-4); font-weight: normal; }
+.budget summary { cursor: pointer; padding-block: var(--ff-space-2); }
+.budget .search select { max-width: 100%; }
+.budget .inspection-table :is(.budget-number, .budget-totals td, .budget-totals th:not(:first-child)) {
+  text-align: right;
+  white-space: nowrap;
+}
+.budget-totals tbody tr:first-child { font-weight: bold; background: var(--ff-tint); }
+.budget-totals strong { display: inline-block; padding: var(--ff-space-1) var(--ff-space-2); }
+.budget-totals .caution { color: var(--ff-amber); background: var(--ff-warning-bg); }
+.budget-totals .over { color: var(--ff-red); background: var(--ff-danger-bg); }
+.budget details .inspection-table { max-height: 50vh; }
+.budget details thead { position: sticky; top: 0; }
+#budget-grid tbody :is(th, td) { vertical-align: top; }
+#budget-grid tbody th { min-width: 2rem; line-height: 2rem; }
+#budget-grid select { max-width: 18rem; }
+#budget-grid [data-field=amount] { min-width: 11rem; text-align: right; font-variant-numeric: tabular-nums; }
+#budget-grid [data-field=reason] { min-width: 12rem; }
+#budget-grid :disabled { background: var(--ff-mist); }
+#budget-grid [aria-invalid=true] { border-color: var(--ff-red); background: var(--ff-danger-bg); }
+#budget-error {
+  display: block;
+  /* エラー文を列幅の計算に含めず、欄の幅で折り返す。 */
+  contain: inline-size;
+  margin-block-start: var(--ff-space-1);
+  color: var(--ff-red);
+}
+#budget-grid td:focus-within { background: var(--ff-tint); }
+#budget-review { max-width: min(52rem, 95vw); max-height: 90dvh; overflow: auto; }
+#budget-review li, #budget-notice p { padding-block: var(--ff-space-1); }
+#budget-notice { border-inline-start: var(--ff-space-1) solid var(--ff-red); }
+#budget-notice :is(button, a) { margin-inline-end: var(--ff-space-2); }
+#budget-notice:not([hidden]):has(.budget-problem) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-2);
+}
+.budget-problem { flex: 1 1 24rem; }
+.budget-problem strong { display: block; }
+.budget :focus { scroll-margin-block: var(--ff-space-4); }

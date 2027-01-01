@@ -61,6 +61,9 @@ try {
   utilityMigrationCheck($db->query('PRAGMA integrity_check')->fetchColumn() === 'ok');
   utilityMigrationCheck($db->query('SELECT max(version) FROM schema_migrations')->fetchColumn() === '0016_facility_import.sql');
   migrate($db);
+  $limits[] = ['park','budget',null];
+  $limits[] = ['facility','budget',null];
+  sort($limits);
   utilityMigrationCheck($db->query($scopes)->fetchAll(PDO::FETCH_NUM) === $limits);
   utilityMigrationCheck($db->query('SELECT allowed FROM facility_import_grants')->fetchColumn() === 1);
   utilityMigrationCheck($db->query('SELECT revision FROM facility_import_mappings')->fetchColumn() === 'old');
