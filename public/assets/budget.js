@@ -200,6 +200,7 @@
       f.type.value = lump ? '0' : ''
       f.date.disabled = f.reason.disabled = action === 'initial'
       f.amount.disabled = action === 'cancel'
+      f.amount.placeholder = action === 'adjust' ? '例：-50000' : ''
     }
 
     function makeRow(source, template = budgetField('template')) {

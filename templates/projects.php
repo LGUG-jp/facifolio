@@ -65,14 +65,17 @@ $projectDetails = static function (array $contract) use ($s, $orders, $prioritie
 $projectFields = static function () use ($s, $canLink): void { ?>
   <fieldset data-for="complete revise">
     <legend>完了と修繕履歴</legend>
-    <p>案件ごとに修繕履歴を1件だけ残します。関連済みの修繕は同じ行を更新し、実績には支払額だけを計上します。</p>
+    <?php guideButton('project-completion-guide', '完了時の修繕履歴',
+      '案件ごとに修繕履歴を1件残します。関連付けた修繕があれば、その履歴を更新します。予算実績には支払額だけを計上します。') ?>
     <input type="hidden" name="order_id">
     <label class="field">完了日（必須）<input type="date" name="completed_on" required></label>
     <label class="field">作業内容（必須）<textarea name="content" rows="4" maxlength="1000" required></textarea></label>
   </fieldset>
   <fieldset data-for="pay complete order create link" id="project-repairs">
     <legend>既存修繕の確認</legend>
-    <p>同じ費用の修繕があれば、発注時か支払・完了の前に関連付けてください。委託との重複登録も避けてください。</p>
+    <p data-for="pay complete">同じ費用の修繕は支払・完了前に関連付けてください。完了後は関連付けできません。</p>
+    <?php guideButton('project-link-guide', '修繕の重複計上防止',
+      '同じ費用の修繕は、発注時または支払・完了の前に関連付けます。委託にも同じ費用を登録しないでください。') ?>
     <?php if (!$canLink): ?><p>関連付けには工事・修繕の訂正権限と修繕機能が必要です。</p><?php endif ?>
     <div id="project-links"></div>
     <div id="project-impact" role="status"></div>

@@ -62,7 +62,6 @@ function settingsFields(array $state, string $action, string $domain = '', int $
   <?php endif ?>
   <a href="/?page=domain-settings">送信内容を破棄して設定を開き直す</a>
 <?php endif ?>
-<p>標準設定を追加した後に、部署ごとに職員の権限を指定します。管理者自身の権限は変更できません。</p>
 <details class="settings-panel"<?= $retry === 'department' ? ' open' : '' ?>>
   <summary>部署を追加</summary>
   <?php if ($retry === 'department'): ?>
@@ -71,7 +70,7 @@ function settingsFields(array $state, string $action, string $domain = '', int $
   <form method="post" class="fields" action="/?page=domain-settings">
     <?php settingsFields($state, 'department') ?>
     <div class="field">
-      <label for="department">部署名（必須・100文字以内）</label>
+      <label for="department">部署名（必須）</label>
       <input id="department" name="department" value="<?= html($input['department'] ?? '') ?>" required maxlength="100"
         <?php if ($error?->field === 'department'): ?>aria-invalid="true" aria-describedby="error-department"<?php endif ?>>
       <?php if ($error?->field === 'department'): ?><strong class="invalid" id="error-department"><?= html($error->getMessage()) ?></strong><?php endif ?>
@@ -82,7 +81,11 @@ function settingsFields(array $state, string $action, string $domain = '', int $
 </details>
 <?php foreach (DOMAIN_NAMES as $code => $name): ?>
 <section class="settings-domain">
-  <h2 id="settings-<?= html($code) ?>" tabindex="-1"><?= html($name) ?>管理</h2>
+  <div class="actions">
+    <h2 id="settings-<?= html($code) ?>" tabindex="-1"><?= html($name) ?>管理</h2>
+    <?php guideButton("settings-guide-$code", "{$name}管理の権限設定",
+      '標準設定を追加した後に、部署ごとに職員の権限を指定します。管理者自身の権限は変更できません。') ?>
+  </div>
   <?php $templateRetry = $retry === 'template' && ($input['domain'] ?? '') === $code ?>
   <details class="settings-panel"<?= $templateRetry ? ' open' : '' ?>>
     <summary<?= $templateRetry ? ' id="settings-comparison"' : '' ?>><?= html($name) ?>の標準設定の差分を確認（<?= isset($state['applications'][$code]) ? '適用済みの版 ' . html($state['applications'][$code]) : '未適用' ?>）</summary>
@@ -113,7 +116,6 @@ function settingsFields(array $state, string $action, string $domain = '', int $
     </form>
   </details>
   <?php if (isset($state['applications'][$code])): ?>
-  <p>無効にしても過去の記録は残ります。台帳を無効にすると、その領域の業務機能も利用できません。部署では自治体の制限を解除できません。</p>
   <?php if ($v['enabled'][$code][0]['maintenance']): ?>
     <nav class="settings-links" aria-label="<?= html($name) ?>の維持管理設定">
       <a href="/?page=maintenance-settings">維持管理の訂正・取消権限</a>
@@ -169,6 +171,7 @@ function settingsFields(array $state, string $action, string $domain = '', int $
               <input type="hidden" name="enabled" value="<?= $limited ? '1' : '0' ?>">
               <strong><?= html($name) ?>管理 ／ <?= $unit ? 'この部署のみ' : 'すべての部署' ?></strong>
               <p><?= html($unitName) ?> ／ <?= html($title) ?>を<?= $limited ? '制限解除します。ほかの制限は残ります。' : '停止します。記録は削除せず、表示・保存・再送を停止します。' ?></p>
+              <?php if (!$unit && !$limited): ?><p>部署では自治体の制限を解除できません。</p><?php endif ?>
               <?php if ($feature === 'ledger' && !$limited): ?><p>この領域の業務機能もすべて停止します。</p><?php endif ?>
               <?php if (in_array($feature, ['utility', 'repair'], true) && !$limited): ?><p>停止中は対応する予算の実績残・執行率・警告を確認できません。</p><?php endif ?>
               <?php if ($feature !== 'ledger' && !$enabled['ledger']): ?><p>台帳の停止中は利用できません。この変更は台帳の再開後に反映されます。</p><?php endif ?>

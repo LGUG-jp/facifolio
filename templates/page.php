@@ -6,6 +6,21 @@ function html(string|int $value): string
   return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function guideButton(string $id, string $title, string ...$paragraphs): void
+{
+  ?>
+  <button type="button" class="secondary ff-guide-toggle" popovertarget="<?= html($id) ?>"
+          aria-haspopup="dialog" aria-label="<?= html($title) ?>のガイド">?</button>
+  <dialog id="<?= html($id) ?>" class="ff-guide ff-note" popover aria-labelledby="<?= html($id) ?>-title">
+    <div class="ff-guide-head">
+      <strong id="<?= html($id) ?>-title"><?= html($title) ?></strong>
+      <button type="button" class="secondary" autofocus>閉じる</button>
+    </div>
+    <?php foreach ($paragraphs as $text): ?><p><?= html($text) ?></p><?php endforeach ?>
+  </dialog>
+  <?php
+}
+
 function displaySettingsButton(): void
 {
   ?>
@@ -387,7 +402,7 @@ function renderPage(string $page, array $v): void
       <?php endif ?>
     </div>
     <?php if ($error !== null): ?>
-      <div class="alert" role="alert" tabindex="-1" autofocus<?= $error->status === 422 && ($ledgerForm || $page === 'equipment-type') ? ' data-ledger-validation' : '' ?><?= (($ledgerForm && !$error->unchanged)
+      <div class="alert" role="alert" tabindex="-1" autofocus<?= $error->status === 422 && ($ledgerForm || in_array($page, ['equipment-type', 'equipment', 'fields'], true)) ? ' data-ledger-validation' : '' ?><?= (($ledgerForm && !$error->unchanged)
         || $hasReceipt || ($page === 'error' && isset($v['retry']))) ? ' data-retained-input' : '' ?>>
         <?php if ($page === 'error' && $error->status === 500): ?>
           処理結果が分かりません。再登録する前に、一覧や履歴、設定画面で反映状況を確認してください。

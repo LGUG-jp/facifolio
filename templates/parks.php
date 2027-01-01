@@ -93,8 +93,8 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
   <p id="jump-hint">候補を選んで移動すると、現在の検索語と絞り込みを解除します。</p>
   <form class="picker" role="search" action="/" method="get">
     <input type="hidden" name="page" value="ledger-search">
-    <label for="jump-q">名称・よみ・別名・管理番号・所在地（100文字以内）</label>
-    <input id="jump-q" type="search" name="q" role="combobox" autocomplete="off" autofocus
+    <label for="jump-q">横断検索の検索語</label>
+    <input id="jump-q" type="search" name="q" placeholder="名称・よみ・別名・管理番号・所在地" role="combobox" autocomplete="off" autofocus
       aria-autocomplete="list" aria-controls="jump-options" aria-expanded="false">
     <div class="popup" hidden>
       <p role="status"></p>
@@ -124,9 +124,9 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     <form class="ledger-search" role="search" method="get" action="/">
       <input type="hidden" name="page" value="<?= html($listPage) ?>">
       <input type="hidden" name="department_id" value="<?= html($v['departmentId']) ?>">
-      <label for="q"><?= html($labelDomain) ?>名・よみ・別名・管理番号（100文字以内）</label>
+      <label for="q"><?= html($labelDomain) ?>一覧内を検索</label>
       <div class="picker">
-        <input type="search" name="q" id="q" value="<?= html($v['q']) ?>" autocomplete="off" placeholder="一覧内を検索"
+        <input type="search" name="q" id="q" value="<?= html($v['q']) ?>" autocomplete="off" placeholder="名称・よみ・別名・管理番号"
           role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions"
           <?php if ($error?->field === 'q'): ?>aria-invalid="true" aria-describedby="error-q"<?php endif ?>>
         <div class="popup" hidden>
@@ -478,7 +478,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
             </div>
             <?php $records = $v['recentRecords']['repair']; require __DIR__ . '/recent-records.php' ?>
             <?php if (!empty($v['inspectionRole'])): ?>
-              <p>点検の「要修繕」は判定であり、修繕の進捗を示すものではありません。</p>
+              <?php guideButton('repair-result-guide', '「要修繕」の意味', '「要修繕」は点検時の判定です。修繕の進捗を示すものではありません。') ?>
             <?php endif ?>
           </section>
         </div>
@@ -544,7 +544,6 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           <?php if ($v['canCreate']): ?><a data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a><?php endif ?>
         <?php else: ?>
           <h3>一覧から<?= html($labelDomain) ?>を選択してください</h3>
-          <p>同じ名称の場合は、種別・管理番号・所在地で見分けられます。</p>
           <a href="#q">名称や管理番号で検索</a>
         <?php endif ?>
       </div>

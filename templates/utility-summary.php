@@ -202,8 +202,9 @@ $monthUrl = static fn(int $month): string => '/?' . http_build_query($query + ['
       </table>
     </div>
     <?php if ($annual): ?>
-      <p class="summary-notes">—：値なし ／ 0：登録済みのゼロ</p>
-      <p class="summary-notes">検針日未確認は種別集計の対象外。使用量不明でも判明した料金は集計に含めます。</p>
+      <div class="heading"><span class="summary-notes">—：値なし ／ 0：登録済みのゼロ</span>
+        <?php guideButton('utility-total-guide', '光熱費の集計範囲', '検針日未確認の明細は種別集計の対象外です。使用量が不明でも判明した料金は集計します。') ?>
+      </div>
     <?php endif ?>
     </section>
   <?php endforeach ?>

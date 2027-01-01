@@ -73,10 +73,12 @@ foreach ($equipment['fieldForm']['definitions'] as $id => $d) {
       <button type="button" id="switch-csv" class="secondary" aria-controls="csv-mode">CSVで複数公園に新設</button>
       <div id="csv-mode" class="fields" hidden>
         <h2>設備のCSV新規登録（最大50件）</h2>
-        <p>登録先は上の公園に限らず、同じ所管の行ごとの公園IDです。公園IDと管理番号の組み合わせを重複させないでください。1行につき1つの設備IDを発行します。数量分の行には分けません。</p>
-        <p>設備種別ごとに分け、次の見出しを使用してください。当初設置日と備考は列を省略できます。管理番号は先頭のゼロを保つため文字列にしてください。</p>
-        <code><?= html(implode(',', EQUIPMENT_CSV_KEYS)) ?></code>
-        <details class="batch-help"><summary>登録先の設備種別IDと追加項目の列</summary>
+        <p>登録先：各行の公園ID（同じ所管内）</p>
+        <details class="batch-help"><summary>CSVの書式ガイド</summary>
+          <p>設備種別ごとに分け、UTF-8、256 KiB以内で次の見出しを使用してください。当初設置日と備考は列を省略できます。</p>
+          <code><?= html(implode(',', EQUIPMENT_CSV_KEYS)) ?></code>
+          <p>管理番号は先頭のゼロを保つため文字列にし、公園IDと管理番号の組み合わせは重複させないでください。数量にかかわらず1行につき1つの設備IDを発行します。</p>
+          <p>登録先の設備種別ID</p>
           <ul>
             <?php foreach ($types as $type): ?>
               <li><?= html($type['id']) ?>　<?= html($type['name']) ?></li>
@@ -94,16 +96,16 @@ foreach ($equipment['fieldForm']['definitions'] as $id => $d) {
             <?php endforeach ?>
           </ul>
         </details>
-        <label for="csv">見出しを含むCSV（UTF-8、256 KiBまで）</label>
+        <label for="csv">設備CSV（見出しと明細）</label>
         <textarea id="csv" rows="8" spellcheck="false" disabled></textarea>
       </div>
     <?php endif ?>
     <div class="heading" id="batch-heading">
       <h2>新設する設備（最大50件）</h2>
-      <p>Tab・Enter で次へ、Shift を押しながらで前へ。複製時は管理番号を引き継ぎません。</p>
       <button type="button" class="secondary add" id="add">行を追加</button>
     </div>
-    <details class="batch-help"><summary>Excel からの貼り付けと入力方法</summary>
+    <details class="batch-help"><summary>書式ガイド（表入力・Excelからの貼り付け）</summary>
+      <p>複製時は管理番号を引き継ぎません。</p>
       <p>見出しを除き、左上の入力欄に貼り付けます。選択欄には表示名を使い、種別の対象外の列は空欄にしてください。足りない行は追加します。セル内の改行・タブは使えません。</p>
       <p>設備名・管理番号・備考は各100文字以内。当初設置日が不明なら空欄にします。追加項目で状態を「不明」「なし」にしたときは値を空にします。種別を変更して対象外になった欄は送信しません。</p>
     </details>

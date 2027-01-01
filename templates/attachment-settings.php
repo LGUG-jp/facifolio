@@ -5,8 +5,10 @@ require __DIR__ . '/grant-controls.php';
 $state = $v['attachmentSettings'];
 ?>
 <a href="/?page=domain-settings">領域・部署と権限の設定に戻る</a>
-<h2>自治体共通の上限</h2>
-<p>1 ファイル当たりの上限です。変更は新規登録と差替えに適用し、既存の版の閲覧・復元は制限しません。</p>
+<div class="heading">
+  <h2>自治体共通の上限（1ファイル当たり）</h2>
+  <?php guideButton('attachment-limit-guide', '上限の適用範囲', '変更後の上限は新規登録と差替えに適用します。既存の版の閲覧・復元は制限しません。') ?>
+</div>
 <form class="fields" method="post" action="/?page=attachment-settings"<?= ($input['action'] ?? '') === 'limits' ? ' id="grant-review" tabindex="-1"' : '' ?>>
   <?php csrfInput() ?>
   <input type="hidden" name="revision" value="<?= html($state['revision']) ?>">

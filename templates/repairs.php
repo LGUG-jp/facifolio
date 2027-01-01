@@ -20,7 +20,9 @@ $canAdd = array_filter($editable, fn($item) => $item['status'] !== 'retired');
 <section class="fields" id="history" aria-label="修繕の検索と集計"
   data-repairs="<?= html(json_encode($v['repairs'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) ?>">
   <?php if (array_any($v['repairs']['records'], fn($row) => !empty($row['project']))): ?>
-    <p>件数には工事の修繕を含みます。費用合計は単独修繕のみです。工事の実績は支払で確認してください。</p>
+    <div class="heading"><strong>費用合計は単独修繕のみ</strong>
+      <?php guideButton('repair-total-guide', '修繕の件数と費用', '件数には工事の修繕も含みます。工事の実績は支払で確認してください。') ?>
+    </div>
   <?php endif ?>
   <?php if ($summary): ?>
     <h2>最近の修繕（<?= html($recent['name']) ?>）</h2>

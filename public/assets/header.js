@@ -72,6 +72,32 @@
     }, true)
   }
 
+  const guideDrawer = window.matchMedia('(max-width: 68rem)')
+  function closeGuide(panel) {
+    if (panel.open) panel.close()
+    else panel.hidePopover()
+  }
+  guideDrawer.addEventListener('change', () => {
+    const panel = document.querySelector('.ff-note:is(:popover-open, :modal)')
+    if (!panel) return
+    closeGuide(panel)
+    document.querySelector(`.ff-guide-toggle[popovertarget="${CSS.escape(panel.id)}"]`)?.focus()
+  })
+  document.addEventListener('click', event => {
+    const trigger = event.target.closest('.ff-guide-toggle')
+    if (trigger && guideDrawer.matches) {
+      event.preventDefault()
+      trigger.popoverTargetElement?.showModal()
+    }
+    const dismiss = event.target.closest('.ff-guide-head button')
+    const panel = dismiss?.closest('dialog')
+    if (panel) closeGuide(panel)
+  })
+  document.addEventListener('focusin', event => {
+    const panel = document.querySelector('.ff-note:popover-open')
+    if (panel && event.target.popoverTargetElement !== panel && !panel.contains(event.target)) panel.hidePopover()
+  })
+
   // Tab で次の操作に移ったとき、開いたパネルで移動先を隠さない。
   document.addEventListener('focusout', event => {
     const panel = event.target.closest('header')?.querySelector('.bar-panel:popover-open')

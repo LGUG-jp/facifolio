@@ -6,8 +6,12 @@ declare(strict_types=1);
   <p class="success" role="status"><?= html(groupDigits($v['shareSaved'])) ?> 件の設定を取り込みました。</p>
 <?php endif ?>
 <div class="sharing">
-<p>公園・共通の有効な分類と公園の追加項目を JSON で受け渡します。1 ファイル 400 件、512 KiB までです。</p>
-<p>人物、委託先、部署独自の設定、台帳、履歴、アカウント、権限、添付、秘密情報は共有できません。名称や選択肢にも個人名や秘密情報を含めないでください。</p>
+<p>名称や選択肢にも個人名や秘密情報を含めないでください。</p>
+<details>
+  <summary>書式ガイド（JSON・共有範囲）</summary>
+  <p>1ファイル400件、512 KiBまで。公園・共通の有効な分類と公園の追加項目を共有できます。</p>
+  <p>人物、委託先、部署独自の設定、台帳、履歴、アカウント、権限、添付、秘密情報は対象外です。</p>
+</details>
 <?php $fileError = $error && ($_POST['action'] ?? '') === 'preview'; ?>
 <form class="fields" action="/?page=sharing" method="post" enctype="multipart/form-data">
   <h2>受け取った設定を取り込む</h2>

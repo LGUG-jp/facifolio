@@ -1,6 +1,33 @@
 (() => {
   'use strict';
 
+  const billing = document.querySelector('form[data-billing]')
+  if (billing) {
+    const fields = billing.elements
+    function syncAmounts() {
+      if (billing.dataset.savePending) return
+      const state = fields.usage_state.value
+      // 値は消さず、選び直したときに復元できるよう送信対象からだけ外す。
+      fields.usage_amount.disabled = state === 'unknown' || state === 'no_bill'
+      fields.amount_yen.disabled = state === 'no_bill'
+    }
+    fields.usage_state.addEventListener('change', () => {
+      syncAmounts()
+      const alert = billing.querySelector('.alert')
+      for (const field of [fields.usage_amount, fields.amount_yen]) {
+        if (field.disabled && alert.querySelector(`a[href="#${field.id}"]`)) {
+          window.FaciFolio.removeErrorDescription(field, alert.id)
+          alert.hidden = true
+          alert.replaceChildren()
+        }
+      }
+    })
+    window.addEventListener('pageshow', syncAmounts)
+    // 保存失敗時に共通処理が全欄を有効に戻すため、再編集時にも状態を反映する。
+    new MutationObserver(syncAmounts).observe(billing, { attributes: true, attributeFilter: ['data-save-pending'] })
+    syncAmounts()
+  }
+
   // 登録成功後は再読込するため、他の検針日や新規契約の扱いを送信前に確かめる。
   const contractForms = [...document.querySelectorAll('form[data-utility]:not([data-billing])')]
   function changed(form) {

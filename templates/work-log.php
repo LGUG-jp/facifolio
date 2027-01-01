@@ -27,7 +27,7 @@ if ($filters !== null) {
 $equipmentEnabled = $catalog['equipmentEnabled'];
 $columns = ['facility_id' => '公園'];
 if ($equipmentEnabled) $columns['equipment_id'] = '設備';
-$columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人', 'content' => '作業内容', 'status' => '作業状態'];
+$columns += ['work_type_id' => '作業種別', 'duration_minutes' => '作業時間（分／人・任意）', 'content' => '作業内容', 'status' => '作業状態'];
 ?>
 <div class="heading work-context">
   <h2>所管：<?= html($park['department']) ?> ／ <?= $log
@@ -90,13 +90,11 @@ $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人'
   <?php if (!$types): ?><p class="alert">作業種別を選べません。管理者に登録を依頼してください。</p><?php endif ?>
   <div class="heading work-detail">
     <h2><?= $log ? '訂正する内容' : ($batch ? '行ごとの作業' : '作業内容') ?></h2>
-    <p>1人あたり0～1,440分。不明なら空欄。</p>
+    <?php if (!$log && $equipmentEnabled) guideButton('work-equipment-guide', '公園を変更したときの設備', '公園を変えると、その行の設備は「指定なし」に戻ります。') ?>
     <?php if ($batch): ?><button type="button" class="secondary add" id="add">行を追加</button><?php endif ?>
   </div>
   <?php if ($log): ?>
     <p>公園と年度は変更できません。</p>
-  <?php else: ?>
-  <p>公園名・よみ・別名・管理番号で検索し、上下キーと Enter で選びます。<?= $equipmentEnabled ? '公園を変えると、その行の設備は「指定なし」に戻ります。' : '' ?></p>
   <?php endif ?>
   <div class="work-tools">
   <?php if (!$log): ?>
@@ -136,7 +134,7 @@ $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人'
   </div>
   <template id="new-row">
     <tr><th scope="row"></th>
-      <td><input data-key="facility_id" type="search" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="suggestions" required><small></small></td>
+      <td><input data-key="facility_id" type="search" placeholder="公園名・よみ・別名・管理番号" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="suggestions" required><small></small></td>
       <?php if ($equipmentEnabled): ?><td><select data-key="equipment_id"></select></td><?php endif ?>
       <td><select data-key="work_type_id" required><option value="">選択</option>
         <?php foreach ($types as $id => $name): ?><option value="<?= html($id) ?>" data-name="<?= html($name) ?>"><?= html($name) ?>（ID <?= html($id) ?>）</option><?php endforeach ?>

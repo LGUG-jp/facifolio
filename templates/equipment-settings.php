@@ -16,14 +16,17 @@ $settings = $v['settings'];
     default => '設備設定',
   } ?>を保存しました。</p>
 <?php endif ?>
-<p>変更する項目を開いて保存します。他の欄の入力は保存されません。</p>
 <?php if (isset($settings['targets']['grant'])): ?>
 <div class="heading">
-  <h2>自治体共通｜設備種別と移設元の記録</h2>
+  <div class="actions">
+    <h2>自治体共通｜設備種別と移設元の記録</h2>
+    <?php guideButton('transfer-rule-guide', '移設元の記録と適用範囲',
+      '未設定の種別は新設のみ登録できます。「任意」で移設元を省略した場合や「不要」の場合、過去の個体とのつながりはたどれません。',
+      '設定は全所管の今後の移設登録に適用します。既存の設備や移設元の参照、履歴は変更しません。',
+      '保存する種別以外の入力は保存されません。') ?>
+  </div>
   <a class="button" href="/?page=equipment-type">設備種別を追加</a>
 </div>
-<p>未設定の種別は新設のみ登録できます。「任意」で移設元を省略した場合や「不要」の場合、過去の個体とのつながりはたどれません。</p>
-<p>設定は全所管の今後の移設登録に適用します。既存の設備や移設元の参照、履歴は変更しません。</p>
 <?php if ($settings['usage'] === null): ?>
   <p>台帳の閲覧権限がないため、登録件数は表示しません。</p>
 <?php else: ?>
@@ -72,43 +75,51 @@ $settings = $v['settings'];
 <?php endforeach ?>
 <?php endif ?>
 <?php foreach ($settings['targets'] as $action => $targets):
-  $permission = EQUIPMENT_GRANTS[$action]['label'];
+  $grant = EQUIPMENT_GRANTS[$action];
+  $permission = $grant['label'];
+  [$scope, $detail] = match (true) {
+    $action === 'grant' => ['移設元の撤去を含む',
+      '表示した部署が所管する公園間での設備移設を許可または解除します。保存後すぐに反映します。'],
+    $action === 'work-confirmation-grant' => ['当時の所管・設備種別を確認',
+      '履歴から分からない当時の所管や設備種別を、原資料の参照番号とともに登録できます。日誌の訂正には別に訂正資格が必要です。'],
+    $grant['table'] === 'history_import_grants' => ['指定部署・業務の履歴移行のみ',
+      '原資料の確認、一括登録、訂正や取消に必要な資格は別に設定してください。'],
+    $action === 'facility-csv-grant' => ['既存施設の追加項目のみ',
+      '表示した部署の既存施設について、追加項目のCSV更新だけを許可します。'],
+    $action === 'equipment-import-grant' => ['設備の新設のみ',
+      '表示した部署で設備をCSVから新設できます。別途、公園のCSV新規登録権限と設備の編集権限が必要です。'],
+    $action === 'facility-import-grant' => ['指定部署への新規登録のみ',
+      '公園の取込や施設の帳票出力とは別に設定します。'],
+    $action === 'park-import-grant' => ['指定部署への新規登録のみ',
+      '既存の公園を更新する許可とは別です。'],
+    $action === 'park-csv-grant' => ['既存公園の追加項目のみ',
+      '表示した部署での公園の新規登録や施設の更新は対象外です。'],
+    in_array($action, ['park-report-grant', 'facility-report-grant'], true) => ['閲覧者への追加許可',
+      '表示した部署の台帳からの帳票用CSV出力を許可します。編集できる職員は追加の許可なしで出力できます。'],
+    $grant['feature'] === 'budget' => [str_ends_with($action, '-cancel') ? '指定部署の予算を取消' : '指定部署で複数行を一括登録',
+      '複数行をまとめて取り消すには、一括登録と取消の両方の権限が必要です。'],
+    $grant['feature'] === 'projects' => ['工事・支払の変更と修繕の関連付け',
+      '表示した部署で、工事の中止、契約額の変更、完了記録の訂正、既存の修繕との関連付け、支払の訂正・取消を許可します。操作ごとに理由が必要です。修繕の訂正や関連付けには、修繕の訂正権限も必要です。'],
+    $grant['feature'] === 'maintenance' => ['予定・契約・支払の変更',
+      '表示した部署で、維持管理の予定の中止、契約額の変更、契約の取消、支払の訂正・取消を許可します。操作ごとに理由の記入が必要です。'],
+    $grant['feature'] === 'utility' => ['月ごとに表から一括登録',
+      '表示した部署の所管が対象です。個別入力の権限や原資料確認の資格は変わりません。'],
+    $action === 'work-batch-grant' => ['表入力と複数セルの貼り付け',
+      '表示した部署が所管する公園の日誌が対象です。'],
+    $action === 'work-correction-grant' => ['指定した公園・年度のみ',
+      '対象の公園や年度を変更するには一度解除してください。'],
+    $action === 'confirmation-grant' => ['過去の点検情報を確認済みで登録',
+      '表示した部署が所管する公園の過去の点検を登録するとき、原資料で確認した当時の情報を「確認済み」として登録する資格です。移設権限とは別に設定し、保存後すぐに反映します。'],
+    default => ['対象職員への個別許可', '変更前に、対象の職員と許可する操作の範囲を確認してください。'],
+  };
   ?>
-<h2>職員ごとの<?= html($permission) ?></h2>
-<?php if ($action === 'grant'): ?>
-<p>表示した部署が所管する公園間での設備移設（移設元の撤去を含む）を許可または解除します。保存後すぐに反映します。</p>
-<?php elseif ($action === 'work-confirmation-grant'): ?>
-<p>履歴から分からない当時の所管や設備種別を、原資料の参照番号とともに登録できます。日誌の訂正には別に訂正資格が必要です。</p>
-<?php elseif (EQUIPMENT_GRANTS[$action]['table'] === 'history_import_grants'): ?>
-<p>この部署と業務の履歴移行だけを許可します。原資料の確認、一括登録、訂正や取消に必要な資格は別に設定してください。</p>
-<?php elseif ($action === 'facility-csv-grant'): ?>
-<p>表示した部署の既存施設について、追加項目のCSV更新だけを許可します。</p>
-<?php elseif ($action === 'equipment-import-grant'): ?>
-<p>表示した部署で設備をCSVから新設できます。別途、公園のCSV新規登録権限と設備の編集権限が必要です。</p>
-<?php elseif ($action === 'facility-import-grant'): ?>
-<p>表示した部署への施設のCSV新規登録だけを許可します。公園の取込や施設の帳票出力とは別に設定します。</p>
-<?php elseif ($action === 'park-import-grant'): ?>
-<p>表示した部署への公園のCSV新規登録だけを許可します。既存の公園を更新する許可とは別です。</p>
-<?php elseif ($action === 'park-csv-grant'): ?>
-<p>表示した部署の既存の公園について、追加項目のCSV更新を許可します。新規登録や施設の更新は対象外です。</p>
-<?php elseif (in_array($action, ['park-report-grant', 'facility-report-grant'], true)): ?>
-<p>閲覧者に、表示した部署の<?= html(DOMAIN_NAMES[EQUIPMENT_GRANTS[$action]['domain'] ?? 'park']) ?>台帳からの帳票用CSV出力を許可します。編集できる職員は追加の許可なしで出力できます。</p>
-<?php elseif (EQUIPMENT_GRANTS[$action]['feature'] === 'budget'): ?>
-<p>表示した部署で<?= str_ends_with($action, '-cancel') ? '予算の取消' : '複数行の一括登録' ?>を許可します。複数行をまとめて取り消すには、両方の権限が必要です。</p>
-<?php elseif (EQUIPMENT_GRANTS[$action]['feature'] === 'projects'): ?>
-<p>表示した部署で、工事の中止、契約額の変更、完了記録の訂正、既存の修繕との関連付け、支払の訂正・取消を許可します。操作ごとに理由が必要です。修繕の訂正や関連付けには、修繕の訂正権限も必要です。</p>
-<?php elseif (EQUIPMENT_GRANTS[$action]['feature'] === 'maintenance'): ?>
-<p>表示した部署で、維持管理の予定の中止、契約額の変更、契約の取消、支払の訂正・取消を許可します。操作ごとに理由の記入が必要です。</p>
-<?php elseif (EQUIPMENT_GRANTS[$action]['feature'] === 'utility'): ?>
-<p>表示した部署が所管する<?= html(DOMAIN_NAMES[EQUIPMENT_GRANTS[$action]['domain'] ?? 'park']) ?>の光熱費を月ごとに表から一括登録できます。個別入力の権限や原資料確認の資格は変わりません。</p>
-<?php elseif ($action === 'work-batch-grant'): ?>
-<p>表示した部署の公園で日誌の表入力と複数セルの貼り付けを許可します。</p>
-<?php elseif ($action === 'work-correction-grant'): ?>
-<p>指定した公園・年度の日誌の訂正と取消を許可します。対象を変更するには一度解除してください。</p>
-<?php else: ?>
-<p>表示した部署が所管する公園の過去の点検を登録するとき、原資料で確認した当時の情報を「確認済み」として登録する資格です。移設権限とは別に設定し、保存後すぐに反映します。</p>
-<?php endif ?>
-<p>終了条件を記入しても自動では解除されません。担当終了や期限到来時に付与責任者が解除してください。理由と終了条件は監査記録に残るため、個人名や秘密情報は記入しないでください。</p>
+<div class="actions">
+  <h2>職員ごとの<?= html($permission) ?></h2>
+  <span><?= html($scope) ?></span>
+  <?php guideButton("guide-$action", "{$permission}の範囲と注意点", $detail,
+    '他の欄の入力は保存されません。終了条件を記入しても自動では解除されません。担当終了や期限到来時に付与責任者が解除してください。',
+    '理由と終了条件は監査記録に残るため、個人名や秘密情報は記入しないでください。') ?>
+</div>
 <?php if (!$targets): ?><p>権限を変更できる職員はいません。</p><?php endif ?>
 <?php foreach ($targets as $target):
   $userId = $target['user_id'];

@@ -685,6 +685,30 @@
 @media(max-width:760px){.ff-shell{grid-template-columns:1fr}.ff-sign{gap:var(--ff-space-2)}.ff-sign img{width:10rem}.ff-stat{padding:var(--ff-space-2);font-size:var(--ff-label)}.ff-stats{gap:var(--ff-space-1)}.ff-stat strong{font-size:var(--ff-lg)}.ff-tab{padding-inline:var(--ff-space-2)}.ff-tab[aria-selected=true]{background:var(--ff-tint)}}
 @media(max-width:520px){.ff-utility{grid-template-columns:1fr}.ff-kit .ff-toolbar{gap:var(--ff-space-1)}.ff-kit .ff-toolbar .ff-tools{gap:0}.ff-kit #here{font-size:var(--ff-xs)}.ff-kit .ff-graph{gap:2px}.ff-kit .ff-tab{font-size:var(--ff-label);padding-inline:var(--ff-space-1)}}
 @media print{.ff-sidebar,.ff-toolbar,.ff-source,.ff-downloads,.ff-cover .ff-row,.ff-toast{display:none!important}.ff-stage{margin-left:0}.ff-kit .ff-content{padding:0}.ff-kit .ff-tablewrap{overflow:visible}.ff-kit #ff-batch-box .ff-table{min-width:0;font-size:8pt}.ff-kit #ff-batch-box .ff-table :is(th,td){white-space:normal;padding:1px}.ff-kit #ff-batch-box td input.ff-control{min-width:0}.ff-kit .ff-table tr,.ff-tone,.ff-stat{break-inside:avoid}.ff-kit .ff-surface{break-inside:auto}}
+.ff-guide-toggle {
+  flex: none;
+  width: var(--ff-control-height);
+  padding: 0;
+  border-radius: 50%;
+  justify-self: start;
+  align-self: center;
+}
+.ff-guide-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ff-space-3); }
+.ff-guide-head button { flex: none; }
+.ff-guide.ff-note { overflow: auto; overflow-wrap: anywhere; text-align: start; white-space: normal; font-weight: normal; }
+@supports (position-area: bottom) {
+  .ff-guide.ff-note:popover-open {
+    position-try-fallbacks: flip-block, bottom span-right, bottom span-left, top span-right, top span-left;
+    position-try-order: most-height;
+  }
+}
+.ff-guide {width:min(24rem,92vw);padding:var(--ff-space-4);color:var(--ff-ink);background:var(--ff-paper);border:1px solid var(--ff-edge);border-radius:var(--ff-panel-radius)}
+.ff-guide p {margin-top:var(--ff-space-3)}
+.ff-guide:modal {margin:0 0 0 auto;height:100dvh;max-height:none;border-radius:0}
+.ff-guide:modal::backdrop {background:color-mix(in srgb,var(--ff-ink) 50%,transparent)}
+@supports (position-area: bottom) {
+  .ff-guide:popover-open {inset:auto;margin:var(--ff-space-2);position-area:bottom;max-height:100%}
+}
 </style>
 </head>
 <body class="ff-kit"><svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
@@ -820,6 +844,13 @@
 <details class="ff-source"><summary>クラス・仕様</summary><code>.ff-btn</code><code>.ff-main</code><code>.ff-ghost</code><code>.ff-danger</code><code>.ff-small</code><code>.ff-seg</code><code>.ff-dense</code><code>--ff-row</code></details>
 <div class="ff-surface ff-pad ff-examples"><div class="ff-row"><b class="ff-caption">操作の強さ</b><button class="ff-btn ff-main" id="addPark"><svg class="ff-ico" aria-hidden="true"><use href="#i-plus"/></svg>公園を追加</button><a class="ff-btn" href="#ledger"><svg class="ff-ico" aria-hidden="true"><use href="#i-ledger"/></svg>台帳を開く</a><a class="ff-btn ff-ghost" href="#charts">集計を見る <svg class="ff-ico" aria-hidden="true"><use href="#i-arrow"/></svg></a><button class="ff-btn" disabled>保存中…</button></div>
 <div class="ff-row"><b class="ff-caption">表示密度</b><div class="ff-seg" role="group" aria-label="表の表示密度" data-mode="density"><button class="ff-btn" aria-pressed="true" data-value="normal">標準</button><button class="ff-btn" aria-pressed="false" data-value="dense">コンパクト</button></div><small id="densityLabel">標準：一般表 48 px／点検入力表 52 px</small><a href="#ledger" class="ff-push">台帳で確認</a></div>
+<div class="ff-row"><b class="ff-caption">補足ガイド</b>予算の管理方式
+  <button type="button" class="ff-btn secondary ff-guide-toggle" popovertarget="budget-guide" aria-haspopup="dialog" aria-label="予算の管理方式のガイド">?</button>
+  <dialog id="budget-guide" class="ff-guide ff-note" popover aria-labelledby="budget-guide-title">
+    <div class="ff-guide-head"><strong id="budget-guide-title">予算の管理方式</strong><button type="button" class="ff-btn secondary" autofocus>閉じる</button></div>
+    <p>一括管理では部署の総額を入力します。種別別管理では、種別ごとの予算を合計して総額を表示します。</p>
+  </dialog>
+</div>
 <div class="ff-row"><b class="ff-caption">確認ダイアログ</b><button class="ff-btn ff-danger" id="discard"><svg class="ff-ico" aria-hidden="true"><use href="#i-trash"/></svg>入力を破棄</button><small>下のフォームだけを空にします。登録済みの見本は残ります。</small></div></div></section>
 <section id="forms" tabindex="-1" aria-labelledby="h-forms"><div class="ff-sect"><h2 id="h-forms"><span class="ff-idx">06</span>フォーム</h2><p>見本用の台帳に架空の公園を追加できます。内容はブラウザを閉じるか再読み込みすると消えます。</p></div>
 <details class="ff-source"><summary>クラス・仕様</summary><code>.ff-field</code><code>.ff-control</code><code>.ff-err</code><code>.ff-formfoot</code><code>aria-invalid</code><code>aria-describedby</code></details>
@@ -957,6 +988,31 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
+  const guideDrawer = window.matchMedia('(max-width: 68rem)')
+  function closeGuide(panel) {
+    if (panel.open) panel.close()
+    else panel.hidePopover()
+  }
+  guideDrawer.addEventListener('change', () => {
+    const panel = document.querySelector('.ff-note:is(:popover-open, :modal)')
+    if (!panel) return
+    closeGuide(panel)
+    document.querySelector(`.ff-guide-toggle[popovertarget="${CSS.escape(panel.id)}"]`)?.focus()
+  })
+  document.addEventListener('click', event => {
+    const trigger = event.target.closest('.ff-guide-toggle')
+    if (trigger && guideDrawer.matches) {
+      event.preventDefault()
+      trigger.popoverTargetElement?.showModal()
+    }
+    const dismiss = event.target.closest('.ff-guide-head button')
+    const panel = dismiss?.closest('dialog')
+    if (panel) closeGuide(panel)
+  })
+  document.addEventListener('focusin', event => {
+    const panel = document.querySelector('.ff-note:popover-open')
+    if (panel && event.target.popoverTargetElement !== panel && !panel.contains(event.target)) panel.hidePopover()
+  })
 const svg = id => `<svg aria-hidden="true" class="ff-ico"><use href="#i-${id}"/></svg>`;
 const text = value => {const e=document.createElement('span');e.textContent=String(value);return e.innerHTML};
 const num = n => n.toLocaleString('ja-JP',{maximumFractionDigits:2});

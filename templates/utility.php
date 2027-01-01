@@ -125,15 +125,14 @@ $hidden = static function (array $fields): void {
               <?php endforeach ?>
             </select>
           </label>
-          <label class="field">使用量（<?= html($unit) ?>、実測時のみ必須、小数可）
-            <input type="text" inputmode="decimal" id="usage_amount" name="usage_amount">
+          <label class="field">使用量（<?= html($unit) ?>、実測時必須）
+            <input type="text" inputmode="decimal" id="usage_amount" name="usage_amount" placeholder="例：0、12.5">
           </label>
-          <label class="field">料金（円、整数。未入力は空欄）
+          <label class="field">料金（円）
             <input type="text" inputmode="numeric" id="amount_yen" name="amount_yen">
           </label>
-          <p>請求なしの場合は両方を空欄にします。実測がゼロの場合は 0 と入力してください。</p>
-          <p>登録後は検針日と明細を変更できません。対象と入力内容を確認してください。</p>
-          <button>契約 ID <?= html($id) ?> の明細を登録</button>
+          <p id="billing-notice">登録後は検針日と明細を変更できません。</p>
+          <button aria-describedby="billing-notice">契約 ID <?= html($id) ?> の明細を登録</button>
         </form>
       <?php else: ?><p>明細：未入力（閲覧のみ）</p><?php endif ?>
     <a href="<?= html($search . '#contract-' . $id) ?>">契約一覧に戻る</a>
@@ -141,14 +140,13 @@ $hidden = static function (array $fields): void {
 <?php elseif ($write): ?>
 <section class="utility-editor">
   <h2><?= html($type) ?>の新規契約を登録</h2>
-  <p>同じ管理主体でも契約ごとに登録します。<?= html($month) ?> の検針日が不明なら空欄にし、確認後に保存してください。</p>
   <form method="post" action="<?= html($path) ?>" class="fields" data-utility>
     <?php csrfInput(); $hidden($params + ['action' => 'create', 'key' => newKey()]) ?>
     <div class="alert" role="alert" tabindex="-1" hidden></div>
     <label class="field">管理主体（必須）<input type="text" id="manager" name="manager" required maxlength="100"></label>
     <label class="field">開始日（必須）<input type="date" id="effective_from" name="effective_from" required></label>
     <label class="field">終了日（当日を含まない）<input type="date" id="effective_to" name="effective_to"></label>
-    <label class="field"><?= html($month) ?> の検針日<input type="date" id="reading_date" name="reading_date"></label>
+    <label class="field"><?= html($month) ?> の検針日（任意）<input type="date" id="reading_date" name="reading_date"></label>
     <button>契約を登録</button>
   </form>
 </section>
