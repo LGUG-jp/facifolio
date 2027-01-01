@@ -82,7 +82,6 @@ foreach ($classes as $key => $items):
       </label>
       <small id="hint-<?= html($key) ?>"><?= html($hint) ?> ／ 項目ID <?= html($id) ?>
         <?php if ($target): ?> ／ <?= html($fieldForm['types'][$target]) ?>用<?php endif ?>
-        <?php if ($warning): ?><strong class="invalid">必須項目未入力。変更しない場合だけ空欄のまま保存できます。</strong><?php endif ?>
         <?php if ($differentType && $conflicting): ?>
           <strong class="invalid">送信時の値：<?= html($input[$key] ?? '') ?>。新しい型で入力し直してください。</strong>
         <?php endif ?>
@@ -106,7 +105,7 @@ foreach ($classes as $key => $items):
         <?php else: ?>
           <input type="text" value="<?= html($value) ?>"<?= $ledgerForm ? ' placeholder="未入力"' : '' ?>
         <?php endif ?>
-          name="<?= html($key) ?>" id="<?= html($key) ?>" aria-describedby="hint-<?= html($key) ?><?= $d['unit'] !== '' ? ' unit-' . $key : '' ?><?= $invalid ? ' error-' . $key : '' ?>"
+          name="<?= html($key) ?>" id="<?= html($key) ?>" aria-describedby="hint-<?= html($key) ?><?= $d['unit'] !== '' ? ' unit-' . $key : '' ?><?= $invalid ? ' error-' . $key : '' ?><?= $warning ? ' warning-' . $key : '' ?>"
           <?= $invalid ? 'aria-invalid="true"' : '' ?>>
         <?php if (is_array($items)): ?>
             <option value="">未入力</option>
@@ -120,6 +119,7 @@ foreach ($classes as $key => $items):
         <?php endif ?>
       </div>
       <?php if ($invalid): ?><strong class="invalid" id="error-<?= html($key) ?>"><?= html($error->getMessage()) ?></strong><?php endif ?>
+      <?php if ($warning): ?><small class="field-warning" id="warning-<?= html($key) ?>">注意：登録時は必須項目未入力。変更しない場合だけ空欄のまま保存できます。</small><?php endif ?>
     </div>
   </div>
 <?php endforeach ?>

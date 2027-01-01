@@ -7,7 +7,14 @@ const controls = new Map()
 const field = (id, value = '') => {
   const control = {
     id, value, checked: false, hidden: false, children: [],
-    setAttribute() {}, removeAttribute() {}, focus() {},
+    setAttribute(key, value) { this[key] = value },
+    removeAttribute(key) { delete this[key] },
+    focus() { this.focused = true },
+    scrollIntoView(options) { this.scroll = options },
+    closest() { return null },
+    after(node) { this.detail = node },
+    remove() { this.removed = true },
+    hasChildNodes() { return this.children.some(node => !node.removed) || Boolean(this.textContent) },
     append(...nodes) { this.children.push(...nodes) },
     replaceChildren(...nodes) { this.children = nodes; this.textContent = nodes.join('') },
   }
@@ -22,6 +29,7 @@ const rows = Array.from({ length: 10 }, (_, index) => {
   field('previous-' + id).dataset = {}
   field('source-label-' + id)
   const row = {
+    sectionRowIndex: index,
     dataset: { target: id, label: (index < 3 ? '東' : '西') + id, group: 'play', type: '遊具', revision: '1-1-0' },
   }
   field('candidate-' + id).dataset = { history: JSON.stringify([{ effective_from: '2026-04-01', name: '遊具' }]) }
@@ -29,12 +37,12 @@ const rows = Array.from({ length: 10 }, (_, index) => {
     'confirmed', 'reference', 'confirmation_reference', 'department_name_at_event', 'type_name_at_event']) {
     const input = field(key + '-' + id)
     const wrapper = {}
-    input.closest = selector => selector === 'label' ? wrapper : row
+    input.closest = selector => selector === 'label' ? wrapper : selector === 'tr' ? row : null
   }
   return row
 })
 for (const id of ['no-targets', 'review', 'preview', 'counts', 'include', 'errors', 'narrow', 'show', 'all', 'bulk', 'apply',
-  'notice', 'person', 'type', 'revise', 'again', 'save', 'progress', 'include-label', 'guide', 'help', 'dismiss',
+  'notice', 'input-errors', 'person', 'type', 'revise', 'again', 'save', 'progress', 'include-label', 'guide', 'help', 'dismiss',
   'confirm-selection', 'confirm-title', 'confirm-details', 'proceed', 'include-text']) field(id)
 const narrow = byId('narrow')
 narrow.addEventListener = (name, handler) => { narrow[name] = handler }
@@ -44,6 +52,7 @@ field('inspected_on', '2026-03-31')
 form.dataset = { actor: '1' }
 form.elements = { key: field('key'), csrf: field('csrf', 'before'), id: field('id', '2'), department_id: field('department_id', '3') }
 form.querySelectorAll = query => query === 'tr[data-target]' ? rows
+  : query === 'input:invalid, select:invalid' && !byId('inspected_on').value ? [byId('inspected_on')]
   : query.includes('#targets label') && query.includes('#targets input') ? [byId('minutes-1'), byId('preview')] : []
 let checks = 0
 function check(value) {
@@ -294,4 +303,49 @@ context.fetch = async () => rejected(409, 'VERSION_CONFLICT')
 await retry().onclick()
 check(notice.textContent.includes('全件取消') && !retry() && !byId('preview').inert)
 check((await context.confirmationRows()).length === remaining.length && byId('result-4').value === 'normal')
+// 絞り込みで隠れた行も、要約から展開して訂正し、他のエラーと元の保存範囲を保つ。
+focused = false
+context.failedRequest(remaining, {
+  message: '入力を確認', key: 'revise',
+  latest: { errors: [{ id: 4, issues: { 'minutes-4': '整数を入力', 'result-4': '結果を選択' } }] },
+}, 422)
+const minutes = byId('minutes-4')
+const result = byId('result-4')
+check(focused && minutes.detail.id === minutes['aria-describedby'] && minutes.detail.textContent.includes('整数を入力'))
+check(result.detail.id === result['aria-describedby'] && result.detail.textContent.includes('結果を選択'))
+await byId('errors').onclick()
+check(!rows[3].hidden && rows[4].hidden)
+narrow.value = '東'
+await narrow.oninput({})
+check(rows[3].hidden)
+const link = notice.children.find(node => node.href === '#minutes-4')
+check(link.textContent.includes('4行目') && link.textContent.includes('時間（分）'))
+link.onclick({ preventDefault() {} })
+check(!rows[3].hidden && minutes.focused && minutes.scroll.block === 'center')
+const beforeComposition = minutes.value
+minutes.value = 'に'
+form.oninput({ target: minutes, isComposing: true })
+check(minutes['aria-invalid'])
+minutes.value = beforeComposition
+form.compositionend({ target: minutes, data: '' })
+form.oninput({ target: minutes })
+check(minutes['aria-invalid'])
+minutes.value = '20'
+form.compositionend({ target: minutes, data: '20' })
+check(minutes.detail.removed && !minutes['aria-invalid'] && result['aria-invalid'] && !result.detail.removed)
+check((await context.confirmationRows()).length === remaining.length && byId('result-5').value === 'normal')
+context.failedRequest(remaining, {
+  message: '先行更新', key: 'compare',
+  latest: { errors: [{ id: 4, conflict: true, issues: { 'select-4': '更新されています' }, current: { revision: '2' } }] },
+}, 409)
+const date = byId('inspected_on')
+date.value = ''
+date.validationMessage = '日付を入力してください'
+await form.onsubmit({ preventDefault() {} })
+check(byId('input-errors').focused && date['aria-invalid'] && date.detail.textContent.includes('日付を入力'))
+check(notice.textContent.includes('競合 1件') && notice.textContent.includes('その他の未保存 6件')
+  && notice.children.some(node => node.textContent === '最新の内容と比較して再編集'))
+date.value = '2026-04-01'
+form.oninput({ target: date })
+check(!date['aria-invalid'] && byId('select-4')['aria-invalid'] && !notice.hidden)
 console.log('inspection-table: ' + checks + ' 件検証')

@@ -28,7 +28,7 @@ $hidden = static function (array $fields): void {
 ?>
 <div class="heading"><p><?= html($facility['department']) ?> ／ <?= html($labelDomain) ?> ID <?= html($facility['id']) ?>：<strong><?= html($facility['name']) ?></strong></p>
 <a href="<?= html('/?page=' . $utility['detail']) ?>">台帳の詳細に戻る</a></div>
-<form method="get" action="/" class="search defaults utility-period">
+<form method="get" action="/" class="search defaults utility-period" role="search">
   <?php $hidden(['page' => 'utility', 'domain' => $domain] + array_diff_key($params, ['billing_ym' => true, 'utility_type' => true])) ?>
   <label class="field">対象年月（必須）<input type="month" name="billing_ym" value="<?= html($month) ?>" required></label>
   <label class="field">料金種別<select name="utility_type">

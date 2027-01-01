@@ -41,6 +41,7 @@ $stateOptions = static function (): void { ?>
       <input type="hidden" name="<?= html($name) ?>" value="<?= html($params[$name]) ?>">
     <?php endforeach ?>
   </form>
+  <div id="operation-error" class="alert" tabindex="-1" role="alert" hidden></div>
   <div id="notice" tabindex="-1" role="alert" hidden></div>
   <div id="reauth" hidden>
     <a href="/?page=login" target="_blank" rel="noopener">別のタブで同じ職員としてログイン</a>
@@ -91,7 +92,7 @@ $stateOptions = static function (): void { ?>
               <?php else: ?><?= $row['usage_state'] !== null ? '登録済み' : ($row['status'] === 'retired' ? '廃止' : '要確認') ?><?php endif ?>
             </th>
             <td data-target><a href="<?= html($row['url']) ?>" target="_blank" rel="noopener"><?= html($identity) ?></a></td>
-            <td data-reading><?= html($row['reading_date'] ?? '検針日未確認') ?></td>
+            <td><span data-reading tabindex="-1"><?= html($row['reading_date'] ?? '検針日未確認') ?></span></td>
             <?php if ($history): ?>
               <td><select data-field="usage_state" aria-label="契約 ID <?= html($id) ?> 使用量の状態" required><?php $stateOptions() ?></select></td>
               <td><input inputmode="decimal" data-field="usage_amount" aria-label="契約 ID <?= html($id) ?> 使用量（<?= html($unit) ?>）"></td>

@@ -24,24 +24,15 @@
 .budget-totals .over { color: var(--ff-red); background: var(--ff-danger-bg); }
 .budget details .inspection-table { max-height: 50vh; }
 .budget details thead { position: sticky; top: 0; }
-#budget-grid tbody :is(th, td) { vertical-align: top; }
 #budget-grid tbody th { min-width: 2rem; line-height: 2rem; }
 #budget-grid select { max-width: 18rem; }
 #budget-grid [data-field=amount] { min-width: 11rem; text-align: right; font-variant-numeric: tabular-nums; }
 #budget-grid [data-field=reason] { min-width: 12rem; }
 #budget-grid :disabled { background: var(--ff-mist); }
-#budget-grid [aria-invalid=true] { border-color: var(--ff-red); background: var(--ff-danger-bg); }
-#budget-error {
-  display: block;
-  /* エラー文を列幅の計算に含めず、欄の幅で折り返す。 */
-  contain: inline-size;
-  margin-block-start: var(--ff-space-1);
-  color: var(--ff-red);
-}
+#budget-grid .invalid { margin-block-start: var(--ff-space-1); }
 #budget-grid td:focus-within { background: var(--ff-tint); }
 #budget-review { max-width: min(52rem, 95vw); max-height: 90dvh; overflow: auto; }
 #budget-review li, #budget-notice p { padding-block: var(--ff-space-1); }
-#budget-notice { border-inline-start: var(--ff-space-1) solid var(--ff-red); }
 #budget-notice :is(button, a) { margin-inline-end: var(--ff-space-2); }
 #budget-notice:not([hidden]):has(.budget-problem) {
   display: flex;
@@ -49,6 +40,6 @@
   align-items: center;
   gap: var(--ff-space-2);
 }
-.budget-problem { flex: 1 1 24rem; }
-.budget-problem strong { display: block; }
+.budget-problem { flex: 1 1 24rem; max-height: 30dvh; overflow: auto; padding: var(--ff-space-1); }
+.budget-problem :is(strong, a) { display: block; }
 .budget :focus { scroll-margin-block: var(--ff-space-4); }

@@ -27,10 +27,17 @@ async function grant(allow) {
 }
 async function localFile() {
   const picker = { parentElement: {}, addEventListener: (_, fn) => { picker.read = fn } }
-  const editor = { form: { querySelector: () => ({}) }, value: '', addEventListener(_, fn) { this.change = fn }, setCustomValidity(text) { this.error = text } }
+  const editor = {
+    form: { querySelector: () => ({}) }, value: '', addEventListener(name, fn) { this[name] = fn },
+    setCustomValidity(text) { this.error = text }, after(detail) { this.detail = detail },
+    dispatchEvent(event) { this[event.type]() },
+    setAttribute(name, value) { this[name] = value }, removeAttribute(name) { delete this[name] },
+  }
   const elements = { 'csv-file': picker, csv: editor, 'csv-message': {} }
   const context = {
-    TextDecoder, Blob, window: { addEventListener() {} }, document: { addEventListener() {}, querySelector: () => null, getElementById: id => elements[id] },
+    TextDecoder, Blob, Event, window: { addEventListener() {} }, document: {
+      addEventListener() {}, querySelector: () => null, getElementById: id => elements[id], createElement: () => ({}),
+    },
   }
   runInNewContext(readFileSync('public/assets/park-csv.js', 'utf8'), context)
   const quoted = '公園名,数\n"東口, ""北""\n別館",abc\n同名,4'
@@ -43,11 +50,13 @@ async function localFile() {
   const [start, end] = context.csvSelection(quoted, 3, 0, true)
   check(start === end && quoted.slice(start) === '同名,4', '対象列不明なら先頭セルを選択せず行頭に移動')
   editor.value = '公'.repeat(87381) + '12'
-  editor.change()
-  check(editor.error.includes('256 KiB') && editor.value.endsWith('12'), '容量超過を送信前に知らせ入力を保持')
+  editor.input()
+  check(editor.error.includes('256 KiB') && editor.value.endsWith('12')
+    && editor['aria-describedby'] === editor.detail.id && editor.detail.textContent === editor.error && !editor.detail.hidden,
+    '容量超過を送信前に欄の近くで知らせ入力を保持')
   editor.value = editor.value.slice(0, -1)
-  editor.change()
-  check(editor.error === '', '256 KiBまで修正すると送信可能')
+  editor.input()
+  check(editor.error === '' && editor.detail.hidden && !editor['aria-invalid'], '256 KiBまで修正すると送信可能')
   editor.value = ''
   picker.files = [new Blob([new Uint8Array([255])])]
   await picker.read()

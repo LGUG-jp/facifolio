@@ -30,15 +30,16 @@ $canAdd = array_filter($editable, fn($item) => $item['status'] !== 'retired');
     <ol id="recent-list" class="fields"></ol>
   <?php else: ?>
   <form id="filters" class="repair-grid" role="search">
+    <div id="filter-errors" class="alert full" role="alert" tabindex="-1" hidden></div>
     <label class="field wide"><?= html($labelDomain) ?>（<?= html($recent['name'] ?? '閲覧できる全所管') ?>）
       <select name="facility_id"></select>
     </label>
     <label class="field">修繕時の<?= html($labelDomain) ?>種別<select name="type"></select></label>
     <label class="field" id="equipment-filter">設備<select name="equipment_id"></select></label>
-    <label class="field">修繕日<input type="date" name="repaired_on"></label>
-    <label class="field">年度（4月始まり）<input type="text" inputmode="numeric" name="year" placeholder="西暦4桁" pattern="[0-9]{4}"></label>
-    <label class="field">開始日<input type="date" name="from"></label>
-    <label class="field">終了日<input type="date" name="to"></label>
+    <label class="field">修繕日<input type="date" name="repaired_on" id="filter-repaired-on"></label>
+    <label class="field">年度（4月始まり）<input type="text" inputmode="numeric" name="year" id="filter-year" placeholder="西暦4桁" pattern="[0-9]{4}"></label>
+    <label class="field">開始日<input type="date" name="from" id="filter-from"></label>
+    <label class="field">終了日<input type="date" name="to" id="filter-to"></label>
     <label class="field wide">語句（対象・理由・内容・業者など）<input type="search" name="q"></label>
     <div class="search wide"><button>検索</button><button class="secondary" type="reset">条件を解除</button></div>
   </form>

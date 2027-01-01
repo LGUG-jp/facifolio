@@ -7,14 +7,16 @@ $groups = $history['groups'];
 $total = array_sum(array_map('count', $groups));
 ?>
 <div class="history-tools">
-  <form method="get" action="/" class="search">
+  <form method="get" action="/" class="search" role="search">
     <input type="hidden" name="page" value="history">
     <?php foreach ($v['back'] + $v['backFilters'] as $param => $value): ?>
       <input type="hidden" name="<?= html($param) ?>" value="<?= html($value) ?>">
     <?php endforeach ?>
     <input type="hidden" name="domain" value="<?= html($domain) ?>">
-    <label for="year">登録年度（西暦）<span class="required">必須</span></label>
-    <input type="number" name="year" id="year" min="1000" max="<?= html($history['current']) ?>" required value="<?= html($year) ?>">
+    <div class="field">
+      <label for="year">登録年度（西暦）<span class="required">必須</span></label>
+      <input type="number" name="year" id="year" min="1000" max="<?= html($history['current']) ?>" required value="<?= html($year) ?>">
+    </div>
     <button class="find">集計する</button>
   </form>
   <a class="button secondary" href="/?page=<?= html($listPage . ledgerSuffix($v['back'] + $v['filters'])) ?><?= isset($v['back']['id']) ? '#detail' : '' ?>"><?= html($labelDomain) ?>台帳に戻る</a>

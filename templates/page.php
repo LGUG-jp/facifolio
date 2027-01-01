@@ -216,6 +216,7 @@ function renderPage(string $page, array $v): void
   <?php if (in_array($page, ['inspections', 'inspection-history', 'inspection-coverage'], true)): ?><link rel="stylesheet" href="/assets/inspections.css"><?php endif ?>
   <?php if ($page === 'inspections'): ?><script src="/assets/inspections.js" defer></script><?php endif ?>
   <?php if ($hasAccount): ?><script src="/assets/header.js" defer></script><?php endif ?>
+  <script src="/assets/feedback.js" defer></script>
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($grantPage || $page === 'equipment-type'): ?>
     <link rel="stylesheet" href="/assets/operation-grants.css">
@@ -354,7 +355,7 @@ function renderPage(string $page, array $v): void
       <?php endif ?>
     </div>
     <?php if ($error !== null): ?>
-      <div class="alert" role="alert" tabindex="-1" autofocus<?= (($ledgerForm && !$error->unchanged)
+      <div class="alert" role="alert" tabindex="-1" autofocus<?= $error->status === 422 && $ledgerForm ? ' data-ledger-validation' : '' ?><?= (($ledgerForm && !$error->unchanged)
         || $hasReceipt || ($page === 'error' && isset($v['retry']))) ? ' data-retained-input' : '' ?>>
         <?php if ($page === 'error' && $error->status === 500): ?>
           処理結果が分かりません。再登録する前に、一覧や履歴、設定画面で反映状況を確認してください。

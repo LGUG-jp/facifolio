@@ -130,7 +130,8 @@ async function parkPicker(html) {
     dataset: {}, style: {}, children: [], value: '', nextElementSibling: {},
     addEventListener(name, handler) { this[name] = handler },
     setAttribute(name, value) { this[name] = value }, getAttribute(name) { return this[name] },
-    after(item) { this.following = item }, removeAttribute() {}, scrollIntoView() {}, focus() { controls.focused = this },
+    after(item) { this.following = item }, removeAttribute(name) { delete this[name] }, remove() { this.removed = true },
+    scrollIntoView() {}, focus() { controls.focused = this },
     getBoundingClientRect: () => ({}), querySelector: () => ({}), querySelectorAll: () => [],
     replaceChildren(...nodes) { this.children = nodes },
     add(item) { this.children.push(item) },
@@ -189,6 +190,17 @@ async function parkPicker(html) {
     && tbody.rows[0].fields.duration_minutes.value === '30' && tbody.rows[0].fields.content.value === '清掃'
     && tbody.rows[1].fields.content.value === '除草',
   'Excel貼り付けで旧設備を解除し、両行の入力を保って時間の誤りへ移動')
+  invalid.value = 'あ'
+  form.input({ target: invalid, isComposing: true })
+  check(invalid['aria-invalid'] === 'true', 'IME変換中に時間のエラーを消さない')
+  invalid.value = '1441'
+  form.compositionend({ target: invalid, data: '' })
+  form.input({ target: invalid })
+  check(invalid['aria-invalid'] === 'true' && !invalid.following.removed, '変換を取り消したときはエラーを保つ')
+  invalid.value = '45'
+  form.compositionend({ target: invalid, data: '45' })
+  check(controls.focused === invalid && !invalid['aria-invalid'] && !invalid['aria-describedby'] && invalid.following.removed
+    && tbody.rows[0].fields.content.value === '清掃', '時間を訂正してもフォーカスと他行の入力を保つ')
 }
 
 async function inspect() {

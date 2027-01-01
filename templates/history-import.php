@@ -54,7 +54,7 @@ $route = '/?page=history-import' . ledgerSuffix(['domain' => $domain, 'kind' => 
     <label for="headers">見出し（コピーして使用）</label>
     <textarea readonly id="headers" rows="3"><?= html(implode(',', $v['columns'])) ?></textarea>
     <label for="csv">見出しと明細を貼り付け（1～50行、UTF-8、256 KiB以内）</label>
-    <textarea name="csv" id="csv" rows="8" spellcheck="false"<?= $error ? ' aria-invalid="true"' : '' ?>><?= html($v['csv'] ?? '') ?></textarea>
+    <textarea name="csv" id="csv" rows="8" spellcheck="false"<?= $error?->field === 'csv' ? ' aria-invalid="true"' : '' ?>><?= html($v['csv'] ?? '') ?></textarea>
     <div class="actions"><button name="action" value="preview">移行内容を確認</button></div>
   <?php endif ?>
 </form>

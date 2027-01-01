@@ -10,6 +10,7 @@ function element(textContent = '') {
     append(...items) { this.children.push(...items) },
     replaceChildren(...items) { this.children = items },
     focus() { focused = this },
+    closest() { return null },
     setAttribute(name, value) { this[name] = value },
     removeAttribute(name) { delete this[name] },
     after(node) { this.inline = node },
@@ -44,6 +45,7 @@ const rows = Array.from({ length: 11 }, (_, i) => {
     '[data-snapshot]': element('緑地課 ／ 広場'), '[data-evidence]': i ? null : element(), 'input[type=checkbox]': select, button: copy }
   return { dataset: { contractKey: id, facilityId: '12', facilityVersion: '4', version: '2', estimateRevision: 'h' + id, grant: 'g1' },
     cells: Array.from({ length: 8 }, () => element()), select, copy, inputs,
+    addEventListener(name, handler) { this[name] = handler },
     querySelectorAll: () => inputs, querySelector: selector => refs[selector] }
 })
 get('editor').querySelector = () => ({
@@ -162,8 +164,24 @@ check(notice.role === 'alert' && notice.className === 'alert')
 check(second.inputs[1]['aria-describedby'] === second.inputs[1].inline.id)
 await click('errors')
 check(rows.filter(row => !row.hidden).length === 2)
+paste(second.inputs[0], '対象外')
+check(focused === get('operation-error') && notice.children[0].includes('その他の未保存 1件'))
+const jump = notice.children[1].children[0]
+check(jump.textContent.includes('2行目 使用量') && jump.href === '#' + second.inputs[1].id)
+jump.onclick({ preventDefault() {} })
+check(focused === second.inputs[1])
+second.inputs[1].value = 'あ'
+second.oninput({ target: second.inputs[1], isComposing: true })
+check(second.inputs[1]['aria-invalid'] === 'true')
+second.inputs[1].value = '0.00'
+second.compositionend({ target: second.inputs[1], data: '' })
+second.oninput({ target: second.inputs[1] })
+check(second.inputs[1]['aria-invalid'] === 'true' && !second.inputs[1].inline.removed)
 second.inputs[1].value = '12.30'
+second.compositionend({ target: second.inputs[1], data: '12.30' })
+check(!second.inputs[1]['aria-invalid'] && second.inputs[1].inline.removed && third.querySelector('[data-reading]')['aria-invalid'] === 'true')
 notice.children[2].children.at(-1).onclick()
+check(!third.querySelector('[data-reading]')['aria-invalid'])
 replies.push({ checked: 3 })
 await click('preview')
 check(requests.at(-1).key === 'retry' && submitted().length === 3 && submitted()[2].version === '3' && submitted()[2].reading_date === '2026-03-02')

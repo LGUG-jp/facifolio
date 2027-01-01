@@ -42,11 +42,21 @@ function setupBatch() {
   let uncertain = false
 
   function message(text, state = 'alert') {
+    byId('operation-error').hidden = true
     notice.className = state === 'info' ? 'ff-progress' : state
     notice.setAttribute('role', state === 'alert' ? 'alert' : 'status')
     notice.replaceChildren(text)
     notice.hidden = false
     if (state !== 'info') notice.focus()
+  }
+
+  // 貼り付け等の失敗で未保存の内訳や競合の解決操作を消さない。
+  function operationError(text) {
+    if (!retry) return message(text)
+    const alert = byId('operation-error')
+    alert.textContent = text
+    alert.hidden = false
+    alert.focus()
   }
 
   function button(parent, text, action) {
@@ -134,7 +144,7 @@ function setupBatch() {
     const list = rows.filter(row => row !== except && selected(row) && (visible(row) || include.checked))
     include.checked = false
     counts()
-    if (!list.length) return message('対象の入力可能な行を選択してください。')
+    if (!list.length) return operationError('対象の入力可能な行を選択してください。')
     const hidden = list.filter(row => !visible(row))
     if (!hidden.length) return run(list)
     dialog(`非表示の選択 ${hidden.length}件も含める`, `${action}の対象は合計 ${list.length}件です。`,
@@ -148,8 +158,15 @@ function setupBatch() {
     }))
     const count = overwrites.filter(Boolean).length
     const apply = () => {
+      byId('operation-error').hidden = true
       list.forEach((row, i) => {
-        values[i].forEach((value, j) => { row.fields[columns[start + j]].value = value })
+        values[i].forEach((value, j) => {
+          const field = row.fields[columns[start + j]]
+          if (field.value !== value) {
+            field.value = value
+            corrected(row, field)
+          }
+        })
         if (overwrites[i]) row.overwritten = true
       })
       list.find(visible)?.fields[columns[start]].focus()
@@ -162,7 +179,7 @@ function setupBatch() {
   }
   byId('apply').onclick = () => {
     const state = byId('bulk').value
-    if (!state) return message('一括設定する状態を選んでください。')
+    if (!state) return operationError('一括設定する状態を選んでください。')
     operate('適用', list => change(list, list.map(() => [state]), 0, '適用'))
   }
 
@@ -178,11 +195,11 @@ function setupBatch() {
     for (const [i, line] of lines.entries()) {
       const cells = line.split('\t').map(cell => cell.trim())
       const at = `貼り付け ${i + 1}行目：`
-      if (!list[i]?.select) return message(at + '参照行または表の範囲外です。')
-      if (cells.length > columns.length - start) return message(at + `${columns.length - start + 1}列目が料金欄を超えています。`)
+      if (!list[i]?.select) return operationError(at + '参照行または表の範囲外です。')
+      if (cells.length > columns.length - start) return operationError(at + `${columns.length - start + 1}列目が料金欄を超えています。`)
       if (start === 0 && cells[0]) {
         const match = [...states].find(([code, label]) => code && (cells[0] === label || cells[0] === code))
-        if (!match) return message(at + '使用量の状態は実測・使用量不明・請求なしのいずれかです。')
+        if (!match) return operationError(at + '使用量の状態は実測・使用量不明・請求なしのいずれかです。')
         cells[0] = match[0]
       }
       values.push(cells)
@@ -194,6 +211,13 @@ function setupBatch() {
   function bind(row) {
     const { tr, fields } = row
     row.select.onchange = counts
+    const input = event => {
+      if (event.isComposing) return
+      byId('operation-error').hidden = true
+      corrected(row, event.target)
+    }
+    tr.oninput = input
+    tr.addEventListener('compositionend', input)
     tr.querySelector('button').onclick = () => {
       const values = columns.map(name => fields[name].value)
       operate('複製', list => change(list, list.map(() => values), 0, '複製'), row)
@@ -203,7 +227,7 @@ function setupBatch() {
     columns.forEach((name, index) => {
       fields[name].onpaste = event => paste(event, row, index)
       if (index) fields[name].onkeydown = event => {
-        if (event.key !== 'Enter' || event.isComposing) return
+        if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return
         event.preventDefault()
         const list = rows.filter(item => editable(item) && visible(item))
         list[list.indexOf(row) + (event.shiftKey ? -1 : 1)]?.fields[name].focus()
@@ -258,12 +282,27 @@ function setupBatch() {
     })
   }
 
+  // 再確認までは前回のエラー行を絞り込めるようにする。
+  function corrected(row, field) {
+    if (!row.validation || (field !== row.error && !(field === row.fields.source && row.error.closest('[data-evidence]')))) return
+    if (field === row.error && field.value === row.errorValue) return
+    row.error.removeAttribute('aria-invalid')
+    row.error.removeAttribute('aria-describedby')
+    row.inline.remove()
+    row.validation = false
+    row.detail.textContent = '入力変更済み。再確認してください。'
+  }
+
   function clearErrors() {
+    byId('operation-error').hidden = true
     for (const row of rows) if (row.error) {
       row.error.removeAttribute('aria-invalid')
       row.error.removeAttribute('aria-describedby')
       row.inline.remove()
       row.error = null
+      row.errorValue = undefined
+      row.validation = false
+      row.detail = row.inline = null
     }
     byId('errors').hidden = true
   }
@@ -349,7 +388,7 @@ function setupBatch() {
         fresh.overwritten = row.overwritten
         parent.textContent = `最新の登録先を採用しました。変更前：${history(row, original)}`
         row.tr.replaceWith(fresh.tr)
-        Object.assign(row, fresh, { error: null, inline: null })
+        Object.assign(row, fresh, { error: null, inline: null, detail: null, validation: false })
         bind(row)
         counts()
         const field = row.fields.source ?? row.fields.usage_state
@@ -364,34 +403,53 @@ function setupBatch() {
     const errors = data.latest?.errors ?? (match ? [{ ...data, line: Number(match[1]), field: match[2] }] : [])
     const conflicts = errors.length ? errors.filter(error => /CONFLICT|DUPLICATE/.test(error.reason)).length : status === 409 ? list.length : 0
     const affected = errors.length || (conflicts || list.length)
-    message(`保存済み 0件 ／ 競合 ${conflicts}件 ／ エラー ${affected - conflicts}件 ／ その他の未保存 ${list.length - affected}件。` +
-      data.message + (data.request ? `（障害識別子 ${data.request}）` : '') + ' 入力を残しています。修正後に全対象を再確認してください。')
+    message(`確認時の内訳：保存済み 0件 ／ 競合 ${conflicts}件 ／ エラー ${affected - conflicts}件 ／ その他の未保存 ${list.length - affected}件。` +
+      (errors.length ? '' : data.message) + (data.request ? `（障害識別子 ${data.request}）` : '') + ' 入力を残しています。修正後に全対象を再確認してください。')
     for (const error of errors) {
       const row = list[error.line - 1]
-      const field = row.fields[error.field] ?? row.fields.usage_state
+      const field = row.fields[error.field] ?? (error.field === 'reading_date' ? row.date : row.tr.querySelector('a'))
+      const name = labels[columns.indexOf(error.field)] ?? ({
+        reading_date: '検針日', source: '根拠', confirmation_reference: '参照番号',
+        department_name_at_event: '当時の所管', type_name_at_event: '当時の種別',
+      })[error.field] ?? '契約'
+      field.id = 'field-' + row.tr.dataset.contractKey + '-' + error.field
       const inline = document.createElement('p')
       inline.className = 'invalid'
       inline.id = 'error-' + row.tr.dataset.contractKey
-      inline.textContent = error.message
+      row.validation = !/CONFLICT|DUPLICATE/.test(error.reason)
+      inline.textContent = (row.validation ? 'エラー：' : '要確認：') + error.message
       field.after(inline)
       field.setAttribute('aria-invalid', 'true')
       field.setAttribute('aria-describedby', inline.id)
       row.error = field
+      row.errorValue = field.value
       row.inline = inline
       const p = document.createElement('p')
       notice.append(p)
-      button(p, `${error.line}行目 ${row.title}：${error.message}`, () => {
+      const link = document.createElement('a')
+      link.href = '#' + field.id
+      link.textContent = `${error.line}行目 ${name}（${row.title}）`
+      link.onclick = event => {
+        event.preventDefault()
+        if (busy || uncertain) return
         row.tr.hidden = false
         counts()
-        field.focus()
-      })
+        const target = field.closest('[hidden]') ? row.fields.source : field
+        target.focus()
+      }
+      row.detail = document.createElement('span')
+      row.detail.textContent = error.message
+      p.append(link, '：', row.detail)
       const latest = error.latest
       if (error.field === 'reading_date' && latest?.reading_date && latest.estimate_revision === row.tr.dataset.estimateRevision) {
         p.append(` 入力時 ${row.date.textContent}（版 ${row.tr.dataset.version}）／ 最新 ${latest.reading_date}（版 ${latest.version}）`)
         const adopt = button(p, '最新の検針日と版を採用', () => {
           row.date.textContent = latest.reading_date
           row.tr.dataset.version = String(latest.version)
-          inline.textContent = '最新の検針日と版を採用しました。入力内容を再確認してください。'
+          field.removeAttribute('aria-invalid')
+          field.removeAttribute('aria-describedby')
+          inline.remove()
+          row.detail.textContent = '最新の検針日と版を採用しました。入力内容を再確認してください。'
           adopt.disabled = true
         })
       } else if (error.reason === 'VERSION_CONFLICT') {

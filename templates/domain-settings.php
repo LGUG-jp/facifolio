@@ -217,10 +217,10 @@ function settingsFields(array $state, string $action, string $domain = '', int $
             <?php endforeach ?>
             <?php if ($current !== 'none'): ?>
               <?php foreach ($state['grants'][$code][$unit][$uid] ?? [] as $action => $grant): ?>
-                <?php if ($grant['allowed']): ?><p class="alert"><?= $current === 'viewer' ? '閲覧権限を変更すると' : '編集を外すと' ?><?= html(EQUIPMENT_GRANTS[$action]['label']) ?>が失効します。</p><?php endif ?>
+                <?php if ($grant['allowed']): ?><p class="field-warning">注意：<?= $current === 'viewer' ? '閲覧権限を変更すると' : '編集を外すと' ?><?= html(EQUIPMENT_GRANTS[$action]['label']) ?>が失効します。</p><?php endif ?>
               <?php endforeach ?>
               <?php foreach ($state['revocations'][$code][$unit][$uid] ?? [] as $grant): ?>
-                <p class="alert">編集を外すと<?php if (isset($grant['operation'])): ?>台帳ID <?= html($grant['facility_id']) ?>・<?= html($grant['fiscal_year']) ?>年度の<?= html(GRANT_OPERATIONS[$grant['operation']]) ?><?php else: ?>写真・図面の削除・復元権限<?php endif ?>が失効します。</p>
+                <p class="field-warning">注意：編集を外すと<?php if (isset($grant['operation'])): ?>台帳ID <?= html($grant['facility_id']) ?>・<?= html($grant['fiscal_year']) ?>年度の<?= html(GRANT_OPERATIONS[$grant['operation']]) ?><?php else: ?>写真・図面の削除・復元権限<?php endif ?>が失効します。</p>
               <?php endforeach ?>
             <?php endif ?>
             <label><input type="checkbox" name="confirm" value="1" required>

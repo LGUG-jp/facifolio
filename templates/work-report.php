@@ -16,7 +16,7 @@ $active = array_filter($filters, static fn($value) => $value !== '');
       <div class="field">
         <label for="<?= $field ?>"><?= $label ?></label>
         <?php if (isset($report['choices'][$field])): ?>
-          <select name="<?= $field ?>" id="<?= $field ?>">
+          <select name="<?= $field ?>" id="<?= $field ?>"<?= $error?->field === $field ? ' aria-invalid="true" aria-describedby="work-error"' : '' ?>>
             <option value="">すべて</option>
             <?php foreach ($report['choices'][$field] as $key => $name): ?>
               <option value="<?= html($key) ?>"<?= (string) $key === $filters[$field] ? ' selected' : '' ?>><?= html($name) ?></option>
@@ -29,13 +29,13 @@ $active = array_filter($filters, static fn($value) => $value !== '');
             <?php else: ?>type="date"<?php endif ?>
             <?= $error?->field === $field ? 'aria-invalid="true" aria-describedby="work-error"' : '' ?>>
         <?php endif ?>
-        <?php if ($error?->field === $field): ?><strong id="work-error" class="invalid"><?= html($error->getMessage()) ?></strong><?php endif ?>
       </div>
     <?php endforeach ?>
     <div class="search">
       <a href="/?<?= html(http_build_query($base)) ?>">条件を解除</a>
       <button><?= $isSummary ? '集計する' : '検索' ?></button>
     </div>
+    <?php if (isset($labels[$error?->field])): ?><strong id="work-error" class="invalid"><?= html($error->getMessage()) ?></strong><?php endif ?>
   </form>
 </details>
 <?php if ($error) return; ?>

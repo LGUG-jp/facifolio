@@ -260,7 +260,7 @@ dialog.sheet > h2:first-child {
 .steps li { border-bottom: var(--ff-space-1) solid var(--ff-line); padding-block: var(--ff-space-2); color: var(--ff-muted); }
 .steps [aria-current] { border-color: currentColor; color: var(--ff-accent); font-weight: bold; }
 .fields { gap: var(--ff-space-3); }
-.field { gap: var(--ff-space-1); }
+.field { gap: var(--ff-space-1); align-content: start; grid-template-columns: minmax(0, 1fr); }
 .field-value { display: flex; align-items: center; gap: var(--ff-space-2); }
 .field-value > input, .field-value > select { flex: 1; min-width: 0; }
 label { font-weight: bold; color: var(--ff-secondary); }
@@ -291,6 +291,34 @@ label { font-weight: bold; color: var(--ff-secondary); }
 }
 .alert { --glyph: url(icons/error.svg); background: var(--ff-danger-bg); }
 .alert, .invalid, .alert a:not(.button) { color: var(--ff-red); }
+.alert[role=alert], .field-warning {
+  border-inline-start: var(--ff-space-1) solid currentColor;
+  scroll-margin-block: var(--ff-space-4);
+}
+.field-warning {
+  color: var(--ff-amber);
+  background: var(--ff-warning-bg);
+  padding: var(--ff-space-2) var(--ff-space-3);
+  border-radius: var(--ff-radius);
+}
+.validation-summary {
+  grid-column: 1 / -1;
+  flex-basis: 100%;
+  padding: var(--ff-space-2) var(--ff-space-3);
+  border-inline-start: var(--ff-space-1) solid currentColor;
+  border-radius: var(--ff-radius);
+  background: var(--ff-danger-bg);
+  font-weight: bold;
+}
+.validation-summary a { display: block; color: inherit; font-weight: normal; }
+.field .invalid, td .invalid { font-size: var(--ff-label); }
+.field .invalid:not(:empty), td .invalid:not(:empty) { font-weight: bold; }
+.field .invalid, .field-warning { white-space: normal; }
+.ff-app :is(input, textarea, select)[aria-invalid=true] { background-color: var(--ff-danger-bg); }
+.ff-app :is(input, textarea, select)[aria-invalid=true]:focus-visible { outline-color: var(--ff-accent); }
+@media (forced-colors: active) {
+  .ff-app :is(input, textarea, select)[aria-invalid=true] { border-style: dashed; }
+}
 .success { --glyph: url(icons/ok.svg); color: var(--ff-green); background: var(--ff-success-bg); }
 dl { display: grid; grid-template-columns: minmax(6rem, 25%) 1fr; border-top: var(--line); }
 dt, dd { padding: var(--ff-space-3); border-bottom: var(--line); }
@@ -298,6 +326,15 @@ dt { color: var(--ff-secondary); background: var(--ff-mist); font-weight: bold; 
 
 .search input { flex: 0 1 24rem; }
 .search .invalid { flex-basis: 100%; }
+/* 検索条件内の説明は独立した行に置き、ラベル下の操作を揃える。 */
+:where(.budget, .coverage) > form.search, form.summary-search { align-items: end; }
+form.search > .invalid, #condition-error {
+  background: var(--ff-danger-bg);
+  border-inline-start: var(--ff-space-1) solid var(--ff-red);
+  padding: var(--ff-space-2) var(--ff-space-3);
+  border-radius: var(--ff-radius);
+  grid-column: 1 / -1;
+}
 .picker { position: relative; flex: 1 1 20rem; max-width: 38rem; }
 .picker input { width: 100%; }
 .popup {
@@ -1224,6 +1261,9 @@ dialog.sheet > h2:first-child, .dialog-bar {
 .inspection-table tr:has(:checked[type=checkbox]) { background: var(--ff-tint); }
 .inspection-table tbody th { min-width: 10rem; }
 .inspection-table td { min-width: 5rem; }
+/* 入力時だけ行高を伸ばし、説明の長さでは列幅を変えない。 */
+.inspection-table tbody tr:has(input, select, textarea) > :is(th, td) { vertical-align: top; }
+.inspection-table td .invalid:not([hidden]) { display: block; contain: inline-size; white-space: normal; }
 .inspection-table :is(select, input:not([type=checkbox], [type=radio]), button) {
   width: 100%; padding: var(--ff-space-1); min-height: 2rem;
 }

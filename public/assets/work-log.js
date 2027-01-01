@@ -15,6 +15,7 @@ const equipmentList = id => Object.values(equipment).filter(e => String(e.facili
 let dirty = false
 let busy = false
 let pending = null
+let correction = null
 
 const sources = { historical: '履歴あり', confirmed: '原資料で確認', estimated: '推定', unknown: '当時情報不明' }
 
@@ -189,6 +190,7 @@ function choose(option) {
   closePicker()
   if (input.dataset.id === id) return
   setPark(input.closest('tr'), id)
+  corrected(input)
   dirty = true
 }
 
@@ -209,8 +211,10 @@ rows.addEventListener('focusout', closePicker)
 rows.addEventListener('click', event => {
   if (!log && event.target.dataset.key === 'facility_id') suggest(event.target)
 })
-form.addEventListener('input', event => {
-  if (event.target.closest('#park-filters')) return
+form.addEventListener('input', handleInput)
+form.addEventListener('compositionend', handleInput)
+function handleInput(event) {
+  if (event.isComposing || event.target.closest('#park-filters')) return
   dirty = true
   const input = event.target
   byId('progress').textContent = ''
@@ -220,15 +224,13 @@ form.addEventListener('input', event => {
   }
   if (input.dataset.key === 'equipment_id') evidence(input.closest('tr'), true)
   if (input.dataset.evidence === 'source') evidence(input.closest('tr'))
-  if (input.dataset.key !== 'facility_id') return
-  if (input.dataset.id) {
+  if (input.dataset.key === 'facility_id' && input.dataset.id) {
+    if (event.type === 'compositionend' && !event.data && input.value === parks[input.dataset.id].name) return
     setPark(input.closest('tr'), '', '', true)
   }
-  if (!event.isComposing) suggest(input)
-})
-rows.addEventListener('compositionend', event => {
-  if (event.target.dataset.key === 'facility_id') suggest(event.target)
-})
+  corrected(input)
+  if (input.dataset.key === 'facility_id') suggest(input)
+}
 rows.addEventListener('keydown', event => {
   const input = event.target
   if (!input.dataset.key || event.isComposing || event.keyCode === 229) return
@@ -253,6 +255,7 @@ rows.addEventListener('keydown', event => {
   event.preventDefault()
   if (event.ctrlKey && input.matches('textarea')) {
     input.setRangeText('\n', input.selectionStart, input.selectionEnd, 'end')
+    corrected(input)
     dirty = true
     return
   }
@@ -267,7 +270,21 @@ function showAll() {
   for (const row of rows.rows) row.hidden = false
 }
 
+function corrected(input) {
+  if (!correction) return
+  const { target, line, link, error } = correction
+  if (target === input && input.value === correction.value && input.dataset.id === correction.parkId) return
+  if (target !== input && input.closest('#workers') !== target && !target.disabled && !target.closest('[hidden]')) return
+  target.removeAttribute('aria-invalid')
+  target.removeAttribute('aria-describedby')
+  error.remove()
+  line.textContent = '入力を変更しました。全件未保存です。内容を再確認してください。'
+  link.hidden = target.disabled || !!target.closest('[hidden]')
+  correction = null
+}
+
 function clearNotice() {
+  correction = null
   showAll()
   notice.hidden = true
   notice.replaceChildren()
@@ -279,7 +296,7 @@ function clearNotice() {
   }
 }
 
-function problem(message, input, detail = message) {
+function problem(message, input, detail = message, editable = true) {
   clearNotice()
   const line = document.createElement('p')
   line.textContent = message
@@ -301,9 +318,11 @@ function problem(message, input, detail = message) {
     const error = document.createElement('strong')
     error.id = 'input-error'
     error.className = 'invalid'
-    error.textContent = detail
-    const after = input.dataset.key === 'facility_id' ? input.nextElementSibling : input
-    after.after(error)
+    error.textContent = 'エラー：' + detail
+    if (input.id === 'workers') input.append(error)
+    else if (input.dataset.key === 'facility_id') input.nextElementSibling.after(error)
+    else input.after(error)
+    if (editable) correction = { target: input, line, link, error, value: input.value, parkId: input.dataset.id }
     input.setAttribute('aria-invalid', 'true')
     input.setAttribute('aria-describedby', error.id)
     const target = input.closest('tr')
@@ -317,7 +336,8 @@ function problem(message, input, detail = message) {
           showAll()
           event.target.textContent = 'エラー行のみ表示'
         }
-        input.focus()
+        if (link.hidden) event.target.focus()
+        else link.click()
       })
     }
   }
@@ -570,7 +590,7 @@ function failure(status, data, saving) {
   edit()
   if (data.key) form.elements.key.value = data.key
   const input = /^(work_on|workers|reason|row_\d+_\w+)$/.test(data.field) ? byId(data.field) : null
-  problem('全件未保存です。' + text + ' 入力を保持しています。', input, text.replace(/^\d+行目：/, ''))
+  problem('全件未保存です。' + text + ' 入力を保持しています。', input, text.replace(/^\d+行目：/, ''), status === 422)
   if (status === 409 || status === 404) {
     if (data.latest?.log?.record_status === 'cancelled') {
       notice.prepend('この日誌は取消済みです。')
