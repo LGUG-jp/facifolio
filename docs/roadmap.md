@@ -40,9 +40,25 @@
 
 機能別の[確認例と残件](requirements.md#5-動く機能での確認と残件)を使う。
 
-工事・修繕案件と維持管理・委託は初回から修繕履歴や予算との連携を設計し、実装は後続とする。
-工事と委託はそれぞれの提供時に公園種別ごとの集計と全体集計を確認する。
-予算の前年比較・グラフ保存・比較 CSV、発注残・執行見込・配賦、図面マーカーと添付の一括移行、下書き・個人別入力テンプレートも初回には含めない。
+## 後続開発の順序
+
+[後続計画 #275](https://github.com/LGUG-jp/facifolio/issues/275) の受入後は、初回 17 機能の実機確認を待たずに次の各行を並行して進められる。
+初回の受入条件に後続機能を加えない。
+比較基準の [9cb680a](https://github.com/LGUG-jp/facifolio/commit/9cb680af1531bff0ca020f64f718ccd4a462fd08) と実際に検証した候補版を区別する。
+
+| 対象 | 先に確認する操作・判断 | 次の受入 |
+|---|---|---|
+| 簡易予算 | [前年度と同じ条件で比較する #276](https://github.com/LGUG-jp/facifolio/issues/276) | [画面と同じ値を CSV に出す #277](https://github.com/LGUG-jp/facifolio/issues/277) |
+| 画像図面 | [位置から設備を開く #278](https://github.com/LGUG-jp/facifolio/issues/278) | 同じ Issue で差替え後の再配置まで確認する |
+| 作業日誌 | [本人が下書きを再開する #279](https://github.com/LGUG-jp/facifolio/issues/279) | 同じ Issue で再送しても一度だけ確定することを確認する |
+| 契約と支払 | [年度帰属・部分払い・変更・取消の扱いを決める #280](https://github.com/LGUG-jp/facifolio/issues/280) | [維持管理・委託 #281](https://github.com/LGUG-jp/facifolio/issues/281) と [工事・修繕案件 #282](https://github.com/LGUG-jp/facifolio/issues/282) を個別に受け入れる |
+
+工事と委託は共通の支払条件を先に決め、予算機能を使わなくても公園種別ごとの集計と全体を照合できるようにする。
+両方の実績を照合してから、[発注考慮残と執行見込残 #283](https://github.com/LGUG-jp/facifolio/issues/283) を追加する。
+全系統の統合後、[追加版の独立検査 #284](https://github.com/LGUG-jp/facifolio/issues/284) で同じ版の権限、金額、移行と復旧を確認する。
+
+[並行作業の手順](repository-rules.md#並行作業)に従い、共通処理の担当と統合順を編集前に決める。
+建物固有業務は初回の実証後に別途判断する。
 
 ## 技術検証の時期
 
