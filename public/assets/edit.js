@@ -262,8 +262,10 @@ document.addEventListener('submit', async event => {
       for (const control of form.elements) {
         control.disabled = false
         control.readOnly = false
-        control.removeAttribute('aria-invalid')
-        control.removeAttribute('aria-describedby')
+        // 前回の応答への参照だけを外し、ファイル上限などの説明は残す。
+        if (alert.id && control.getAttribute('aria-describedby')?.split(/\s+/).includes(alert.id)) {
+          removeErrorDescription(control, alert.id)
+        }
       }
       button.textContent = caption
       alert.hidden = false
@@ -356,8 +358,7 @@ document.addEventListener('submit', async event => {
           attachmentError(field, failure.message)
           return
         }
-        field.setAttribute('aria-invalid', 'true')
-        field.setAttribute('aria-describedby', alert.id)
+        addErrorDescription(field, alert.id)
         const link = document.createElement('a')
         link.href = '#' + field.id
         link.textContent = '入力欄へ'
