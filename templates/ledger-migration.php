@@ -12,7 +12,6 @@ $display = static fn(?array $value, string $type): string => $value === null ? '
 <a href="/?page=master-settings">分類と追加項目に戻る</a>
 <h2>台帳値の移行</h2>
 <?php if (!empty($v['migrationSaved'])): ?><p role="status" class="success">台帳値の移行を確定しました。</p><?php endif ?>
-<p>業務データを含むため、設定の共有には使えません。既存の種別、項目、選択肢に値を移します。定義は変更しません。</p>
 <form method="post" action="/?page=master-settings&amp;migration=1" class="fields">
   <?php csrfInput() ?>
   <?php if ($plan): ?>
@@ -46,8 +45,13 @@ $display = static fn(?array $value, string $type): string => $value === null ? '
       <button class="secondary" name="action" value="catalog">種別・項目・選択肢の対応表を出力</button>
       <button class="secondary" name="action" value="export">台帳値の移行CSVを出力</button>
     </div>
-    <p id="guide">元IDを残し、移行先のID・版・名称・型・単位を対応表と台帳に合わせます。無効な項目の行は参照用です。状態は entered（入力済み）、unknown（不明）、none（なし）です。entered の空欄は変更しません。任意値の消去には __CLEAR__ を指定します。文字列として使う場合は先頭に半角の単一引用符を付けてください。選択式は値を空にして選択肢を指定します。</p>
-    <label for="csv">移行CSV（見出しと1～50行、UTF-8、256 KiB以内）</label>
+    <details><summary id="guide">移行CSVの書式ガイド</summary>
+      <p>見出しと明細1～50行、UTF-8、256 KiB以内。業務データを含むため、設定の共有には使えません。</p>
+      <p>既存の種別、項目、選択肢に値を移します。定義は変更しません。元IDを残し、移行先のID・版・名称・型・単位を対応表と台帳に合わせます。無効な項目の行は参照用です。</p>
+      <p>状態は entered（入力済み）、unknown（不明）、none（なし）です。entered の空欄は変更しません。選択式は値を空にして選択肢を指定します。</p>
+      <p>任意値の消去は <code>__CLEAR__</code>、文字列として登録するときは <code>'__CLEAR__</code> と入力します。</p>
+    </details>
+    <label for="csv">移行CSV（見出しと明細）</label>
     <textarea id="csv" name="csv" rows="10" aria-describedby="guide"<?= $error ? ' aria-invalid="true"' : '' ?>><?= html($csv) ?></textarea>
     <div class="actions">
       <button name="action" value="preview">対応と差分を確認</button>

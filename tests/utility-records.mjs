@@ -110,7 +110,8 @@ try {
   check((await other(park, reading(old, '2026-03-13'))).status === 409
     && sql("SELECT count(*) FROM utility_readings WHERE contract_id=1 AND reading_date='2026-03-14' AND version=1") === '1',
   '登録後に検針日を変更できない')
-  const stale = record(next, { reading_date: '2026-03-15', usage_state: 'unknown', usage_amount: '', amount_yen: '871' })
+  const stale = record(next, { reading_date: '2026-03-15', usage_state: 'unknown', amount_yen: '871' })
+  delete stale.usage_amount
   assert.equal((await other(park, reading(next, '2026-03-16'))).status, 303)
   for (const fields of [{ reading_date: '2026-03-16' }, { version: '2' }]) {
     check((await request(park, { ...stale, ...fields })).status === 409 && counts() === '1:2:1', '検針版と表示日の片方だけが古くても競合 ' + JSON.stringify(fields))
@@ -123,8 +124,12 @@ try {
   assert.deepEqual(saved(next), ['unknown', null, 871, '2026-03-16', 1, 1, 'active'])
   check((await request(park, record(water, { usage_amount: '0', amount_yen: '0' }))).status === 303, '水道で実測ゼロ・0 円')
   assert.deepEqual(saved(water), ['measured', '0', 0, '2026-03-14', 1, 1, 'active'])
-  check((await request(facility, record(hall, { usage_state: 'no_bill', usage_amount: '' }))).status === 303
+  const noBill = record(hall, { usage_state: 'no_bill', usage_amount: '' })
+  check((await request(facility, noBill)).status === 303
     && (await select(hall, facility)).body.includes('請求なし'), '同名施設に請求なしを登録')
+  delete noBill.usage_amount
+  delete noBill.amount_yen
+  check((await request(facility, noBill)).status === 303, '請求なしは非活性の両欄を省いても空欄と同じ受付で再送できる')
   assert.deepEqual(saved(hall), ['no_bill', null, null, '2026-03-14', 1, 1, 'active'])
   const waterDetail = (await select(water)).body
   check(waterDetail.includes('0 m³') && waterDetail.includes('料金：0 円')

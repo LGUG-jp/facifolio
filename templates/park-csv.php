@@ -129,7 +129,7 @@ $display = static function (?array $value, array $definition): string {
     <div class="csv-grid">
       <div class="fields">
       <?php if ($domain === 'facility'): ?>
-        <label for="import_type">今回<?= $create ? '登録' : '更新' ?>する施設種別</label>
+        <label for="import_type">施設種別（全行共通）</label>
         <select id="import_type" name="import_type"<?= $error?->field === 'import_type' ? ' aria-invalid="true"' : '' ?>>
           <?php if ($error?->field === 'import_type' && isset($v['importType'])): ?>
             <option value="<?= html($v['importType']) ?>" selected>利用できない種別（ID <?= html($v['importType']) ?>）</option>
@@ -139,19 +139,21 @@ $display = static function (?array $value, array $definition): string {
             <option value="<?= $id ?>"<?= $id === ($v['importType'] ?? null) ? ' selected' : '' ?>><?= html($type['name']) ?>（ID <?= $id ?>）</option>
           <?php endforeach ?>
         </select>
-        <p>全行にこの種別を使います。<?= $create ? '施設種別IDの列がある場合は全行を選択と一致させてください。' : '台帳の施設種別と一致させてください。' ?>種別を変えたら見出しを読み直してください。</p>
         <?php if (isset($v['mapping'])): ?>
           <input type="hidden" name="mapping_type" value="<?= html($v['importType'] ?? '') ?>">
         <?php endif ?>
       <?php endif ?>
+      <p><?= html($unit['name']) ?> ／ <?= html($labelDomain) ?><?= $create ? 'の新規登録' : 'の追加項目のみ更新' ?></p>
+      <details><summary>CSVの書式ガイド</summary>
+      <?php if ($domain === 'facility'): ?>
+        <p><?= $create ? '施設種別IDの列がある場合は全行を選択と一致させてください。' : '台帳の施設種別と一致させてください。' ?>種別を変えたら見出しを読み直してください。</p>
+      <?php endif ?>
       <?php if ($create): ?>
-        <p><?= html($unit['name']) ?>に新しい<?= html($labelDomain) ?>だけを登録します。<?= html($labelDomain) ?>名は必須です。台帳ID・版・所管の列は含めません。</p>
-        <details><summary>空欄・入力形式と上限</summary>
+        <p><?= html($labelDomain) ?>名は必須です。台帳ID・版・所管の列は含めません。</p>
         <p>空欄は未入力です。状態は active（供用中）・suspended（休止）・retired（廃止）、日常管理対象は 1（対象）・0（対象外）です。分類と選択項目はIDを入力してください。</p>
         <p>消去はできません。文字列の <code>__CLEAR__</code> を登録するときは <code>'__CLEAR__</code> と入力します。</p>
       <?php else: ?>
-        <p><?= html($unit['name']) ?>の既存の<?= html($labelDomain) ?>が対象です。台帳ID、出力時の版、管理番号、<?= html($labelDomain) ?>名の4列で照合し、追加項目だけを変更します。</p>
-        <details><summary>空欄・入力形式と上限</summary>
+        <p>台帳ID、出力時の版、管理番号、<?= html($labelDomain) ?>名の4列で照合します。</p>
         <p>空欄は変更しません。消去は <code>__CLEAR__</code>、同じ文字列を値として入れるときは <code>'__CLEAR__</code> と入力します。選択項目は選択肢IDを使います。</p>
       <?php endif ?>
       <p><?= html($labelDomain) ?>種別ごとに、UTF-8のカンマ区切りで見出しと1～50件のデータを指定します。最大50列、256 KiBです。セル内の改行は使えません。管理番号の先頭のゼロを残してください。</p>
@@ -160,7 +162,7 @@ $display = static function (?array $value, array $definition): string {
         <label hidden>CSVファイルを読み込む <input id="csv-file" type="file" accept=".csv,text/csv" aria-describedby="csv-message"></label>
         <p id="csv-message" role="status"></p>
       <?php endif ?>
-      <label class="field" for="csv"><?= isset($v['mapping']) ? 'CSVの内容を修正' : 'CSVの内容（直接入力可）' ?></label>
+      <label class="field" for="csv">CSVの内容</label>
       <textarea name="csv" id="csv" rows="8" wrap="off" spellcheck="false"<?= $error?->field === 'csv' ? ' aria-invalid="true"' : '' ?>><?= html($v['csv'] ?? '') ?></textarea>
       <button name="action" value="columns"<?= isset($v['mapping']) ? ' class="secondary"' : '' ?>><?= isset($v['mapping']) ? '見出しを読み直す' : '列の対応を確認' ?></button>
       </div>
@@ -174,7 +176,6 @@ $display = static function (?array $value, array $definition): string {
         <?php if (!empty($v['mappingReloaded'])): ?>
           <p role="status">最新の列対応を読み込みました。取込先を確認し、上書きする場合は保存を選び直してください。</p>
         <?php endif ?>
-        <p>見出しを変更したときは読み直してください。</p>
         <input type="hidden" name="revision" value="<?= html($v['revision']) ?>">
         <div class="csv-table" role="region" aria-labelledby="columns" tabindex="0">
           <table>

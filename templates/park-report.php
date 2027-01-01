@@ -35,13 +35,12 @@ $labels = $report['labels'];
   </fieldset>
   <section class="fields report-settings">
   <h2>列と見出し</h2>
-  <p>出力する項目に列順を入力します。小さい順に左から並び、空欄の列は出力しません。保存した列順と列名は次回この画面を開くと反映されます。</p>
   <?php if (array_diff_key($columns, $labels)): ?>
     <p class="info" role="status">注意：利用できない列があります。設定を保存し直すと、その列が設定から外れます。</p>
   <?php endif ?>
   <div class="report-columns" role="region" aria-label="出力列の設定" tabindex="0">
     <table>
-      <thead><tr><th scope="col">台帳項目</th><th scope="col">列順</th><th scope="col">出力列名</th></tr></thead>
+      <thead><tr><th scope="col">台帳項目</th><th scope="col">列順（昇順・空欄は対象外）</th><th scope="col">出力列名</th></tr></thead>
       <tbody>
   <?php $position = 0; foreach (array_intersect_key($columns, $labels) + $labels as $key => $heading):
     $field = $report['definitions'][$key] ?? null; ?>

@@ -12,6 +12,11 @@ if (isset($v['plan'])) {
   return;
 }
 $deleted = $state['deleted'];
+$fileSize = static function (int $bytes): string {
+  if ($bytes % 1000000 === 0) return number_format(intdiv($bytes, 1000000)) . ' MB';
+  if ($bytes % 1000 === 0) return number_format(intdiv($bytes, 1000)) . ' KB';
+  return number_format($bytes) . ' B';
+};
 $fields = static function (string $action, ?array $row = null) use ($state): void {
   csrfInput();
   $values = $state['back'] + ['key' => newKey(), 'action' => $action];
@@ -49,7 +54,10 @@ $fields = static function (string $action, ?array $row = null) use ($state): voi
       <label class="field" for="file">ファイル（必須）<input type="file" name="file" id="file" accept=".jpg,.jpeg,.png,.pdf" aria-describedby="file-limits" required></label>
       <button>この<?= $subject['target'] === null ? html($area) : '対象' ?>に登録</button>
     </form>
-    <p id="file-limits">写真：JPEG・PNG（<?= html(number_format($state['limits']['photo_bytes'])) ?> バイトまで） ／ 図面：PDF・JPEG・PNG（<?= html(number_format($state['limits']['drawing_bytes'])) ?> バイトまで）</p>
+    <p id="file-limits">
+      <span id="photo-limit">写真：JPEG・PNG（<?= html($fileSize($state['limits']['photo_bytes'])) ?>まで）</span> ／
+      <span id="drawing-limit">図面：PDF・JPEG・PNG（<?= html($fileSize($state['limits']['drawing_bytes'])) ?>まで）</span>
+    </p>
   </section>
 <?php endif ?>
 <div class="media-bar">
@@ -81,7 +89,7 @@ $fields = static function (string $action, ?array $row = null) use ($state): voi
     <?php endif ?>
     <div class="media-info">
       <h3><span><?= html(ATTACHMENT_KINDS[$row['attachment_kind']]) ?> ／ 添付 ID <?= html($id) ?> ／ 第 <?= html($row['current_revision']) ?> 版</span> <?= html($row['original_filename']) ?></h3>
-      <p><strong><?= $deleted ? '削除済み' : '利用中' ?></strong> ／ <?= html(number_format($row['size_bytes'])) ?> バイト ／ <?= html($row['created_at']) ?></p>
+      <p><strong><?= $deleted ? '削除済み' : '利用中' ?></strong> ／ <?= html($fileSize($row['size_bytes'])) ?> ／ <?= html($row['created_at']) ?></p>
     </div>
     <?php if ($deleted): ?>
       <p>削除日時：<?= html($row['deleted_at']) ?> ／ 理由：<?= html($row['delete_reason']) ?></p>
@@ -111,7 +119,7 @@ $fields = static function (string $action, ?array $row = null) use ($state): voi
           <?php $limit = $state['limits'][$row['attachment_kind'] . '_bytes']; ?>
           <form action="<?= html($actionUrl) ?>" method="post" enctype="multipart/form-data" class="media-form" data-attachment>
             <?php $fields('replace', $row) ?>
-            <label class="field" for="file-<?= html($id) ?>">差替えファイル（必須）｜<?= $row['attachment_kind'] === 'drawing' ? 'PDF・' : '' ?>JPEG・PNG（<?= html(number_format($limit)) ?> バイトまで）<input type="file" name="file" id="file-<?= html($id) ?>" data-limit="<?= html($limit) ?>" required accept=".jpg,.jpeg,.png<?= $row['attachment_kind'] === 'drawing' ? ',.pdf' : '' ?>"></label>
+            <label class="field" for="file-<?= html($id) ?>">差替えファイル（必須）<input type="file" name="file" id="file-<?= html($id) ?>" data-limit="<?= html($limit) ?>" aria-describedby="<?= html($row['attachment_kind']) ?>-limit" required accept=".jpg,.jpeg,.png<?= $row['attachment_kind'] === 'drawing' ? ',.pdf' : '' ?>"></label>
             <button>旧版を残して差し替える</button>
           </form>
         </details>

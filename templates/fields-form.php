@@ -36,7 +36,7 @@ foreach ($classes as $key => $items):
   $target = $d['target_type_id'];
   $old = $fieldForm['values'][$id] ?? [];
   $existing = $old['value_raw'] ?? (string) ($old['option_id'] ?? '');
-  $value = $input[$key] ?? $existing;
+  $value = $input[$key] ?? (isset($input["state_$id"]) ? '' : $existing);
   $state = $input["state_$id"] ?? ($old['value_state'] ?? 'entered');
   $warning = $editing && $d['is_required'] && !$old && ($target === null || $target === $fieldForm['row']['type_master_id']);
   $invalid = $error?->field === $key;
@@ -88,12 +88,11 @@ foreach ($classes as $key => $items):
       </small>
       <?php if (count($states) > 1): ?>
         <label for="state_<?= html($id) ?>"><?= html($d['label']) ?>の状態</label>
-        <select name="state_<?= html($id) ?>" id="state_<?= html($id) ?>">
+        <select name="state_<?= html($id) ?>" id="state_<?= html($id) ?>" aria-controls="<?= html($key) ?>"<?= $invalid ? ' aria-invalid="true" aria-describedby="error-' . $key . '"' : '' ?>>
           <?php foreach ($states as $code => $caption): ?>
             <option value="<?= html($code) ?>"<?= $state === $code ? ' selected' : '' ?>><?= html($caption) ?></option>
           <?php endforeach ?>
         </select>
-        <small>「値を入力」以外を選ぶときは、値を空にしてください。</small>
       <?php endif ?>
       <div class="field-value">
         <?php if ($differentType && !$conflicting): ?>

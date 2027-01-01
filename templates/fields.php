@@ -52,7 +52,7 @@ if ($equipment) $hidden['equipment_id'] = $row['id'];
           $saved = $old['value_raw'] ?? $d['options'][$old['option_id'] ?? '']['label'] ?? $states[$old['value_state'] ?? ''] ?? '未入力';
           if (isset($old['value_raw']) && in_array($d['data_type'], ['number', 'integer'], true)) $saved = groupDigits($saved);
           $submitted = $sent ?? '送信なし';
-          if ($sent === '') {
+          if ($sent === '' || ($sent === null && isset($input["state_$id"]))) {
             $submitted = $states[$input["state_$id"] ?? ''] ?? '未入力';
           } elseif ($sent !== null && in_array($input["datatype_$id"] ?? '', ['number', 'integer'], true)) {
             $submitted = groupDigits($sent);

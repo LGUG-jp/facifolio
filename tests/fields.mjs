@@ -87,7 +87,7 @@ try {
   const fields = await request(edit)
   check(fields.body.includes('改名後') && fields.body.includes('新名称（無効・現在値）')
     && !(await request('new&department_id=1')).body.includes('改名後'), '無効分類・無効選択肢は既存値に限って保持')
-  const change = { ...credentials(fields), department_id: '1', id: '3', expected_version: '1', field_3: '', state_3: 'unknown', revision_3: '1',
+  const change = { ...credentials(fields), department_id: '1', id: '3', expected_version: '1', state_3: 'unknown', revision_3: '1',
     field_6: '1', revision_6: '2', type_master_id: '1' }
   const stale = { ...change, ...credentials(await second(edit)), field_3: '1', state_3: 'entered' }
   const unchanged = await post({ ...change, field_3: '0', state_3: 'entered' })
@@ -96,9 +96,13 @@ try {
   '保存済みと同じ値では未保存表示と離脱警告を出さない')
   check((await post({ ...change, field_6: '2' })).status === 422 && (await post({ ...change, state_2: 'clear', revision_2: '1' })).status === 422,
     '別の無効選択肢と必須消去を拒否')
-  check((await post({ ...change, revision_6: '1' })).status === 409 && audited(6, 1, 2, 'facility')
+  const definitionConflict = await post({ ...change, revision_6: '1' })
+  check(definitionConflict.status === 409 && audited(6, 1, 2, 'facility')
     && sql('SELECT version FROM facilities WHERE id=3') === '1' && sql('SELECT value_raw FROM custom_field_values WHERE field_id=3') === '0',
     '追加項目編集の設定競合では監査だけを確定し、先に検証した変更も保存しない')
+  check(/<td>0<\/td><td>不明<\/td>/.test(definitionConflict.body)
+    && definitionConflict.body.includes('value="unknown" selected>不明'),
+    '値欄を送らなくても競合時の比較と再入力欄に選んだ状態を残す')
   check((await post(change)).status === 303 && (await post(change)).status === 303
     && sql('SELECT version FROM facilities WHERE id=3') === '2' && sql('SELECT value_state FROM custom_field_values WHERE field_id=3') === 'unknown',
     '不明を区別、変更と再送で親版は1回だけ進む')

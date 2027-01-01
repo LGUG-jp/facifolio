@@ -1323,6 +1323,23 @@ dialog.sheet > h2:first-child, .dialog-bar {
   background: var(--ff-paper);
   box-shadow: 0 var(--ff-space-1) var(--ff-space-4) color-mix(in srgb, var(--ff-ink) 18%, transparent);
 }
+.ff-guide-toggle {
+  flex: none;
+  width: var(--ff-control-height);
+  padding: 0;
+  border-radius: 50%;
+  justify-self: start;
+  align-self: center;
+}
+.ff-guide-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ff-space-3); }
+.ff-guide-head button { flex: none; }
+.ff-guide.ff-note { overflow: auto; overflow-wrap: anywhere; text-align: start; white-space: normal; font-weight: normal; }
+@supports (position-area: bottom) {
+  .ff-guide.ff-note:popover-open {
+    position-try-fallbacks: flip-block, bottom span-right, bottom span-left, top span-right, top span-left;
+    position-try-order: most-height;
+  }
+}
 .ff-guide p { margin-top: var(--ff-space-3); }
 .ff-guide:popover-open { display: block; }
 @supports (position-area: bottom) {

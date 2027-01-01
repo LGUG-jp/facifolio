@@ -45,6 +45,8 @@ $route = '/?page=history-import' . ledgerSuffix(['domain' => $domain, 'kind' => 
       <button class="secondary" name="action" value="cancel">全件取り消す</button>
     </div>
   <?php else: ?>
+    <details><summary>CSVの書式ガイド</summary>
+    <p>見出しと明細1～50行、UTF-8、256 KiB以内。</p>
     <p>同じ移行元履歴ID・版の再取込は加算しません。同じ版に異なる内容があると全件を中止します。</p>
     <?php if ($kind === 'repair'): ?>
       <p>版1の「登録」から順に入力します。「訂正」は全項目と変更理由、「取消」は共通4列と変更理由だけを入力します。</p>
@@ -54,9 +56,10 @@ $route = '/?page=history-import' . ledgerSuffix(['domain' => $domain, 'kind' => 
       <?php elseif ($kind === 'utility'): ?><p>料金種別は electricity または water、対象月は YYYY-MM、使用量状態は measured、unknown、no_bill のいずれかです。</p>
       <?php else: ?><p>結果は <?= html(implode('、', array_keys(INSPECTION_RESULTS))) ?> のいずれかです。</p><?php endif ?>
     <?php endif ?>
-    <label for="headers">見出し（コピーして使用）</label>
+    <label for="headers">見出し（コピー用）</label>
     <textarea readonly id="headers" rows="3"><?= html(implode(',', $v['columns'])) ?></textarea>
-    <label for="csv">見出しと明細を貼り付け（1～50行、UTF-8、256 KiB以内）</label>
+    </details>
+    <label for="csv">移行CSV（見出しと明細）</label>
     <textarea name="csv" id="csv" rows="8" spellcheck="false"<?= $error?->field === 'csv' ? ' aria-invalid="true"' : '' ?>><?= html($v['csv'] ?? '') ?></textarea>
     <div class="actions"><button name="action" value="preview">移行内容を確認</button></div>
   <?php endif ?>

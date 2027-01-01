@@ -87,9 +87,14 @@
         if (field.getAttribute('aria-invalid') !== 'true' || !field.id) return
         if (field.tagName === 'SELECT' ? field.selectedOptions[0]?.defaultSelected : field.value === field.defaultValue) return
         const summary = document.querySelector('[data-ledger-validation]')
-        const link = summary?.querySelector(`a[href="#${CSS.escape(field.id)}"]`)
-        const detail = byId(`error-${field.id}`)
+        const id = field.getAttribute('aria-controls')?.startsWith('field_') ? field.getAttribute('aria-controls') : field.id
+        const link = summary?.querySelector(`a[href="#${CSS.escape(id)}"]`) || summary?.querySelector(`a[data-field="${CSS.escape(id)}"]`)
+        const detail = byId(`error-${id}`)
         if (!detail || !link) return
+        if (id.startsWith('field_')) {
+          const other = byId(id === field.id ? id.replace('field_', 'state_') : id)
+          if (other) removeErrorDescription(other, detail.id)
+        }
         feedback.set(field, { detail, link, summary })
         return removeFeedback(field)
       }

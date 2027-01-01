@@ -96,7 +96,9 @@ $contractTable = static function (array $lines, string $label) use ($money): voi
   <p id="budget-saved" class="success" role="status" tabindex="-1" hidden>保存しました。</p>
   <div id="budget-overview">
   <?php if ($config): ?>
-    <p>費目名・有効状態はこの年度の全領域・全部署に適用します。管理方式は表示中の領域・部署だけに適用します。</p>
+    <?php guideButton('budget-scope-guide', '費目と管理方式の適用範囲',
+      '費目名と有効状態は、この年度の全領域・全部署に適用します。',
+      '管理方式は表示中の領域・部署だけに適用します。') ?>
     <div class="inspection-table" role="region" aria-label="予算設定" tabindex="0">
       <table><thead><tr><th scope="col">費目</th><th scope="col">実績の集計元</th><th scope="col">状態</th><th scope="col">管理方式</th></tr></thead><tbody>
         <?php foreach ($budget['items'] as $code => $item): ?>
@@ -296,9 +298,10 @@ $contractTable = static function (array $lines, string $label) use ($money): voi
   <?php if ($config || $budget['staff']): ?>
     <h2 id="budget-editor" tabindex="-1"><?= $config ? '設定を変更' : ($previous ? $year . '年度の予算を入力' : '予算を入力') ?></h2>
     <?php if ($config): ?>
-      <p>新しい費目は「費目設定」で追加し、保存後に管理方式を選びます。方式変更には登録済み予算の全取消が必要です。入力できる欄はすべて必須です。</p>
+      <?php guideButton('budget-mode-guide', '管理方式の設定と変更',
+        '新しい費目は「費目設定」で保存してから、管理方式を選びます。',
+        '管理方式を変更するには、その費目の登録済み予算をすべて取り消してください。') ?>
     <?php else: ?>
-      <p>入力可能な欄はすべて必須です。減額はマイナスで入力してください。</p>
       <details><summary>適用日・貼り付け・キー操作</summary>
         <p>当初額は年度初日付。増減<?= $budget['cancel'] ? '・取消' : '' ?>には年度内の適用日と理由が必要です。</p>
         <p>列順にタブ区切りで貼り付けます。選択欄は表示名、日付は YYYY-MM-DD。<?= $multiple ? '改行で次の行に進み、全行をまとめて保存します。' : '1行ずつ保存します。' ?></p>
@@ -350,6 +353,7 @@ $contractTable = static function (array $lines, string $label) use ($money): voi
           <input id="budget-paste" placeholder="ここで Ctrl+V">
         </label>
       <?php endif ?>
+      <small>入力できる欄はすべて必須</small>
       <div class="inspection-table" role="region" aria-label="入力表" tabindex="0">
         <table id="budget-grid"><thead><tr><th scope="col">行</th><th scope="col">操作</th><th scope="col">費目</th>
           <?php if ($config): ?><th scope="col">管理方式</th><th scope="col">費目名</th><th scope="col">状態</th>

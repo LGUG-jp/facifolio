@@ -92,7 +92,7 @@ $invalid = static function (string $id) use ($error): void {
         'transfer', 'end' => '選択した部署の全領域の役割・追加権限・個別許可を直ちに終了します。他の兼務先は残ります。',
       }) ?></p>
       <?php if ($action === 'create'): ?>
-        <div class="field"><label for="login">ログイン名（必須・半角英数字と . _ - の3～50文字）</label>
+        <div class="field"><label for="login">ログイン名（必須）</label>
           <input id="login" name="login" minlength="3" maxlength="50" value="<?= html($values['login'] ?? '') ?>" required<?php $invalid('login'); ?>></div>
       <?php endif ?>
       <?php $choices = [];
