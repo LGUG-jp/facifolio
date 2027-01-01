@@ -73,7 +73,9 @@ try {
   revoke()
   check(await post(original) === 403, '入力開始後に確認資格を失った場合は拒否')
   grant(2025)
-  check(await post(original) === 409, '再付与しても旧版では登録不可')
+  const stale = await request(page, original)
+  check(stale.status === 409 && JSON.parse(stale.body).field === 'grant_revision',
+    '再付与しても旧版では登録不可。受付照合前の資格変更を当時情報の競合と区別する')
   const latest = await revision('2026-03')
   check(/^[a-f0-9]{32}$/.test(latest) && latest !== original.grant_revision, '再表示した明細から再付与後の資格版を取得')
   const current = { ...confirmation, grant_revision: latest }

@@ -64,6 +64,56 @@ async function refreshBillingHistory(form, alert) {
   return true
 }
 
+// 再送時の障害や受付照合前の拒否では初回の成否は分からない。元の入力と確認先を保つ。
+async function keepUnknownSave(response, form, button, inlineSave) {
+  const reason = response.headers.get('X-FaciFolio-Error')
+  const retryable = response.status >= 500
+  let cause = {
+    401: 'セッションが切れました。再度ログインしてください。',
+    403: '操作する権限がありません。',
+    404: '対象が見つかりません。',
+  }[response.status]
+  if (reason === 'IDEMPOTENCY_CONFLICT') cause = 'この受付番号は再利用できません。'
+  if (inlineSave && reason === 'DELETED_CONFLICT') cause = '台帳が廃止されました。'
+  // 光熱費の確認資格は受付照合前に検査される。検針日や当時情報の競合は通常の再編集へ戻す。
+  if (inlineSave && reason === 'VERSION_CONFLICT' && (await response.clone().json()).field === 'grant_revision') {
+    cause = '原資料確認資格が変わりました。'
+  }
+  if (!retryable && !cause) return false
+  const warning = inlineSave ? form.querySelector('.alert') : document.querySelector('#unknown')
+  if (retryable) {
+    const message = document.createElement('p')
+    message.dataset.retryFailure = ''
+    message.textContent = reason === 'DB_BUSY_RETRYABLE'
+      ? 'ほかの処理が続いているため再送できませんでした。' : '再送できませんでした。'
+    if (response.status === 500 && reason) {
+      const id = inlineSave ? (await response.json()).request
+        : new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('main p code')?.textContent
+      if (id) message.textContent += ' 障害識別子 ' + id
+    }
+    warning.querySelector('[data-retry-failure]')?.remove()
+    warning.prepend(message)
+    button.textContent = '同じ内容で再送'
+    button.disabled = false
+  } else {
+    const link = warning.querySelector('a')
+    warning.replaceChildren('初回の保存結果がわかりません。', cause, '一覧や履歴で確認してください。')
+    if (link) warning.append(' ', link)
+    if (response.status === 401) {
+      const login = document.createElement('a')
+      login.href = '/?page=login'
+      login.textContent = 'ログインへ'
+      login.target = '_blank'
+      login.rel = 'noopener'
+      warning.append(' ', login)
+    }
+    button.textContent = '再送できません'
+  }
+  form.removeAttribute('aria-busy')
+  warning.focus()
+  return true
+}
+
 document.addEventListener('submit', async event => {
   const form = event.target
   const csv = form.matches('form[action="/?page=park-csv"], form[action="/?page=facility-csv"]')
@@ -85,7 +135,8 @@ document.addEventListener('submit', async event => {
       return
     }
   }
-  if (attachment && ['delete', 'restore'].includes(form.elements.action.value) && !pendingSaves.has(form)) {
+  const retryAttachment = attachment && pendingSaves.has(form)
+  if (attachment && ['delete', 'restore'].includes(form.elements.action.value) && !retryAttachment) {
     const dialog = document.querySelector('#media-confirm')
     const reason = form.elements.reason?.value
     dialog.querySelector('#media-target').textContent = [
@@ -107,7 +158,7 @@ document.addEventListener('submit', async event => {
   const destination = new URL(form.getAttribute('action'), document.baseURI)
   const page = destination.searchParams.get('page')
   const body = pendingSaves.get(form) ?? (attachment ? new FormData(form) : new URLSearchParams(new FormData(form, event.submitter)))
-  if (attachment && body.has('file') && !pendingSaves.has(form)) {
+  if (attachment && body.has('file') && !retryAttachment) {
     const field = form.elements.file
     const limit = Number((form.elements.attachment_kind?.selectedOptions[0] ?? field).dataset.limit)
     if (body.get('file').size > limit) {
@@ -121,13 +172,14 @@ document.addEventListener('submit', async event => {
       return
     }
   }
+  const retrying = !attachment && pendingSaves.has(form)
   pendingSaves.set(form, body)
   form.setAttribute('aria-busy', 'true')
   for (const control of form.elements) {
     if (control.type === 'text') control.readOnly = true
     else control.disabled = true
   }
-  const caption = button.textContent
+  const caption = retrying && inlineSave ? form.dataset.saveCaption : button.textContent
   button.textContent = '保存中…'
   let reply
   try {
@@ -135,6 +187,7 @@ document.addEventListener('submit', async event => {
       method: 'POST', body, mode: 'same-origin', redirect: 'error',
       headers: { 'X-FaciFolio-Save': page }, signal: AbortSignal.timeout(attachment ? 120000 : 15000),
     })
+    if (retrying && !response.ok && await keepUnknownSave(response, form, button, inlineSave)) return
     const detail = response.headers.get('X-FaciFolio-Detail')
     const continuing = page === 'equipment' && body.get('continue') === '1'
     const prefix = inlineSave ? `/?page=${page}&` : continuing ? '/?page=equipment&mode=new&' : page.startsWith('facility-') ? '/?page=facilities&' : '/?page=parks&'
@@ -153,6 +206,24 @@ document.addEventListener('submit', async event => {
     if (rejected || (inlineSave && response.headers.has('X-FaciFolio-Error'))) {
       const failure = rejected ? { field: 'file', message: 'サーバーの受信上限を超えました。小さいファイルに変更してください。' } : await response.json()
       form.removeAttribute('aria-busy')
+      const alert = form.querySelector('.alert')
+      // 再送の失敗では初回の成否は分からない。原本と受付番号を固定したまま一覧へ案内する。
+      if (retryAttachment) {
+        alert.replaceChildren(document.querySelector('#attachments-unknown').content.cloneNode(true))
+        if (response.status >= 500) {
+          button.disabled = false
+          button.textContent = caption
+          alert.append(' 再送に失敗しました。', failure.message)
+          if (response.status === 500) alert.append(` 識別子：${failure.request}`)
+        } else {
+          const reason = rejected || response.status === 422 ? '再送した内容を受け付けられませんでした。' : failure.message
+          alert.querySelector('[data-save-unknown]').replaceChildren(
+            '初回の保存結果がわかりません。再送できません。', reason, ' ', alert.querySelector('a'))
+          button.textContent = '再送できません'
+        }
+        alert.focus()
+        return
+      }
       pendingSaves.delete(form)
       for (const control of form.elements) {
         control.disabled = false
@@ -161,7 +232,6 @@ document.addEventListener('submit', async event => {
         control.removeAttribute('aria-describedby')
       }
       button.textContent = caption
-      const alert = form.querySelector('.alert')
       alert.hidden = false
       alert.id = `error-${body.get('action')}-${body.get('contract_key') || body.get('attachment_id') || 'new'}`
       alert.textContent = failure.message
@@ -278,6 +348,8 @@ document.addEventListener('submit', async event => {
     alert.replaceChildren(document.querySelector(`#${page}-unknown`).content.cloneNode(true))
     alert.hidden = false
     alert.focus()
+    // 光熱費の再送で入力エラーが確定したら、訂正後の操作名も元に戻す。
+    if (!attachment && !retrying) form.dataset.saveCaption = caption
     button.textContent = '同じ内容で再送'
     button.disabled = false
     return
