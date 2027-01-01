@@ -37,6 +37,12 @@ require_once __DIR__ . '/work-history.php';
 require_once __DIR__ . '/repairs.php';
 require_once __DIR__ . '/repair-grants.php';
 
+require_once __DIR__ . '/history-inspection.php';
+require_once __DIR__ . '/history-work.php';
+require_once __DIR__ . '/history-repair.php';
+require_once __DIR__ . '/history-utility.php';
+require_once __DIR__ . '/history-import.php';
+
 final class HttpError extends RuntimeException
 {
   public function __construct(

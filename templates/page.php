@@ -105,6 +105,7 @@ function renderPage(string $page, array $v): void
     'inspection-coverage' => '所管の点検率と未点検一覧',
     'inspection-history' => '点検履歴',
     'park-report' => $labelDomain . '台帳から帳票用CSVを出力',
+    'history-import' => $labelDomain . 'の' . DOMAIN_FEATURES[$domain][$v['historyKind']] . 'をCSVで移行',
     'park-csv' => $v['csvCreate'] ? $labelDomain . 'をCSVで新規登録' : $labelDomain . 'の追加項目をCSVで更新',
     'csv-settings' => '台帳のCSV新規登録・更新・出力権限',
     'work-settings' => '作業日誌の権限設定',
@@ -129,7 +130,7 @@ function renderPage(string $page, array $v): void
   $sidebar = $menu !== null;
   $scoped = isset($menu['departmentId']);
   $focused = in_array($page, ['new', 'edit', 'fields', 'inspections', 'work-log', 'equipment',
-    'equipment-batch', 'utility-batch', 'equipment-type', 'sharing'], true) || ($page === 'park-csv' && !$sidebar);
+    'equipment-batch', 'utility-batch', 'equipment-type', 'sharing'], true) || (in_array($page, ['park-csv', 'history-import'], true) && !$sidebar);
   $hasAccount = $page !== 'error' && $v['user'] !== null;
   $error = $v['error'];
   $onboarding = isset($steps[$page]) || in_array($page, ['complete', 'activate', 'reset-password'], true);
@@ -161,14 +162,14 @@ function renderPage(string $page, array $v): void
     $exitSelector = match ($page) {
       'inspections' => '#back',
       'work-log' => '#return',
-      'equipment-batch', 'utility-batch', 'park-csv' => 'main a[href^="/?page=' . $listPage . '"]:not([target])',
+      'equipment-batch', 'utility-batch', 'park-csv', 'history-import' => 'main a[href^="/?page=' . $listPage . '"]:not([target])',
       'equipment-type' => 'main a[href="/?page=equipment-settings"]:not([target])',
       'sharing' => 'main a[href="/?page=master-settings"]',
       default => 'main .discard > summary',
     };
     $context = match ($page) {
       'utility-batch' => $v['batch']['department'] . ' ／ ' . $labelDomain . '管理',
-      'park-csv' => $v['csvUnit']['name'] . ' ／ ' . $labelDomain . '管理',
+      'history-import', 'park-csv' => $v['csvUnit']['name'] . ' ／ ' . $labelDomain . '管理',
       'new' => $labelDomain . 'の登録',
       'equipment-type', 'sharing' => '管理設定',
       default => ($page === 'work-log' && !$v['log'] ? '開始時の公園：' : '')
@@ -222,8 +223,8 @@ function renderPage(string $page, array $v): void
   <?php endif ?>
   <?php if ($page === 'equipment'): ?><link rel="stylesheet" href="/assets/equipment-entry.css"><?php endif ?>
   <?php if ($page === 'equipment'): ?><script src="/assets/equipment.js" defer></script><?php endif ?>
-  <?php if ($page === 'park-csv'): ?><link rel="stylesheet" href="/assets/park-csv.css"><?php endif ?>
-  <?php if ($page === 'park-csv'): ?><script src="/assets/park-csv.js" defer></script><?php endif ?>
+  <?php if (in_array($page, ['park-csv', 'history-import'], true)): ?><link rel="stylesheet" href="/assets/park-csv.css"><?php endif ?>
+  <?php if (in_array($page, ['park-csv', 'history-import'], true)): ?><script src="/assets/park-csv.js" defer></script><?php endif ?>
   <?php if ($page === 'equipment-batch'): ?><link rel="stylesheet" href="/assets/equipment-batch.css"><?php endif ?>
   <?php if ($page === 'equipment-batch'): ?><script src="/assets/equipment-batch.js" defer></script><?php endif ?>
   <?php if ($page === 'utility-batch'): ?><link rel="stylesheet" href="/assets/utility-batch.css"><?php endif ?>
@@ -235,9 +236,9 @@ function renderPage(string $page, array $v): void
   <?php if (in_array($page, ['new', 'equipment', 'fields'], true)): ?><script src="/assets/fields.js" defer></script><?php endif ?>
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
   <?php // edit.js はエラー応答の body だけを差し替えるため、送信元でも読み込む。 ?>
-  <?php if ($page === 'error' || in_array($page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv'], true)): ?><link rel="stylesheet" href="/assets/recovery.css"><?php endif ?>
+  <?php if ($page === 'error' || in_array($page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv', 'history-import'], true)): ?><link rel="stylesheet" href="/assets/recovery.css"><?php endif ?>
   <?php if ($page === 'attachments'): ?><link rel="stylesheet" href="/assets/attachments.css"><?php endif ?>
-  <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv', 'utility', 'attachments'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
+  <?php if (in_array($v['retryPage'] ?? $page, ['edit', 'equipment', 'fields', 'new', 'facility-new', 'facility-edit', 'park-csv', 'facility-csv', 'history-import', 'utility', 'attachments'], true)): ?><script src="/assets/edit.js" defer></script><?php endif ?>
 </head>
 <body class="ff-app<?= $sidebar ? ' ledger-shell' : ($page === 'login' ? ' sign-in' : '') ?><?= $focused ? ' entry-shell' : '' ?><?= !empty($v['display']['motion']) ? ' reduce-motion' : '' ?>">
   <a class="skip" href="#main">本文へ移動</a>
@@ -371,7 +372,7 @@ function renderPage(string $page, array $v): void
           <a href="/?page=<?= html($listPage) ?>&amp;department_id=<?= html($v['retry']['department_id']) ?>" target="_blank" rel="noopener">別のタブで<?= html($labelDomain) ?>一覧を確認</a>
         <?php endif ?>
       </div>
-    <?php elseif (in_array($page, ['park-csv', 'facility-csv'], true)): ?>
+    <?php elseif (in_array($page, ['park-csv', 'facility-csv', 'history-import'], true)): ?>
       <div class="alert" id="unknown" role="alert" hidden tabindex="-1">
         保存結果が未確定です。入力は保持しています。同じ内容で再送するか、台帳で登録状況を確認してください。確認前に新しく取り込まないでください。
       </div>
@@ -451,7 +452,7 @@ function renderPage(string $page, array $v): void
         <a class="button secondary" href="/?page=login">設定済みの方はログインへ</a>
         <a class="button" href="/?page=activate">本人の初回パスワード設定へ</a>
       </div>
-    <?php elseif (in_array($page, ['staff-accounts', 'reset-password', 'change-password', 'fields', 'master-settings', 'sharing', 'repairs', 'repair-grants', 'park-csv', 'park-report', 'utility', 'utility-batch', 'utility-summary', 'attachments', 'attachment-settings'], true)): ?>
+    <?php elseif (in_array($page, ['staff-accounts', 'reset-password', 'change-password', 'fields', 'master-settings', 'sharing', 'repairs', 'repair-grants', 'history-import', 'park-csv', 'park-report', 'utility', 'utility-batch', 'utility-summary', 'attachments', 'attachment-settings'], true)): ?>
       <?php require __DIR__ . '/' . $page . '.php' ?>
     <?php elseif ($page === 'budget' || $page === 'budget-config'): ?>
       <?php require __DIR__ . '/budget.php' ?>

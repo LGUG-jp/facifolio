@@ -6,7 +6,7 @@ $section = match ($page) {
   'utility-summary', 'utility' => 'utility',
   'repairs' => 'repair',
   'budget' => 'budget',
-  'park-report', 'park-csv' => 'csv',
+  'park-report', 'park-csv', 'history-import' => 'csv',
   default => 'ledger',
 };
 $current = static fn(bool $active): string => $active ? ' aria-current="page"' : '';
@@ -110,7 +110,7 @@ if ($scoped) {
         <a class="ff-nav-item" data-register href="/?page=utility-summary<?= html($domainScope) ?>"<?= $current($page === 'utility-summary') ?>>年度集計・前年同月比較</a>
       </details>
     <?php endif ?>
-    <?php if ($canReport || !empty($menu['importAvailable']) || $menu['csvAvailable']): ?>
+    <?php if (!empty($menu['historyKinds']) || $canReport || !empty($menu['importAvailable']) || $menu['csvAvailable']): ?>
       <details name="business" data-section="csv"<?= $section === 'csv' ? ' open' : '' ?>>
         <summary class="ff-nav-item"><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-csv"/></svg>CSV入出力</summary>
         <?php if ($canReport): ?>
@@ -121,6 +121,9 @@ if ($scoped) {
             'layout' => $menu['importLayout'] ?: null,
           ] + $scope)) ?>"<?= $current($page === 'park-csv' && $v['csvCreate']) ?>><?= html($labelDomain) ?>をCSVで新規登録</a>
         <?php endif ?>
+        <?php foreach ($menu['historyKinds'] ?? [] as $kind => $revision): ?>
+          <a class="ff-nav-item" data-register href="/?page=history-import<?= html(ledgerSuffix(['domain' => $domain, 'kind' => $kind] + $scope)) ?>"<?= $current($page === 'history-import' && $v['historyKind'] === $kind) ?>><?= html(DOMAIN_FEATURES[$domain][$kind]) ?>をCSVで移行</a>
+        <?php endforeach ?>
         <?php if ($menu['csvAvailable']): ?>
           <a class="ff-nav-item" data-register href="/?page=<?= $domain ?>-csv<?= html(ledgerSuffix($scope)) ?>"<?= $current($page === 'park-csv' && !$v['csvCreate']) ?>>追加項目をCSVで更新</a>
         <?php endif ?>

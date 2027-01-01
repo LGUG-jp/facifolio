@@ -157,6 +157,7 @@ function domainRoleGrants(PDO $db, ?int $target = null): array
   foreach (EQUIPMENT_GRANTS as $action => $grant) {
     $domain = $grant['domain'] ?? 'park';
     $sql = "SELECT user_id, department_id, allowed, revision FROM {$grant['table']} WHERE domain=?";
+    if ($grant['table'] === 'history_import_grants') $sql .= ' AND feature=' . $db->quote($grant['feature']);
     $query = $db->prepare($sql . ($target === null ? '' : ' AND user_id=?') . ' ORDER BY department_id, user_id');
     $query->execute($target === null ? [$domain] : [$domain, $target]);
     foreach ($query as $row) {

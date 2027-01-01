@@ -116,7 +116,7 @@ async function keepUnknownSave(response, form, button, inlineSave) {
 
 document.addEventListener('submit', async event => {
   const form = event.target
-  const csv = form.matches('form[action="/?page=park-csv"], form[action="/?page=facility-csv"]')
+  const csv = form.matches('form[action="/?page=park-csv"], form[action="/?page=facility-csv"], form[action^="/?page=history-import&"]')
   const attachment = form.hasAttribute('data-attachment')
   const inlineSave = attachment || form.hasAttribute('data-utility')
   if (csv) {

@@ -31,6 +31,18 @@ const EQUIPMENT_GRANTS = [
   'equipment-import-grant' => ['feature' => 'equipment', 'table' => 'equipment_import_grants',
     'label' => '設備のCSV新規登録権限', 'event' => 'equipment.import_grant'],
   'confirmation-grant' => ['feature' => 'inspection', 'table' => 'inspection_confirmation_grants', 'label' => '原資料確認資格', 'event' => 'inspection.confirmation_grant'],
+  'park-history-inspection' => ['domain' => 'park', 'feature' => 'inspection', 'table' => 'history_import_grants',
+    'label' => '公園の点検履歴のCSV移行権限', 'event' => 'park.inspection_import_grant'],
+  'park-history-work_log' => ['domain' => 'park', 'feature' => 'work_log', 'table' => 'history_import_grants',
+    'label' => '公園の日誌履歴のCSV移行権限', 'event' => 'park.work_log_import_grant'],
+  'park-history-repair' => ['domain' => 'park', 'feature' => 'repair', 'table' => 'history_import_grants',
+    'label' => '公園の修繕履歴のCSV移行権限', 'event' => 'park.repair_import_grant'],
+  'park-history-utility' => ['domain' => 'park', 'feature' => 'utility', 'table' => 'history_import_grants',
+    'label' => '公園の光熱費履歴のCSV移行権限', 'event' => 'park.utility_import_grant'],
+  'facility-history-repair' => ['domain' => 'facility', 'feature' => 'repair', 'table' => 'history_import_grants',
+    'label' => '施設の修繕履歴のCSV移行権限', 'event' => 'facility.repair_import_grant'],
+  'facility-history-utility' => ['domain' => 'facility', 'feature' => 'utility', 'table' => 'history_import_grants',
+    'label' => '施設の光熱費履歴のCSV移行権限', 'event' => 'facility.utility_import_grant'],
 ];
 
 function equipmentTypes(PDO $db, bool $includeInactive = false): array
@@ -45,8 +57,9 @@ function requireEquipmentAdmin(PDO $db, array $user): void
   equipmentSettingGrants($db, $user, 'grant');
 }
 
-function grantSettingsPage(string $feature): string
+function grantSettingsPage(string $feature, string $action): string
 {
+  if ((EQUIPMENT_GRANTS[$action]['table'] ?? '') === 'history_import_grants') return 'csv-settings';
   return match ($feature) {
     'ledger' => 'csv-settings',
     'work_log' => 'work-settings',
@@ -61,7 +74,7 @@ function equipmentSettingGrants(PDO $db, array $user, ?string $action = null, st
   $available = [];
   if (canManageDomains($user)) {
     foreach (EQUIPMENT_GRANTS as $key => $grant) {
-      if ($action === null && grantSettingsPage($grant['feature']) !== $page) continue;
+      if ($action === null && grantSettingsPage($grant['feature'], $key) !== $page) continue;
       if (($action === null || $action === $key) && featureEnabled($db, null, $grant['domain'] ?? 'park', $grant['feature'])) {
         $available[$key] = $grant;
       }
@@ -94,6 +107,10 @@ function equipmentGrantTargets(PDO $db, int $actor, string $action, ?int $userId
       AND (r.domain <> 'park' OR d.parks_enabled = 1) AND d.effective_from <= ? AND (d.effective_to IS NULL OR d.effective_to > ?)";
   $today = substr(nowJst(), 0, 10);
   $params = [$actor, $domain, $role, $grant['feature'], $today, $today];
+  if ($table === 'history_import_grants') {
+    $sql .= ' AND g.feature=?';
+    $params[] = $grant['feature'];
+  }
   if ($userId !== null) {
     $sql .= ' AND r.user_id = ? AND r.department_id = ?';
     $params[] = $userId;
@@ -209,9 +226,14 @@ function saveEquipmentSettings(PDO $db, array $input): void
         WHERE user_id=? AND department_id=?')->execute([(int) $allow, newKey(), $allow ? $scope['facility_id'] : null,
           $allow ? $scope['fiscal_year'] : null, $target, $department]);
     } else {
+      $params = [(int) $allow, newKey(), $target, $department, $domain];
+      $filter = '';
+      if ($table === 'history_import_grants') {
+        $filter = ' AND feature=?';
+        $params[] = EQUIPMENT_GRANTS[$action]['feature'];
+      }
       $db->prepare("UPDATE $table SET allowed = ?, revision = ?
-        WHERE user_id = ? AND department_id = ? AND domain = ?")
-        ->execute([(int) $allow, newKey(), $target, $department, $domain]);
+        WHERE user_id = ? AND department_id = ? AND domain = ?$filter")->execute($params);
     }
     audit($db, $actor, $event, $target, $scope + [
       'department_id' => $department, 'domain' => $domain, 'before' => !$allow, 'after' => $allow,

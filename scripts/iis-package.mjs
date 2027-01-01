@@ -9,6 +9,8 @@ const sources = [
   'src/attachment-files.php', 'src/attachment-settings.php', 'templates/attachments.php', 'templates/attachment-settings.php',
   'public/assets/attachments.css',
   'migrations/0016_facility_import.sql', 'migrations/0025_ledger_migration.sql',
+  'migrations/0026_history_import.sql', 'src/history-import.php', 'templates/history-import.php',
+  'src/history-inspection.php', 'src/history-work.php', 'src/history-repair.php', 'src/history-utility.php',
   'src/ledger-migration.php', 'templates/ledger-migration.php', 'src/equipment-csv.php',
   'migrations/0015_facility_report.sql',
   'migrations/0013_park_report.sql', 'src/park-report.php', 'templates/park-report.php',
