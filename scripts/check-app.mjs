@@ -18,7 +18,7 @@ execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
 console.log(`公開 JavaScript 構文 ${checkPublicJs('.')} 件成功`)
 const groups = [
   [process.execPath, 'tests/check-public-js.mjs', 'check-public-js', 4],
-  [process.execPath, 'tests/demo.mjs', 'demo', 28],
+  [process.execPath, 'tests/demo.mjs', 'demo', 31],
   ['php', 'tests/database.php', 'database', 89],
   ['php', 'tests/csv-ledger.php', 'csv-ledger', 18],
   [process.execPath, 'tests/park-csv.mjs', 'park-csv', 59],

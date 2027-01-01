@@ -79,6 +79,19 @@ try {
     const response = await actor(host, page)
     check(response.status === 200 && response.body.includes(label), page)
   }
+  check((await actor(host, 'staff-accounts')).status === 403, '台帳担当者には職員管理を許可しない')
+  const admin = client()
+  const credentials = { login: 'demo-admin', password: randomBytes(18).toString('hex') }
+  const initial = app.php('bin/console.php', 'activate', credentials.login)
+  for (const page of ['activate', 'login']) {
+    const csrf = hidden((await admin(host, page)).body, 'csrf')
+    assert.equal((await admin(host, page, { ...credentials, csrf, ...(page === 'activate' && { token: initial }) })).status, 303)
+  }
+  const stopped = await admin(host, 'staff-accounts&q=demo-inactive')
+  check(stopped.status === 200 && stopped.body.includes('停止中') && !stopped.body.includes('demo-staff'), '職員管理で停止中の職員を絞り込む')
+  const id = sql("SELECT id FROM users WHERE login='demo-inactive'")
+  const detail = await admin(host, `staff-accounts&user_id=${id}`)
+  check(detail.status === 200 && detail.body.includes('再有効化') && !detail.body.includes('初回設定用の再発行'), '停止中は再有効化前に初回情報を発行できない')
   console.log(`demo: ${checks} 件検証`)
 } finally {
   await app.dispose()

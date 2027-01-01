@@ -4,6 +4,8 @@ declare(strict_types=1);
 function demoRecords(PDO $db, int $scale): void
 {
   $user = (int) $db->query("SELECT id FROM users WHERE login='demo-staff'")->fetchColumn();
+  // 業務データの入力者とは別に、初回設定前に停止した職員を用意する。
+  $db->exec("INSERT INTO users(login,is_admin,active) VALUES ('demo-inactive',0,0)");
   $unit = (int) $db->query('SELECT id FROM departments')->fetchColumn();
   $masters = $db->query('SELECT template_key,id FROM master_items WHERE template_key IS NOT NULL')->fetchAll(PDO::FETCH_KEY_PAIR);
   $db->exec("INSERT INTO persons(name,kind,can_work,can_inspect) VALUES ('点検担当（架空）','internal',1,1)");
