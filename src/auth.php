@@ -7,6 +7,7 @@ const AUTH_MAX_SECONDS = 28800;
 const AUTH_TOKEN_SECONDS = 900;
 const LOGIN_WINDOW_SECONDS = 900;
 const LOGIN_BLOCK_SECONDS = 300;
+const NEW_PASSWORD_HINT = '12文字以上、72バイト以内（日本語の多くは1文字3バイト）。同じ文字の繰り返しだけ、または英字・数字の連番だけでは設定できません。';
 
 function startSession(array $config): void
 {
@@ -131,6 +132,15 @@ function validatePassword(#[SensitiveParameter] mixed $password): void
   if (!is_string($password) || strlen($password) > 72 || str_contains($password, "\0")
       || !mb_check_encoding($password, 'UTF-8') || mb_strlen($password, 'UTF-8') < 12) {
     throw new HttpError(422, 'パスワードは12文字以上、72バイト以内で入力してください。', 'password');
+  }
+  // 英字は大小を区別せず連番を判定する。数字は9と0をまたぐ最長72桁も含める。
+  $letters = strtolower($password);
+  $alphabet = 'abcdefghijklmnopqrstuvwxyz';
+  $digits = str_repeat('0123456789', 9);
+  if (preg_match('/\A(.)\1+\z/us', $password)
+      || str_contains($alphabet, $letters) || str_contains(strrev($alphabet), $letters)
+      || str_contains($digits, $password) || str_contains(strrev($digits), $password)) {
+    throw new HttpError(422, '同じ文字の繰り返しや英字・数字の連番だけを使わずに入力してください。', 'password');
   }
 }
 

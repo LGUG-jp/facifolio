@@ -55,6 +55,11 @@ try {
   check(entry.body.includes('page=activate') && entry.body.includes(`page=${reset}`)
     && (await guest(change)).status === 401 && (await guest(change, { csrf: hidden(entry.body, 'csrf') })).status === 401,
   '未認証では初回・再設定を区別して案内し本人変更を拒否')
+  const activation = { csrf: await csrf(guest, 'activate'), login: 'manager', token: initial }
+  const weak = await guest('activate', { ...activation, password: '字'.repeat(24) })
+  check(weak.status === 422 && weak.body.includes('id="error-password"')
+    && sql("SELECT activation_hash IS NOT NULL FROM users WHERE login='manager'") === '1',
+  '初回設定で同一文字だけの72バイトを拒否し一時情報を維持')
   const pending = []
   for (const agent of devices) {
     assert.equal(await signIn(agent, original), 303)
@@ -69,9 +74,11 @@ try {
   async function invalid(agent, page, valid) {
     check((await agent(page, { ...valid, csrf: '' })).status === 403, `${page} のCSRF拒否`)
     for (const [input, field] of [[pair(fresh().slice(0, 11)), 'password'], [pair('字'.repeat(25)), 'password'],
+      ...['x'.repeat(12), '890123456789', '210987654321', 'AbCdEfGhIjKl', 'ZYXWVUTSRQPO']
+        .map(value => [pair(value), 'password']),
       [{ confirmation: fresh() }, 'confirmation']]) {
       const result = await agent(page, { ...valid, ...input })
-      check(result.status === 422 && result.body.includes(`id="error-${field}"`), `${page} の文字数・バイト数・確認欄を検査し誤りを示す：${field}`)
+      check(result.status === 422 && result.body.includes(`id="error-${field}"`), `${page} の長さ・反復・連番・確認欄を検査し誤りを示す：${field}`)
     }
   }
   await invalid(first, change, fields)
@@ -174,6 +181,17 @@ try {
     check(sql(`SELECT count(*) FROM audit_events WHERE action='${action}' AND user_id=${id} AND target_id=${id}`) === '1',
       `${action} の成功だけを本人・対象付きで1件監査`)
   }
+  check((await guest('activate', { ...activation, csrf: await csrf(guest, 'activate'),
+    password: '字'.repeat(23) + '別' })).status === 303, '一部だけ反復する72バイトを許可')
+  // 旧規則で登録済みの職員は、ログイン後に新しい条件で変更できる。
+  app.php('-r', `require 'src/bootstrap.php'; $db=connectDb(loadConfig());
+    $db->prepare('UPDATE users SET password_hash=? WHERE id=?')
+      ->execute([password_hash(str_repeat("x",12),PASSWORD_DEFAULT),${id}]);`)
+  const legacy = device(host)
+  const current = 'x'.repeat(12)
+  check(await signIn(legacy, current) === 303, '既存のパスワードは新規設定条件で拒否しない')
+  check((await legacy(change, { csrf: await csrf(legacy, change), current_password: current,
+    ...pair('abcdefghijk!') })).status === 303, '現在値を照合し、一部だけ連番の12文字へ変更')
   const audit = sql('SELECT group_concat(details) FROM audit_events')
   const security = readFileSync(join(app.root, 'logs', 'security.log'), 'utf8')
   const journal = readFileSync(join(app.root, 'logs', 'credentials.sqlite'))

@@ -35,7 +35,7 @@ $credentials['confirmation'] = ['新しいパスワード（確認）', 'new-pas
         <?php if ($invalid): ?>aria-invalid="true"<?php endif ?>
         <?php if ($description !== ''): ?>aria-describedby="<?= html($description) ?>"<?php endif ?>>
       <?php if ($name === 'password'): ?>
-        <small id="hint-password">12文字以上、72バイト以内（日本語の多くは1文字3バイト）。<?= $reset ? '' : '現在とは異なるパスワードを入力してください。' ?></small>
+        <small id="hint-password"><?= html(NEW_PASSWORD_HINT) ?><?= $reset ? '' : '現在とは異なるパスワードを入力してください。' ?></small>
       <?php endif ?>
       <?php if ($invalid): ?><strong class="invalid" id="error-<?= html($name) ?>"><?= html($error->getMessage()) ?></strong><?php endif ?>
     </div>

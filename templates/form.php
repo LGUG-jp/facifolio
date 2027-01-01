@@ -73,7 +73,7 @@ $submit = match ($page) {
     $hint = match ($name) {
       'admin', 'staff' => '半角英数字と . _ - で3～50文字',
       'municipality', 'department', 'name' => '100文字以内',
-      'password' => $page === 'activate' ? '12文字以上、72バイト以内（日本語の多くは1文字3バイト）' : '',
+      'password' => $page === 'activate' ? NEW_PASSWORD_HINT : '',
       default => '',
     };
     $description = trim(($hint ? "hint-$name" : '') . ($invalid ? " error-$name" : ''));
