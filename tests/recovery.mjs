@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { client, fixture, hidden } from './fixture.mjs'
@@ -65,6 +66,9 @@ try {
   sql("UPDATE facilities SET name='退避後の別状態',version=2")
   cpSync(backup, target, { recursive: true })
   mkdirSync(join(target, 'logs'))
+  const journal = join(root, 'logs/credentials.sqlite')
+  env.FACIFOLIO_CREDENTIAL_SHA256 = createHash('sha256').update(readFileSync(journal)).digest('hex')
+  cpSync(journal, join(target, 'logs/credentials.sqlite'))
   Object.assign(env, { FACIFOLIO_CONFIG_PATH: join(target, 'config/config.json'),
     FACIFOLIO_DB_PATH: join(target, 'db/facifolio.sqlite'), FACIFOLIO_STORAGE_PATH: join(target, 'storage'),
     FACIFOLIO_LOG_PATH: join(target, 'logs') })

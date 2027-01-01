@@ -107,6 +107,16 @@ header {
 }
 .bar-panel a:hover, .management a:hover, .domain-choices a:hover { text-decoration: underline; background: var(--ff-tint); }
 .account button { display: flex; width: 100%; margin-top: var(--ff-space-6); }
+.account [data-display] {
+  margin-top: var(--ff-space-2);
+  justify-content: flex-start;
+  padding: var(--ff-space-2);
+  border: 0;
+  color: var(--ff-accent);
+  background: transparent;
+}
+.account [data-display]:hover { background: var(--ff-tint); text-decoration: underline; }
+.ledger .display-trigger { width: var(--ff-control-height); padding: 0; }
 #settings-options { width: min(38rem, 100vw - 2 * var(--gutter)); }
 .management, .domain-choices {
   display: grid;
@@ -187,6 +197,17 @@ main, .fields, .field { display: grid; gap: var(--ff-space-4); }
   margin: var(--gutter) auto;
   padding: var(--gutter);
 }
+.staff-accounts { width: min(52rem, 100% - 2 * var(--gutter)); overflow-wrap: anywhere; }
+.staff-accounts :is(section, details, li) {
+  padding: var(--ff-space-3);
+  border: var(--line);
+  border-radius: var(--ff-radius);
+}
+.staff-accounts ul { display: grid; gap: var(--ff-space-2); list-style: none; padding: 0; }
+.staff-accounts li a { display: block; font-weight: bold; }
+.staff-accounts summary { cursor: pointer; color: var(--ff-accent); font-weight: bold; }
+.staff-accounts details[open] summary { margin-bottom: var(--ff-space-4); }
+#issued-token { display: block; padding: var(--ff-space-4); background: var(--ff-tint); user-select: all; }
 .sign-in {
   display: grid;
   grid-template-rows: auto 1fr;

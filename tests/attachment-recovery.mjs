@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { cpSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -91,6 +91,9 @@ try {
   sql("UPDATE facilities SET name='退避後'")
   cpSync(backup, target, { recursive: true })
   mkdirSync(join(target, 'logs'))
+  const journal = join(root, 'logs/credentials.sqlite')
+  env.FACIFOLIO_CREDENTIAL_SHA256 = createHash('sha256').update(readFileSync(journal)).digest('hex')
+  cpSync(journal, join(target, 'logs/credentials.sqlite'))
   const dir = join(target, 'storage')
   Object.assign(env, { FACIFOLIO_CONFIG_PATH: join(target, 'config/config.json'),
     FACIFOLIO_DB_PATH: join(target, 'db/facifolio.sqlite'), FACIFOLIO_STORAGE_PATH: dir,

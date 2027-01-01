@@ -103,12 +103,12 @@ function finishSetup(PDO $db): void
   $db->exec('DELETE FROM setup_access');
 }
 
-function createUser(PDO $db, string $login, bool $admin): int
+function createUser(PDO $db, string $login, bool $admin, ?int $id = null): int
 {
   if (!preg_match('/\A[A-Za-z0-9._-]{3,50}\z/', $login)) {
-    throw new HttpError(422, 'ログイン名は半角英数字と . _ - の3～50文字で入力してください。');
+    throw new HttpError(422, 'ログイン名は半角英数字と . _ - の3～50文字で入力してください。', 'login');
   }
-  $db->prepare('INSERT INTO users (login, is_admin) VALUES (?, ?)')->execute([$login, (int) $admin]);
+  $db->prepare('INSERT INTO users (id, login, is_admin) VALUES (?, ?, ?)')->execute([$id, $login, (int) $admin]);
   return (int) $db->lastInsertId();
 }
 
@@ -126,25 +126,51 @@ function issueActivation(PDO $db, int $userId): string
   return $token;
 }
 
-function activate(PDO $db, string $login, #[SensitiveParameter] string $token, #[SensitiveParameter] string $password): void
+function validatePassword(#[SensitiveParameter] mixed $password): void
 {
-  if (strlen($password) > 72 || str_contains($password, "\0")
+  if (!is_string($password) || strlen($password) > 72 || str_contains($password, "\0")
       || !mb_check_encoding($password, 'UTF-8') || mb_strlen($password, 'UTF-8') < 12) {
     throw new HttpError(422, 'パスワードは12文字以上、72バイト以内で入力してください。', 'password');
   }
+}
+
+function confirmedPassword(#[SensitiveParameter] array $input): string
+{
+  $password = $input['password'] ?? '';
+  validatePassword($password);
+  if ($password !== ($input['confirmation'] ?? null)) {
+    throw new HttpError(422, '確認用のパスワードが新しいパスワードと一致しません。', 'confirmation');
+  }
+  return $password;
+}
+
+// 用途・対象・期限の照合と一時情報の消費を一つの更新で行う。
+function consumeActivation(PDO $db, string $login, #[SensitiveParameter] string $token,
+  #[SensitiveParameter] string $hash, bool $reset): int|false
+{
+  $set = $db->prepare('UPDATE users SET password_hash = ?, activation_hash = NULL,
+    activation_expires_at = NULL WHERE login = ? AND active = 1 AND activation_hash = ?
+    AND activation_expires_at > unixepoch() AND EXISTS (
+      SELECT 1 FROM account_states WHERE user_id = users.id AND reset_required = ?
+    ) RETURNING id');
+  $set->execute([$hash, $login, hash('sha256', $token), (int) $reset]);
+  $id = $set->fetchColumn();
+  $set->closeCursor();
+  return $id;
+}
+
+function activate(PDO $db, string $login, #[SensitiveParameter] string $token, #[SensitiveParameter] string $password): void
+{
+  validatePassword($password);
   $hash = password_hash($password, PASSWORD_DEFAULT);
   $userId = transaction($db, function () use ($db, $login, $token, $hash) {
-    $set = $db->prepare('UPDATE users SET password_hash = ?, activation_hash = NULL,
-      activation_expires_at = NULL WHERE login = ? AND active = 1 AND activation_hash = ?
-      AND activation_expires_at > ? RETURNING id');
-    $set->execute([$hash, $login, hash('sha256', $token), time()]);
-    $id = $set->fetchColumn();
-    $set->closeCursor();
+    $id = consumeActivation($db, $login, $token, $hash, false);
     if ($id === false) {
       securityLog('activation_denied');
       throw new HttpError(401, 'ログイン名または一時認証情報が無効です。');
     }
     audit($db, $id, 'password_set', $id, []);
+    writeCredentialEvent($db, $id, 'password.initial');
     return $id;
   });
   securityLog('activation_used', $userId);
@@ -157,15 +183,66 @@ function loginBlocked(PDO $db, string $identifier, int $now): bool
   return (bool) $check->fetchColumn();
 }
 
-function login(PDO $db, string $login, #[SensitiveParameter] string $password): void
+function attemptLimitError(): HttpError
+{
+  return new HttpError(429, '試行回数の上限に達しました。しばらく待ってからお試しください。');
+}
+
+function beginAuthAttempt(PDO $db, string $login): string
 {
   $identifier = hash('sha256', $login);
-  $limited = new HttpError(429, '試行回数の上限に達しました。しばらく待ってからお試しください。');
   if (loginBlocked($db, $identifier, time())) {
     securityLog('login_blocked');
-    throw $limited;
+    throw attemptLimitError();
   }
+  return $identifier;
+}
 
+// ログイン・本人変更・再設定の連続失敗を合算。認証失敗だけは例外にせず返し、回数を確定する。
+function finishAuthAttempt(PDO $db, string $identifier, callable $attempt): void
+{
+  $limitEvents = [];
+  $error = transaction($db, function () use ($db, $identifier, $attempt, &$limitEvents) {
+    $now = time();
+    if (loginBlocked($db, $identifier, $now)) {
+      securityLog('login_blocked');
+      return attemptLimitError();
+    }
+    $release = $db->prepare('DELETE FROM login_limits WHERE blocked_until <= ?');
+    $release->execute([$now]);
+    for ($i = 0; $i < $release->rowCount(); $i++) {
+      $limitEvents[] = 'login_limit_released';
+    }
+    $clear = $db->prepare('DELETE FROM login_failures WHERE identifier = ?');
+    $failure = $attempt($now);
+    if ($failure !== null) {
+      $db->prepare('DELETE FROM login_failures WHERE failed_at <= ?')->execute([$now - LOGIN_WINDOW_SECONDS]);
+      $db->prepare('INSERT INTO login_failures (identifier, failed_at) VALUES (?, ?)')->execute([$identifier, $now]);
+      $count = $db->prepare('SELECT COUNT(*) FROM login_failures WHERE identifier = ?');
+      $count->execute([$identifier]);
+      if ($count->fetchColumn() >= 5) {
+        $clear->execute([$identifier]);
+        $db->prepare('INSERT INTO login_limits (identifier, blocked_until) VALUES (?, ?)')
+          ->execute([$identifier, $now + LOGIN_BLOCK_SECONDS]);
+        $limitEvents[] = 'login_limit_applied';
+        return attemptLimitError();
+      }
+      return $failure;
+    }
+    $clear->execute([$identifier]);
+    return null;
+  });
+  foreach ($limitEvents as $event) {
+    securityLog($event);
+  }
+  if ($error !== null) {
+    throw $error;
+  }
+}
+
+function login(PDO $db, string $login, #[SensitiveParameter] string $password): void
+{
+  $identifier = beginAuthAttempt($db, $login);
   // 高コストな照合中に書込ロックを保持しない。未登録名でも同等の計算を行う。
   $lookup = $db->prepare('SELECT id, password_hash FROM users WHERE login = ? AND active = 1');
   $lookup->execute([$login]);
@@ -183,20 +260,7 @@ function login(PDO $db, string $login, #[SensitiveParameter] string $password): 
     }
   }
 
-  // 失敗回数も確定してから例外を返す。同時試行や照合中の失効をここで再判定する。
-  $limitEvents = [];
-  $error = transaction($db, function () use ($db, $identifier, $limited, $user, $login, $hash, $valid, $replacement, &$limitEvents) {
-    $now = time();
-    if (loginBlocked($db, $identifier, $now)) {
-      securityLog('login_blocked');
-      return $limited;
-    }
-    $release = $db->prepare('DELETE FROM login_limits WHERE blocked_until <= ?');
-    $release->execute([$now]);
-    for ($i = 0; $i < $release->rowCount(); $i++) {
-      $limitEvents[] = 'login_limit_released';
-    }
-    $clear = $db->prepare('DELETE FROM login_failures WHERE identifier = ?');
+  finishAuthAttempt($db, $identifier, function (int $now) use ($db, $user, $login, $hash, $valid, $replacement) {
     if ($valid) {
       $check = $db->prepare('SELECT 1 FROM users WHERE id = ? AND login = ? AND password_hash = ? AND active = 1');
       $check->execute([$user['id'], $login, $hash]);
@@ -204,20 +268,8 @@ function login(PDO $db, string $login, #[SensitiveParameter] string $password): 
     }
     if (!$valid) {
       securityLog('login_failed');
-      $db->prepare('DELETE FROM login_failures WHERE failed_at <= ?')->execute([$now - LOGIN_WINDOW_SECONDS]);
-      $db->prepare('INSERT INTO login_failures (identifier, failed_at) VALUES (?, ?)')->execute([$identifier, $now]);
-      $count = $db->prepare('SELECT COUNT(*) FROM login_failures WHERE identifier = ?');
-      $count->execute([$identifier]);
-      if ($count->fetchColumn() >= 5) {
-        $clear->execute([$identifier]);
-        $db->prepare('INSERT INTO login_limits (identifier, blocked_until) VALUES (?, ?)')
-          ->execute([$identifier, $now + LOGIN_BLOCK_SECONDS]);
-        $limitEvents[] = 'login_limit_applied';
-        return $limited;
-      }
       return new HttpError(401, 'ログイン名またはパスワードが正しくありません。');
     }
-    $clear->execute([$identifier]);
     if ($replacement !== null) {
       $db->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([$replacement, $user['id']]);
     }
@@ -230,13 +282,82 @@ function login(PDO $db, string $login, #[SensitiveParameter] string $password): 
       ->execute([hash('sha256', $_SESSION['auth']), $user['id'], $now, $now]);
     return null;
   });
-  foreach ($limitEvents as $event) {
-    securityLog($event);
-  }
-  if ($error !== null) {
-    throw $error;
-  }
   securityLog('login_success', $user['id']);
+}
+
+function finishPasswordUpdate(PDO $db, int $id, string $event): void
+{
+  $db->prepare('DELETE FROM auth_sessions WHERE user_id = ? OR session_hash = ?')
+    ->execute([$id, hash('sha256', $_SESSION['auth'] ?? '')]);
+  audit($db, $id, $event, $id, []);
+  writeCredentialEvent($db, $id, $event);
+}
+
+function changePassword(PDO $db, #[SensitiveParameter] array $input): void
+{
+  $user = currentUser($db);
+  $id = $user['id'];
+  $identifier = beginAuthAttempt($db, $user['login']);
+  $password = confirmedPassword($input);
+  $current = $input['current_password'] ?? '';
+  if (!is_string($current) || $current === '') {
+    throw new HttpError(422, '現在のパスワードを入力してください。', 'current_password');
+  }
+  if ($password === $current) {
+    throw new HttpError(422, '現在とは異なるパスワードを入力してください。', 'password');
+  }
+  $lookup = $db->prepare('SELECT password_hash FROM users WHERE id = ? AND active = 1');
+  $lookup->execute([$id]);
+  $hash = $lookup->fetchColumn();
+  $lookup->closeCursor();
+  $valid = is_string($hash) && strlen($current) <= 72 && !str_contains($current, "\0")
+    && password_verify($current, $hash);
+  $replacement = $valid ? password_hash($password, PASSWORD_DEFAULT) : null;
+
+  finishAuthAttempt($db, $identifier, function () use ($db, $id, $hash, $replacement) {
+    currentUser($db);
+    if ($replacement === null) {
+      securityLog('password_change_denied', $id);
+      return new HttpError(401, '現在のパスワードが正しくありません。', 'current_password');
+    }
+    $update = $db->prepare('UPDATE users SET password_hash = ?, activation_hash = NULL,
+      activation_expires_at = NULL WHERE id = ? AND active = 1 AND password_hash = ?');
+    $update->execute([$replacement, $id, $hash]);
+    if ($update->rowCount() !== 1) {
+      throw new HttpError(409, '認証情報が更新されました。ログインし直してください。');
+    }
+    finishPasswordUpdate($db, $id, 'password.change');
+    return null;
+  });
+  renewSession();
+  securityLog('password_changed', $id);
+}
+
+function resetPassword(PDO $db, #[SensitiveParameter] array $input): void
+{
+  $login = textField($input, 'login', 'ログイン名', 50);
+  $identifier = beginAuthAttempt($db, $login);
+  $token = $input['token'] ?? '';
+  if (!is_string($token) || $token === '') {
+    throw new HttpError(422, '再設定用の一時認証情報を入力してください。', 'token');
+  }
+  $hash = password_hash(confirmedPassword($input), PASSWORD_DEFAULT);
+  finishAuthAttempt($db, $identifier, function () use ($db, $login, $token, $hash, &$id) {
+    $id = consumeActivation($db, $login, $token, $hash, true);
+    if ($id === false) {
+      securityLog('password_reset_denied');
+      return new HttpError(401, 'ログイン名または再設定用の一時認証情報が無効です。', 'token');
+    }
+    $clear = $db->prepare('UPDATE account_states SET reset_required = 0 WHERE user_id = ?');
+    $clear->execute([$id]);
+    if ($clear->rowCount() !== 1) {
+      throw new RuntimeException('再設定を完了できませんでした。');
+    }
+    finishPasswordUpdate($db, $id, 'password.reset');
+    return null;
+  });
+  renewSession();
+  securityLog('password_reset', $id);
 }
 
 function currentUser(PDO $db, bool $touch = false, bool $deferTouch = false): array

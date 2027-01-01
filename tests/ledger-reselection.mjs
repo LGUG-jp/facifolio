@@ -28,10 +28,12 @@ export async function verifyReselection(check) {
       body: {}, activeElement: { closest: noop }, querySelectorAll: () => [],
       addEventListener(type, fn) { listeners[type] = fn },
       querySelector(selector) {
+        if (selector === '#account-options') return account
         if (selector === '#record-status') return status
         if (selector === '#record-retry') return { querySelector: () => ({}), contains: () => false }
       },
     }
+    const account = { textContent: '', replaceChildren(text) { this.textContent = text } }
     const context = {
       URL, AbortController, AbortSignal, document, window: document, location, list, detail, selectedRow: row(1),
       params: location.searchParams, position: 0, recent: false, two: false, peek: { addEventListener: noop },
@@ -53,6 +55,7 @@ export async function verifyReselection(check) {
           const nodes = {
             '#detail': { childNodes: [value], querySelector: () => ({ value: String(id) }) },
             '.result-list': { childNodes: [row(id)], querySelector: () => row(id) },
+            '#account-options': { textContent: value, childNodes: [value] },
             '#ledger-menu': { childNodes: [] }, '.ledger-search': { elements },
             '#display-form [name=csrf]': context.fields.csrf, '#results > span': {},
           }
@@ -77,6 +80,7 @@ export async function verifyReselection(check) {
     const refresh = click(list.row)
     check(prevented && requests.length === 2 && refresh.cache === 'no-store', page + ' 同一行を1回再照会')
     await respond(refresh, '変更後')
+    check(account.textContent === '変更後', page + ' 部分更新で本人メニューも最新の権限へ切替')
     check(detail.value === '変更後' && list.row.id === 'park-2' && entries.join() === [url(1), url(2)].join(),
       page + ' 最新の詳細を表示し履歴は A → B のまま')
     click(list.row).reject(new Error())

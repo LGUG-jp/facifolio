@@ -76,6 +76,9 @@ function restore(backup) {
   mkdirSync(site, { mode: 0o700 })
   for (const name of ['db', 'config', 'storage']) cpSync(join(backup, name), join(target, name), { recursive: true })
   mkdirSync(join(target, 'logs'))
+  const journal = join(data, 'logs/credentials.sqlite')
+  const expectedDigest = hash(journal)
+  copyFileSync(journal, join(target, 'logs/credentials.sqlite'))
   const name = 'facifolio-' + createHash('sha256').update(site).digest('hex').slice(0, 24)
   const label = `label=com.docker.compose.project=${name}`
   assert.equal(docker('ps', '-aq', '--filter', label), '')
@@ -88,7 +91,8 @@ function restore(backup) {
   try {
     compose('create', '--no-build', '--pull', 'never', 'web')
     const web = docker('ps', '-aq', '--filter', label)
-    compose('run', '--rm', '--no-deps', '-T', 'web', 'php', '/app/bin/console.php', 'restore-revoke')
+    compose('run', '--rm', '--no-deps', '-T', '-e', `FACIFOLIO_CREDENTIAL_SHA256=${expectedDigest}`,
+      'web', 'php', '/app/bin/console.php', 'restore-revoke')
     assert.equal(docker('inspect', '-f', '{{.State.Status}}', web), 'created')
     compose('start', 'web')
     manage('update', true, site, next)

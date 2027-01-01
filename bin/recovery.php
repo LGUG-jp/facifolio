@@ -1,6 +1,48 @@
 <?php
 declare(strict_types=1);
 
+// 稼働停止時の別記録を照合する。退避側にもあるはずの記録が一つでも欠けたら対象を限定できない。
+function restoredCredentialDifferences(PDO $db, array $config): ?array
+{
+  $path = credentialJournalPath($config);
+  $expected = getenv('FACIFOLIO_CREDENTIAL_SHA256');
+  if (!$expected || !is_file($path) || is_link($path) || file_exists($path . '-journal')
+    || file_exists($path . '-wal') || @hash_file('sha256', $path) !== strtolower($expected)) {
+    return null;
+  }
+  try {
+    $journal = openCredentialJournal($db, $config, true);
+    if ($journal->query('PRAGMA integrity_check')->fetchColumn() !== 'ok') {
+      return null;
+    }
+    $lookup = $db->prepare('SELECT user_id FROM credential_events WHERE id = ?');
+    $remaining = $db->query('SELECT count(*) FROM credential_events')->fetchColumn();
+    $sequence = 0;
+    $missing = [];
+    foreach ($journal->query('SELECT seq, id, user_id, occurred_at, event FROM changes ORDER BY seq') as $row) {
+      if ($row['seq'] !== ++$sequence || !preg_match('/^[0-9a-f]{32}$/D', $row['id'])
+        || !is_int($row['user_id']) || $row['user_id'] < 1 || !$row['occurred_at']
+        || !in_array($row['event'], CREDENTIAL_EVENTS, true)) {
+        return null;
+      }
+      $lookup->execute([$row['id']]);
+      $user = $lookup->fetchColumn();
+      if ($user === false) {
+        $missing[$row['user_id']][$row['id']] = $row['event'];
+      } elseif ($user !== $row['user_id']) {
+        return null;
+      } else {
+        --$remaining;
+      }
+    }
+    $last = $journal->query("SELECT seq FROM sqlite_sequence WHERE name='changes'")->fetchColumn();
+    return $remaining === 0 && $sequence === (int) $last ? $missing : null;
+  } catch (RuntimeException) {
+    // 読めない場合や旧版で照合元がない場合も、旧資格は残さない。
+    return null;
+  }
+}
+
 // 通常接続を遮断し、旧セッションファイルを含めずに復元したデータ領域が対象。
 function revokeRestoredCredentials(PDO $db, array $config): void
 {
@@ -8,7 +50,7 @@ function revokeRestoredCredentials(PDO $db, array $config): void
   if (file_exists($sessions) || is_link($sessions)) {
     throw new RuntimeException('復元先にセッション領域があります。');
   }
-  transaction($db, function () use ($db) {
+  $blocked = transaction($db, function () use ($db, $config) {
     if ($db->query('PRAGMA integrity_check')->fetchColumn() !== 'ok'
       || $db->query('PRAGMA foreign_key_check')->fetch() !== false
       || !$db->query('SELECT 1 FROM app_settings WHERE setup_completed = 1')->fetchColumn()) {
@@ -17,9 +59,40 @@ function revokeRestoredCredentials(PDO $db, array $config): void
     $sessions = $db->exec('DELETE FROM auth_sessions');
     $tokens = $db->exec('UPDATE users SET activation_hash = NULL, activation_expires_at = NULL WHERE activation_hash IS NOT NULL');
     $db->exec('DELETE FROM setup_access');
-    audit($db, null, 'restore.revoke', null, ['sessions' => $sessions, 'activations' => $tokens]);
+    $differences = restoredCredentialDifferences($db, $config);
+    $disable = $db->prepare('UPDATE users SET active = 0 WHERE id = ?');
+    $acknowledge = $differences ? $db->prepare('INSERT INTO credential_events (id, user_id) VALUES (?, ?)') : null;
+    $stopped = 0;
+    $blocked = $differences === null;
+    foreach ($db->query('SELECT id, active, is_admin FROM users')->fetchAll() as $user) {
+      $id = $user['id'];
+      if ($differences !== null && !isset($differences[$id])) {
+        continue;
+      }
+      if ($user['active']) {
+        $disable->execute([$id]);
+        audit($db, null, 'restore.stop', $id, ['before' => 'active', 'after' => 'inactive',
+          'cause' => $differences === null ? 'journal.unavailable' : 'journal.difference']);
+        ++$stopped;
+      }
+      $blocked = $blocked || $user['is_admin'];
+      // 停止済みの差分を記録し、再設定後の次の退避では同じ変更を再適用しない。
+      if (array_intersect($differences[$id] ?? [], ['password.initial', 'password.change', 'password.reset.start', 'password.reset'])) {
+        $db->prepare('UPDATE account_states SET reset_required=1 WHERE user_id=?')->execute([$id]);
+      }
+      foreach ($differences[$id] ?? [] as $eventId => $event) {
+        $acknowledge->execute([$eventId, $id]);
+      }
+    }
+    audit($db, null, 'restore.revoke', null, ['sessions' => $sessions, 'activations' => $tokens,
+      'stopped' => $stopped, 'journal_verified' => $differences !== null]);
+    return $blocked || $db->query('SELECT 1 FROM users WHERE is_admin = 1 AND active = 0')->fetchColumn();
   });
   securityLog('restore_revoked');
+  if ($blocked) {
+    fwrite(STDERR, "失効処理は確定しました。認証変更記録の不足または管理者停止のため保守を解除せず、別途承認を受けてください。\n");
+    throw new RuntimeException();
+  }
 }
 
 // 運用担当者に管理資格を与えない。現任管理者の再認証後も、権限を弱める操作だけを許可する。
@@ -42,7 +115,7 @@ function restrictRestoredUsers(PDO $db, array $config): void
         securityLog('restore_denied', $actor['id']);
         throw new RuntimeException('管理資格が必要です。');
       }
-      $lookup = $db->prepare('SELECT id FROM users WHERE login = ? AND active = 1');
+      $lookup = $db->prepare('SELECT id FROM users WHERE login = ? AND active = 1 AND is_admin = 0');
       $disable = $db->prepare('UPDATE users SET active = 0 WHERE id = ?');
       $viewer = $db->prepare("UPDATE user_department_roles SET role = 'viewer'
         WHERE user_id = ? AND department_id = ? AND domain = ? AND role = 'staff'");

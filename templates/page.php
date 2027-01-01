@@ -6,6 +6,15 @@ function html(string|int $value): string
   return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function displaySettingsButton(): void
+{
+  ?>
+  <button class="secondary display-trigger" type="button" data-display aria-haspopup="dialog" aria-label="表示設定" title="表示設定" hidden>
+    <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-settings"/></svg>
+  </button>
+  <?php
+}
+
 function csrfInput(): void
 {
   ?>
@@ -17,6 +26,7 @@ function managementLinks(array $v, string $page): void
 {
   $groups = [
     '自治体の基本設定' => [
+      'staff-accounts' => '職員アカウント',
       'domain-settings' => '領域・部署と権限',
       'master-settings' => $v['masterSettings'] ? '分類と追加項目' : null,
       'equipment-settings' => match (true) {
@@ -62,6 +72,9 @@ function renderPage(string $page, array $v): void
   $title = match ($page) {
     'complete' => '初期設定が完了しました',
     'activate' => '初回パスワード設定',
+    'reset-password' => 'パスワード再設定',
+    'change-password' => 'パスワード変更',
+    'staff-accounts' => '職員アカウント',
     'login' => 'ログイン',
     'parks' => $v['department'] === '' ? '利用権限のご案内' : $labelDomain . '台帳',
     'domains' => $v['domains'] ? '利用領域を選択' : '利用権限のご案内',
@@ -115,7 +128,7 @@ function renderPage(string $page, array $v): void
     'equipment-batch', 'utility-batch', 'equipment-type', 'sharing'], true) || ($page === 'park-csv' && !$sidebar);
   $hasAccount = $page !== 'error' && $v['user'] !== null;
   $error = $v['error'];
-  $onboarding = isset($steps[$page]) || $page === 'complete' || $page === 'activate';
+  $onboarding = isset($steps[$page]) || in_array($page, ['complete', 'activate', 'reset-password'], true);
   $input = $v['input'];
   $grantPage = in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'repair-grants', 'attachment-settings'], true);
   $ledgerForm = in_array($page, ['new', 'edit'], true)
@@ -168,6 +181,8 @@ function renderPage(string $page, array $v): void
   <link rel="icon" type="image/svg+xml" href="/assets/brand/FaciFolio-A5-favicon.svg">
   <?php if ($onboarding): ?>
     <link rel="stylesheet" href="/assets/setup.css">
+  <?php endif ?>
+  <?php if ($onboarding || $page === 'change-password' || $page === 'staff-accounts'): ?>
     <script src="/assets/setup.js" defer></script>
   <?php endif ?>
   <link rel="stylesheet" href="/assets/tokens.css">
@@ -263,7 +278,23 @@ function renderPage(string $page, array $v): void
         <?php if ($scoped): ?>
           <h2>現在の所管・領域</h2>
           <?= html($menu['department']) ?> ／ <?= html($labelDomain) ?>管理
+          <h2>この所管・領域でできる主な操作</h2>
+          <p><?= $menu['canCreate'] ? '台帳の閲覧・登録・編集' : '台帳の閲覧のみ' ?></p>
+          <?php foreach (['reportAvailable' => '帳票用CSV出力', 'csvAvailable' => '台帳CSV出力',
+            'importAvailable' => '台帳CSV取込', 'utilityBatch' => '光熱費の一括入力'] as $right => $label): ?>
+            <?php if (!empty($menu[$right])): ?><p><?= html($label) ?></p><?php endif ?>
+          <?php endforeach ?>
         <?php endif ?>
+        <?php if ($ledger): ?>
+          <button class="secondary" type="button" data-display aria-haspopup="dialog" hidden>表示設定</button>
+        <?php elseif ($scoped): ?>
+          <a href="<?= html(explode('#', $baseUrl, 2)[0]) ?>#display-options"><?= html($labelDomain) ?>台帳の表示設定</a>
+        <?php else: ?>
+          <?php foreach ($v['domains'] as $area => $route): ?>
+            <a href="/?page=<?= html($route) ?>#display-options"<?= $focused ? ' target="_blank" rel="noopener"' : '' ?>><?= html(DOMAIN_NAMES[$area]) ?>台帳の表示設定<?= $focused ? '（別タブ）' : '' ?></a>
+          <?php endforeach ?>
+        <?php endif ?>
+        <a href="/?page=change-password">パスワード変更</a>
         <button class="secondary">
           <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-logout"/></svg>ログアウト
         </button>
@@ -275,10 +306,11 @@ function renderPage(string $page, array $v): void
     $ledger => 'ledger',
     $ledgerForm => 'sheet ledger-form',
     $page === 'login' => 'login',
+    $page === 'staff-accounts' => 'sheet staff-accounts',
     $page === 'error' => 'sheet recovery',
     isset($v['catalog']), in_array($page, ['equipment-batch', 'utility-batch', 'utility-summary', 'work-history', 'work-summary', 'repairs', 'inspection-coverage'], true) => 'sheet inspections',
     default => 'sheet',
-  } ?>" tabindex="-1"<?= ($grantPage || in_array($page, ['domain-settings', 'master-settings', 'sharing', 'equipment-type', 'attachments'], true)
+  } ?>" tabindex="-1"<?= ($grantPage || in_array($page, ['staff-accounts', 'change-password', 'domain-settings', 'master-settings', 'sharing', 'equipment-type', 'attachments'], true)
     || ($page === 'fields' && !$ledgerForm)) ? ' data-guard-navigation' : '' ?><?= ($error || ($input && in_array($page, ['equipment-type', 'master-settings'], true))) ? ' data-unsaved-input' : '' ?>>
     <?php if (isset($steps[$page])): ?>
       <ol class="steps" aria-label="初期設定の進行状況">
@@ -306,7 +338,7 @@ function renderPage(string $page, array $v): void
         <a class="button secondary" href="/?page=equipment-settings">設備種別・移設・原資料確認の設定</a>
       <?php endif ?>
       <?php if ($ledger): ?>
-        <button class="secondary" type="button" data-display aria-haspopup="dialog" hidden>表示設定</button>
+        <?php displaySettingsButton() ?>
       <?php endif ?>
       <?php if ($ledger && $v['canCreate']): ?>
         <a class="button add" data-register href="<?= html($newLink) ?>"><?= html($labelDomain) ?>を登録</a>
@@ -414,7 +446,7 @@ function renderPage(string $page, array $v): void
         <a class="button secondary" href="/?page=login">設定済みの方はログインへ</a>
         <a class="button" href="/?page=activate">本人の初回パスワード設定へ</a>
       </div>
-    <?php elseif (in_array($page, ['fields', 'master-settings', 'sharing', 'repairs', 'repair-grants', 'park-csv', 'park-report', 'utility', 'utility-batch', 'utility-summary', 'attachments', 'attachment-settings'], true)): ?>
+    <?php elseif (in_array($page, ['staff-accounts', 'reset-password', 'change-password', 'fields', 'master-settings', 'sharing', 'repairs', 'repair-grants', 'park-csv', 'park-report', 'utility', 'utility-batch', 'utility-summary', 'attachments', 'attachment-settings'], true)): ?>
       <?php require __DIR__ . '/' . $page . '.php' ?>
     <?php elseif ($page === 'work-log'): ?>
       <?php require __DIR__ . '/work-log.php' ?>

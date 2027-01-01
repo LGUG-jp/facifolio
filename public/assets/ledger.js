@@ -421,7 +421,17 @@ function setupDisplay(root) {
   for (const button of root.querySelectorAll('[data-display]')) {
     button.hidden = false
     button.onclick = () => {
-      if (!saving) displayDialog.showModal()
+      if (saving) return
+      const account = button.closest('#account-options')
+      if (account) {
+        account.hidePopover()
+        const drawer = account.closest('dialog[open]')
+        if (drawer) drawer.close()
+        // 閉じたポップオーバーの中ではなく、操作できる入口に戻す。
+        const trigger = drawer ? menuButton : document.querySelector('#account-toggle')
+        trigger.focus()
+      }
+      displayDialog.showModal()
     }
   }
 }
@@ -484,7 +494,11 @@ function openTarget() {
   else if (peek.open) peek.close()
   revealTarget(location.hash)
 }
-if (!location.hash) showDetail()
+if (location.hash === '#display-options') {
+  history.replaceState(history.state, '', location.pathname + location.search)
+  document.querySelector('.heading [data-display]').focus()
+  displayDialog.showModal()
+} else if (!location.hash) showDetail()
 else openTarget()
 window.addEventListener('hashchange', () => {
   if (!pendingRecord) openTarget()
@@ -731,6 +745,12 @@ async function switchRecord(url, mode = 'select') {
   layout = readLayout(params)
   document.title = page.title
   nav.replaceChildren(...nextMenu.childNodes)
+  const account = document.querySelector('#account-options')
+  const nextAccount = page.querySelector('#account-options')
+  if (account && nextAccount && account.textContent !== nextAccount.textContent) {
+    account.replaceChildren(...nextAccount.childNodes)
+    setupDisplay(account)
+  }
   const missing = document.querySelector('.missing-fields')
   const nextMissing = page.querySelector('.missing-fields')
   if (nextMissing) {

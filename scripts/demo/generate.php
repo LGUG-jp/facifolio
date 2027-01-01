@@ -30,7 +30,7 @@ try {
   $config = loadConfig();
   $db = connectDb($config, true);
   checkEnvironment($config, $db);
-  migrate($db);
+  migrate($db, $config);
   startSession($config);
   startSetup($db, transaction($db, fn() => issueSetupToken($db)));
   $key = newKey();

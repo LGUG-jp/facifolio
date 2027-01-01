@@ -180,14 +180,14 @@ function transaction(PDO $db, callable $action): mixed
   }
 }
 
-function migrate(PDO $db): void
+function migrate(PDO $db, ?array $config = null): void
 {
   $directory = dirname(__DIR__) . '/migrations';
   $files = glob($directory . '/*.sql');
   if (!$files) {
     throw new RuntimeException('移行ファイルがありません。');
   }
-  transaction($db, static function () use ($db, $files): void {
+  transaction($db, static function () use ($db, $files, $config): void {
     $db->exec('CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL)');
     $applied = $db->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(PDO::FETCH_COLUMN);
     if ($applied !== array_map('basename', array_slice($files, 0, count($applied)))) {
@@ -201,6 +201,11 @@ function migrate(PDO $db): void
       }
       $db->exec($sql);
       $record->execute([basename($file), nowJst()]);
+      // DB単独の移行試験を除き、照合記録を作れないときは版を進めない。
+      if ($config !== null && basename($file) === '0023_staff_accounts.sql') {
+        initializeCredentialJournal($db, $config);
+      }
     }
   });
+  if ($config !== null) finishCredentialMigration($db, $config);
 }

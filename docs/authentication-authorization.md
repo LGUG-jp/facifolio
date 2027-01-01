@@ -114,7 +114,7 @@ API は未認証・セッション失効なら `401`、存在を知る権限の�
 [パラメータ設計 #11](https://github.com/LGUG-jp/facifolio/issues/11) は設定と履歴の意味、[業務モデル #18](https://github.com/LGUG-jp/facifolio/issues/18) は管理責任、設備所属変更、集計単位を定める。設備固有の管理責任があっても個別アクセス権の必要性は別途判断する。
 
 [権限割当・アカウント運用・監査の詳細設計案](authentication-authorization/operations.md)に、操作別の委任上限、過年度閲覧・訂正、管理者復旧、期限・試行制限の試験値、監査の分担案と判断者を示す。
-[導入後の職員アカウントの要件案](authentication-authorization/account-requirements.md)では、本人のパスワード変更、紛失時の再設定、職員の発行・異動・停止、本人メニューについて現行の範囲と追加案、受入条件、未合意事項を分ける。
+[導入後の職員アカウントの要件](authentication-authorization/account-requirements.md)では、本人のパスワード変更、紛失時の再設定、職員の発行・異動・停止、本人メニューについて現行の範囲と追加案、受入条件、未合意事項を分ける。
 
 最初の公園登録では、ローカル認証と自治体内の共通 SQLite DB を使い、明示した業務権限だけを許可する。
 未決の例外は許可せず、該当機能を追加するときに条件を定める。

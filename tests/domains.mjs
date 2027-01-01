@@ -50,10 +50,20 @@ async function scenario(choice) {
     const landing = await admin('domains')
     check(landing.body.includes('利用できる業務領域がありません') && landing.body.includes('aria-label="管理設定"')
       && landing.body.includes('page=domain-settings') && !landing.body.includes('管理者に連絡'), '管理専任者は案内から設定を開ける')
+    check(!landing.body.includes('#display-options'), '台帳を持たない管理者に台帳の設定先を案内しない')
     const entry = await staff(choice === 'both' ? 'domains' : choice === 'park' ? 'parks' : 'facilities')
     const account = entry.body.match(/<form id="account-options"[^]*?<\/form>/)?.[0]
     check(account?.includes('member') && account.includes('管理課') && account.includes('ログアウト')
+      && account.includes('page=change-password') && (choice === 'both' || account.includes('台帳の閲覧・登録・編集'))
       && !/管理設定|page=domain-settings|page=csv-settings/.test(entry.body), '一般職員の所属と個人操作のみを表示')
+    if (choice === 'both') {
+      for (const route of ['parks', 'facilities']) {
+        const link = account.match(new RegExp(`href="/\\?page=(${route})#display-options"`))
+        const ledger = link && await staff(link[1])
+        check(ledger?.status === 200 && ledger.body.includes('id="display-options"')
+          && ledger.body.includes(route === 'parks' ? '公園台帳の表示設定' : '施設台帳の表示設定'), '本人メニューから選んだ領域の設定へ移動できる')
+      }
+    }
     async function payload(input) {
       const r = await admin('domain-settings')
       return { csrf: csrf(r), revision: hidden(r.body, 'revision'), confirm: 1, ...input }

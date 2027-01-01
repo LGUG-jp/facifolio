@@ -97,9 +97,13 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   if ($settings === false) {
     throw new HttpError(401, '初期設定が完了していません。');
   }
-  if (in_array($page, ['login', 'activate'], true)) {
+  if (in_array($page, ['login', 'activate', 'reset-password'], true)) {
     if ($post) {
       checkCsrf($_POST['csrf'] ?? '');
+      if ($page === 'reset-password') {
+        resetPassword($db, $_POST);
+        redirectTo('login');
+      }
       if ($page === 'activate') {
         activate($db, $_POST['login'] ?? '', $_POST['token'] ?? '', $_POST['password'] ?? '');
         redirectTo('login');
@@ -134,7 +138,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   if ($post) {
     try {
       $screen = ledger($db, $page, true, $user, $view);
-      if ($screen === 'master-settings') reloadPostMenu($db, $screen, $view);
+      if (in_array($screen, ['master-settings', 'staff-accounts'], true)) reloadPostMenu($db, $screen, $view);
       return $screen;
     } catch (Throwable $error) {
       if ((($page === 'master-settings' && isset($view['masterState'])) || ($page === 'park-report' && isset($view['report'])))
@@ -142,12 +146,19 @@ function route(PDO $db, string $page, bool $post, array &$view): string
         reloadPostMenu($db, $page, $view);
         throw $error;
       }
-      if (in_array($page, ['attachment-settings', 'repair-grants'], true) && $error instanceof HttpError && in_array($error->status, [409, 422, 503], true)) {
+      if (in_array($page, ['attachment-settings', 'repair-grants', 'staff-accounts'], true) && $error instanceof HttpError && in_array($error->status, [409, 422, 503], true)) {
         $db->beginTransaction();
         try {
           $view['user'] = currentUser($db);
           loadAccountScope($db, $view);
           loadPageMenu($db, $page, $view);
+          if ($page === 'staff-accounts') {
+            $view['input'] = array_intersect_key($_POST, array_flip([
+              'action', 'login', 'department_id', 'domain', 'role', 'old_department_id', 'reason', 'end_condition',
+            ]));
+            staffAccountPage($db, $view, $_POST, false);
+            throw $error;
+          }
           $view['saved'] = false;
           $view['input'] = $_POST;
           if ($page === 'repair-grants') {
@@ -274,7 +285,7 @@ function loadAccountScope(PDO $db, array &$view): void
     $view['display'] = ledgerDisplay($db, $view['user']['id'], $view['domain'], false);
     // 領域を選ばない共通画面では、本人がいずれかの領域で指定した軽減を優先する。
     if (!$view['display']['motion'] && (str_ends_with($page, '-settings')
-        || in_array($page, ['domains', 'repair-grants', 'sharing', 'equipment-type'], true))) {
+        || in_array($page, ['domains', 'repair-grants', 'sharing', 'equipment-type', 'change-password', 'staff-accounts'], true))) {
       $view['display']['motion'] = ledgerDisplay($db, $view['user']['id'], 'facility', false)['motion'];
     }
   }
@@ -325,7 +336,7 @@ function reloadPostMenu(PDO $db, string $page, array &$view): void
 
 function loadPageMenu(PDO $db, string $page, array &$view): void
 {
-  $settings = in_array($page, ['domain-settings', 'master-settings', 'equipment-settings', 'attachment-settings',
+  $settings = in_array($page, ['staff-accounts', 'domain-settings', 'master-settings', 'equipment-settings', 'attachment-settings',
     'csv-settings', 'work-settings', 'repair-grants', 'utility-settings'], true);
   if (!$settings && !in_array($page, ['parks', 'domains', 'history', 'inspection-history', 'inspection-coverage',
     'work-history', 'work-summary', 'repairs', 'utility', 'utility-summary', 'attachments', 'park-report', 'park-csv'], true)) return;
@@ -384,6 +395,17 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   }
   loadAccountScope($db, $view);
   $domain = $view['domain'];
+  if ($page === 'staff-accounts') {
+    staffAccountPage($db, $view, $post ? $_POST : $_GET, $post);
+    return $page;
+  }
+  if ($page === 'change-password') {
+    if ($post) {
+      changePassword($db, $_POST);
+      redirectTo('login');
+    }
+    return $page;
+  }
   if ($page === 'inspection-coverage' && !$post) {
     inspectionCoverage($db, $view, $_GET);
     return $page;
@@ -953,7 +975,10 @@ try {
     }
   }
   $canRetry = match ($page) {
-    'setup', 'login', 'activate' => in_array($error->status, [401, 403, 422, 429, 503], true),
+    'staff-accounts' => isset($view['staffUnits']) && in_array($error->status, [409, 422, 503], true),
+    'change-password' => isset($view['accountDepartments']) && ($error->field === 'current_password'
+      || in_array($error->status, [422, 429, 503], true)),
+    'setup', 'login', 'activate', 'reset-password' => in_array($error->status, [401, 403, 422, 429, 503], true),
     'organization' => $error->status === 422,
     'inspection-coverage' => isset($view['groups']) && $error->status === 422 && in_array($error->field, ['from', 'to'], true),
     'utility-summary' => isset($view['utilitySummary']) && $error->status === 422,

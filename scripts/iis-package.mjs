@@ -38,6 +38,8 @@ const sources = [
   'src/utility-batch.php', 'templates/utility-batch.php', 'public/assets/utility-batch.js', 'migrations/0020_utility_batches.sql',
   'migrations/0021_ledger_display.sql',
   'migrations/0022_attachment_targets.sql', 'src/attachment-targets.php',
+  'migrations/0023_staff_accounts.sql', 'src/staff-accounts.php', 'src/credential-journal.php',
+  'templates/change-password.php', 'templates/reset-password.php', 'templates/staff-accounts.php',
   'public/assets/utility-batch.css',
   'src/utility-summary.php', 'templates/utility-summary.php', 'public/assets/utility-summary.css',
   'public/assets/master-settings.css',
