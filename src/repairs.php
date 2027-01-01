@@ -20,9 +20,14 @@ function repairGrants(PDO $db, int $user, int $department): array
 function repairDisplay(array $row, array $grants): array
 {
   $rights = $grants[$row['facility_id']][repairYear($row['repaired_on'])] ?? [];
-  $row['amount_yen'] = (string) $row['amount_yen'];
-  $row['can_correct'] = $row['record_status'] === 'active' && isset($rights['correct']);
-  $row['can_cancel'] = $row['record_status'] === 'active' && isset($rights['cancel']);
+  $project = isset($row['work_order_id']);
+  $row['amount_yen'] = $project ? null : (string) $row['amount_yen'];
+  $row['can_correct'] = !$project && $row['record_status'] === 'active' && isset($rights['correct']);
+  $row['can_cancel'] = !$project && $row['record_status'] === 'active' && isset($rights['cancel']);
+  if ($project) {
+    $row['project'] = true;
+    unset($row['work_order_id'], $row['vendor_id'], $row['vendor_name']);
+  }
   unset($row['confirmation_reference'], $row['confirmed_by'], $row['created_by'], $row['created_at'], $row['void_reason'], $row['voided_at']);
   return $row;
 }
@@ -40,11 +45,32 @@ function recentRepairStart(string $to): string
   return (new DateTimeImmutable($to))->modify('-29 days')->format('Y-m-d');
 }
 
+// 一括工事では修繕行の設備IDが空でも、案件の対象設備があれば施設全体の修繕ではない。
+function repairEquipmentScope(bool $equipment): string
+{
+  return $equipment ? '' : ' AND r.equipment_id IS NULL AND NOT EXISTS
+    (SELECT 1 FROM work_order_equipment we WHERE we.work_order_id=r.work_order_id)';
+}
+
 function recentRepairScope(bool $equipment): string
 {
   return " FROM repairs r JOIN facilities f ON r.facility_id=f.id
     WHERE f.domain=? AND f.department_id=? AND r.record_status='active' AND r.repaired_on BETWEEN ? AND ?"
-    . ($equipment ? '' : ' AND r.equipment_id IS NULL');
+    . repairEquipmentScope($equipment);
+}
+
+// 契約全体の閲覧可否とは別に、この施設の修繕に関係する設備だけを取得する。
+function repairProjectEquipment(PDO $db, string $domain, int $unit): array
+{
+  $query = $db->prepare('SELECT r.id AS repair_id,e.id,e.name FROM repairs r
+    JOIN facilities f ON f.id=r.facility_id
+    JOIN work_order_equipment we ON we.work_order_id=r.work_order_id
+    JOIN equipments e ON e.id=we.equipment_id AND e.facility_id=r.facility_id
+    WHERE f.domain=? AND f.department_id=? AND e.id IS NOT r.equipment_id ORDER BY r.id,e.id');
+  $query->execute([$domain, $unit]);
+  $items = [];
+  foreach ($query as $row) $items[$row['repair_id']][] = ['id' => $row['id'], 'name' => $row['name']];
+  return $items;
 }
 
 // 現在の領域・所管を起点に候補と明細を同じ読取時点で絞る。当時の所管は認可に使わない。
@@ -73,11 +99,19 @@ function repairPage(PDO $db, array &$view, array $input): void
   foreach ($access as $unit => $role) {
     $staff = $role['role'] === 'staff';
     $equipment = featureEnabled($db, $unit, $domain, 'equipment');
+    $projectEquipment = null;
     if (($recent['mode'] ?? '') === 'summary') {
       $query = $db->prepare("SELECT r.id,r.repaired_on,r.facility_id,r.facility_name,r.target_name,
-          r.equipment_name,CAST(r.amount_yen AS TEXT) AS amount_yen,r.record_status" . recentRepairScope($equipment));
+          r.equipment_name,CASE WHEN r.work_order_id IS NULL THEN CAST(r.amount_yen AS TEXT) END AS amount_yen,
+          r.work_order_id IS NOT NULL AS project,r.record_status" . recentRepairScope($equipment));
       $query->execute([$domain, $unit, $recent['from'], $recent['to']]);
-      $records = $query->fetchAll();
+      foreach ($query as $row) {
+        if ($row['project'] && $equipment) {
+          $projectEquipment ??= repairProjectEquipment($db, $domain, $unit);
+          if (isset($projectEquipment[$row['id']])) $row['project_equipment'] = $projectEquipment[$row['id']];
+        }
+        $records[] = $row;
+      }
       continue;
     }
     $attachments = featureEnabled($db, $unit, $domain, 'attachment');
@@ -98,9 +132,33 @@ function repairPage(PDO $db, array &$view, array $input): void
       foreach ($query as $item) $facilities[$item['facility_id']]['equipment'][] = $item;
     }
     $query = $db->prepare('SELECT r.* FROM repairs r JOIN facilities f ON r.facility_id=f.id
-      WHERE f.domain=? AND f.department_id=?' . ($equipment ? '' : ' AND r.equipment_id IS NULL'));
+      WHERE f.domain=? AND f.department_id=?' . repairEquipmentScope($equipment));
     $query->execute([$domain, $unit]);
-    foreach ($query as $row) $records[] = repairDisplay($row, $grants);
+    $projects = null;
+    foreach ($query as $row) {
+      $record = repairDisplay($row, $grants);
+      if (isset($row['work_order_id'])) {
+        if ($equipment) {
+          $projectEquipment ??= repairProjectEquipment($db, $domain, $unit);
+          if (isset($projectEquipment[$row['id']])) $record['project_equipment'] = $projectEquipment[$row['id']];
+        }
+        $projects ??= featureEnabled($db, $unit, $domain, 'projects')
+          ? projectState($db, $view['user'], $domain, $unit) : [];
+        $order = $projects['orders'][$row['work_order_id']] ?? null;
+        $contract = $projects['contracts'][$order['contract_id'] ?? 0] ?? null;
+        if ($contract && $order['facility_id'] === $row['facility_id'] && $order['repair_id'] === $row['id']) {
+          $record['project_url'] = '/?page=projects' . ledgerSuffix([
+            'domain' => $domain, 'department_id' => $unit, 'selected' => $contract['id'],
+            'year' => array_key_first($contract['years']),
+          ]);
+          $record['project_status'] = $order['status'];
+          $record['vendor_name'] = $contract['vendor'];
+          $record['unallocated'] = count(array_unique(array_column($contract['targets'], 'facility_id'))) > 1;
+          if (!$record['unallocated'] && $order['status'] === 'completed') $record['amount_yen'] = (string) $row['amount_yen'];
+        }
+      }
+      $records[] = $record;
+    }
   }
   $id = isset($input['facility_id']) ? positiveId($input['facility_id']) : null;
   if (!$access || ($id && !isset($facilities[$id])) || isset($input['equipment_id']) || isset($input['repair_id'])) {
@@ -196,6 +254,21 @@ function repairSnapshot(PDO $db, array $facility, ?array $equipment, string $dat
   return $snapshot;
 }
 
+function repairEquipment(PDO $db, array $facility, bool $enabled, int $id, string $date, ?array $before): array
+{
+  $query = $db->prepare('SELECT * FROM equipments WHERE facility_id=? AND id=?');
+  $query->execute([$facility['id'], $id]);
+  if (!$enabled || !($equipment = $query->fetch())) throw new HttpError(404, '対象が見つかりません。');
+  if ($equipment['status'] === 'retired' && !isset($before['work_order_id']) && ($before['equipment_id'] ?? null) !== $id) {
+    throw new HttpError(422, '撤去した設備は指定できません。', 'equipment_id');
+  }
+  if ($date < ($equipment['installed_on'] ?? '') || $date < (lastTransferDate($db, $equipment, $facility['department_id']) ?? '')
+      || ($equipment['retired_on'] && $date > $equipment['retired_on'])) {
+    throw new HttpError(422, '設備の設置・移設・撤去日と修繕日を確認してください。', 'repaired_on');
+  }
+  return $equipment;
+}
+
 function repairValues(PDO $db, array $facility, bool $enabled, array $input, ?array $before, int $user): array
 {
   $date = equipmentDate($input, 'repaired_on', '修繕日') ?? throw new HttpError(422, '修繕日を入力してください。', 'repaired_on');
@@ -204,16 +277,7 @@ function repairValues(PDO $db, array $facility, bool $enabled, array $input, ?ar
   }
   $equipment = null;
   if (($input['equipment_id'] ?? '') !== '') {
-    $query = $db->prepare('SELECT * FROM equipments WHERE facility_id=? AND id=?');
-    $query->execute([$facility['id'], positiveId($input['equipment_id'])]);
-    if (!$enabled || !($equipment = $query->fetch())) throw new HttpError(404, '対象が見つかりません。');
-    if ($equipment['status'] === 'retired' && ($before['equipment_id'] ?? null) !== $equipment['id']) {
-      throw new HttpError(422, '撤去した設備は指定できません。', 'equipment_id');
-    }
-    if ($date < ($equipment['installed_on'] ?? '') || $date < (lastTransferDate($db, $equipment, $facility['department_id']) ?? '')
-        || ($equipment['retired_on'] && $date > $equipment['retired_on'])) {
-      throw new HttpError(422, '設備の設置・移設・撤去日と修繕日を確認してください。', 'repaired_on');
-    }
+    $equipment = repairEquipment($db, $facility, $enabled, positiveId($input['equipment_id']), $date, $before);
   }
   $vendor = $name = null;
   if (($input['vendor_id'] ?? '') !== '') {
@@ -233,8 +297,7 @@ function repairValues(PDO $db, array $facility, bool $enabled, array $input, ?ar
 
 function repairRecord(PDO $db, int $facility, int $id, bool $equipment): array
 {
-  $query = $db->prepare('SELECT * FROM repairs WHERE facility_id=? AND id=?'
-    . ($equipment ? '' : ' AND equipment_id IS NULL'));
+  $query = $db->prepare('SELECT r.* FROM repairs r WHERE r.facility_id=? AND r.id=?' . repairEquipmentScope($equipment));
   $query->execute([$facility, $id]);
   return $query->fetch() ?: throw new HttpError(404, '対象が見つかりません。');
 }
@@ -263,6 +326,7 @@ function processRepair(PDO $db, string $domain, array $input, bool $save): array
   $before = $revision = $reason = null;
   if ($operation !== 'create') {
     $before = repairRecord($db, $id, positiveId($input['repair_id'] ?? ''), $equipment);
+    if ($before['work_order_id'] !== null) throw new HttpError(403, '工事の修繕は工事案件から訂正してください。');
     $revision = $grants[$id][repairYear($before['repaired_on'])][$operation]
       ?? throw new HttpError(403, 'この年度の操作権限がありません。');
     $reason = repairText($input, 'change_reason', '訂正・取消の理由', 500);
@@ -286,7 +350,9 @@ function processRepair(PDO $db, string $domain, array $input, bool $save): array
     if (!$save || $prior['request_hash'] !== $hash || $prior['expires_at'] <= time()) {
       throw new HttpError(409, '受付済みの操作です。履歴を確認してください。', reason: 'IDEMPOTENCY_CONFLICT');
     }
-    return repairDisplay(repairRecord($db, $id, $prior['repair_id'], $equipment), $grants);
+    $accepted = repairRecord($db, $id, $prior['repair_id'], $equipment);
+    if ($accepted['work_order_id'] !== null) throw new HttpError(409, '受付後に工事へ関連付けられました。履歴を確認してください。');
+    return repairDisplay($accepted, $grants);
   }
   if ($before && ($before['record_status'] !== 'active' || (string) $before['version'] !== ($input['version'] ?? ''))) {
     throw new HttpError(409, '先に変更されています。入力と最新の記録を比較してください。',
@@ -311,21 +377,8 @@ function processRepair(PDO $db, string $domain, array $input, bool $save): array
     throw new HttpError(409, '入力内容または対象が変わりました。もう一度確認してください。', reason: 'VERSION_CONFLICT');
   }
 
-  // 列名はサーバー側で組み立てた固定の項目だけを使う。
-  if (!$before) {
-    $values += ['created_by' => $user, 'created_at' => nowJst()];
-    $fields = implode(',', array_keys($values));
-    $markers = implode(',', array_fill(0, count($values), '?'));
-    $db->prepare("INSERT INTO repairs ($fields) VALUES ($markers)")->execute(array_values($values));
-    $record = (int) $db->lastInsertId();
-  } else {
-    $record = $before['id'];
-    if ($operation === 'cancel') $values['voided_at'] = nowJst();
-    $fields = implode('=?,', array_keys($values)) . '=?';
-    $update = $db->prepare("UPDATE repairs SET $fields WHERE id=? AND version=? AND record_status='active'");
-    $update->execute([...array_values($values), $record, $before['version']]);
-    if (!$update->rowCount()) throw new HttpError(409, '履歴を確認してください。', reason: 'VERSION_CONFLICT');
-  }
+  if ($operation === 'cancel') $values['voided_at'] = nowJst();
+  $record = persistRepair($db, $before, $values, $user);
   $after = repairRecord($db, $id, $record, $equipment);
   $db->exec('DELETE FROM repair_receipts WHERE rowid IN
     (SELECT rowid FROM repair_receipts WHERE expires_at<=unixepoch() LIMIT 50)');
@@ -334,6 +387,23 @@ function processRepair(PDO $db, string $domain, array $input, bool $save): array
   audit($db, $user, 'repair.' . $operation, $record,
     ['before' => $before, 'after' => $after, 'change_reason' => $reason, 'department_id' => $unit, 'domain' => $domain]);
   return repairDisplay($after, $grants);
+}
+
+// 通常の修繕・工事連携とも列名にはサーバーで組み立てた固定の項目だけを使う。
+function persistRepair(PDO $db, ?array $before, array $values, int $user): int
+{
+  if (!$before) {
+    $values += ['created_by' => $user, 'created_at' => nowJst()];
+    $fields = implode(',', array_keys($values));
+    $markers = implode(',', array_fill(0, count($values), '?'));
+    $db->prepare("INSERT INTO repairs ($fields) VALUES ($markers)")->execute(array_values($values));
+    return (int) $db->lastInsertId();
+  }
+  $fields = implode('=?,', array_keys($values)) . '=?';
+  $update = $db->prepare("UPDATE repairs SET $fields WHERE id=? AND version=? AND record_status='active'");
+  $update->execute([...array_values($values), $before['id'], $before['version']]);
+  if (!$update->rowCount()) throw new HttpError(409, '履歴を確認してください。', reason: 'VERSION_CONFLICT');
+  return $before['id'];
 }
 
 function repairRequest(PDO $db, string $domain, array $input): array

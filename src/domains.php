@@ -4,8 +4,8 @@ declare(strict_types=1);
 const DOMAIN_NAMES = ['park' => '公園', 'facility' => '施設'];
 const LEDGERS = ['park' => 'parks', 'facility' => 'facilities'];
 const DOMAIN_FEATURES = [
-  'park' => ['ledger' => '公園台帳', 'equipment' => '設備管理', 'inspection' => '点検', 'work_log' => '作業日誌', 'repair' => '修繕履歴', 'utility' => '光熱費', 'budget' => '簡易予算', 'maintenance' => '維持管理', 'attachment' => '写真・図面'],
-  'facility' => ['ledger' => '施設台帳', 'repair' => '修繕履歴', 'utility' => '光熱費', 'budget' => '簡易予算', 'maintenance' => '維持管理', 'attachment' => '写真・図面'],
+  'park' => ['ledger' => '公園台帳', 'equipment' => '設備管理', 'inspection' => '点検', 'work_log' => '作業日誌', 'repair' => '修繕履歴', 'utility' => '光熱費', 'budget' => '簡易予算', 'maintenance' => '維持管理', 'projects' => '工事案件', 'attachment' => '写真・図面'],
+  'facility' => ['ledger' => '施設台帳', 'repair' => '修繕履歴', 'utility' => '光熱費', 'budget' => '簡易予算', 'maintenance' => '維持管理', 'projects' => '工事案件', 'attachment' => '写真・図面'],
 ];
 
 function featureEnabled(PDO $db, ?int $department, string $domain, string $feature): bool
@@ -66,10 +66,30 @@ function featureImpact(PDO $db, int $userId): array
     foreach ($features as $feature => $label) {
       $sql = match ($feature) {
         'budget' => "SELECT count(*) AS 年度予算 FROM budgets f WHERE f.record_status='active' AND f.domain=? AND f.department_id=?",
-        'maintenance' => 'SELECT count(*) AS 維持管理記録 FROM contracts f WHERE NOT EXISTS (
+        'maintenance' => "SELECT count(*) AS 維持管理記録 FROM contracts f WHERE f.category='maintenance' AND NOT EXISTS (
           SELECT 1 FROM contract_targets t JOIN facilities p ON p.id=t.facility_id
           WHERE t.contract_id=f.id AND (p.department_id<>f.department_id OR p.domain<>f.domain
-            OR (t.equipment_id IS NOT NULL AND CAST(? AS INTEGER)=0))) AND f.domain=? AND f.department_id=?',
+            OR (t.equipment_id IS NOT NULL AND CAST(? AS INTEGER)=0))) AND f.domain=? AND f.department_id=?",
+        'projects' => "WITH scope AS (
+          SELECT f.id,
+            EXISTS (SELECT 1 FROM contract_targets t WHERE t.contract_id=f.id AND t.equipment_id IS NOT NULL) AS equipment,
+            EXISTS (SELECT 1 FROM work_orders w JOIN work_order_inspections i ON i.work_order_id=w.id
+              WHERE w.contract_id=f.id) AS inspection
+          FROM contracts f WHERE f.category='project' AND f.domain=:domain AND f.department_id=:unit
+            AND NOT EXISTS (SELECT 1 FROM contract_targets t JOIN facilities p ON p.id=t.facility_id
+              WHERE t.contract_id=f.id AND (p.department_id<>f.department_id OR p.domain<>f.domain))
+            AND NOT EXISTS (SELECT 1 FROM work_orders w JOIN facilities p ON p.id=w.facility_id
+              LEFT JOIN work_order_equipment we ON we.work_order_id=w.id
+              LEFT JOIN equipments e ON e.id=we.equipment_id
+              WHERE w.contract_id=f.id AND (p.department_id<>f.department_id OR p.domain<>f.domain
+                OR e.facility_id<>w.facility_id OR (we.equipment_id IS NOT NULL AND :equipment='0')))
+            AND NOT EXISTS (SELECT 1 FROM work_orders w JOIN work_order_inspections wi ON wi.work_order_id=w.id
+              JOIN inspections i ON i.id=wi.inspection_id WHERE w.contract_id=f.id
+                AND (i.facility_id<>w.facility_id OR (i.equipment_id IS NOT NULL AND :equipment='0')))
+          )
+          SELECT count(*) AS 工事記録, count(*) FILTER (WHERE equipment) AS 設備対象の工事,
+            count(*) FILTER (WHERE inspection) AS 指摘付き工事
+          FROM scope WHERE (:equipment='1' OR NOT equipment) AND (:inspection='1' OR NOT inspection)",
         'ledger' => 'SELECT count(*) AS 台帳, count(r.facility_id) AS 登録履歴 FROM facilities f
           LEFT JOIN ledger_registrations r ON r.facility_id=f.id',
         'equipment' => 'SELECT count(*) AS 設備 FROM facilities f JOIN equipments e ON e.facility_id=f.id',
@@ -87,7 +107,8 @@ function featureImpact(PDO $db, int $userId): array
             count(*) FILTER (WHERE a.target_type='inspection') AS 点検添付,
             count(*) FILTER (WHERE a.target_type='work_log') AS 作業添付,
             count(*) FILTER (WHERE a.target_type IN ('repair_before','repair_after')) AS 修繕添付,
-            count(*) FILTER (WHERE a.target_type='equipment' OR coalesce(i.equipment_id,w.equipment_id,r.equipment_id) IS NOT NULL) AS 設備添付
+            count(*) FILTER (WHERE a.target_type='equipment' OR coalesce(i.equipment_id,w.equipment_id,r.equipment_id) IS NOT NULL
+              OR EXISTS (SELECT 1 FROM work_order_equipment we WHERE we.work_order_id=r.work_order_id)) AS 設備添付
           FROM attachments a
           LEFT JOIN inspections i ON a.target_type='inspection' AND i.id=a.target_id
           LEFT JOIN work_logs w ON a.target_type='work_log' AND w.id=a.target_id
@@ -99,24 +120,28 @@ function featureImpact(PDO $db, int $userId): array
               WHEN 'inspection' THEN :inspection='1' AND (:equipment='1' OR i.equipment_id IS NULL)
               WHEN 'work_log' THEN :work_log='1' AND (:equipment='1' OR w.equipment_id IS NULL)
               ELSE a.target_type IN ('repair_before','repair_after') AND :repair='1'
-                AND (:equipment='1' OR r.equipment_id IS NULL)
+                AND (:equipment='1' OR (r.equipment_id IS NULL AND NOT EXISTS
+                  (SELECT 1 FROM work_order_equipment we WHERE we.work_order_id=r.work_order_id)))
             END))",
         'work_log' => "SELECT count(*) AS 作業実績, count(w.equipment_id) AS 設備作業
           FROM facilities f JOIN work_logs w ON w.facility_id=f.id AND w.record_status='active'
           AND (w.equipment_id IS NULL OR CAST(? AS INTEGER)=1)",
-        'repair' => "SELECT count(*) AS 修繕実績, count(i.equipment_id) AS 設備修繕
+        'repair' => "SELECT count(*) AS 修繕実績, count(*) FILTER (WHERE i.equipment_id IS NOT NULL OR EXISTS
+            (SELECT 1 FROM work_order_equipment we WHERE we.work_order_id=i.work_order_id)) AS 設備修繕
           FROM facilities f JOIN repairs i ON i.facility_id=f.id AND i.record_status='active'
-          AND (i.equipment_id IS NULL OR CAST(? AS INTEGER)=1)",
+          AND (CAST(? AS INTEGER)=1 OR (i.equipment_id IS NULL AND NOT EXISTS
+            (SELECT 1 FROM work_order_equipment we WHERE we.work_order_id=i.work_order_id)))",
         'inspection' => "SELECT count(*) AS 点検実績, count(i.equipment_id) AS 設備点検
           FROM facilities f JOIN inspections i ON i.facility_id=f.id AND i.record_status='active'
           AND (i.equipment_id IS NULL OR CAST(? AS INTEGER)=1)",
       };
-      $query = $db->prepare(in_array($feature, ['attachment', 'budget', 'maintenance'], true) ? $sql : $sql . ' WHERE f.domain=? AND f.department_id=?');
+      $query = $db->prepare(in_array($feature, ['attachment', 'budget', 'maintenance', 'projects'], true) ? $sql : $sql . ' WHERE f.domain=? AND f.department_id=?');
       foreach (domainAccess($db, $userId, $domain, $feature) as $unit => $row) {
         $params = [$domain, $unit];
-        if ($feature === 'attachment') {
+        if ($feature === 'attachment' || $feature === 'projects') {
           $params = compact('domain', 'unit');
-          foreach (['equipment', 'inspection', 'work_log', 'repair'] as $scope) {
+          $scopes = $feature === 'projects' ? ['equipment', 'inspection'] : ['equipment', 'inspection', 'work_log', 'repair'];
+          foreach ($scopes as $scope) {
             $params[$scope] = featureEnabled($db, $unit, $domain, $scope) ? '1' : '0';
           }
         } elseif (in_array($feature, ['inspection', 'work_log', 'repair', 'maintenance'], true)) {
@@ -126,11 +151,11 @@ function featureImpact(PDO $db, int $userId): array
         foreach ($query->fetch() as $key => $count) {
           // 台帳の停止は配下の全機能、設備の停止は設備に対する点検にも及ぶ。
           $affected = match ($key) {
-            '点検添付' => isset($impact[$domain][$unit]['inspection']) ? ['inspection'] : [],
+            '点検添付', '指摘付き工事' => isset($impact[$domain][$unit]['inspection']) ? ['inspection'] : [],
             '作業添付' => isset($impact[$domain][$unit]['work_log']) ? ['work_log'] : [],
             '修繕添付' => isset($impact[$domain][$unit]['repair']) ? ['repair'] : [],
-            '設備添付', '設備点検', '設備作業', '設備修繕' => isset($impact[$domain][$unit]['equipment']) ? ['equipment'] : [],
-            '設備', '点検実績', '作業実績', '修繕実績', '光熱費契約', '光熱費明細', '年度予算', '維持管理記録', '添付' => [$feature, 'ledger'],
+            '設備添付', '設備点検', '設備作業', '設備修繕', '設備対象の工事' => isset($impact[$domain][$unit]['equipment']) ? ['equipment'] : [],
+            '設備', '点検実績', '作業実績', '修繕実績', '光熱費契約', '光熱費明細', '年度予算', '維持管理記録', '工事記録', '添付' => [$feature, 'ledger'],
             default => [$feature],
           };
           foreach ($affected as $scope) {

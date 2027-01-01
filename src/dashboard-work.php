@@ -46,16 +46,34 @@ function dashboardWork(PDO $db, array $user, string $domain, int $unit, int $yea
   if (isset(domainAccess($db, $user['id'], $domain, 'repair')[$unit])) {
     $until = substr(nowJst(), 0, 10);
     $start = recentRepairStart($until);
-    $query = $db->prepare('SELECT CAST(r.amount_yen AS TEXT)' . recentRepairScope(featureEnabled($db, $unit, $domain, 'equipment')));
+    $query = $db->prepare('SELECT CASE WHEN r.work_order_id IS NULL THEN CAST(r.amount_yen AS TEXT) END'
+      . recentRepairScope(featureEnabled($db, $unit, $domain, 'equipment')));
     $query->execute([$domain, $unit, $start, $until]);
     $count = 0;
     $amount = '0';
+    $includesProject = false;
     while (($yen = $query->fetchColumn()) !== false) {
       ++$count;
-      $amount = utilityAdd($amount, $yen);
+      if ($yen === null) $includesProject = true;
+      else $amount = utilityAdd($amount, $yen);
     }
-    $links[] = ['label' => "最近の修繕（{$start} ～ {$until}）", 'value' => groupDigits($count) . '件・' . groupDigits($amount) . '円',
+    $links[] = ['label' => "最近の修繕（{$start} ～ {$until}）",
+      'value' => groupDigits($count) . '件・' . ($includesProject ? '単独修繕 ' : '') . groupDigits($amount) . '円',
       'url' => '/?page=repairs&recent=summary' . ledgerSuffix(compact('domain', 'until') + $scope)];
+  }
+  if (isset(domainAccess($db, $user['id'], $domain, 'projects')[$unit])) {
+    $visible = contractVisibility($db, $domain, $unit, 'project');
+    $query = $db->prepare("SELECT o.status,count(*) FROM contracts c JOIN work_orders o ON o.contract_id=c.id
+      JOIN contract_years y ON y.contract_id=c.id WHERE c.domain=? AND c.department_id=? AND c.category='project'
+      AND y.year=? AND $visible GROUP BY o.status");
+    $query->execute([$domain, $unit, $year]);
+    $counts = $query->fetchAll(PDO::FETCH_KEY_PAIR);
+    $progress = [];
+    foreach (['open' => '未完了', 'completed' => '完了', 'cancelled' => '中止'] as $status => $label) {
+      if (isset($counts[$status])) $progress[] = $label . ' ' . groupDigits($counts[$status]) . '件';
+    }
+    $links[] = ['label' => '工事案件', 'value' => $progress ? implode(' ／ ', $progress) : '0件',
+      'url' => '/?page=projects' . ledgerSuffix(compact('domain', 'year') + $scope)];
   }
   return compact('actions', 'links');
 }

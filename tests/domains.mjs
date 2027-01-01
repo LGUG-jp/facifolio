@@ -148,23 +148,25 @@ async function scenario(choice) {
         && sql("SELECT count(*) FROM template_applications") === '3'
         && sql("SELECT name FROM master_items WHERE template_key='common.mgmt.direct' AND active=0") === '独自の名称'
         && sql('SELECT count(*) FROM user_department_roles') === '1', '両順序で標準更新後も独自設定と権限を維持')
-      const page = 'maintenance-settings'
-      check((await admin(page)).status === 403, '維持管理は初期無効で追加許可を設定できない')
-      await change(feature(choice, 'maintenance', 1, 0))
-      const action = `${choice}-maintenance-grant`
-      const scope = `FROM maintenance_change_grants WHERE user_id=2 AND department_id=1 AND domain='${choice}'`
-      for (const cause of ['降格', '所属解除']) {
-        const settings = await admin(page)
-        const section = settings.body.split(`value="${action}"`)[1].split('</form>')[0]
-        const grant = { csrf: csrf(settings), action, user_id: 2, department_id: 1, allow: 1,
-          revision: hidden(section, 'revision'), reason: '契約担当', end_condition: '異動時', confirm: 1 }
-        check((await admin(page, grant)).status === 303 && sql(`SELECT allowed ${scope}`) === '1', '維持管理の訂正・取消を許可')
-        if (cause === '降格') await change(role(choice, 'viewer'))
-        else sql('UPDATE memberships SET active=0 WHERE user_id=2 AND department_id=1')
-        check(sql(`SELECT count(*) ${scope}`) === '0', `${cause}で維持管理の許可が失効`)
-        await change(role(choice, 'staff'))
-        check((await admin(page, grant)).status === 409 && sql(`SELECT allowed ${scope}`) === '0',
-          `${cause}後に職員に戻っても許可は復活せず、古い画面からの再付与を拒否`)
+      for (const [key, label] of [['maintenance', '維持管理'], ['projects', '工事']]) {
+        const page = `${key}-settings`
+        check((await admin(page)).status === 403, `${label}は初期無効で追加許可を設定できない`)
+        await change(feature(choice, key, 1, 0))
+        const action = `${choice}-${key}-grant`
+        const scope = `FROM ${key}_change_grants WHERE user_id=2 AND department_id=1 AND domain='${choice}'`
+        for (const cause of ['降格', '所属解除']) {
+          const settings = await admin(page)
+          const section = settings.body.split(`value="${action}"`)[1].split('</form>')[0]
+          const grant = { csrf: csrf(settings), action, user_id: 2, department_id: 1, allow: 1,
+            revision: hidden(section, 'revision'), reason: '契約担当', end_condition: '異動時', confirm: 1 }
+          check((await admin(page, grant)).status === 303 && sql(`SELECT allowed ${scope}`) === '1', `${label}の訂正・取消を許可`)
+          if (cause === '降格') await change(role(choice, 'viewer'))
+          else sql('UPDATE memberships SET active=0 WHERE user_id=2 AND department_id=1')
+          check(sql(`SELECT count(*) ${scope}`) === '0', `${cause}で${label}の許可が失効`)
+          await change(role(choice, 'staff'))
+          check((await admin(page, grant)).status === 409 && sql(`SELECT allowed ${scope}`) === '0',
+            `${cause}後に職員に戻っても許可は復活せず、古い画面からの再付与を拒否`)
+        }
       }
       return
     }
@@ -328,13 +330,28 @@ async function scenario(choice) {
       && !ledger.body.match(/<form id="account-options"[^]*?<\/form>/)[0].includes('page=domain-settings'), '台帳の管理設定を個人操作から分離')
     check((await admin('ledger-display', { ...display, csrf: csrf(ledger), domain: 'park' })).status === 204
       && await reduceMotion(admin, 'domain-settings'), '公園台帳で保存した動きの軽減を管理設定の初回描画にも反映')
+    for (const key of ['projects', 'maintenance']) await change(feature('park', key, 1, 0))
+    sql(`INSERT INTO contracts(id,domain,department_id,service,status,kind,kind_name,category) VALUES
+      (1,'park',1,'設備工事','planned','unknown','不明','project'),
+      (2,'park',1,'一括工事','planned','unknown','不明','project')`)
+    sql('INSERT INTO contract_targets(contract_id,facility_id,equipment_id) SELECT 1,1,id FROM equipments')
+    sql("INSERT INTO contract_targets(contract_id,facility_id) SELECT 2,id FROM facilities WHERE domain='park'")
+    sql("INSERT INTO work_orders(contract_id,facility_id,management_no,title,priority) VALUES (1,1,'工1','設備工事','normal')")
+    sql('INSERT INTO work_order_equipment SELECT 1,id FROM equipments')
+    sql('INSERT INTO work_order_inspections SELECT 1,id FROM inspections WHERE equipment_id IS NOT NULL')
     const limited = await admin('domain-settings')
+    check(limited.body.includes('工事記録 0件') && limited.body.includes('維持管理記録 0件'), '設備停止中の工事と一部移管した契約を除外')
     check(limited.body.includes('点検実績 1件') && !limited.body.includes('点検実績 2件') && !limited.body.includes('設備点検'),
       '設備停止中は現所管の公園全体の点検だけを集計')
     await change(feature('park', 'equipment', 1))
     const enabled = await admin('domain-settings')
     check(enabled.body.includes('点検実績 2件') && enabled.body.includes('設備点検 1件') && !enabled.body.includes('点検実績 3件'),
       '設備再開後も移管済みの点検は自治体合計に含めない')
+    check(enabled.body.includes('工事記録 1件') && enabled.body.includes('維持管理記録 0件')
+      && enabled.body.includes('指摘付き工事 1件') && enabled.body.includes('設備対象の工事 1件'), '設備再開後は工事だけを各停止対象に一度ずつ表示')
+    await change(feature('park', 'inspection', 0))
+    check((await admin('domain-settings')).body.includes('工事記録 0件'), '点検停止中は指摘付き工事を件数にも含めない')
+    await change(feature('park', 'inspection', 1))
     for (const table of ['equipment_transfer_grants', 'inspection_confirmation_grants']) {
       sql(`UPDATE ${table} SET allowed=1 WHERE user_id=2`)
       const before = await payload(role('park', 'none'))

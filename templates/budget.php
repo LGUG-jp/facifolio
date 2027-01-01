@@ -179,11 +179,11 @@ $latest = '/?' . http_build_query($query + $selection);
           <h4><?= $excluded ? '計上外（当時所管不明）' : '対象明細' ?> <?= groupDigits(count($lines)) ?>件</h4>
           <?php if (!$lines): ?><p>該当する明細はありません。</p><?php else: ?>
             <div class="inspection-table" role="region" aria-label="<?= $excluded ? '計上外' : '対象明細' ?>" tabindex="0">
-              <table><thead><tr><th scope="col">対象日・月</th><th scope="col">台帳</th><th scope="col">当時の種別</th><th scope="col" class="budget-number">実績額（円）</th><th scope="col">備考</th><th scope="col"><?= $code === 'repair' ? '訂正・取消' : '登録内容の確認' ?></th></tr></thead><tbody>
+              <table><thead><tr><th scope="col">対象日・月</th><th scope="col">台帳</th><th scope="col">当時の種別</th><th scope="col" class="budget-number">実績額（円）</th><th scope="col">備考</th><th scope="col">登録内容の確認</th></tr></thead><tbody>
                 <?php foreach ($lines as $line): ?>
                   <tr><th scope="row"><?= html($line['date']) ?></th><td><?= html($line['name']) ?></td><td><?= html($line['type_name']) ?></td>
                     <td class="budget-number"><?= $money($line['amount']) ?></td><td><?= html($line['note']) ?></td>
-                    <td><?php if ($line['link']): ?><a href="<?= html($line['link']) ?>" target="_blank" rel="noopener"><?= $code === 'repair' ? '修繕' : '光熱費' ?>（別タブ）</a><?php else: ?>—<?php endif ?></td></tr>
+                    <td><?php if ($line['link']): ?><a href="<?= html($line['link']) ?>" target="_blank" rel="noopener"><?= !empty($line['project']) ? '工事' : ($code === 'repair' ? '修繕' : '光熱費') ?>（別タブ）</a><?php else: ?>—<?php endif ?></td></tr>
                 <?php endforeach ?>
               </tbody></table>
             </div>

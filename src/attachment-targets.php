@@ -49,9 +49,10 @@ function attachmentSubject(PDO $db, int $user, array $facility, array $input): a
     'work_log' => ['作業日誌', 'work_logs', 'work_on', 'work_type_name'],
     'repair' => [$type === 'repair_before' ? '修繕前' : '修繕後', 'repairs', 'repaired_on', 'target_name'],
   };
+  $scope = $feature === 'repair' ? repairEquipmentScope(featureEnabled($db, $department, $domain, 'equipment')) : '';
   $query = $db->prepare("SELECT equipment_id, record_status, version, $date AS day, $title AS title
-    FROM $table t WHERE facility_id=? AND id=?
-      AND (equipment_id IS NULL OR EXISTS (SELECT 1 FROM equipments e WHERE e.id=t.equipment_id AND e.facility_id=t.facility_id))");
+    FROM $table r WHERE facility_id=? AND id=? $scope
+      AND (equipment_id IS NULL OR EXISTS (SELECT 1 FROM equipments e WHERE e.id=r.equipment_id AND e.facility_id=r.facility_id))");
   $query->execute([$id, $target]);
   $row = $query->fetch();
   if (!$row || ($row['equipment_id'] !== null && !featureEnabled($db, $department, $domain, 'equipment'))) {

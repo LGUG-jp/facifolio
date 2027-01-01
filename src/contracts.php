@@ -12,12 +12,32 @@ function contractKind(array $targets, array $facilities): array
   return count($types) === 1 ? [(string) array_key_first($types), reset($types)] : ['mixed', '複数種別'];
 }
 
+function contractCategory(array $s): string
+{
+  return ($s['feature'] ?? '') === 'projects' ? 'project' : 'maintenance';
+}
+
+// 業務と所管を認可した後、台帳を一件でも閲覧できない契約は集計前に除く。
+function contractVisibility(PDO $db, string $domain, int $unit, string $category): string
+{
+  $equipment = $domain === 'park' && featureEnabled($db, $unit, $domain, 'equipment');
+  $hidden = 'p.domain<>c.domain OR p.department_id<>c.department_id' . ($equipment ? '' : ' OR t.equipment_id IS NOT NULL');
+  $visible = "NOT EXISTS (SELECT 1 FROM contract_targets t JOIN facilities p ON p.id=t.facility_id
+    WHERE t.contract_id=c.id AND ($hidden))";
+  if ($category === 'project' && ($domain !== 'park' || !featureEnabled($db, $unit, $domain, 'inspection'))) {
+    $visible .= ' AND NOT EXISTS (SELECT 1 FROM work_orders o JOIN work_order_inspections i ON i.work_order_id=o.id WHERE o.contract_id=c.id)';
+  }
+  return $visible;
+}
+
 // 施設で絞る前に全対象を照合する。一部だけを読める契約の金額や件数は返さない。
 function contractRecords(PDO $db, array $s): array
 {
-  $scope = [$s['domain'], $s['unit']];
-  $query = $db->prepare('SELECT c.*,t.facility_id,t.equipment_id,t.type_id,t.type_name FROM contracts c
-    JOIN contract_targets t ON t.contract_id=c.id WHERE c.domain=? AND c.department_id=? ORDER BY c.id,t.rowid');
+  $category = contractCategory($s);
+  $scope = [$s['domain'], $s['unit'], $category];
+  $visible = contractVisibility($db, $s['domain'], $s['unit'], $category);
+  $query = $db->prepare("SELECT c.*,t.facility_id,t.equipment_id,t.type_id,t.type_name FROM contracts c
+    JOIN contract_targets t ON t.contract_id=c.id WHERE c.domain=? AND c.department_id=? AND c.category=? AND $visible ORDER BY c.id,t.rowid");
   $query->execute($scope);
   $records = [];
   $hidden = null;
@@ -50,12 +70,13 @@ function contractRecords(PDO $db, array $s): array
   // 対象・年度・支払の直積を作らず、各明細を一度だけ読む。
   $queries = [
     'terms' => 'SELECT t.contract_id,t.id,t.starts_on AS "from",t.ends_before AS until,t.method,t.vendor_id,t.provider,t.frequency,t.note
-      FROM contracts c JOIN maintenance_terms t ON t.contract_id=c.id WHERE c.domain=? AND c.department_id=? ORDER BY t.starts_on',
-    'years' => 'SELECT y.* FROM contracts c JOIN contract_years y ON y.contract_id=c.id WHERE c.domain=? AND c.department_id=? ORDER BY y.year',
-    'payments' => 'SELECT p.* FROM contracts c JOIN contract_payments p ON p.contract_id=c.id WHERE c.domain=? AND c.department_id=? ORDER BY p.id',
+      FROM contracts c JOIN maintenance_terms t ON t.contract_id=c.id WHERE c.domain=? AND c.department_id=? AND c.category=? ORDER BY t.starts_on',
+    'years' => 'SELECT y.* FROM contracts c JOIN contract_years y ON y.contract_id=c.id WHERE c.domain=? AND c.department_id=? AND c.category=? ORDER BY y.year',
+    'payments' => 'SELECT p.* FROM contracts c JOIN contract_payments p ON p.contract_id=c.id WHERE c.domain=? AND c.department_id=? AND c.category=? ORDER BY p.id',
     'history' => 'SELECT h.contract_id,h.at,h.action,h.description FROM contracts c JOIN contract_history h ON h.contract_id=c.id
-      WHERE c.domain=? AND c.department_id=? ORDER BY h.id DESC',
+      WHERE c.domain=? AND c.department_id=? AND c.category=? ORDER BY h.id DESC',
   ];
+  if ($category === 'project') unset($queries['terms']);
   foreach ($queries as $key => $sql) {
     $query = $db->prepare($sql);
     $query->execute($scope);
@@ -130,7 +151,9 @@ function contractDate(array $input, string $key, string $label): string
 function contractVendor(array $s, array $input): array
 {
   $id = $input['vendor_id'] ?? '';
-  if (!isset($s['vendors'][$id])) throw new HttpError(422, '委託先を選んでください。', 'vendor_id');
+  if (!isset($s['vendors'][$id])) {
+    throw new HttpError(422, contractCategory($s) === 'project' ? '発注先を選んでください。' : '委託先を選んでください。', 'vendor_id');
+  }
   return [(int) $id, $s['vendors'][$id]];
 }
 
@@ -177,17 +200,22 @@ function contractAmount(string $value, string $field): string
 function contractYears(array $s, array $input, bool $order): array
 {
   $years = [];
+  $project = contractCategory($s) === 'project';
   foreach (contractRows($input, 'years', ['year','amount','item']) as $index => $row) {
     $year = $row['year'];
     if (!preg_match('/\A[1-9][0-9]{3}\z/', $year) || $year === '9999' || isset($years[$year])) {
       throw new HttpError(422, '対象年度の範囲と重複を確認してください。', "years.$index.year");
     }
     $item = $row['item'];
-    if ($item !== '' && !isset($s['items'][$year][$item])) throw new HttpError(422, '対象年度の有効な追加費目を選んでください。', "years.$index.item");
+    if ($project) {
+      if ($item !== 'repair') throw new HttpError(422, '工事の費目は修繕費です。', "years.$index.item");
+    } elseif ($item !== '' && !isset($s['items'][$year][$item])) {
+      throw new HttpError(422, '対象年度の有効な追加費目を選んでください。', "years.$index.item");
+    }
     $amount = !$order && $row['amount'] === '' ? null : contractAmount($row['amount'], "years.$index.amount");
     $years[$year] = ['amount' => $amount, 'item' => $item];
   }
-  if ($order && !$years) throw new HttpError(422, '契約の年度別内訳を入力してください。', 'years');
+  if (($order || $project) && !$years) throw new HttpError(422, '年度別内訳を入力してください。', 'years');
   return $years;
 }
 
@@ -208,24 +236,27 @@ function contractSaveYears(PDO $db, int $id, array $years, bool $order): string
 
 function contractCreate(PDO $db, array $s, array $input): array
 {
-  $service = textField($input, 'service', '業務名', 200);
+  $category = contractCategory($s);
+  $project = $category === 'project';
+  $service = textField($input, 'service', $project ? '工事件名' : '業務名', 200);
   $targets = contractTargets($s, contractRows($input, 'targets', ['facility_id','equipment_id']));
   [$kind, $name] = contractKind($targets, $s['facilities']);
   $date = equipmentDate($input, 'ordered_on', '契約日') ?? '';
   $order = $date !== '';
   $years = contractYears($s, $input, $order);
-  if ($order && ($input['method'] ?? '') !== 'outsourced') throw new HttpError(422, '契約時は委託を選んでください。', 'method');
+  if ($project && !$order && ($input['vendor_id'] ?? '') !== '') throw new HttpError(422, '発注日を入力してください。', 'ordered_on');
+  if (!$project && $order && ($input['method'] ?? '') !== 'outsourced') throw new HttpError(422, '契約時は委託を選んでください。', 'method');
   [$vendorId, $vendor] = $order ? contractVendor($s, $input) : [null, ''];
   $status = $order ? 'ordered' : ($years ? 'planned' : 'direct');
-  contractExecute($db, 'INSERT INTO contracts(domain,department_id,service,status,kind,kind_name,vendor_id,vendor,ordered_on)
-    VALUES (?,?,?,?,?,?,?,?,?)', [$s['domain'], $s['unit'], $service, $status, $kind, $name, $vendorId, $vendor, $date]);
+  contractExecute($db, 'INSERT INTO contracts(domain,department_id,category,service,status,kind,kind_name,vendor_id,vendor,ordered_on)
+    VALUES (?,?,?,?,?,?,?,?,?,?)', [$s['domain'], $s['unit'], $category, $service, $status, $kind, $name, $vendorId, $vendor, $date]);
   $id = (int) $db->lastInsertId();
   foreach ($targets as $target) {
     $facility = $target['facility_id'];
     contractExecute($db, 'INSERT INTO contract_targets(contract_id,facility_id,equipment_id,type_id,type_name) VALUES (?,?,?,?,?)',
       [$id, $facility, $target['equipment_id'], $s['facilities'][$facility]['type_id'], $s['facilities'][$facility]['type_name']]);
   }
-  $description = contractTerm($db, $s, $id, $input, []);
+  $description = $project ? $service : contractTerm($db, $s, $id, $input, []);
   if ($years) {
     $description .= "／{$name} " . ($order ? "{$date}契約 " : '') . contractSaveYears($db, $id, $years, $order);
   }
@@ -371,6 +402,11 @@ function contractWrite(PDO $db, array $s, array $input): int
     'cancel' => ['date','reason','settlements'], 'pay' => ['year','date','amount'],
     'correct' => ['payment_id','year','date','amount','reason'], 'void' => ['payment_id','reason'],
   ];
+  $category = contractCategory($s);
+  if ($category === 'project') {
+    unset($fields['term']);
+    $fields['create'] = ['service','targets','years','vendor_id','ordered_on'];
+  }
   $action = $input['action'] ?? '';
   if (!is_string($action) || !isset($fields[$action])) throw new HttpError(422, '操作を選んでください。', 'action');
   $allowed = ['csrf','key','department_id','action','revision',...$fields[$action]];
@@ -389,8 +425,8 @@ function contractWrite(PDO $db, array $s, array $input): int
     $id = positiveId($input['contract_id'] ?? '');
     $record = $s['contracts'][$id] ?? throw new HttpError(404, '対象が見つかりません。');
     if ($action === 'term') contractTargets($s, $record['targets']);
-    contractExecute($db, 'UPDATE contracts SET version=version+1 WHERE id=? AND domain=? AND department_id=? AND version=?',
-      [$id, $s['domain'], $s['unit'], $record['version']]);
+    contractExecute($db, 'UPDATE contracts SET version=version+1 WHERE id=? AND domain=? AND department_id=? AND category=? AND version=?',
+      [$id, $s['domain'], $s['unit'], $category, $record['version']]);
     [$label, $description] = match ($action) {
       'term' => ['担当交代', contractTerm($db, $s, $id, $input, $record['terms'])],
       'order' => ['契約決定', contractOrder($db, $s, $record, $input)],

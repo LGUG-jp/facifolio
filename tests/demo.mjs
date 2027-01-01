@@ -95,6 +95,17 @@ try {
   const contract = await actor(host, `${maintenance}&selected=1`)
   check(contract.status === 200 && contract.body.includes('2026-08-31') && contract.body.includes('400,000'),
     '除草の契約明細に支払日と支払額を表示')
+  const project = await actor(host, 'projects&domain=park&department_id=1&year=2026&facility_id=1&selected=2')
+  check(project.status === 200 && ['K-2026-001', '未完了', '工事完了を登録', '2026-05-29', '300,000', '120,000', '180,000']
+    .every(text => project.body.includes(text)), '未完了の工事に発注額と部分払い、未払額を表示')
+  const findings = project.body.match(/<p>点検指摘 #[^<]+<\/p>/g) ?? []
+  check(findings.length === 2 && ['手すりのぐらつき', '踏み板の亀裂'].every(text => findings.some(row => row.includes(text))),
+    'すべり台2台の点検指摘を同じ工事に表示')
+  check(sql(`SELECT count(DISTINCT i.equipment_id) FROM work_order_inspections w
+    JOIN inspections i ON i.id=w.inspection_id JOIN work_order_equipment e
+    ON e.work_order_id=w.work_order_id AND e.equipment_id=i.equipment_id
+    JOIN work_orders o ON o.id=w.work_order_id WHERE o.management_no='K-2026-001' AND i.facility_id=1`) === '2',
+    '工事の対象設備と点検指摘が2台とも一致')
   const budget = await actor(host, 'budget&domain=park&department_id=1&year=2025')
   const row = item => budget.body.split(`data-budget-row="${item}:0"`)[1]?.split('</tr>')[0] ?? ''
   check(budget.status === 200 && budget.body.includes('夏季の追加配分') && row('electricity').includes('220,000')

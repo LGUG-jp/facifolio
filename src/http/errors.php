@@ -84,7 +84,7 @@ function canRedisplayForm(string $page, HttpError $error, array $view): bool
     'domain-settings' => isset($view['settings'], $view['enabled']) && in_array($error->status, [409, 422], true),
     'attachment-settings' => isset($view['attachmentSettings']),
     'repair-grants' => isset($view['grants']),
-    'equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'budget-settings', 'maintenance-settings' => isset($view['settings']),
+    'equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'budget-settings', 'maintenance-settings', 'projects-settings' => isset($view['settings']),
     'equipment-type' => isset($view['typeState']) && in_array($error->status, [409, 422, 500, 503], true),
     'standard' => isset($view['types']),
     'confirm', 'new' => isset($view['key']) && !in_array($error->status, [401, 403, 404], true),
@@ -103,7 +103,7 @@ function errorLedgerLink(PDO $db, array $view): ?string
   if (!isset($view['ledgerAccess'][$unit]) || ($_GET['domain'] ?? $domain) !== $domain
       || !in_array($view['page'], ['parks', 'new', 'edit', 'history', 'dashboard', 'equipment', 'equipment-batch',
         'fields', 'inspections', 'inspection-history', 'inspection-coverage', 'work-log', 'work-history', 'work-summary',
-        'repairs', 'utility', 'utility-batch', 'utility-summary', 'budget', 'maintenance', 'attachments', 'park-report', 'park-csv', 'history-import'], true)) {
+        'repairs', 'utility', 'utility-batch', 'utility-summary', 'budget', 'maintenance', 'projects', 'attachments', 'park-report', 'park-csv', 'history-import'], true)) {
     return null;
   }
   if ($post) {
@@ -219,6 +219,7 @@ function restoreSettingsInput(string $requestPage, HttpError $error, array &$vie
   if ($requestPage === 'utility-settings') $labels['allow'] = EQUIPMENT_GRANTS[$_POST['action'] ?? '']['label'] ?? '光熱費の一括登録権限';
   if ($requestPage === 'budget-settings') $labels['allow'] = EQUIPMENT_GRANTS[$_POST['action'] ?? '']['label'] ?? '予算の権限';
   if ($requestPage === 'maintenance-settings') $labels['allow'] = EQUIPMENT_GRANTS[$_POST['action'] ?? '']['label'] ?? '維持管理の訂正・取消権限';
+  if ($requestPage === 'projects-settings') $labels['allow'] = EQUIPMENT_GRANTS[$_POST['action'] ?? '']['label'] ?? '工事の訂正・取消権限';
   if ($requestPage === 'work-settings') {
     $labels['allow'] = '作業日誌の権限操作';
     $labels['facility_id'] = '公園の台帳ID';

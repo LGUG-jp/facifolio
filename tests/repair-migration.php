@@ -43,6 +43,8 @@ $limits[] = ['park','budget',null];
 $limits[] = ['facility','budget',null];
 $limits[] = ['park','maintenance',null];
 $limits[] = ['facility','maintenance',null];
+$limits[] = ['park','projects',null];
+$limits[] = ['facility','projects',null];
 sort($limits);
 migrationCheck($limits === $db->query($scopes)->fetchAll(PDO::FETCH_NUM));
 migrationCheck($db->query('SELECT facility_name FROM repair_facility_history')->fetchColumn() === '架空会館');

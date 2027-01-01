@@ -26,8 +26,8 @@ execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
 console.log(`公開 JavaScript 構文 ${checkPublicJs('.')} 件成功`)
 const groups = [
   [process.execPath, 'tests/check-public-js.mjs', 'check-public-js', 4],
-  [process.execPath, 'tests/demo.mjs', 'demo', 62],
-  ['php', 'tests/database.php', 'database', 118],
+  [process.execPath, 'tests/demo.mjs', 'demo', 65],
+  ['php', 'tests/database.php', 'database', 121],
   ['php', 'tests/csv-ledger.php', 'csv-ledger', 18],
   [process.execPath, 'tests/park-csv.mjs', 'park-csv', 59],
   ['php', 'tests/park-import-migration.php', 'park-import-migration', 23],
@@ -53,7 +53,7 @@ const groups = [
   [process.execPath, 'tests/passwords.mjs', 'passwords', 51],
   [process.execPath, 'tests/staff-accounts.mjs', 'staff-accounts', 46],
   [process.execPath, 'tests/credential-recovery.mjs', 'credential-recovery', 10],
-  [process.execPath, 'tests/domains.mjs', 'domains', 162],
+  [process.execPath, 'tests/domains.mjs', 'domains', 191],
   [process.execPath, 'tests/edit.mjs', 'edit', 40],
   [process.execPath, 'tests/equipment.mjs', 'equipment', 76],
   [process.execPath, 'tests/equipment-batch.mjs', 'equipment-batch', 54],
@@ -79,6 +79,7 @@ const groups = [
   ['php', 'tests/budget-summary.php', 'budget-summary', 26],
   [process.execPath, 'tests/budget.mjs', 'budget', 86],
   [process.execPath, 'tests/maintenance.mjs', 'maintenance', 84],
+  [process.execPath, 'tests/projects.mjs', 'projects', 64],
   ['php', 'tests/attachment-migration.php', 'attachment-migration', 58],
   [process.execPath, 'tests/plan-markers.mjs', 'plan-markers', 51],
   [process.execPath, 'tests/attachments.mjs', 'attachments', 102],

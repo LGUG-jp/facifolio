@@ -42,6 +42,7 @@ function ledgerMenuRights(PDO $db, array $user, string $domain, array $access, ?
   $view['utilityAvailable'] = $department && featureEnabled($db, $department, $domain, 'utility');
   $view['budgetAvailable'] = $department && featureEnabled($db, $department, $domain, 'budget');
   $view['maintenanceAvailable'] = $department && featureEnabled($db, $department, $domain, 'maintenance');
+  $view['projectsAvailable'] = $department && featureEnabled($db, $department, $domain, 'projects');
   $view['utilityBatch'] = $view['canCreate'] && $view['utilityAvailable']
     && utilityBatchGrant($db, $user['id'], $domain, $department) !== null;
   $view['repairRole'] = $repairAccess[$department]['role'] ?? null;
@@ -65,9 +66,9 @@ function reloadPostMenu(PDO $db, string $page, array &$view): void
 function loadPageMenu(PDO $db, string $page, array &$view): void
 {
   $settings = in_array($page, ['staff-accounts', 'domain-settings', 'master-settings', 'equipment-settings', 'attachment-settings',
-    'csv-settings', 'work-settings', 'repair-grants', 'utility-settings', 'budget-settings', 'maintenance-settings', 'budget-config'], true);
+    'csv-settings', 'work-settings', 'repair-grants', 'utility-settings', 'budget-settings', 'maintenance-settings', 'projects-settings', 'budget-config'], true);
   if (!$settings && !in_array($page, ['parks', 'domains', 'dashboard', 'history', 'inspection-history', 'inspection-coverage',
-    'work-history', 'work-summary', 'repairs', 'utility', 'utility-summary', 'budget', 'maintenance', 'attachments', 'park-report', 'park-csv', 'history-import'], true)) return;
+    'work-history', 'work-summary', 'repairs', 'utility', 'utility-summary', 'budget', 'maintenance', 'projects', 'attachments', 'park-report', 'park-csv', 'history-import'], true)) return;
   $user = $view['user'];
   if (canManageDomains($user)) {
     $view['management'] = [
@@ -76,6 +77,7 @@ function loadPageMenu(PDO $db, string $page, array &$view): void
       'utilitySettings' => hasUtilitySettings($db),
       'budgetSettings' => featureEnabled($db, null, 'park', 'budget') || featureEnabled($db, null, 'facility', 'budget'),
       'maintenanceSettings' => featureEnabled($db, null, 'park', 'maintenance') || featureEnabled($db, null, 'facility', 'maintenance'),
+      'projectsSettings' => featureEnabled($db, null, 'park', 'projects') || featureEnabled($db, null, 'facility', 'projects'),
       'workSettings' => featureEnabled($db, null, 'park', 'work_log'),
       'masterSettings' => featureEnabled($db, null, 'park', 'ledger'),
     ];
@@ -91,7 +93,7 @@ function loadPageMenu(PDO $db, string $page, array &$view): void
     'history' => LEDGERS[$domain] . ledgerSuffix($view['back'] + $view['filters']),
     'utility-summary' => $view['utilitySummary']['detail'],
     'park-report' => $view['report']['detail'],
-    'attachments', 'utility', 'budget', 'maintenance' => $view[$page]['detail'],
+    'attachments', 'utility', 'budget', 'maintenance', 'projects' => $view[$page]['detail'],
     default => $view['detail'],
   };
   parse_str(explode('#', $detail, 2)[0], $back);

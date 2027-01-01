@@ -49,7 +49,7 @@ function demoRecords(PDO $db, int $scale): void
     UPDATE repair_facility_history SET effective_from='2022-04-01';
     UPDATE classification_history SET recorded_at='2022-04-01 00:00:00'");
   foreach ($db->query('SELECT * FROM facilities ORDER BY id') as $facility) {
-    if ($facility['domain'] === 'park') demoParkHistory($db, $facility, $user, $worker, $masters);
+    if ($facility['domain'] === 'park') demoParkHistory($db, $facility, $user, $worker, $masters, $scale === 1 && $facility['id'] === 1);
     demoUtilities($db, $facility, $user);
   }
   // 確定済みの日誌と件数を分けて確認できる、分数未入力の例。
@@ -58,13 +58,13 @@ function demoRecords(PDO $db, int $scale): void
       'status'=>'done', 'content'=>'広場の清掃（時間を確認中）', 'duration_minutes'=>'']], JSON_THROW_ON_ERROR)];
   writeWorkDraft($db, [$user, $unit, 1], $input, newKey(), hash('sha256', serialize($input)));
   demoBudgets($db, $unit, $user, $scale);
-  if ($scale === 1) demoMaintenance($db, $unit);
+  if ($scale === 1) demoContracts($db, $unit);
   if ($db->query('PRAGMA foreign_key_check')->fetch()) throw new RuntimeException();
 }
 
-function demoMaintenance(PDO $db, int $unit): void
+function demoContracts(PDO $db, int $unit): void
 {
-  $db->exec("DELETE FROM feature_limits WHERE feature='maintenance' AND domain='park' AND department_id IS NULL");
+  $db->exec("DELETE FROM feature_limits WHERE feature IN ('maintenance','projects') AND domain='park' AND department_id IS NULL");
   $db->exec("INSERT INTO vendors(name) VALUES ('青空造園（架空）')");
   $vendor = $db->lastInsertId();
   $staff = $db->query("SELECT * FROM users WHERE login='demo-staff'")->fetch();
@@ -84,6 +84,29 @@ function demoMaintenance(PDO $db, int $unit): void
     'years' => '[{"year":"2026","amount":"1000000","item":""}]',
   ]);
   $write($contract + ['action' => 'pay', 'year' => '2026', 'date' => '2026-08-31', 'amount' => '400000']);
+
+  $state = projectState($db, $staff, 'park', $unit);
+  $targets = $inspections = [];
+  foreach ($state['inspections'] as $inspection) {
+    if ($inspection['facility_id'] !== 1) continue;
+    $targets[] = ['facility_id' => '1', 'equipment_id' => (string) $inspection['equipment_id']];
+    $inspections[] = (string) $inspection['id'];
+  }
+  $title = 'すべり台の手すりと踏み板の補修';
+  $project = projectWrite($db, $state, [
+    'action' => 'create', 'service' => $title, 'targets' => json_encode($targets, JSON_THROW_ON_ERROR),
+    'vendor_id' => $vendor, 'ordered_on' => '2026-04-10', 'links' => '[]',
+    'years' => '[{"year":"2026","amount":"300000","item":"repair"}]',
+    'orders' => json_encode([[
+      'facility_id' => '1', 'management_no' => 'K-2026-001', 'title' => $title, 'priority' => 'high',
+      'due_on' => '2026-06-30', 'emergency' => 'すべり台2台の使用を制限',
+      'estimate' => '320000', 'quote' => '300000', 'start_on' => '2026-05-01', 'end_on' => '2026-06-30',
+      'inspection_ids' => $inspections,
+    ]], JSON_THROW_ON_ERROR),
+  ]);
+  projectWrite($db, projectState($db, $staff, 'park', $unit), [
+    'action' => 'pay', 'contract_id' => (string) $project, 'year' => '2026', 'date' => '2026-05-29', 'amount' => '120000',
+  ]);
 }
 
 // 新しいデモ専用領域の公園1に、同名の遊具を2台置く。
@@ -142,7 +165,7 @@ function demoBudgets(PDO $db, int $unit, int $user, int $scale): void
   }
 }
 
-function demoParkHistory(PDO $db, array $park, int $user, int $worker, array $masters): void
+function demoParkHistory(PDO $db, array $park, int $user, int $worker, array $masters, bool $project): void
 {
   $person = 'm' . $worker;
   $catalog = inspectionCatalog($db, $park, $user);
@@ -154,10 +177,11 @@ function demoParkHistory(PDO $db, array $park, int $user, int $worker, array $ma
   foreach (['2025-04-10', '2025-07-10', '2025-10-10', '2026-01-10'] as $date) {
     $rows = [];
     foreach ($targets as $id => $target) {
-      $repair = $id === array_key_first($play) && $date === '2026-01-10';
+      $repair = $date === '2026-01-10' && ($id === array_key_first($play) || ($project && isset($play[$id])));
       $rows[$id] = [
         'revision' => $target['revision'], 'minutes' => '10', 'result' => $repair ? 'repair_needed' : 'normal',
-        'finding' => $repair ? '手すりのぐらつき' : '', 'action' => $repair ? '使用を制限し補修を依頼' : '',
+        'finding' => $repair ? ($id === array_key_first($play) ? '手すりのぐらつき' : '踏み板の亀裂') : '',
+        'action' => $repair ? '使用を制限し補修を依頼' : '',
       ];
     }
     $data = validateInspection($db, $park['id'], [
