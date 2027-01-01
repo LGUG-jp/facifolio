@@ -242,6 +242,11 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   if ($page === 'attachments') {
     if ($post) {
       if (($_POST['domain'] ?? 'park') !== $domain) throw new HttpError(404, '対象が見つかりません。');
+      if (isset($_POST['plan'])) {
+        $target = savePlanMarker($db, $_POST);
+        $_SESSION['plan_saved'] = [$target, $_POST['action']];
+        returnToDetail($page, $target);
+      }
       [$id, $target] = saveAttachment($db, $GLOBALS['config']['storage_path'], $_POST, $_FILES['file'] ?? []);
       $_SESSION['attachment_saved'] = ['id' => $id, 'facility' => (int) $_POST['id'], 'action' => $_POST['action'],
         'type' => $_POST['target_type'] ?? 'ledger', 'target' => isset($_POST['target_id']) ? (int) $_POST['target_id'] : null];

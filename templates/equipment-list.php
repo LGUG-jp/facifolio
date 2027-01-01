@@ -48,6 +48,9 @@ $today = substr(nowJst(), 0, 10);
       <small><?= html($row['type_name']) ?><?= $row['active'] ? '' : '（種別無効）' ?> ／ 設備ID <?= html($row['id']) ?> ／ 管理番号 <?php if ($row['management_no'] === null): ?>未登録<?php else: ?><span class="equipment-number"><?= html($row['management_no']) ?></span><?php endif ?></small>
     </summary>
     <div class="equipment-body">
+    <?php if (isset($v['planReturn'][$row['id']])): ?>
+      <a class="button secondary" href="<?= html($v['planReturn'][$row['id']]) ?>">元の図面に戻る</a>
+    <?php endif ?>
     <dl>
       <dt>数量</dt><dd><?= html(groupDigits($row['quantity'])) ?></dd>
       <dt>備考</dt><dd><?= html($row['note'] !== '' ? $row['note'] : 'なし') ?></dd>

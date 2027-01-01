@@ -275,6 +275,17 @@ function ledgerListRoute(PDO $db, string $page, array $user, array &$view): stri
     $view['favorite'] = ledgerFavorite($db, $user['id'], $department, $view['selected']['id']);
     if ($domain === 'park' && featureEnabled($db, $department, $domain, 'equipment')) {
       $view['equipmentRows'] = parkEquipment($db, $department, $view['selected']['id'], $view['inspectionRole'] !== null);
+      if (isset($_GET['plan'], $_GET['selected']) && $view['canViewAttachments']) {
+        $context = attachmentContext($db, $user['id'], $_GET);
+        if (!planAccess($db, $user['id'], $context)) throw new HttpError(404, '図面が見つかりません。');
+        $drawing = planDrawing($db, $context, $_GET);
+        $selected = positiveId($_GET['selected']);
+        $marker = planEquipment($db, $context['facility'], $drawing, $selected)[0] ?? null;
+        if (!$marker || $marker['x'] === null) throw new HttpError(404, 'この設備の配置が見つかりません。');
+        $view['planReturn'][$selected] = '/?page=attachments' . ledgerSuffix(
+          parkLedgerReturn($_GET, $department)['back'] + ['plan' => $drawing['id'],
+            'revision' => $drawing['current_revision'], 'selected' => $selected]);
+      }
       $view['canMove'] = $view['canCreate'] && canTransferEquipment($db, $user['id'], $department);
     }
     $view['recentRecords'] = ledgerRecentRecords($db, $view);

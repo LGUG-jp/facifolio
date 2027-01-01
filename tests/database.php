@@ -78,7 +78,14 @@ function testLedgerDisplayMigration(): void
   dbCheck(!$db->query("SELECT 1 FROM sqlite_schema WHERE name='color_preferences'")->fetchColumn()
     && colorPreferences($db, 1) === ['base' => 'navy', 'park' => '', 'facility' => '', 'version' => 0],
     '移行失敗時は配色の表を残さず旧版でも初期配色で表示できる');
-  $db->exec('DROP TRIGGER stop_colors');
+  $db->exec("DROP TRIGGER stop_colors;
+    CREATE TRIGGER stop_markers BEFORE INSERT ON schema_migrations WHEN NEW.version='0028_plan_markers.sql'
+      BEGIN SELECT RAISE(ABORT,'stop'); END");
+  expectDbFailure(fn() => migrate($db), '図面位置の版記録失敗', PDOException::class);
+  dbCheck(!$db->query("SELECT 1 FROM sqlite_schema WHERE name='plan_markers'")->fetchColumn()
+    && $db->query('SELECT max(version) FROM schema_migrations')->fetchColumn() === '0020_utility_batches.sql',
+    '移行失敗時は図面位置の表と版を残さない');
+  $db->exec('DROP TRIGGER stop_markers');
   migrate($db);
   dbCheck($db->query("SELECT count(*) FROM feature_limits WHERE feature='budget' AND department_id IS NULL")->fetchColumn() === 2
     && $db->query("SELECT 1 FROM feature_limits WHERE domain='park' AND feature='utility' AND department_id=1")->fetchColumn(),

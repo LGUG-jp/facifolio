@@ -7,6 +7,10 @@ $subject = $state['subject'];
 $area = DOMAIN_NAMES[$facility['domain']];
 $actionUrl = '/?page=attachments' . ($facility['domain'] === 'facility' ? '&domain=facility' : '');
 $url = '/?page=attachments' . ledgerSuffix($state['back']);
+if (isset($v['plan'])) {
+  require __DIR__ . '/plan-markers.php';
+  return;
+}
 $deleted = $state['deleted'];
 $fields = static function (string $action, ?array $row = null) use ($state): void {
   csrfInput();
@@ -86,6 +90,9 @@ $fields = static function (string $action, ?array $row = null) use ($state): voi
         <button aria-haspopup="dialog" disabled>添付 ID <?= html($id) ?> の復元を確認</button>
       </form>
     <?php else: ?>
+      <?php if ($state['plans'] && $row['attachment_kind'] === 'drawing' && $row['mime_type'] !== 'application/pdf'): ?>
+        <a class="button secondary" href="<?= html($url . '&plan=' . $id . '&revision=' . $row['current_revision']) ?>">設備の位置を開く</a>
+      <?php endif ?>
       <a href="<?= html($file . '&file=original') ?>" download aria-label="添付 ID <?= html($id) ?> の原本をダウンロード">原本をダウンロード</a>
       <?php if ($row['current_revision'] > 1): ?>
         <details>

@@ -39,3 +39,27 @@ main.sheet { width: min(72rem, 100% - 2 * var(--gutter)); }
 #media-impact { margin-block: var(--ff-space-4); }
 #media-confirm .media-danger { order: -1; margin-right: auto; background: var(--ff-red); border-color: var(--ff-red); }
 #media-confirm .media-danger:hover { text-decoration: underline; }
+
+/* 表示倍率にかかわらず、位置の基準は余白を含まない画像そのもの。 */
+#plan { overflow-wrap: anywhere; }
+.plan-grid { display: grid; gap: var(--ff-space-4); grid-template-columns: minmax(0, 1fr) minmax(17rem, 29%); }
+.plan-scroll { padding: 1.5rem; background: var(--ff-mist); max-height: 64vh; overflow: auto; border: var(--line); }
+#plan-image { position: relative; margin-inline: auto; }
+#plan-image img { display: block; width: 100%; height: auto; }
+#plan-image:has(#plan-preview:not([hidden])) img { cursor: crosshair; }
+#plan-image a, #plan-preview {
+  position: absolute; transform: translate(-50%, -50%); border-radius: 50%;
+  border: 2px solid white; background: #123959; color: white; box-shadow: 0 0 0 1px #123959;
+  min-width: 2rem; height: 2rem; text-align: center; line-height: 1.7rem; font-weight: bold;
+}
+#plan-image a:is(:focus, :hover, [aria-current]), #plan-preview { z-index: 1; outline: 3px solid #bc4800; }
+#plan-preview { pointer-events: none; background: #963500; z-index: 2; }
+#plan-list { margin: 0; padding-inline-start: 2.4rem; max-height: 49vh; overflow: auto; }
+#plan-list li { padding: var(--ff-space-2); border-bottom: var(--line); }
+#plan-list li[aria-current] { box-shadow: inset 4px 0 var(--ff-accent); background: var(--ff-tint); }
+#plan-list button { margin-inline-start: var(--ff-space-2); }
+#plan-form { background: var(--ff-mist); padding: var(--ff-space-3); }
+.plan-coordinates { display: flex; gap: var(--ff-space-2); margin-block: var(--ff-space-2); }
+.plan-coordinates label { min-width: 0; }
+.plan-coordinates input { width: 100%; }
+@media (max-width: 50rem) { .plan-grid { grid-template-columns: minmax(0, 1fr); } }

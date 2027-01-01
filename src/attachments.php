@@ -68,6 +68,22 @@ function attachmentPage(PDO $db, array &$view, array $input): void
     'rows' => attachmentRows($db, $facility['id'], $deleted, $context['subject']), 'deleted' => $deleted,
     'limits' => attachmentLimits($db), 'saved' => $_SESSION['attachment_saved'] ?? null,
   ];
+  $role = planAccess($db, $view['user']['id'], $context);
+  $view['attachments']['plans'] = $role !== null && !$deleted;
+  if (isset($input['plan'])) {
+    if (!$role || $deleted) throw new HttpError(404, '図面が見つかりません。');
+    $drawing = planDrawing($db, $context, $input);
+    $saved = $_SESSION['plan_saved'] ?? null;
+    unset($_SESSION['plan_saved']);
+    $view['plan'] = [
+      'saved' => $saved && $saved[0] === 'attachments' . ledgerSuffix($back['back'] + [
+        'plan' => $drawing['id'], 'revision' => $drawing['current_revision'], 'selected' => $input['selected'] ?? '',
+      ]) ? $saved[1] : null,
+      'drawing' => $drawing, 'equipment' => planEquipment($db, $facility, $drawing),
+      'edit' => $context['write'] && $role === 'staff',
+      'selected' => isset($input['selected']) ? positiveId($input['selected']) : null,
+    ];
+  }
   unset($_SESSION['attachment_saved']);
 }
 
