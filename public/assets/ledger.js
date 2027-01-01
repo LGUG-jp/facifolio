@@ -3,7 +3,7 @@ const nav = document.querySelector('#ledger-menu')
 const menuButton = document.querySelector('#menu-toggle')
 const compact = matchMedia('(max-width: 68rem)')
 const results = document.querySelector('.results')
-const list = results.querySelector('.result-list')
+const list = results.querySelector('.result-list, div.empty')
 let groups = results.querySelectorAll('[data-group]')
 let params = new URLSearchParams(location.search)
 // 戻り条件は移動先が開けなかった時だけサーバーが使う。正常な詳細の URL に残さない。
@@ -354,7 +354,7 @@ peek.addEventListener('close', () => {
   const url = withLayout(new URL(location.href))
   url.hash = 'results'
   history.replaceState(history.state, '', url)
-  focusSelection()
+  if (!input.form.contains(document.activeElement)) focusSelection()
 })
 
 summary.addEventListener('click', event => {
@@ -504,7 +504,7 @@ document.addEventListener('click', event => {
 if (list) {
   // 開閉中の再レイアウトで発生する scroll は、利用者の最後の位置を上書きしない。
   let tracking = results.open
-  if (layout) {
+  if (layout && list.classList.contains('result-list')) {
     list.classList.add('restore-position')
     if (tracking) list.scrollTop = position
   }
@@ -566,6 +566,11 @@ document.addEventListener('click', event => {
   }
   anchor.href = link.href
   if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  // 解除直後に同じ行を押しても、選択解除のための一覧更新は中断しない。
+  if (row && anchor === selectedRow && params.get('show') === 'favorite' && (savingPreference || clearedFavorite)) {
+    event.preventDefault()
+    return
+  }
   // 一覧そのものへの復元に失敗した場合、ハッシュ移動だけでは再認可されない。
   if (retryDialog.contains(anchor) && link.search === location.search) {
     event.preventDefault()
@@ -581,9 +586,12 @@ const recordStatus = document.querySelector('#record-status')
 const retryDialog = document.querySelector('#record-retry')
 retryDialog.querySelector('button').onclick = () => {
   cancelRecord()
-  switchRecord(new URL(location.href), true)
+  switchRecord(new URL(location.href), 'history')
 }
 let pendingRecord
+let savingPreference
+let clearedFavorite = false
+let loadingFavorites = false
 let lockedDialogs
 function lockRecord() {
   // showModal() は祖先の inert を継承しない。右詳細に重ねた設備・写真も個別に止める。
@@ -599,6 +607,7 @@ document.addEventListener('cancel', event => {
 function cancelRecord() {
   pendingRecord?.abort()
   pendingRecord = null
+  loadingFavorites = false
   if (retryDialog.open) retryDialog.close()
   if (lockedDialogs) {
     for (const dialog of lockedDialogs) dialog.inert = false
@@ -616,27 +625,39 @@ function loadRecordPage(url) {
   else location.replace(url)
 }
 peek.addEventListener('close', () => {
-  if (!peek.open && !document.body.inert) cancelRecord()
+  // 詳細を閉じて検索を始めても、解除後の一覧更新は続ける。
+  if (!peek.open && !document.body.inert && pendingRecord && !loadingFavorites) {
+    cancelRecord()
+    if (clearedFavorite) switchRecord(new URL(location.href), 'unfavorite')
+  }
 })
 // 履歴に HTML は保存しない。戻る・進むでも同じ所管と台帳 ID をサーバーで再認可する。
 window.addEventListener('popstate', event => {
   cancelRecord()
   const target = new URL(location.href)
-  if (event.state?.ledgerRecord || target.searchParams.get('id') !== params.get('id')) switchRecord(target, true)
+  if (event.state?.ledgerRecord || target.searchParams.get('id') !== params.get('id')) switchRecord(target, 'history')
 })
-async function switchRecord(url, restoring = false) {
+async function switchRecord(url, mode = 'select') {
+  const restoring = mode !== 'select'
+  const removed = mode === 'unfavorite'
   pendingRecord?.abort()
   pendingRecord = new AbortController()
+  loadingFavorites = removed
   const { signal } = pendingRecord
   const id = url.searchParams.get('id')
   const reselect = id && id === params.get('id')
   const control = document.activeElement.closest('#peek-prev, #peek-next')?.id
   // 履歴移動だけは URL が先に変わる。旧詳細からの登録操作を許さない。
-  if (restoring) lockRecord()
+  if (mode === 'history') lockRecord()
   if (peek.open) detail.querySelector('.detail-bar').append(recordStatus)
   else panes.before(recordStatus)
   recordStatus.hidden = false
   recordStatus.textContent = id ? `台帳ID ${id} の詳細を読み込んでいます。` : '一覧を読み込んでいます。'
+  // 解除より先に次の一覧が確定すると、外した行が残る。保存の成否にかかわらず最新の選択だけを照会する。
+  if (savingPreference && (params.get('show') === 'favorite' || id === params.get('id'))) {
+    await savingPreference.catch(() => {})
+    if (signal.aborted) return
+  }
   let page
   try {
     const response = await fetch(url, {
@@ -653,6 +674,16 @@ async function switchRecord(url, restoring = false) {
     page = new DOMParser().parseFromString(html, 'text/html')
   } catch {
     if (signal.aborted) return
+    if (clearedFavorite) {
+      // 解除は確定済み。次の行の取得にも失敗した場合は、解除前の登録先を使わせない。
+      panes.before(recordStatus)
+      recordStatus.textContent = 'お気に入りから削除しましたが、一覧を確認できませんでした。'
+      if (!lockedDialogs) lockRecord()
+      retryDialog.querySelector('#retry-message').textContent =
+        recordStatus.textContent + '一覧の読み込みを再試行してください。Esc で一覧に戻ります。'
+      retryDialog.showModal()
+      return
+    }
     if (restoring) {
       // 移動先の履歴を残す。再試行か次の履歴移動まで旧詳細の操作は再開しない。
       recordStatus.hidden = true
@@ -671,7 +702,7 @@ async function switchRecord(url, restoring = false) {
   }
   const next = page.querySelector('#detail')
   const search = page.querySelector('.ledger-search')
-  const nextList = page.querySelector('.result-list')
+  const nextList = page.querySelector('.result-list') || page.querySelector('#ledger-list > div.empty')
   const nextMenu = page.querySelector('#ledger-menu')
   const register = document.querySelector('.heading [data-register]')
   const nextRegister = page.querySelector('.heading [data-register]')
@@ -694,6 +725,8 @@ async function switchRecord(url, restoring = false) {
       history.pushState({ ledgerRecord: true }, '', url)
     }
   }
+  const focus = document.activeElement
+  clearedFavorite = false
   params = url.searchParams
   layout = readLayout(params)
   document.title = page.title
@@ -705,8 +738,15 @@ async function switchRecord(url, restoring = false) {
     displayDialog.before(nextMissing)
   }
   missing?.remove()
-  if (register) register.href = nextRegister.getAttribute('href')
+  if (register) {
+    register.href = nextRegister.getAttribute('href')
+    register.inert = false
+  }
   list.replaceChildren(...nextList.childNodes)
+  if (nextList.className === 'empty' || list.className === 'empty') {
+    list.className = nextList.className
+    setupSearchAddress()
+  }
   summary.firstElementChild.textContent = page.querySelector('#results > span').textContent
   groups = list.querySelectorAll('[data-group]')
   restoreOrder()
@@ -725,6 +765,17 @@ async function switchRecord(url, restoring = false) {
   peek.scrollTop = 0
   if (!location.hash && id) showDetail()
   else openTarget()
+  if (removed) {
+    // 入力中の IME や未適用の状態欄には触れない。消えた操作元だけを補う。
+    if (!focus.isConnected || focus === document.body) {
+      const row = focus.matches('a.record-row') && document.getElementById(focus.id)
+      if (row) row.focus()
+      else input.focus()
+    }
+    recordStatus.hidden = false
+    recordStatus.textContent = 'お気に入りから削除しました。'
+    return
+  }
   if (!id || (two && !peek.open)) focusSelection()
   else {
     if (!detail.querySelector('dialog[open]') && !/-(entry(?:-basic)?|history)$/.test(location.hash)) {
@@ -855,8 +906,10 @@ const openJump = document.querySelector('#jump-open')
 const jumpInput = document.querySelector('#jump-q')
 openJump.hidden = false
 openJump.onclick = () => jump.showModal()
-const searchAddress = document.querySelector('#search-address')
-if (searchAddress) {
+setupSearchAddress()
+function setupSearchAddress() {
+  const searchAddress = document.querySelector('#search-address')
+  if (!searchAddress) return
   searchAddress.hidden = false
   searchAddress.onclick = () => {
     jumpInput.value = input.defaultValue
@@ -1105,12 +1158,22 @@ function setupPreference() {
     event.preventDefault()
     // disabled は操作元のフォーカスを失う。送信だけ止め、応答時にもフォーカスを動かさない。
     if (button.ariaDisabled === 'true') return
+    if (pendingRecord || lockedDialogs) {
+      error.textContent = '一覧の更新中です。表示を確認してからもう一度操作してください。'
+      return
+    }
     button.ariaDisabled = 'true'
     error.textContent = ''
     preference.querySelector('[role=status]').textContent = ''
     try {
       const action = preference.elements.namedItem('action')
-      await save(action.value)
+      const saving = save(action.value)
+      savingPreference = saving
+      try {
+        await saving
+      } finally {
+        if (savingPreference === saving) savingPreference = null
+      }
       if (!preference.isConnected) return
       if (params.get('show') !== 'favorite') {
         const added = action.value === 'favorite'
@@ -1120,18 +1183,36 @@ function setupPreference() {
         button.removeAttribute('aria-disabled')
         return
       }
+      // 履歴移動では既に URL が変わっているので書き換えない。
       if (lockedDialogs) return
       const url = new URL(location.href)
       if (action.value === 'unfavorite') {
+        // 未適用の検索フォームではなく、現在の URL の条件で選択を外す。
         openList()
         url.searchParams.delete('id')
-        url.hash = 'q'
-      } else url.hash = 'favorite'
+        url.hash = 'results'
+        // 一覧更新中も検索や別行選択は許し、解除前の台帳へつながるリンクだけを止める。
+        for (const link of document.querySelectorAll('#detail a, #ledger-menu a[data-register], .heading a[data-register]')) {
+          link.inert = true
+        }
+        history.replaceState(history.state, '', withLayout(url, false))
+        clearedFavorite = true
+        // 別の行を選んだ場合は、その照会で一覧と登録先を更新する。
+        if (!pendingRecord) await switchRecord(url, 'unfavorite')
+        return
+      }
+      if (pendingRecord) return
+      url.hash = 'favorite'
       history.replaceState(history.state, '', withLayout(url))
       location.reload()
     } catch {
       if (!preference.isConnected) return
       error.textContent = 'お気に入りの変更を確認できません。再読み込みして確認してください。'
+      if (!peek.open && peek.contains(preference) && !pendingRecord) {
+        panes.before(recordStatus)
+        recordStatus.hidden = false
+        recordStatus.textContent = error.textContent
+      }
       button.removeAttribute('aria-disabled')
     }
   })
