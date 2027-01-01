@@ -119,6 +119,11 @@ function settingsFields(array $state, string $action, string $domain = '', int $
       <a href="/?page=maintenance-settings">維持管理の訂正・取消権限</a>
     </nav>
   <?php endif ?>
+  <?php if ($v['enabled'][$code][0]['projects']): ?>
+    <nav class="settings-links" aria-label="<?= html($name) ?>の工事設定">
+      <a href="/?page=projects-settings">工事の訂正・取消権限</a>
+    </nav>
+  <?php endif ?>
   <?php if ($v['enabled'][$code][0]['budget']): ?>
     <nav class="settings-links" aria-label="<?= html($name) ?>の予算設定">
       <a href="/?page=budget-config&amp;domain=<?= html($code) ?>"><?= html($name) ?>の予算管理方式・年度費目</a>

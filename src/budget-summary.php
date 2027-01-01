@@ -181,8 +181,8 @@ function budgetActuals(PDO $db, array $state, array $access, bool $utility, bool
     foreach ($access as $id => $department) {
       if (featureEnabled($db, $id, $domain, 'equipment')) $enabled[] = $id;
     }
-    $equipment = $enabled ? ' AND (r.equipment_id IS NULL OR f.department_id IN (' . implode(',', $enabled) . '))'
-      : ' AND r.equipment_id IS NULL';
+    $equipment = ' AND r.work_order_id IS NULL AND (r.equipment_id IS NULL'
+      . ($enabled ? ' OR f.department_id IN (' . implode(',', $enabled) . ')' : '') . ')';
   }
   if ($withDetails) $fields .= ",r.id,r.facility_id,r.facility_name,r.$date AS date,f.department_id";
   $query = $db->prepare("SELECT $fields,
@@ -254,6 +254,32 @@ function budgetSummary(PDO $db, int $userId, array $state, bool $withDetails = t
     }
   }
 
+  // 工事は完了日ではなく支払の対象年度に、契約単位で一度だけ計上する。
+  if (isset(domainAccess($db, $userId, $domain, 'projects')[$unit])) {
+    $enabled['repair'] = true;
+    $year = $state['year'];
+    foreach (projectState($db, ['id' => $userId], $domain, $unit)['contracts'] as $contract) {
+      if (!isset($contract['years'][$year])) continue;
+      // 複数種別・種別不明の工事は全体にだけ含める。
+      $type = (int) $contract['kind'];
+      $type_name = $contract['kind_name'] . ($type ? "（ID {$type}）" : '');
+      foreach ($contract['payments'] as $payment) {
+        if ($payment['year'] !== $year || $payment['status'] !== 'active') continue;
+        $amount = $payment['amount'];
+        $sums['repair'][$type] ??= ['label' => $type_name, 'amount' => '0', 'missing' => 0];
+        $sums['repair'][$type]['amount'] = utilityAdd($sums['repair'][$type]['amount'], $amount);
+        if (!$withDetails) continue;
+        $link = '/?' . http_build_query(['page' => 'projects', 'domain' => $domain, 'department_id' => $unit,
+          'year' => $year, 'selected' => $contract['id']]);
+        $details['repair'][] = [
+          'project' => true, 'date' => $payment['date'], 'type' => $type, 'type_name' => $type_name,
+          'name' => "{$contract['service']}（工事契約ID {$contract['id']}・支払ID {$payment['id']}）",
+          'amount' => $amount, 'note' => "{$year}年度の支払", 'excluded' => false, 'link' => $link,
+        ];
+      }
+    }
+  }
+
   $summary = [];
   foreach ($state['items'] as $code => $item) {
     $utility = in_array($code, ['electricity', 'water'], true);
@@ -273,6 +299,7 @@ function budgetSummary(PDO $db, int $userId, array $state, bool $withDetails = t
       if ($byType && !isset($amounts[$type])) $unallocated = true;
     }
     $rows[] = budgetSummaryRow(0, '全体', $budget, $actual, $missing, $utility);
+    unset($groups[0]);
     $breakdown = $byType ? $amounts + $groups : (isset($groups[-1]) ? [-1 => $groups[-1]] : []);
     foreach ($breakdown as $type => $_) {
       $name = $state['types'][$type] ?? $state['retiredTypes'][$type] ?? null;

@@ -112,6 +112,24 @@ try {
     check((await request(park + '&recent=' + mode)).status === 404, '機能停止 ' + mode)
   }
   sql("DELETE FROM feature_limits WHERE feature='repair'")
+  sql(`INSERT INTO equipments(facility_id,name,type_master_id,quantity,registration_kind,created_by,created_at)
+    VALUES (2,'東ベンチ',1,1,'new',1,'2025-01-01')`)
+  sql(`INSERT INTO contracts(id,domain,department_id,service,status,kind,kind_name,category)
+    VALUES (1,'park',1,'設備工事','cancelled','unknown','種別不明','project')`)
+  sql(`INSERT INTO work_orders(id,contract_id,facility_id,management_no,title,priority,completed_on,content,status)
+    VALUES (1,1,2,'AB-01','設備補修','normal','2026-04-20','塗装','completed')`)
+  sql('INSERT INTO work_order_equipment VALUES (1,2),(1,3)')
+  insert(120, 2, '04-20', 8000)
+  sql('UPDATE repairs SET work_order_id=1 WHERE id=120')
+  await match([120, 103], 0)
+  const multi = (await data(detail)).records.filter(record => record.id === 120)
+  for (const filters of [{ equipment_id: '2' }, { equipment_id: '3' }, { q: '東ベンチ' }]) {
+    assert.deepEqual(Array.from(repairSummary(multi, filters).rows, row => row.id), [120])
+  }
+  check(!repairSummary(multi, { equipment_id: '0' }).rows.length, '複数設備の工事を設備指定なしに含めない')
+  sql("INSERT INTO feature_limits VALUES ('park','equipment',1)")
+  await match([], 0)
+  check(!(await data(detail)).records.some(row => row.id === 120), '設備停止時は複数設備の工事も送信しない')
   sql('UPDATE memberships SET active=0 WHERE user_id=1 AND department_id=1')
   for (const mode of ['summary', 'detail']) {
     const response = await request(park + '&recent=' + mode + '&selected_repair=101&scroll=200')

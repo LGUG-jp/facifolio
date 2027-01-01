@@ -100,10 +100,20 @@ function testLedgerDisplayMigration(): void
     && !$db->query("SELECT 1 FROM feature_limits WHERE feature='maintenance'")->fetchColumn()
     && $db->query('SELECT max(version) FROM schema_migrations')->fetchColumn() === '0020_utility_batches.sql',
     '維持管理の移行失敗時は契約・許可・機能設定と版を残さない');
-  $db->exec('DROP TRIGGER stop_contracts');
+  $db->exec("DROP TRIGGER stop_contracts;
+    CREATE TRIGGER stop_projects BEFORE INSERT ON schema_migrations WHEN NEW.version='0031_projects.sql'
+      BEGIN SELECT RAISE(ABORT,'stop'); END");
+  expectDbFailure(fn() => migrate($db), '工事案件の版記録失敗', PDOException::class);
+  dbCheck(!$db->query("SELECT 1 FROM sqlite_schema WHERE name IN ('work_orders','projects_change_grants')")->fetchColumn()
+    && !$db->query("SELECT 1 FROM feature_limits WHERE feature='projects'")->fetchColumn()
+    && $db->query('SELECT max(version) FROM schema_migrations')->fetchColumn() === '0020_utility_batches.sql',
+    '移行失敗時に工事案件の表・許可・設定を残さない');
+  $db->exec('DROP TRIGGER stop_projects');
   migrate($db);
   dbCheck($db->query("SELECT count(*) FROM feature_limits WHERE feature='maintenance' AND department_id IS NULL")->fetchColumn() === 2,
     '維持管理は両領域とも初期無効');
+  dbCheck($db->query("SELECT count(*) FROM feature_limits WHERE feature='projects' AND department_id IS NULL")->fetchColumn() === 2,
+    '工事案件は両領域とも初期無効');
   dbCheck($db->query("SELECT count(*) FROM feature_limits WHERE feature='budget' AND department_id IS NULL")->fetchColumn() === 2
     && $db->query("SELECT 1 FROM feature_limits WHERE domain='park' AND feature='utility' AND department_id=1")->fetchColumn(),
     '移行後の予算は両領域とも無効で既存の部署制限を保持');

@@ -14,7 +14,7 @@ $current = static fn(bool $active): string => $active ? ' aria-current="page"' :
 $recentRepairs = !empty($v['repairs']['recent']);
 if ($scoped) {
   $domainScope = ledgerSuffix(['domain' => $domain] + $scope);
-  $yearScope = ledgerSuffix(array_filter(['year' => $v['dashboard']['year'] ?? $v['budget']['year'] ?? $v['maintenance']['year'] ?? $v['utilitySummary']['year'] ?? null]));
+  $yearScope = ledgerSuffix(array_filter(['year' => $v['dashboard']['year'] ?? $v['budget']['year'] ?? $v['projects']['year'] ?? $v['maintenance']['year'] ?? $v['utilitySummary']['year'] ?? null]));
   $dashboardUrl = $v['dashboardBack'] ?? ('/?page=dashboard' . $domainScope . $yearScope . ledgerSuffix($v['dashboard']['compare'] ?? []));
   $canReport = !empty($menu['reportAvailable']) && !$invalidSearch;
 }
@@ -103,6 +103,9 @@ if ($scoped) {
           <a class="ff-nav-item" data-register href="/?page=repairs<?= html($domainScope) ?>"<?= $current($page === 'repairs' && !$recentRepairs) ?>>修繕履歴を横断検索</a>
         <?php endif ?>
       </details>
+    <?php endif ?>
+    <?php if (!empty($menu['projectsAvailable'])): ?>
+      <a class="ff-nav-item" data-register href="/?page=projects<?= html($domainScope . $yearScope) ?>"<?= $current($page === 'projects') ?>><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-repair"/></svg>工事案件</a>
     <?php endif ?>
     <?php if (!empty($menu['maintenanceAvailable'])): ?>
       <a class="ff-nav-item" data-register href="/?page=maintenance<?= html($domainScope . $yearScope) ?>"<?= $current($page === 'maintenance') ?>><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-inspection"/></svg>維持管理</a>

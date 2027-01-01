@@ -28,17 +28,21 @@
     for (const record of records) {
       const date = record.repaired_on
       if (facility_id && String(record.facility_id) !== facility_id) continue
-      if (equipment_id && String(record.equipment_id ?? 0) !== equipment_id) continue
+      if (equipment_id === '0') {
+        if (record.equipment_id || record.project_equipment?.length) continue
+      } else if (equipment_id && String(record.equipment_id) !== equipment_id &&
+        !record.project_equipment?.some(item => String(item.id) === equipment_id)) continue
       if (type && repairType(record) !== type) continue
       if (repaired_on && date !== repaired_on) continue
       if ((from && date < from) || (to && date > to)) continue
       if (year && repairYear(date) !== Number(year)) continue
       if (keyword && ![record.facility_name, record.equipment_name, record.target_name, record.reason,
         record.content, record.vendor_name, record.department_name_at_event, record.type_name_at_event,
-        record.equipment_type_name_at_event].some(value => repairSearchText(value).includes(keyword))) continue
+        record.equipment_type_name_at_event].some(value => repairSearchText(value).includes(keyword)) &&
+        !record.project_equipment?.some(item => repairSearchText(item.name).includes(keyword))) continue
       if (record.record_status === 'active') {
         rows.push(record)
-        total += BigInt(record.amount_yen)
+        if (!record.project) total += BigInt(record.amount_yen)
       } else if (record.record_status === 'void') {
         cancelled.push(record)
       }
@@ -99,6 +103,13 @@
     const facilityById = new Map(facilities.map(item => [String(item.id), item]))
     const facility = id => facilityById.get(String(id))
 
+    function repairEquipmentLabel(record) {
+      const names = record.equipment_name ? [record.equipment_id
+        ? record.equipment_name + '（設備ID ' + record.equipment_id + '）' : record.equipment_name] : []
+      for (const item of record.project_equipment || []) names.push(item.name + '（設備ID ' + item.id + '）')
+      return names.join(' ／ ') || '設備指定なし'
+    }
+
     function showRecent() {
       const { rows, total } = repairSummary(records)
       const latest = rows.slice(0, 5)
@@ -129,8 +140,8 @@
         append(anchor, 'time', row.repaired_on)
         append(anchor, 'span', row.facility_name + '（台帳ID ' + row.facility_id + '）')
         const target = append(anchor, 'span', row.target_name)
-        append(target, 'small', row.equipment_name || '設備指定なし')
-        append(anchor, 'strong', yen(row.amount_yen) + '円')
+        append(target, 'small', repairEquipmentLabel(row))
+        append(anchor, 'strong', row.project ? '工事' : yen(row.amount_yen) + '円')
         append(anchor, 'small', '修繕ID ' + row.id)
         link(anchor, row.id)
         if (String(row.id) === selected) {
@@ -204,14 +215,20 @@
       title.scope = 'row'
       append(title, 'small', snapshot(record))
       const target = append(row, 'td', record.target_name)
-      append(target, 'small', record.equipment_id ? record.equipment_name + '（設備ID ' + record.equipment_id + '）' : '設備指定なし')
+      append(target, 'small', repairEquipmentLabel(record))
       const detail = append(append(row, 'td'), 'details')
       append(append(detail, 'summary'), 'span', record.content)
       append(detail, 'p', record.content)
       append(detail, 'p', '理由　' + record.reason)
-      append(row, 'td', record.vendor_name || '指定なし')
-      append(row, 'td', yen(record.amount_yen)).className = 'yen'
+      append(row, 'td', record.vendor_name || (record.project ? '—' : '指定なし'))
+      const amount = record.unallocated ? '配賦なし' : record.amount_yen === null ? '—' : yen(record.amount_yen)
+      append(row, 'td', amount).className = 'yen'
       const actions = append(row, 'td')
+      if (record.project) {
+        const status = { open: '完了前', completed: '完了', cancelled: '中止' }[record.project_status]
+        if (record.project_url) append(actions, 'a', `工事案件（${status}）`).href = record.project_url
+        else append(actions, 'small', '工事の修繕')
+      }
       for (const mode of ['correct', 'cancel']) {
         if (!record['can_' + mode]) continue
         const button = append(actions, 'button', operationLabels[mode])
@@ -243,7 +260,8 @@
       list.replaceChildren()
       for (const record of cancelled) {
         const entry = append(list, 'li', [record.repaired_on, record.facility_name + '（台帳ID ' + record.facility_id + '）',
-          record.equipment_name || '設備指定なし', record.target_name, record.content, yen(record.amount_yen) + '円', '修繕ID ' + record.id].join(' ／ '))
+          repairEquipmentLabel(record), record.target_name, record.content,
+          record.project ? '工事' : yen(record.amount_yen) + '円', '修繕ID ' + record.id].join(' ／ '))
         attachmentLinks(entry, record)
       }
     }
@@ -253,6 +271,7 @@
       for (const record of records) {
         if (field('facility_id').value && String(record.facility_id) !== field('facility_id').value) continue
         if (record.equipment_id) options.set(record.equipment_id, record.equipment_name + '（設備ID ' + record.equipment_id + '）')
+        for (const item of record.project_equipment || []) options.set(item.id, item.name + '（設備ID ' + item.id + '）')
       }
       const selected = facility(field('facility_id').value)
       byId('equipment-filter').hidden = selected ? !selected.equipment_enabled : !facilities.some(item => item.equipment_enabled)

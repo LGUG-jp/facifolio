@@ -130,6 +130,8 @@ try {
   $limits[] = ['facility','budget',null];
   $limits[] = ['park','maintenance',null];
   $limits[] = ['facility','maintenance',null];
+  $limits[] = ['park','projects',null];
+  $limits[] = ['facility','projects',null];
   sort($limits);
   attachmentMigrationCheck($db->query($scopes)->fetchAll(PDO::FETCH_NUM) === $limits);
   attachmentMigrationCheck($db->query('SELECT domain FROM attachment_delete_grants')->fetchAll(PDO::FETCH_COLUMN) === ['park']);

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const GRANT_SETTINGS_PAGES = ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'budget-settings', 'maintenance-settings'];
+const GRANT_SETTINGS_PAGES = ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'budget-settings', 'maintenance-settings', 'projects-settings'];
 
 function route(PDO $db, string $requestPage, bool $post, array &$view): string
 {
@@ -50,7 +50,7 @@ function route(PDO $db, string $requestPage, bool $post, array &$view): string
   $facilityPages = ['facilities' => 'parks', 'facility-new' => 'new', 'facility-edit' => 'edit',
     'facility-report' => 'park-report', 'facility-csv' => 'park-csv'];
   $view['domain'] = isset($facilityPages[$page]) ? 'facility' : 'park';
-  if (in_array($page, ['dashboard', 'history-import', 'history', 'repairs', 'utility', 'utility-batch', 'utility-summary', 'budget', 'budget-config', 'budget-csv', 'maintenance', 'attachments'], true) && ($_GET['domain'] ?? '') === 'facility') {
+  if (in_array($page, ['dashboard', 'history-import', 'history', 'repairs', 'utility', 'utility-batch', 'utility-summary', 'budget', 'budget-config', 'budget-csv', 'maintenance', 'projects', 'attachments'], true) && ($_GET['domain'] ?? '') === 'facility') {
     $view['domain'] = 'facility';
   }
   $page = $facilityPages[$page] ?? $page;
@@ -255,11 +255,11 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     attachmentPage($db, $view, $_GET);
     return $page;
   }
-  if ($page === 'maintenance') {
+  if ($page === 'maintenance' || $page === 'projects') {
     $domain = $view['domain'];
     if (($_GET['domain'] ?? '') !== $domain) throw new HttpError(404, '対象が見つかりません。');
-    if ($post) sendJson(['ok' => true, 'id' => maintenanceRequest($db, $domain, $_POST)]);
-    $view['maintenance'] = maintenancePage($db, $user, $domain, $_GET);
+    if ($post) sendJson(['ok' => true, 'id' => contractRequest($db, $page, $domain, $_POST)]);
+    $view[$page] = contractPage($db, $page, $user, $domain, $_GET);
     return $page;
   }
   if ($page === 'budget-csv') {

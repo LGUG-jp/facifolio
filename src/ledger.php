@@ -373,8 +373,8 @@ function ledgerRecentRecords(PDO $db, array $view): array
   if ($view['repairRole']) {
     $query = $db->prepare("SELECT repaired_on AS date,
         coalesce(equipment_name || '（設備ID ' || equipment_id || '） ／ ', '') || target_name AS target, content AS summary
-      FROM repairs WHERE facility_id=? AND record_status='active' $wholeOnly
-      ORDER BY repaired_on DESC, id DESC LIMIT 3");
+      FROM repairs r WHERE facility_id=? AND record_status='active'" . repairEquipmentScope($equipment) . '
+      ORDER BY repaired_on DESC, id DESC LIMIT 3');
     $query->execute([$id]);
     $records['repair'] = [];
     foreach ($query as $row) {

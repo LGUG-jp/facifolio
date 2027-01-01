@@ -1,0 +1,30 @@
+#projects-accounts tbody th { min-width: 14rem; }
+#projects-total > * { background: var(--ff-tint); color: var(--ff-ink); font-weight: bold; }
+.project-case {
+  padding-block: var(--ff-space-3);
+  border-top: 1px solid var(--ff-line);
+}
+.project-case h5 { margin: 0; font-size: inherit; }
+.project-case p { margin-block: var(--ff-space-2); }
+.project-content { white-space: pre-wrap; }
+.project-options:not(:empty) {
+  max-height: 18rem;
+  overflow: auto;
+  margin-block: var(--ff-space-3);
+  padding: var(--ff-space-2);
+  background: var(--ff-mist);
+  border-radius: var(--ff-radius);
+}
+.project-options label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ff-space-2);
+  padding-block: var(--ff-space-2);
+  cursor: pointer;
+}
+.project-options input { flex: none; }
+#project-links .field { margin-block: var(--ff-space-3); }
+#project-impact:not(:empty) {
+  padding-inline: var(--ff-space-3);
+  border-inline-start: var(--ff-space-1) solid var(--ff-accent);
+}

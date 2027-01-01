@@ -19,8 +19,9 @@
   const previous = JSON.parse(form.dataset.years)
   const message = get('message')
   const submit = get('submit')
+  const project = form.projectEditor?.(get, show)
   const equipment = new Map()
-  for (const option of get('equipment').content.querySelectorAll('option')) {
+  for (const option of get('equipment').content.querySelectorAll('[data-facility]')) {
     const id = option.dataset.facility
     if (!equipment.has(id)) equipment.set(id, [])
     equipment.get(id).push(option)
@@ -47,6 +48,7 @@
       dirty = true
       const next = row.nextElementSibling || row.previousElementSibling
       row.remove()
+      if (list === targets) project?.refreshLinks()
       if (list.childElementCount === 1) next.querySelector('button').disabled = true
       next.querySelector('input, select').focus()
     }
@@ -59,6 +61,7 @@
   function addTarget(id) {
     const { facility_id: facility, equipment_id: asset } = rowFor(targets, 'target')
     if (id) facility.value = id
+    if (project) return project.addCase(facility, equipment)
     facility.onchange = () => {
       asset.replaceChildren(new Option('全体', ''))
       for (const option of equipment.get(facility.value) || []) asset.append(option.cloneNode(true))
@@ -77,6 +80,7 @@
     year.value = fy
     configureAmount(amount)
     amount.value = plan?.planned ?? ''
+    if (project) return year
     year.oninput = () => {
       item.replaceChildren(new Option('指定なし', ''))
       for (const [code, name] of Object.entries(items[year.value] || {})) item.add(new Option(name, code))
@@ -99,15 +103,20 @@
 
   function configureContract() {
     const order = action === 'order'
-    const outsourced = fields.method.value === 'outsourced'
+    const outsourced = fields.method?.value === 'outsourced'
     const confirmed = order || (action === 'create' && mode.value === 'ordered')
     const hasYears = order || (action === 'create' && mode.value !== 'direct')
-    show(fields.vendor_id.parentElement, order || outsourced)
+    if (project) {
+      show(get('provider'), confirmed)
+      project.configure(action, opener, confirmed, equipment)
+    } else {
+      show(fields.vendor_id.parentElement, order || outsourced)
+      show(fields.provider.parentElement, !confirmed && !(outsourced && fields.vendor_id.value))
+      show(fields.ordered_on.parentElement, confirmed)
+      mode.querySelector('[value="ordered"]').disabled = !outsourced
+    }
     fields.vendor_id.required = confirmed
     get('vendor-label').textContent = confirmed ? '契約先（必須）' : '委託先（未選択なら担当先を入力）'
-    show(fields.provider.parentElement, !confirmed && !(outsourced && fields.vendor_id.value))
-    show(fields.ordered_on.parentElement, confirmed)
-    mode.querySelector('[value="ordered"]').disabled = !outsourced
     years.hidden = get('add-year').hidden = !hasYears
     if (hasYears && !years.childElementCount) {
       if (order) for (const [fy, plan] of Object.entries(previous)) addYear(fy, plan)
@@ -118,11 +127,12 @@
       if (input.dataset.field === 'amount') configureAmount(input)
     }
   }
-  fields.method.onchange = () => {
+  if (!project) fields.method.onchange = () => {
     if (fields.method.value !== 'outsourced' && mode.value === 'ordered') mode.value = 'planned'
     configureContract()
   }
-  fields.vendor_id.onchange = mode.onchange = configureContract
+  if (!project) fields.vendor_id.onchange = configureContract
+  mode.onchange = configureContract
 
   function clearError() {
     message.hidden = true
@@ -167,6 +177,7 @@
     get('title').textContent = button.textContent
     get('context').textContent = action === 'create' ? '' : get('detail').querySelector('h3').textContent
     for (const part of form.querySelectorAll('[data-for]')) show(part, part.dataset.for.split(' ').includes(action))
+    project?.reset()
     if (action === 'create') addTarget(form.dataset.facility)
     configureContract()
     if (payment) {
@@ -215,6 +226,10 @@
   }
 
   function errorField(name) {
+    if (project) {
+      const field = project.errorField(name)
+      if (field) return field
+    }
     const match = /^(years|targets)(?:\.(\d+)\.(\w+))?$/.exec(name)
     if (!match) return fields.namedItem(name)
     const row = get(match[1]).children[match[2] || 0]
@@ -266,7 +281,9 @@
           comparison.removeAttribute('id')
           message.append(' 最新の登録内容', comparison)
         }
-        const selector = action === 'correct' || action === 'void' ? `[data-payment-id="${fields.payment_id.value}"] ` : ''
+        const order = opener.closest('[data-order-id]')
+        const selector = order ? `[data-order-id="${order.dataset.orderId}"] ` :
+          action === 'correct' || action === 'void' ? `[data-payment-id="${fields.payment_id.value}"] ` : ''
         if (!doc.querySelector(`${selector}[data-action="${action}"]`) || fresh.dataset.items !== form.dataset.items ||
             fresh.dataset.status !== form.dataset.status || (action === 'cancel' && fresh.dataset.years !== form.dataset.years) ||
             fresh.elements.vendor_id.innerHTML !== fields.vendor_id.innerHTML ||
@@ -282,6 +299,7 @@
         resume.onclick = () => {
           for (const name of ['key', 'revision', 'csrf']) fields[name].value = fresh.elements[name].value
           for (const option of fields.year.options) option.textContent = fresh.elements.year.options[option.index].textContent
+          project?.reconfirm()
           blocked = false
           rebased = true
           dirty = true
@@ -306,7 +324,7 @@
     } else {
       const settlements = action === 'cancel' ? Array.from(form.querySelectorAll('[data-settlement]'),
         input => ({ year: input.dataset.settlement, amount: input.value })) : []
-      if (['change', 'cancel', 'correct', 'void'].includes(action)) {
+      if (['change', 'cancel', 'correct', 'void', 'revise'].includes(action)) {
         const impact = settlements.length ? settlements.map(row =>
           `${row.year}年度 精算額 ${Number(row.amount).toLocaleString('ja-JP')}円`).join('\n') : action === 'cancel' ? '全年度の予定を取り消します。' : ''
         const amount = fields.amount.disabled ? '' : `${fields.year.value}年度 ${Number(fields.amount.value).toLocaleString('ja-JP')}円`
@@ -314,7 +332,8 @@
       }
       payload = new FormData(form)
       if (settlements.length) payload.set('settlements', JSON.stringify(settlements))
-      if (action === 'create') payload.set('targets', serialize(targets))
+      if (project) project.serialize(payload, action)
+      else if (action === 'create') payload.set('targets', serialize(targets))
       if (action === 'create' || action === 'order') payload.set('years', years.hidden ? '[]' : serialize(years))
     }
     clearError()

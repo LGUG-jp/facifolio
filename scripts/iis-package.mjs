@@ -14,6 +14,8 @@ const sources = [
   'migrations/0029_work_drafts.sql', 'src/work-drafts.php',
   'migrations/0030_maintenance.sql', 'src/maintenance.php', 'src/contracts.php',
   'templates/maintenance.php', 'public/assets/maintenance.css', 'public/assets/maintenance.js',
+  'migrations/0031_projects.sql', 'src/projects.php', 'src/project-repairs.php',
+  'templates/projects.php', 'public/assets/projects.css', 'public/assets/projects.js',
   'migrations/0016_facility_import.sql', 'migrations/0025_ledger_migration.sql',
   'migrations/0026_history_import.sql', 'src/history-import.php', 'templates/history-import.php',
   'migrations/0027_color_preferences.sql', 'src/color-preferences.php', 'templates/color-preferences.php',
