@@ -53,19 +53,25 @@ header {
   border-inline-start: 1px solid var(--ff-edge);
   font-weight: bold;
 }
-.app-bar { flex-wrap: nowrap; }
+.app-bar {
+  flex-wrap: nowrap;
+  background: var(--ff-nav-bg);
+  color: var(--ff-nav-strong);
+}
+.app-bar .ff-logo-dark { display: var(--ff-nav-logo-dark); }
+.app-bar .ff-logo-light { display: var(--ff-nav-logo-light); }
 .app-bar :is(.municipality, .bar-label) { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.app-bar .municipality { max-width: 20vw; }
+.app-bar .municipality { max-width: 20vw; border-color: var(--ff-nav-border); }
 .app-bar > .secondary {
   background: transparent;
-  border-color: var(--ff-edge);
-  color: var(--ff-paper);
+  border-color: var(--ff-nav-border);
+  color: var(--ff-nav-strong);
 }
-.app-bar > .secondary:hover, .bar-trigger:has(+ :popover-open) {
-  background: color-mix(in srgb, var(--ff-paper) 12%, transparent);
-  border-color: var(--ff-mint);
+.app-bar > .secondary:hover, .app-bar > .bar-trigger:has(+ :popover-open) {
+  background: var(--ff-nav-hover);
+  border-color: var(--ff-nav-bar);
 }
-.app-bar > :focus-visible { outline-color: var(--ff-mint); box-shadow: 0 0 0 var(--ring) var(--ff-ink); }
+.app-bar > :focus-visible { outline-color: var(--ff-nav-focus); box-shadow: 0 0 0 var(--ring) var(--ff-nav-halo); }
 .app-bar .bar-trigger { border-color: transparent; gap: var(--ff-space-3); }
 .bar-trigger::after {
   content: "";
@@ -108,7 +114,7 @@ header {
 }
 .bar-panel a:hover, .management a:hover, .domain-choices a:hover { text-decoration: underline; background: var(--ff-tint); }
 .account button { display: flex; width: 100%; margin-top: var(--ff-space-6); }
-.account [data-display] {
+.account :is([data-display], [data-colors]) {
   margin-top: var(--ff-space-2);
   justify-content: flex-start;
   padding: var(--ff-space-2);
@@ -116,7 +122,8 @@ header {
   color: var(--ff-accent);
   background: transparent;
 }
-.account [data-display]:hover { background: var(--ff-tint); text-decoration: underline; }
+.account :is([data-display], [data-colors]):hover { background: var(--ff-tint); text-decoration: underline; }
+@media (scripting: none), print { .account [data-colors], #color-options { display: none; } }
 .ledger .display-trigger { width: var(--ff-control-height); padding: 0; }
 #settings-options { width: min(38rem, 100vw - 2 * var(--gutter)); }
 .management, .domain-choices {
@@ -254,6 +261,23 @@ dialog.sheet {
   padding: var(--ff-space-4);
 }
 dialog.sheet:modal { position: fixed; width: min(38rem, 100% - 2 * var(--gutter)); }
+#color-options { width: min(30rem, 100% - 2 * var(--gutter)); }
+#color-options label {
+  display: grid;
+  grid-template-columns: 1fr minmax(8rem, 1.25fr);
+  align-items: center;
+  gap: var(--ff-space-2);
+}
+#color-options select { min-width: 0; }
+.color-sample {
+  border-radius: var(--ff-radius);
+  padding: var(--ff-space-2) var(--ff-space-3);
+  background: var(--ff-nav-bg);
+  color: var(--ff-nav-strong);
+  border-inline-start: var(--ff-space-1) solid var(--ff-nav-bar);
+}
+#color-options .actions button:first-child { margin-inline-end: auto; }
+@media (max-width: 26rem) { #color-options label { grid-template-columns: 1fr; } }
 dialog.sheet > h2:first-child {
   margin: calc(-1 * var(--ff-space-4)) calc(-1 * var(--ff-space-4)) var(--ff-space-4);
 }
@@ -384,6 +408,7 @@ form.search > .invalid, #condition-error {
   margin-inline-start: var(--ff-space-3);
 }
 #menu-toggle { flex: none; width: var(--ff-control-height); padding: 0; }
+#menu-toggle:not(:hover) { background: var(--ff-return-bg); border-color: var(--ff-accent); }
 /* 一覧の開閉を担う summary とは独立したボタンにする。 */
 .panes > #menu-toggle {
   position: absolute;
@@ -542,11 +567,12 @@ header:not(.app-bar) > .brand-home:focus-visible { outline-color: var(--ff-mint)
 .entry-shell .app-bar {
   flex-wrap: wrap;
   min-height: 3.25rem;
-  background: var(--ff-paper);
+  background: var(--ff-return-bg);
   color: var(--ff-ink);
   border-bottom: var(--line);
 }
-.entry-shell .app-bar > .secondary { color: var(--ff-accent); }
+.entry-shell .app-bar > .secondary { color: var(--ff-accent); border-color: var(--ff-accent); }
+.entry-shell .app-bar > .bar-trigger { border-color: transparent; }
 .entry-shell .app-bar > :focus-visible { outline-color: var(--ff-accent); box-shadow: 0 0 0 var(--ring) var(--ff-paper); }
 .entry-shell .app-bar > .secondary:is(:hover, :has(+ :popover-open)) {
   background: var(--ff-tint);

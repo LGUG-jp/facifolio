@@ -5,11 +5,15 @@ declare(strict_types=1);
 function loadAccountScope(PDO $db, array &$view): void
 {
   $page = $view['page'];
+  $shared = str_ends_with($page, '-settings')
+    || in_array($page, ['domains', 'repair-grants', 'sharing', 'equipment-type', 'change-password', 'staff-accounts'], true);
+  $view['colors'] = colorPreferences($db, $view['user']['id']);
+  // 予算方式は領域を指定して開くが、台帳ではなく管理設定に属する。
+  $view['colorScope'] = $shared || $page === 'budget-config' ? 'base' : $view['domain'];
   if (!in_array($page, ['parks', 'suggest', 'ledger-display', 'ledger-preference'], true)) {
     $view['display'] = ledgerDisplay($db, $view['user']['id'], $view['domain'], false);
     // 領域を選ばない共通画面では、本人がいずれかの領域で指定した軽減を優先する。
-    if (!$view['display']['motion'] && (str_ends_with($page, '-settings')
-        || in_array($page, ['domains', 'repair-grants', 'sharing', 'equipment-type', 'change-password', 'staff-accounts'], true))) {
+    if ($shared && !$view['display']['motion']) {
       $view['display']['motion'] = ledgerDisplay($db, $view['user']['id'], 'facility', false)['motion'];
     }
   }

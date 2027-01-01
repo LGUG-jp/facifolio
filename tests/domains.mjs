@@ -56,6 +56,10 @@ async function scenario(choice) {
     check(!landing.body.includes('#display-options'), '台帳を持たない管理者に台帳の設定先を案内しない')
     const entry = await staff(choice === 'both' ? 'domains' : choice === 'park' ? 'parks' : 'facilities')
     const account = entry.body.match(/<form id="account-options"[^]*?<\/form>/)?.[0]
+    const colors = entry.body.match(/<dialog [^>]*id="color-options"[^]*?<\/dialog>/)?.[0]
+    check(account?.includes('配色設定') && colors?.includes('name="base"')
+      && colors.includes('name="park"') === (choice !== 'facility')
+      && colors.includes('name="facility"') === (choice !== 'park'), '配色設定の対象は基本と本人の利用可能な領域だけ')
     check(account?.includes('member') && account.includes('管理課') && account.includes('ログアウト')
       && account.includes('page=change-password') && (choice === 'both' || account.includes('台帳の閲覧・登録・編集'))
       && !/管理設定|page=domain-settings|page=csv-settings/.test(entry.body), '一般職員の所属と個人操作のみを表示')
@@ -66,6 +70,31 @@ async function scenario(choice) {
         check(ledger?.status === 200 && ledger.body.includes('id="display-options"')
           && ledger.body.includes(route === 'parks' ? '公園台帳の表示設定' : '施設台帳の表示設定'), '本人メニューから選んだ領域の設定へ移動できる')
       }
+    }
+    if (choice === 'both') {
+      const theme = r => r.body.match(/<html [^>]*data-theme="([^"]+)"/)?.[1]
+      const save = values => staff('color-preferences', { csrf: csrf(entry), ...values })
+      const initial = { base: 'warm', park: 'forest', facility: '', version: 0 }
+      check(theme(entry) === 'navy' && theme(guestHome) === 'navy', '未保存時とログイン前は標準配色')
+      check((await save({ ...initial, csrf: '' })).status === 403
+        && (await session()('color-preferences', initial)).status === 401, '配色保存にも本人認証とCSRFを要求')
+      check((await admin('color-preferences', { csrf: csrf(landing), ...initial })).status === 403,
+        '管理者でも本人にない領域の配色は指定不可')
+      check((await save({ ...initial, facility: 'custom' })).status === 422 && theme(await staff('parks')) === 'navy',
+        '不正な領域色は基本色を含めて保存しない')
+      const saved = await save(initial)
+      check(saved.status === 200 && JSON.parse(saved.body).version === 1
+        && theme(await staff('parks')) === 'forest' && theme(await staff('facilities')) === 'warm'
+        && theme(await staff('change-password')) === 'warm' && theme(await admin('domains')) === 'navy',
+        '領域指定を優先し、未指定領域・共通画面には本人の基本色を適用。他職員には適用しない')
+      const conflict = await save({ ...initial, park: 'blue' })
+      check(conflict.status === 409 && JSON.parse(conflict.body).message.includes('再読み込み')
+        && theme(await staff('parks')) === 'forest', '古い配色設定で上書きせず再読込を案内')
+      check((await save({ base: 'navy', park: '', facility: 'slate', version: 1 })).status === 200
+        && theme(await staff('parks')) === 'navy' && theme(await staff('facilities')) === 'slate'
+        && theme(await staff('domains')) === 'navy', '公園だけ解除し施設だけを指定できる')
+      check((await save({ base: 'navy', park: '', facility: '', version: 2 })).status === 200
+        && theme(await staff('facilities')) === 'navy', '初期化で領域指定を解除')
     }
     async function payload(input) {
       const r = await admin('domain-settings')

@@ -133,6 +133,7 @@ function renderPage(string $page, array $v): void
   $focused = in_array($page, ['new', 'edit', 'fields', 'inspections', 'work-log', 'equipment',
     'equipment-batch', 'utility-batch', 'equipment-type', 'sharing'], true) || (in_array($page, ['park-csv', 'history-import'], true) && !$sidebar);
   $hasAccount = $page !== 'error' && $v['user'] !== null;
+  $theme = $hasAccount ? ($v['colors'][$v['colorScope']] ?: $v['colors']['base']) : 'navy';
   $homeLink = $hasAccount || isset($v['returnLedger']);
   $keepRecovery = $hasReceipt || isset($v['retry']);
   $error = $v['error'];
@@ -181,7 +182,7 @@ function renderPage(string $page, array $v): void
   }
   ?>
 <!doctype html>
-<html lang="ja">
+<html lang="ja" data-theme="<?= html($theme) ?>">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -219,7 +220,10 @@ function renderPage(string $page, array $v): void
   <?php endif ?>
   <?php if (in_array($page, ['inspections', 'inspection-history', 'inspection-coverage'], true)): ?><link rel="stylesheet" href="/assets/inspections.css"><?php endif ?>
   <?php if ($page === 'inspections'): ?><script src="/assets/inspections.js" defer></script><?php endif ?>
-  <?php if ($hasAccount): ?><script src="/assets/header.js" defer></script><?php endif ?>
+  <?php if ($hasAccount): ?>
+    <script src="/assets/header.js" defer></script>
+    <script src="/assets/color-preferences.js" defer></script>
+  <?php endif ?>
   <script src="/assets/feedback.js" defer></script>
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($grantPage || $page === 'equipment-type'): ?>
@@ -264,10 +268,13 @@ function renderPage(string $page, array $v): void
       <?php if ($homeLink): ?>
         <a href="/" class="brand-home" aria-label="FaciFolio ホームへ戻る<?= $keepRecovery ? '（別のタブ）' : '' ?>"<?= $keepRecovery ? ' target="_blank" rel="noopener"' : '' ?>>
       <?php endif ?>
-      <picture class="brand">
-        <?php if ($hasAccount): ?><source media="(max-width: 44rem)" srcset="/assets/brand/FaciFolio-A5-favicon.svg" width="32" height="32"><?php endif ?>
-        <img src="/assets/brand/FaciFolio-A5-<?= ($page === 'login' || $focused) ? 'light' : 'dark' ?>.svg" width="267" height="60" alt="FaciFolio">
-      </picture>
+      <?php $logos = $hasAccount && !$focused ? ['dark', 'light'] : [($page === 'login' || $focused) ? 'light' : 'dark']; ?>
+      <?php foreach ($logos as $logo): ?>
+        <picture class="brand<?= count($logos) > 1 ? ' ff-logo-' . $logo : '' ?>">
+          <?php if ($hasAccount): ?><source media="(max-width: 44rem)" srcset="/assets/brand/FaciFolio-A5-favicon.svg" width="32" height="32"><?php endif ?>
+          <img src="/assets/brand/FaciFolio-A5-<?= $logo ?>.svg" width="267" height="60" alt="FaciFolio">
+        </picture>
+      <?php endforeach ?>
       <?php if ($homeLink): ?></a><?php endif ?>
       <?php if ($page === 'login'): ?>
         <span class="brand-caption">公園・施設管理システム</span>
@@ -311,6 +318,7 @@ function renderPage(string $page, array $v): void
             <a href="/?page=<?= html($route) ?>#display-options"<?= $focused ? ' target="_blank" rel="noopener"' : '' ?>><?= html(DOMAIN_NAMES[$area]) ?>台帳の表示設定<?= $focused ? '（別タブ）' : '' ?></a>
           <?php endforeach ?>
         <?php endif ?>
+        <button class="secondary" type="button" data-colors aria-haspopup="dialog">配色設定</button>
         <a href="/?page=change-password">パスワード変更</a>
         <button class="secondary">
           <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-logout"/></svg>ログアウト
@@ -318,6 +326,7 @@ function renderPage(string $page, array $v): void
       </form>
     <?php endif ?>
   </header>
+  <?php if ($hasAccount) require __DIR__ . '/color-preferences.php' ?>
   <main id="main" class="<?= match (true) {
     $onboarding => 'sheet onboarding',
     $ledger => 'ledger',
