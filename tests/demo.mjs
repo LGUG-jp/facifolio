@@ -85,6 +85,16 @@ try {
   check(budget.status === 200 && budget.body.includes('夏季の追加配分') && row('electricity').includes('220,000')
     && row('electricity').includes('注意'), '電気料金の補正と注意')
   check(row('water').includes('超過') && row('repair').includes('未設定'), '水道のゼロ円超過と修繕の未設定を区別')
+  const comparison = await actor(host, 'budget&domain=park&department_id=1&year=2025&compare=1')
+  const electricity = comparison.body.split('data-comparison="electricity:0"')[1]?.split('</tbody>')[0] ?? ''
+  const [current, prior, difference] = electricity.split('</tr>')
+  check(comparison.status === 200 && /220,000.*168,930.*51,070/s.test(current)
+    && /180,000.*116,100.*63,900/s.test(prior) && /40,000.*52,830.*-12,830/s.test(difference),
+    '電気料金の補正後予算と実績が増え、実績残は前年より減る')
+  const priorActual = await actor(host, destination(electricity, 'budget', {
+    domain: 'park', department_id: '1', year: '2025', compare: '1', item: 'electricity', target: '0', prior: '1',
+  }, '#budget-actuals'))
+  check(priorActual.status === 200 && priorActual.body.includes('対象明細 36件'), '前年度の電気料金は全公園の12か月分')
   const dashboard = 'dashboard&domain=park&department_id=1&year=2025&id=1&q=みどり&layout=10-42&dash_type=water&dash_metric=usage_amount'
   const overview = await actor(host, dashboard)
   check(overview.status === 200 && overview.body.includes('予算超過') && overview.body.includes('光熱費予算の注意')

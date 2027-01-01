@@ -47,7 +47,7 @@ const sources = [
   'migrations/0022_attachment_targets.sql', 'src/attachment-targets.php',
   'migrations/0023_staff_accounts.sql', 'src/staff-accounts.php', 'src/credential-journal.php',
   'migrations/0024_budgets.sql', 'src/budget.php', 'src/budget-summary.php',
-  'templates/budget.php', 'public/assets/budget.css', 'public/assets/budget.js',
+  'templates/budget.php', 'templates/budget-comparison.php', 'public/assets/budget.css', 'public/assets/budget.js',
   'templates/change-password.php', 'templates/reset-password.php', 'templates/staff-accounts.php',
   'public/assets/utility-batch.css',
   'src/utility-summary.php', 'templates/utility-summary.php', 'public/assets/utility-summary.css',

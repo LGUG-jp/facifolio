@@ -5,11 +5,17 @@ $budget = $v['budget'];
 $config = $budget['admin'];
 $year = $budget['year'];
 $multiple = !$config && $budget['batch'];
-$context = $year . '年度 ／ ' . ($budget['domain'] === 'park' ? '公園' : '施設') . ' ／ ' . $budget['department'];
+$scopeLabel = '年度 ／ ' . ($budget['domain'] === 'park' ? '公園' : '施設') . ' ／ ' . $budget['department'];
+$context = $year . $scopeLabel;
 $modes = ['' => '方式未設定'] + BUDGET_MODES;
 $actions = ['initial' => '当初', 'adjust' => '増減', 'cancel' => '取消', 'mode' => '方式変更', 'item' => '費目設定'];
 $money = static fn(string|int|null $amount): string => $amount === null ? '—' : html(groupDigits($amount));
+$budgetAmount = static fn(array $row, string $mode): string => $row['budget'] !== null
+  ? $money($row['budget']) : (budgetAlertMatches($row, 'unset', $mode) ? '未設定' : '—');
 $base = $budget['base'] + ['year' => $year];
+$previous = $budget['previous'];
+$prior = $budget['prior'];
+$detailYear = $prior ? $previous : $budget;
 $selection = [];
 $selectedRow = null;
 $alerts = ['' => 'すべて', 'over' => '超過', 'watch' => '注意', 'unset' => '予算未設定', 'zero' => '0円予算'];
@@ -26,13 +32,22 @@ if (!$config) {
         ++$counts[$key][(int) ($row['type'] !== 0)];
         if ($key === $alert) $visible[$code][] = $row;
       }
-      if ($summary['available'] && ($_GET['item'] ?? null) === $code && ($_GET['target'] ?? null) === (string) $row['type']) {
-        $selection = ['item' => $code, 'target' => $row['type']];
-        $selectedRow = $row;
-      }
+    }
+  }
+  $requested = $_GET['item'] ?? null;
+  if (is_string($requested) && !empty($detailYear['summary'][$requested]['available'])) {
+    foreach ($detailYear['summary'][$requested]['rows'] as $row) {
+      if (($_GET['target'] ?? null) !== (string) $row['type']) continue;
+      $selection = ['item' => $requested, 'target' => $row['type']];
+      if ($prior) $selection['prior'] = 1;
+      $selectedRow = $row;
+      break;
     }
   }
 }
+$toggle = $alert === '' ? $base : $base + ['alert' => $alert];
+if ($previous) $base['compare'] = 1;
+else $toggle['compare'] = 1;
 $query = $alert === '' ? $base : $base + ['alert' => $alert];
 $latest = '/?' . http_build_query($query + $selection);
 ?>
@@ -50,8 +65,12 @@ $latest = '/?' . http_build_query($query + $selection);
       <?php endif ?>
     <?php endforeach ?>
     <?php if ($alert !== ''): ?><input type="hidden" name="alert" value="<?= html($alert) ?>"><?php endif ?>
+    <?php if ($previous): ?><input type="hidden" name="compare" value="1"><?php endif ?>
     <label class="field">対象年度（必須）<input type="number" name="year" min="1000" max="9998" value="<?= $year ?>" required></label>
     <button class="secondary">表示</button>
+    <?php if (!$config && $year > 1000): ?>
+      <a data-budget-toggle href="<?= html('/?' . http_build_query($toggle)) ?>"><?= $previous ? '単年度に戻る' : '前年度と比較' ?></a>
+    <?php endif ?>
     <a href="<?= html('/?page=' . $budget['detail']) ?>"><?= $config ? '管理設定に戻る' : '台帳に戻る・所管を変更' ?></a>
     <?php if ($budget['staff']): ?><a href="#budget-editor">予算を入力</a><?php endif ?>
   </form>
@@ -70,6 +89,9 @@ $latest = '/?' . http_build_query($query + $selection);
       </tbody></table>
     </div>
   <?php else: ?>
+    <?php if ($previous): ?>
+      <h3>年度比較　<?= $year ?>年度と<?= $year - 1 ?>年度（各4月〜翌3月の登録実績）</h3>
+    <?php endif ?>
     <nav class="budget-alerts" aria-label="執行状況の絞り込み">
       <?php foreach ($alerts as $key => $label): ?>
         <a href="<?= html('/?' . http_build_query($key === '' ? $base : $base + ['alert' => $key])) ?>"<?= $key === $alert ? ' aria-current="page"' : '' ?>>
@@ -80,6 +102,8 @@ $latest = '/?' . http_build_query($query + $selection);
     </nav>
     <?php if (!$visible): ?>
       <p>該当する予算はありません。<a href="<?= html('/?' . http_build_query($base)) ?>">すべて表示</a></p>
+    <?php elseif ($previous): ?>
+      <?php require __DIR__ . '/budget-comparison.php' ?>
     <?php else: ?>
     <div class="inspection-table" role="region" aria-label="費目別の執行状況" tabindex="0">
       <table class="budget-totals">
@@ -98,7 +122,7 @@ $latest = '/?' . http_build_query($query + $selection);
                   <?= html($row['label']) ?>
                 <?php endif ?>
               </th>
-              <td><?= $row['budget'] !== null ? $money($row['budget']) : ($whole || $item['mode'] === 'by_type' ? '未設定' : '—') ?></td>
+              <td><?= $budgetAmount($row, $item['mode']) ?></td>
               <td><?= $money($row['actual']) ?></td><td><?= $money($row['balance']) ?></td>
               <td><?php if ($row['rate'] === null): ?>—<?php else: ?>
                 <?= html(groupDigits($row['rate'])) ?>%
@@ -117,22 +141,28 @@ $latest = '/?' . http_build_query($query + $selection);
       </table>
     </div>
     <?php endif ?>
-    <?php foreach ($visible as $code => $rows): $note = $budget['summary'][$code]['note']; ?>
-      <?php if ($note !== ''): ?><p><?= html($budget['items'][$code]['name']) ?>：<?= html($note) ?></p><?php endif ?>
+    <?php foreach ($visible as $code => $rows): ?>
+      <?php foreach ($previous ? [$budget, $previous] : [$budget] as $annual):
+        $note = $annual['summary'][$code]['note'] ?? '';
+        if ($note === '') continue;
+      ?>
+        <p><?= $previous ? $annual['year'] . '年度 ' : '' ?><?= html($annual['items'][$code]['name']) ?>：<?= html($note) ?></p>
+      <?php endforeach ?>
     <?php endforeach ?>
     <?php if ($selectedRow):
       $code = $selection['item'];
-      $summary = $budget['summary'][$code];
+      $summary = $detailYear['summary'][$code];
+      $detailContext = $detailYear['year'] . $scopeLabel;
       $groups = [[], []];
       foreach ($summary['details'] as $line) {
         if (!$selection['target'] || $selection['target'] === $line['type']) $groups[(int) $line['excluded']][] = $line;
       }
     ?>
       <section id="budget-actuals" tabindex="-1" aria-labelledby="budget-actuals-title">
-        <h3 id="budget-actuals-title"><?= html($context . ' ／ ' . $budget['items'][$code]['name'] . '・' . $selectedRow['label']) ?>の実績明細</h3>
+        <h3 id="budget-actuals-title"><?= html($detailContext . ' ／ ' . $detailYear['items'][$code]['name'] . '・' . $selectedRow['label']) ?>の実績明細</h3>
         <p>実績額 <?= $money($selectedRow['actual']) ?>円 ／ 実績残 <?= $money($selectedRow['balance']) ?>円 ／ 執行率 <?= $selectedRow['rate'] === null ? '—' : html(groupDigits($selectedRow['rate'])) . '%' ?>
           <strong><?= html($selectedRow['warning']) ?></strong>
-          <?php if (!budgetAlertMatches($selectedRow, $alert, $budget['items'][$code]['mode'])): ?>現在は絞り込み条件に該当しません。<?php endif ?>
+          <?php if (!$prior && !budgetAlertMatches($selectedRow, $alert, $budget['items'][$code]['mode'])): ?>現在は絞り込み条件に該当しません。<?php endif ?>
           <a href="<?= html('/?' . http_build_query($query)) ?>#budget-overview">明細を閉じる</a>
         </p>
         <?php if (!isset($visible[$code]) && $summary['note'] !== ''): ?><p><?= html($summary['note']) ?></p><?php endif ?>
@@ -158,7 +188,7 @@ $latest = '/?' . http_build_query($query + $selection);
       <p>実績残 ＝ 変更後予算額 − 閲覧できる有効明細の実績額。「—」は算出対象外です。内訳は全体に含まれます。</p>
       <p>丸め前の執行率で光熱費は 60% 超で注意、全費目は 100% 超で超過です。0 円予算では率を出さず、実績が正なら超過にも数えます。</p>
     </details>
-    <details><summary>予算の変更履歴（<?= groupDigits(count($budget['history'])) ?>件）</summary>
+    <details><summary><?= $previous ? $year . '年度の' : '' ?>予算の変更履歴（<?= groupDigits(count($budget['history'])) ?>件）</summary>
       <div class="inspection-table" role="region" aria-label="予算の変更履歴" tabindex="0">
         <table><thead><tr><th scope="col">適用日</th><th scope="col">費目</th><th scope="col">対象</th><th scope="col">操作</th><th scope="col">金額（円）</th><th scope="col">理由</th><th scope="col">登録者</th></tr></thead><tbody>
           <?php foreach ($budget['history'] as $entry): ?>
@@ -173,7 +203,7 @@ $latest = '/?' . http_build_query($query + $selection);
   <?php endif ?>
   </div>
   <?php if ($config || $budget['staff']): ?>
-    <h2 id="budget-editor" tabindex="-1"><?= $config ? '設定を変更' : '予算を入力' ?></h2>
+    <h2 id="budget-editor" tabindex="-1"><?= $config ? '設定を変更' : ($previous ? $year . '年度の予算を入力' : '予算を入力') ?></h2>
     <?php if ($config): ?>
       <p>新しい費目は「費目設定」で追加し、保存後に管理方式を選びます。方式変更には登録済み予算の全取消が必要です。入力できる欄はすべて必須です。</p>
     <?php else: ?>

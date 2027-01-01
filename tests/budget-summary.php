@@ -30,6 +30,52 @@ summaryCheck($row['balance'] === '7999999999999999999' && $row['warning'] === '�
 $row = budgetSummaryRow(0, '全体', '16', '1', 0, true);
 summaryCheck($row['rate'] === '6.3', '小数第2位を四捨五入');
 
+$lumpMode = ['mode' => 'lump_sum'];
+$current = budgetSummaryRow(0, '全体', '1200000', '900000', 0, false);
+$past = budgetSummaryRow(0, '全体', '1000000', '600000', 0, false);
+$comparison = budgetComparison($current, 'by_type', $lumpMode, [0 => $past]);
+summaryCheck($comparison['previous'] === $past && $comparison['reason'] === '' && $comparison['difference'] === [
+  'budget' => '200000', 'actual' => '300000', 'balance' => '-100000', 'rate' => '15.0',
+], '管理方式変更でも補正後の全体を比較');
+$past = budgetSummaryRow(0, '全体', null, '600000', 0, false);
+summaryCheck(budgetComparison($current, 'lump_sum', $lumpMode, [0 => $past])['difference'] === [
+  'budget' => null, 'actual' => '300000', 'balance' => null, 'rate' => null,
+], '前年度未設定でも判明した実績は比較可能');
+$past = budgetSummaryRow(0, '全体', '0', '1', 0, false);
+summaryCheck(budgetComparison($current, 'lump_sum', $lumpMode, [0 => $past])['difference'] === [
+  'budget' => '1200000', 'actual' => '899999', 'balance' => '300001', 'rate' => null,
+], '0円予算の負残を引き、率の差は出さない');
+$past = budgetSummaryRow(0, '全体', '1', '20000000000000000000', 0, false);
+$current = budgetSummaryRow(0, '全体', '1', '20000000000000000001', 0, false);
+summaryCheck(budgetComparison($current, 'lump_sum', $lumpMode, [0 => $past])['difference'] === [
+  'budget' => '0', 'actual' => '1', 'balance' => '-1', 'rate' => '100.0',
+], '整数上限を超える負残と率の1円差');
+$past = budgetSummaryRow(42, '旧名', '16', '1', 0, false);
+$current = budgetSummaryRow(42, '新名', '1000', '62', 0, false);
+$types = ['mode' => 'by_type'];
+$other = budgetSummaryRow(43, '新名', '1000', '62', 0, false);
+$comparison = budgetComparison($current, 'by_type', $types, [43 => $other, 42 => $past]);
+summaryCheck($comparison['previous'] === $past && $comparison['difference']['rate'] === '-0.1',
+  '名称ではなくIDで対応付け、6.2%と6.25%の差を四捨五入');
+$pastFraction = budgetSummaryRow(42, '旧名', '20000000000000000000', '1248000000000000000', 0, false);
+summaryCheck(budgetComparison($pastFraction, 'by_type', $types, [42 => $past])['difference']['rate'] === '0.0',
+  '6.24%と6.25%は丸め前の差を使い、負のゼロにしない');
+$missing = budgetSummaryRow(42, '旧名', '100', null, 1, true);
+summaryCheck(budgetComparison($current, 'by_type', $types, [42 => $missing])['difference'] === [
+  'budget' => '900', 'actual' => null, 'balance' => null, 'rate' => null,
+], '実績未入力の場合は予算だけ比較');
+$unknown = budgetSummaryRow(-1, '不明', null, '10', 0, false);
+foreach ([
+  budgetComparison($current, 'by_type', $lumpMode, [0 => $past]),
+  budgetComparison($current, 'by_type', $types, [43 => $other]),
+  budgetComparison($unknown, 'by_type', $types, [-1 => $unknown]),
+  budgetComparison($current, 'by_type', null, []),
+] as $comparison) {
+  summaryCheck($comparison['previous'] === null && $comparison['reason'] !== ''
+    && $comparison['difference'] === ['budget' => null, 'actual' => null, 'balance' => null, 'rate' => null],
+    '比較できない内訳は理由を示し差を出さない');
+}
+
 $db = new PDO('sqlite::memory:');
 $db->exec('PRAGMA foreign_keys=ON');
 migrate($db);

@@ -53,6 +53,9 @@
   white-space: nowrap;
 }
 .budget-whole { font-weight: bold; background: var(--ff-tint); }
+.budget-comparison th[scope=rowgroup] { min-width: 8rem; vertical-align: top; }
+.budget-comparison th[scope=row] { text-align: right; white-space: nowrap; }
+.budget-comparison tbody + tbody { border-block-start: 2px solid var(--ff-edge); }
 .budget-totals strong { display: inline-block; padding: var(--ff-space-1) var(--ff-space-2); }
 .budget-totals .caution { color: var(--ff-amber); background: var(--ff-warning-bg); }
 .budget-totals .over { color: var(--ff-red); background: var(--ff-danger-bg); }

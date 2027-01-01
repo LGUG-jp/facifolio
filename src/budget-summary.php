@@ -19,6 +19,22 @@ function budgetDifference(string $a, string $b): string
   return ltrim($a, '0') ?: '0';
 }
 
+function budgetProduct(string $a, string $b): string
+{
+  if ($a === '0' || $b === '0') return '0';
+  $product = str_repeat('0', strlen($a) + strlen($b));
+  for ($i = strlen($a) - 1; $i >= 0; --$i) {
+    $carry = 0;
+    for ($j = strlen($b) - 1; $j >= 0; --$j) {
+      $digit = (int) $a[$i] * (int) $b[$j] + (int) $product[$i + $j + 1] + $carry;
+      $product[$i + $j + 1] = (string) ($digit % 10);
+      $carry = intdiv($digit, 10);
+    }
+    $product[$i] = (string) $carry;
+  }
+  return ltrim($product, '0');
+}
+
 // 分母は正。商（0.1%単位）と余りで丸め前の閾値超過を判定する。
 function budgetRate(string $actual, string $budget, string $threshold): array
 {
@@ -53,6 +69,38 @@ function budgetSummaryRow(int $type, string $label, ?string $budget, ?string $ac
     }
   }
   return compact('type', 'label', 'budget', 'actual', 'balance', 'rate', 'warning', 'missing');
+}
+
+function budgetComparison(array $row, string $mode, ?array $previousItem, array $previousByType): array
+{
+  $difference = ['budget' => null, 'actual' => null, 'balance' => null, 'rate' => null];
+  $type = $row['type'];
+  $reason = match (true) {
+    !$previousItem => '前年度に該当費目なし',
+    $type === -1 => '種別ID不明',
+    $type !== 0 && $mode !== $previousItem['mode'] => '管理方式変更',
+    !isset($previousByType[$type]) => '前年度に該当種別なし',
+    default => '',
+  };
+  $previous = $reason === '' ? $previousByType[$type] : null;
+  if ($previous !== null) {
+    foreach (['budget', 'actual'] as $key) {
+      if (isset($row[$key], $previous[$key])) $difference[$key] = budgetDifference($row[$key], $previous[$key]);
+    }
+    if (isset($row['balance'], $previous['balance'])) {
+      // 負の残額も非負整数の加減算だけで扱う。
+      $difference['balance'] = budgetDifference(utilityAdd($row['budget'], $previous['actual']),
+        utilityAdd($previous['budget'], $row['actual']));
+    }
+    if (isset($row['rate'], $previous['rate'])) {
+      // 両年度の実績額÷予算額を通分し、差を求めてから0.1ポイント単位に丸める。
+      $numerator = budgetDifference(budgetProduct($row['actual'], $previous['budget']),
+        budgetProduct($previous['actual'], $row['budget']));
+      [$rate] = budgetRate(ltrim($numerator, '-'), budgetProduct($row['budget'], $previous['budget']), '0');
+      $difference['rate'] = $numerator[0] === '-' && $rate !== '0.0' ? '-' . $rate : $rate;
+    }
+  }
+  return compact('previous', 'difference', 'reason');
 }
 
 function budgetAlertMatches(array $row, string $alert, string $mode): bool

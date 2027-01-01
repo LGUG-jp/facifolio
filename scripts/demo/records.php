@@ -62,14 +62,19 @@ function demoBudgets(PDO $db, int $unit, int $user, int $scale): void
   $db->prepare("UPDATE budget_batch_grants SET allowed=1 WHERE domain='park' AND user_id=? AND department_id=?")
     ->execute([$user, $unit]);
   $mode = $db->prepare("INSERT INTO budget_modes(domain,department_id,fiscal_year,item_code,mode,created_by,created_at)
-    VALUES ('park',?,2025,?,?,?,?)");
+    VALUES ('park',?,?,?,?,?,?)");
   $initial = $db->prepare("INSERT INTO budgets(domain,department_id,fiscal_year,item_code,initial_yen,created_by,created_at)
-    VALUES ('park',?,2025,?,?,?,?)");
-  foreach (['electricity' => 200000 * $scale, 'water' => 0, 'repair' => null] as $item => $amount) {
-    $mode->execute([$unit, $item, $item === 'repair' ? 'by_type' : 'lump_sum', $admin, $now]);
+    VALUES ('park',?,?,?,?,?,?)");
+  foreach ([
+    [2024, 'electricity', 180000 * $scale],
+    [2025, 'electricity', 200000 * $scale],
+    [2025, 'water', 0],
+    [2025, 'repair', null],
+  ] as [$year, $item, $amount]) {
+    $mode->execute([$unit, $year, $item, $item === 'repair' ? 'by_type' : 'lump_sum', $admin, $now]);
     if ($amount === null) continue;
-    $initial->execute([$unit, $item, $amount, $user, $now]);
-    if ($item === 'electricity') {
+    $initial->execute([$unit, $year, $item, $amount, $user, $now]);
+    if ($year === 2025 && $item === 'electricity') {
       $db->prepare("INSERT INTO budget_revisions(budget_id,action,amount_yen,effective_date,reason,created_by,created_at)
         VALUES (?,'adjust',?,'2025-09-01','夏季の追加配分',?,?)")
         ->execute([$db->lastInsertId(), 20000 * $scale, $user, $now]);
