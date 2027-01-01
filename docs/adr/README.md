@@ -13,3 +13,4 @@
 - [0003: 自治体内の DB 分離方式と管理範囲に基づく認可](0003-database-isolation-and-authorization.md)（提案）
 - [0004: 公園管理・施設管理の業務領域境界と共通データモデル](0004-domain-boundaries-and-common-data-model.md)（提案）
 - [0005: 共通レイアウトと配色テーマの分離](0005-shared-layout-and-themes.md)（採用・視覚と操作の設計）
+- [0006: 年度予算の補正と実績の帰属](0006-annual-budget.md)（提案）

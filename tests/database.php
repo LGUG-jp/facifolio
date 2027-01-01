@@ -63,8 +63,19 @@ function testLedgerDisplayMigration(): void
   expectDbFailure(fn() => migrate($db), '職員管理の版記録失敗', PDOException::class);
   dbCheck(!$db->query("SELECT 1 FROM sqlite_schema WHERE name IN ('account_states','credential_events','credential_origin')")->fetchColumn(),
     '職員管理の版記録失敗時に表を残さない');
-  $db->exec('DROP TRIGGER stop_accounts');
+  $db->exec("DROP TRIGGER stop_accounts;
+    INSERT INTO feature_limits VALUES ('park','utility',1);
+    CREATE TRIGGER stop_budget BEFORE INSERT ON schema_migrations WHEN NEW.version='0024_budgets.sql'
+      BEGIN SELECT RAISE(ABORT,'stop'); END");
+  expectDbFailure(fn() => migrate($db), '予算の版記録失敗', PDOException::class);
+  dbCheck(!$db->query("SELECT 1 FROM sqlite_schema WHERE name='budgets'")->fetchColumn()
+    && !$db->query("SELECT 1 FROM feature_limits WHERE feature='budget'")->fetchColumn(),
+    '移行失敗時に予算テーブルと機能制限を残さない');
+  $db->exec('DROP TRIGGER stop_budget');
   migrate($db);
+  dbCheck($db->query("SELECT count(*) FROM feature_limits WHERE feature='budget' AND department_id IS NULL")->fetchColumn() === 2
+    && $db->query("SELECT 1 FROM feature_limits WHERE domain='park' AND feature='utility' AND department_id=1")->fetchColumn(),
+    '移行後の予算は両領域とも無効で既存の部署制限を保持');
   $origin = $db->query('SELECT id FROM credential_origin')->fetchColumn();
   dbCheck($db->query('SELECT * FROM account_states')->fetchAll(PDO::FETCH_NUM) === [[1,1,0]], '既存職員の初回設定待ちを維持');
   dbCheck(!$db->query('SELECT 1 FROM ledger_display')->fetchColumn()

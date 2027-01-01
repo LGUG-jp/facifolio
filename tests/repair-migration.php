@@ -27,7 +27,8 @@ $db->exec("INSERT INTO users(login,is_admin) VALUES ('staff',0);
     ('park','work_log',NULL),('park','work_log',1);
   CREATE TRIGGER fail_repairs BEFORE INSERT ON schema_migrations WHEN NEW.version='0011_repairs.sql'
     BEGIN SELECT RAISE(ABORT,'stop'); END");
-$limits = $db->query('SELECT * FROM feature_limits ORDER BY feature')->fetchAll();
+$scopes = 'SELECT domain,feature,department_id FROM feature_limits ORDER BY domain,feature,department_id';
+$limits = $db->query($scopes)->fetchAll(PDO::FETCH_NUM);
 try {
   migrate($db);
   throw new RuntimeException('移行の途中失敗を検出できません。');
@@ -35,14 +36,19 @@ try {
   migrationCheck(str_contains($e->getMessage(), 'stop'));
 }
 migrationCheck(!$db->query("SELECT 1 FROM sqlite_schema WHERE name='repairs'")->fetchColumn());
-migrationCheck($limits === $db->query('SELECT * FROM feature_limits ORDER BY feature')->fetchAll());
+migrationCheck($limits === $db->query($scopes)->fetchAll(PDO::FETCH_NUM));
 $db->exec('DROP TRIGGER fail_repairs');
 migrate($db);
-migrationCheck($limits === $db->query('SELECT * FROM feature_limits ORDER BY feature')->fetchAll());
+$limits[] = ['park','budget',null];
+$limits[] = ['facility','budget',null];
+sort($limits);
+migrationCheck($limits === $db->query($scopes)->fetchAll(PDO::FETCH_NUM));
 migrationCheck($db->query('SELECT facility_name FROM repair_facility_history')->fetchColumn() === '架空会館');
 $db->exec("INSERT INTO feature_limits VALUES ('park','repair',1)");
 migrate($db);
-migrationCheck($db->query('SELECT count(*) FROM feature_limits')->fetchColumn() === 5);
+$limits[] = ['park','repair',1];
+sort($limits);
+migrationCheck($limits === $db->query($scopes)->fetchAll(PDO::FETCH_NUM));
 migrationCheck(!$db->query('PRAGMA foreign_key_check')->fetch());
 try {
   $db->exec("INSERT INTO feature_limits VALUES ('park','repair',1)");

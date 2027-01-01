@@ -5,6 +5,7 @@ $section = match ($page) {
   'inspection-history', 'inspection-coverage', 'work-summary', 'work-history' => 'work',
   'utility-summary', 'utility' => 'utility',
   'repairs' => 'repair',
+  'budget' => 'budget',
   'park-report', 'park-csv' => 'csv',
   default => 'ledger',
 };
@@ -96,6 +97,9 @@ if ($scoped) {
           <a class="ff-nav-item" data-register href="/?page=repairs<?= html($domainScope) ?>"<?= $current($page === 'repairs' && !$recentRepairs) ?>>修繕履歴を横断検索</a>
         <?php endif ?>
       </details>
+    <?php endif ?>
+    <?php if (!empty($menu['budgetAvailable'])): ?>
+      <a class="ff-nav-item" data-register href="/?page=budget<?= html($domainScope) ?>"<?= $current($page === 'budget') ?>><svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-budget"/></svg>簡易予算</a>
     <?php endif ?>
     <?php if (!empty($menu['utilityAvailable'])): ?>
       <details name="business" data-section="utility"<?= $section === 'utility' ? ' open' : '' ?>>

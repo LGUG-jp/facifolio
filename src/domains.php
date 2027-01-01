@@ -4,8 +4,8 @@ declare(strict_types=1);
 const DOMAIN_NAMES = ['park' => '公園', 'facility' => '施設'];
 const LEDGERS = ['park' => 'parks', 'facility' => 'facilities'];
 const DOMAIN_FEATURES = [
-  'park' => ['ledger' => '公園台帳', 'equipment' => '設備管理', 'inspection' => '点検', 'work_log' => '作業日誌', 'repair' => '修繕履歴', 'utility' => '光熱費', 'attachment' => '写真・図面'],
-  'facility' => ['ledger' => '施設台帳', 'repair' => '修繕履歴', 'utility' => '光熱費', 'attachment' => '写真・図面'],
+  'park' => ['ledger' => '公園台帳', 'equipment' => '設備管理', 'inspection' => '点検', 'work_log' => '作業日誌', 'repair' => '修繕履歴', 'utility' => '光熱費', 'budget' => '簡易予算', 'attachment' => '写真・図面'],
+  'facility' => ['ledger' => '施設台帳', 'repair' => '修繕履歴', 'utility' => '光熱費', 'budget' => '簡易予算', 'attachment' => '写真・図面'],
 ];
 
 function featureEnabled(PDO $db, ?int $department, string $domain, string $feature): bool
@@ -65,6 +65,7 @@ function featureImpact(PDO $db, int $userId): array
   foreach (DOMAIN_FEATURES as $domain => $features) {
     foreach ($features as $feature => $label) {
       $sql = match ($feature) {
+        'budget' => "SELECT count(*) AS 年度予算 FROM budgets f WHERE f.record_status='active' AND f.domain=? AND f.department_id=?",
         'ledger' => 'SELECT count(*) AS 台帳, count(r.facility_id) AS 登録履歴 FROM facilities f
           LEFT JOIN ledger_registrations r ON r.facility_id=f.id',
         'equipment' => 'SELECT count(*) AS 設備 FROM facilities f JOIN equipments e ON e.facility_id=f.id',
@@ -106,7 +107,7 @@ function featureImpact(PDO $db, int $userId): array
           FROM facilities f JOIN inspections i ON i.facility_id=f.id AND i.record_status='active'
           AND (i.equipment_id IS NULL OR CAST(? AS INTEGER)=1)",
       };
-      $query = $db->prepare($feature === 'attachment' ? $sql : $sql . ' WHERE f.domain=? AND f.department_id=?');
+      $query = $db->prepare(in_array($feature, ['attachment', 'budget'], true) ? $sql : $sql . ' WHERE f.domain=? AND f.department_id=?');
       foreach (domainAccess($db, $userId, $domain, $feature) as $unit => $row) {
         $params = [$domain, $unit];
         if ($feature === 'attachment') {
@@ -125,7 +126,7 @@ function featureImpact(PDO $db, int $userId): array
             '作業添付' => isset($impact[$domain][$unit]['work_log']) ? ['work_log'] : [],
             '修繕添付' => isset($impact[$domain][$unit]['repair']) ? ['repair'] : [],
             '設備添付', '設備点検', '設備作業', '設備修繕' => isset($impact[$domain][$unit]['equipment']) ? ['equipment'] : [],
-            '設備', '点検実績', '作業実績', '修繕実績', '光熱費契約', '光熱費明細', '添付' => [$feature, 'ledger'],
+            '設備', '点検実績', '作業実績', '修繕実績', '光熱費契約', '光熱費明細', '年度予算', '添付' => [$feature, 'ledger'],
             default => [$feature],
           };
           foreach ($affected as $scope) {
