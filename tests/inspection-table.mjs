@@ -1,6 +1,5 @@
 // ブラウザ固有の動作を除き、実際の点検表スクリプトに架空の入力欄と応答を渡す。
-import { readFileSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
+import { loadAsset } from './asset-vm.mjs'
 import assert from 'node:assert/strict'
 
 const controls = new Map()
@@ -80,7 +79,9 @@ dialog.showModal = () => {
     dialog.onclose()
   })
 }
-runInNewContext(readFileSync('public/assets/inspections.js', 'utf8'), context)
+const table = loadAsset('inspections.js', {
+  functions: ['operationRows', 'payload', 'preview', 'failedRequest', 'showAll', 'confirmationRows', 'request'],
+})(context)
 byId('filter').value = 'other'
 byId('filter').onchange()
 check(!byId('no-targets').hidden && byId('all').disabled)
@@ -151,7 +152,7 @@ byId('include').checked = true
 decisions.push(true, false)
 await byId('apply').onclick()
 check(!byId('include').checked && rows.every(row => byId('result-' + row.dataset.target).value === 'normal'))
-const list = await context.operationRows()
+const list = await table.operationRows()
 check(!byId('evidence-1').hidden && byId('candidate-1').textContent.includes('履歴を適用：旧公園課')
   && byId('candidate-1').textContent.includes('推定候補：遊具') && byId('department_name_at_event-1').disabled)
 byId('confirmed-1').checked = true
@@ -164,10 +165,10 @@ byId('unknown-4').checked = true
 byId('inspected_on').value = '2026-04-01'
 byId('inspected_on').oninput()
 check(byId('evidence-1').hidden && byId('candidate-1').textContent.includes('履歴を適用') &&
-  !JSON.parse(context.payload(list).get('rows'))[0].confirmation_reference)
+  !JSON.parse(table.payload(list).get('rows'))[0].confirmation_reference)
 byId('inspected_on').value = '2026-03-31'
 byId('inspected_on').oninput()
-const body = context.payload(list)
+const body = table.payload(list)
 const outgoing = JSON.parse(body.get('rows'))
 check(outgoing.map(row => row.source).join() === 'confirmed,estimated,unknown' &&
   outgoing[0].confirmation_reference === '控え01' && !outgoing[0].department_name_at_event && !outgoing[1].confirmation_reference)
@@ -175,7 +176,7 @@ const summary = field('summary')
 field('playground-2', '5')
 byId('review').showModal = () => {}
 for (const row of list) byId('result-' + row.dataset.target).selectedOptions = [{ textContent: '異常なし' }]
-context.preview(list, body, {
+table.preview(list, body, {
   park: '新公園名', department: '公園課', type: '新種別名', inspector: '新点検者名',
   targets: Object.fromEntries(list.map((row, i) => [row.dataset.target, { label: '新設備名', type: '新遊具種別名',
     snapshot: { ...outgoing[i], department_name_at_event: '旧公園課', snapshot_source: outgoing[i].source, confirmed_by: i === 0 ? 1 : null } }])),
@@ -186,14 +187,14 @@ check(previewText.includes('新遊具種別名（設備台帳にも反映）'))
 controls.delete('playground-2')
 check(['確認済み', '旧器具', '旧公園課', '控え01', '確認者ID 1', '推定', '当時情報不明'].every(text => previewText.includes(text)))
 check(['新公園名', '新種別名', '新点検者名', '新設備名', '新遊具種別名'].every(name => previewText.includes(name)))
-context.failedRequest(list, { message: '入力を確認', key: 'retry' }, 422)
-context.showAll()
-check((await context.confirmationRows()).length === 3)
+table.failedRequest(list, { message: '入力を確認', key: 'retry' }, 422)
+table.showAll()
+check((await table.confirmationRows()).length === 3)
 byId('include').checked = true
 decisions.push(false)
-check(!(await context.confirmationRows()).length && !byId('include').checked)
+check(!(await table.confirmationRows()).length && !byId('include').checked)
 byId('include').checked = true
-check((await context.confirmationRows()).map(row => row.dataset.target).join() === '1,2,3,4,5,6,7,8,9,10')
+check((await table.confirmationRows()).map(row => row.dataset.target).join() === '1,2,3,4,5,6,7,8,9,10')
 check(byId('select-4').checked && byId('result-4').value === 'normal')
 const notice = byId('notice')
 const rejected = (status, reason) => ({ ok: false, status, json: async () => ({
@@ -201,21 +202,21 @@ const rejected = (status, reason) => ({ ok: false, status, json: async () => ({
 }) })
 check(notice.textContent.includes('保存済み 0件') && !notice.textContent.includes('全件取消'))
 context.fetch = async () => rejected(409, 'VERSION_CONFLICT')
-await context.request(list, context.payload(list), true)
+await table.request(list, table.payload(list), true)
 check(notice.textContent.includes('全件取消') && notice.textContent.includes('競合 3件') && form.elements.key.value === 'different')
 form.elements.key.value = 'retry'
 context.fetch = async () => rejected(503, 'DB_BUSY_RETRYABLE')
-await context.request(list, context.payload(list), true)
+await table.request(list, table.payload(list), true)
 check(notice.textContent.includes('保存済み 0件') && !notice.textContent.includes('保存結果が不明'))
 let release
 context.fetch = () => {
   sends++
   return new Promise((resolve, reject) => { release = reject })
 }
-const firstAttempt = context.payload(list)
-const saving = context.request(list, firstAttempt, true)
+const firstAttempt = table.payload(list)
+const saving = table.request(list, firstAttempt, true)
 check(form.inert && byId('progress').textContent.includes('3件の点検を登録'))
-await context.request(list, firstAttempt, true)
+await table.request(list, firstAttempt, true)
 check(sends === 1)
 release(Error('通信断'))
 await saving
@@ -297,15 +298,15 @@ check(rows.some(row => row.hidden) === false)
 // 未確定のまま確認情報が失効した場合は、受付照合後の版競合から元の選択へ戻る。
 const remaining = rows.slice(3)
 context.fetch = async () => rejected(500, 'INTERNAL_ERROR')
-await context.request(remaining, context.payload(remaining), true, true)
+await table.request(remaining, table.payload(remaining), true, true)
 check(notice.textContent.includes('保存結果が不明') && retry())
 context.fetch = async () => rejected(409, 'VERSION_CONFLICT')
 await retry().onclick()
 check(notice.textContent.includes('全件取消') && !retry() && !byId('preview').inert)
-check((await context.confirmationRows()).length === remaining.length && byId('result-4').value === 'normal')
+check((await table.confirmationRows()).length === remaining.length && byId('result-4').value === 'normal')
 // 絞り込みで隠れた行も、要約から展開して訂正し、他のエラーと元の保存範囲を保つ。
 focused = false
-context.failedRequest(remaining, {
+table.failedRequest(remaining, {
   message: '入力を確認', key: 'revise',
   latest: { errors: [{ id: 4, issues: { 'minutes-4': '整数を入力', 'result-4': '結果を選択' } }] },
 }, 422)
@@ -333,8 +334,8 @@ check(minutes['aria-invalid'])
 minutes.value = '20'
 form.compositionend({ target: minutes, data: '20' })
 check(minutes.detail.removed && !minutes['aria-invalid'] && result['aria-invalid'] && !result.detail.removed)
-check((await context.confirmationRows()).length === remaining.length && byId('result-5').value === 'normal')
-context.failedRequest(remaining, {
+check((await table.confirmationRows()).length === remaining.length && byId('result-5').value === 'normal')
+table.failedRequest(remaining, {
   message: '先行更新', key: 'compare',
   latest: { errors: [{ id: 4, conflict: true, issues: { 'select-4': '更新されています' }, current: { revision: '2' } }] },
 }, 409)

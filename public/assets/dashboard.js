@@ -1,7 +1,9 @@
-'use strict'
+(() => {
+  'use strict';
 
-{
-  const print = document.getElementById('dash-print')
+  const { byId } = window.FaciFolio
+
+  const print = byId('dash-print')
   if (print) {
     print.hidden = false
     print.onclick = () => window.print()
@@ -29,7 +31,7 @@
   })
   function refresh() {
     // 予算を編集中なら入力・競合解決を中断せず、保存前の既存の再照合に委ねる。
-    const form = document.getElementById('budget-form')
+    const form = byId('budget-form')
     if (!form?.hasAttribute('data-edited') && !form?.inert) location.reload()
   }
   window.addEventListener('pageshow', event => {
@@ -41,4 +43,4 @@
       refresh()
     }
   })
-}
+})()

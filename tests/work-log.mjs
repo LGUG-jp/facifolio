@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
+import { loadAsset } from './asset-vm.mjs'
 import { editFixture, hidden } from './fixture.mjs'
 
 const app = await editFixture(3, 301)
@@ -164,7 +163,7 @@ async function parkPicker(html) {
     document: { ...node(), getElementById: get, createElement: node, createDocumentFragment: () => ({ ...node(), fragment: true }) },
     Option: class { constructor(label, value) { this.value = String(value) } },
   }
-  runInNewContext(readFileSync('public/assets/work-log.js', 'utf8'), context)
+  loadAsset('work-log.js')(context)
   const { facility_id: input, equipment_id: select } = tbody.rows[0].fields
   check(String(input.dataset.id) === '1' && select.children.some(o => o.value === '9'), '起点公園の設備候補')
   select.value = '9'

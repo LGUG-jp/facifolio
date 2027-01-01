@@ -7,6 +7,14 @@ import { fileURLToPath } from 'node:url'
 import { checkPublicJs } from './check-public-js.mjs'
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)))
+execFileSync('php', ['-r', `
+  if (PHP_VERSION_ID < 80400) {
+    fwrite(STDERR, "PHP 8.4 以上が必要です。現在の版: " . PHP_VERSION . PHP_EOL);
+    exit(1);
+  }
+  require 'src/database.php';
+  checkPhpExtensions();
+`], { stdio: 'inherit' })
 const files = ['bin', 'public', 'src', 'templates', 'tests', 'scripts'].flatMap(dir => {
   const paths = readdirSync(dir, { recursive: true }).filter(path => path.endsWith('.php'))
   if (!paths.length) throw Error(`${dir} に検査対象の PHP がありません`)

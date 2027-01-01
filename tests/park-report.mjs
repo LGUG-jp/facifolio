@@ -120,6 +120,15 @@ try {
   check(conflict.status === 409 && conflict.body.split('検索語　').length === 2
     && conflict.body.includes('必要な内容を控えてから、<a') && conflict.body.includes('競合した見出し') && !conflict.body.includes('value="save"'), '古い設定で上書きせず入力を保持')
   check(sql('SELECT revision FROM park_csv_mappings') === 'original', '更新設定は独立')
+  const inline = await request('park-report', {
+    ...input, revision: hidden(resumed, 'revision'), action: 'save', scope: 'selected', row_205: '1',
+  }, undefined, { 'X-FaciFolio-Save': 'park-report' })
+  const target = inline.headers.get('X-FaciFolio-Detail')
+  assert.equal(inline.status, 204)
+  assert.match(target, /^\/\?page=park-report&/)
+  const restored = (await request(target.slice('/?page='.length))).body
+  assert.ok(restored.includes('列設定を保存しました') && restored.includes('name="row_205" value="1" checked')
+    && !restored.includes('name="row_101" value="1" checked') && restored.includes('value="架空帳票"'))
   sql("UPDATE custom_field_definitions SET label='案内表示',is_active=0 WHERE id=31")
   sql("UPDATE custom_field_definitions SET label='旧案内板' WHERE id=45")
   sql('UPDATE facilities SET type_master_id=2 WHERE id=101')

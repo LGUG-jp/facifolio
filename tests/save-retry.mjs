@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
+import { loadAsset } from './asset-vm.mjs'
+
+const runEdit = loadAsset('edit.js')
 
 // 各画面のフォームを受ける公開 JS に応答消失、ロック超過、復旧の順で応答を渡す。
 export async function verifySaveRetry(check) {
@@ -53,7 +54,7 @@ async function exercise(page, check, status, reason, field) {
     body: { replaceWith(body) { saved = body } }, dispatchEvent() {},
   }
   const location = { replace() { saved = true }, reload() { saved = true } }
-  runInNewContext(readFileSync('public/assets/edit.js', 'utf8'), {
+  runEdit({
     document, location, history: { replaceState() {} }, TypeError, AbortSignal, URL, URLSearchParams, Event,
     FormData: class extends URLSearchParams { constructor() { super('key=first&id=1') } },
     DOMParser: class {

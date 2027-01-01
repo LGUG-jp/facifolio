@@ -6,12 +6,14 @@ $functions = [];
 $calls = [];
 foreach (array_slice($argv, 1) as $file) {
   $tokens = PhpToken::tokenize(file_get_contents($file), TOKEN_PARSE);
+  $header = [];
   $previous = null;
   $before = null;
   foreach ($tokens as $token) {
     if ($token->isIgnorable()) {
       continue;
     }
+    if (count($header) < 7) $header[] = $token->text;
     if ($previous?->id === T_STRING && $token->text === '(') {
       $name = $previous->text;
       if ($before?->id === T_FUNCTION) {
@@ -22,6 +24,9 @@ foreach (array_slice($argv, 1) as $file) {
     }
     $before = $previous;
     $previous = $token;
+  }
+  if ($header !== ['declare', '(', 'strict_types', '=', '1', ')', ';']) {
+    throw new RuntimeException("$file: 先頭に declare(strict_types=1); が必要です。");
   }
 }
 if (!$calls || !$functions) {

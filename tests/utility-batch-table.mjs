@@ -1,7 +1,6 @@
 // 架空の表と応答で入力・選択・送信範囲を照合する。実際のキー操作や描画は画面で確認する。
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
+import { loadAsset } from './asset-vm.mjs'
 
 let focused
 function element(textContent = '') {
@@ -60,7 +59,7 @@ let confirmations = 0
 let leave
 const requests = []
 const replies = []
-runInNewContext(readFileSync('public/assets/utility-batch.js', 'utf8'), {
+loadAsset('utility-batch.js')({
   ResizeObserver: class { observe() {} },
   document: { getElementById: get, createElement: () => element() },
   window: { addEventListener(type, handler) { if (type === 'beforeunload') leave = handler } },
