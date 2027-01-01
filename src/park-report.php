@@ -124,32 +124,54 @@ function ledgerReportValue(array $field, ?array $value): string
   return parkReportText($raw, $field['value_state_mode'] === 'extended');
 }
 
-function ledgerReportFile(PDO $db, array $state, array $rows, array $columns)
+function writeReportRow($file, array $cells): void
 {
-  $file = fopen('php://temp', 'w+b');
-  $write = static function (array $cells) use ($file): void {
-    if (fputcsv($file, $cells, ',', '"', '', "\r\n") === false) throw new RuntimeException('CSV 作成に失敗しました。');
-  };
-  $write(array_map('parkReportText', array_values($columns)));
+  // 一時ファイルの容量不足による短い書き込みも、成功として監査しない。
+  $line = fopen('php://memory', 'w+b');
+  try {
+    if (fputcsv($line, $cells, ',', '"', '', "\r\n") === false || !rewind($line)) {
+      throw new RuntimeException('CSV 作成に失敗しました。');
+    }
+    $bytes = stream_get_contents($line);
+    if ($bytes === false || fwrite($file, $bytes) !== strlen($bytes)) {
+      throw new RuntimeException('CSV 書き込みに失敗しました。');
+    }
+  } finally {
+    fclose($line);
+  }
+}
+
+function writeLedgerReport(PDO $db, $file, array $state, array $rows, array $columns): void
+{
+  writeReportRow($file, array_map('parkReportText', array_values($columns)));
+  // 一覧にない属性と、選択した追加項目だけを同じ読取時点で補う。
+  $extra = $db->prepare('SELECT version,reading,alias,area_sqm,installed_on,note FROM facilities
+    WHERE domain=? AND department_id=? AND id=?');
+  $fields = array_intersect_key($state['definitions'], $columns);
   $values = $db->prepare('SELECT v.field_id,v.value_state,v.value_raw,v.option_id,o.label AS option_label
     FROM custom_field_values v LEFT JOIN custom_field_options o ON o.field_id=v.field_id AND o.id=v.option_id
-    WHERE v.facility_id=?');
-  foreach ($rows as $id => $_) {
-    $park = findPark($db, $state['unit'], $id, $state['domain']);
+    WHERE v.facility_id=? AND v.field_id IN (SELECT value FROM json_each(?))');
+  $ids = json_encode(array_column($fields, 'id'), JSON_THROW_ON_ERROR);
+  foreach ($rows as $id => $park) {
+    if (array_diff_key($columns, $park, $fields)) {
+      $extra->execute([$state['domain'], $state['unit'], $id]);
+      $park += $extra->fetch() ?: throw new HttpError(404, '対象が見つかりません。');
+    }
     $park['status'] = LEDGER_STATUSES[$park['status']];
     $park['daily'] = $park['daily'] ? '対象' : '対象外';
-    $values->execute([$id]);
-    $custom = array_column($values->fetchAll(), null, 'field_id');
+    if ($fields) {
+      $values->execute([$id, $ids]);
+      $custom = array_column($values->fetchAll(), null, 'field_id');
+    }
     $cells = [];
     foreach ($columns as $key => $heading) {
-      $field = $state['definitions'][$key] ?? null;
+      $field = $fields[$key] ?? null;
       $cells[] = $field ? ledgerReportValue($field, $custom[$field['id']] ?? null)
         : parkReportText((string) $park[$key]);
     }
-    $write($cells);
+    writeReportRow($file, $cells);
   }
-  rewind($file);
-  return $file;
+  if (!fflush($file) || !rewind($file)) throw new RuntimeException('CSV 作成に失敗しました。');
 }
 
 function ledgerReportPage(PDO $db, int $user, array $input, array &$view, string $domain): void
@@ -172,9 +194,65 @@ function ledgerReportPage(PDO $db, int $user, array $input, array &$view, string
   }
 }
 
+function exportLedgerReport(PDO $db, array $input, array &$view, string $domain): never
+{
+  $file = fopen('php://temp', 'w+b');
+  if (!$file) throw new RuntimeException('CSV 作成に失敗しました。');
+  try {
+    $db->beginTransaction();
+    try {
+      $user = currentUser($db)['id'];
+      $state = ledgerReportState($db, $user, $input, $domain);
+      $view['report'] = $state;
+      $view['input'] = $input;
+      $columns = ledgerReportColumns($state, $input);
+      $rows = ledgerReportRows($state['parks'], $input, DOMAIN_NAMES[$domain]);
+      $purpose = textField($input, 'purpose', '出力目的');
+      // ここから先の失敗時に、旧所管の一覧をエラー画面へ戻さない。
+      unset($view['report']);
+      writeLedgerReport($db, $file, $state, $rows, $columns);
+    } finally {
+      $db->rollBack();
+    }
+
+    // 読取終了後に権限や所管が変わり得る。生成済みの全対象と列を再認可してから監査する。
+    transaction($db, function () use ($db, $user, $domain, $input, $columns, $rows, $purpose) {
+      if (currentUser($db, true)['id'] !== $user) throw new HttpError(403, '職員を確認してください。');
+      $current = ledgerReportState($db, $user, $input, $domain);
+      ledgerReportColumns($current, $input);
+      if (array_diff_key($rows, array_column($current['parks'], null, 'id'))) {
+        throw new HttpError(409, '出力対象が変わりました。一覧を確認し直してください。');
+      }
+      $unit = $current['unit'];
+      audit($db, $user, $domain . '.report_export', $unit, [
+        'domain' => $domain, 'department_id' => $unit, 'columns' => array_keys($columns),
+        'scope' => $input['scope'], 'count' => count($rows), 'purpose' => $purpose, 'ids' => array_keys($rows),
+      ]);
+    });
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="' . LEDGERS[$domain] . '.csv"');
+    fpassthru($file);
+  } catch (Throwable $error) {
+    if (isset($purpose) && (!($error instanceof HttpError) || in_array($error->status, [409, 503], true))) {
+      // 生成中の所管変更や書込待ちの後も、入力は現在の権限で見える一覧にだけ戻す。
+      $db->beginTransaction();
+      try {
+        $view['report'] = ledgerReportState($db, currentUser($db)['id'], $input, $domain);
+      } finally {
+        $db->rollBack();
+      }
+    }
+    throw $error;
+  } finally {
+    fclose($file);
+  }
+  exit;
+}
+
 function ledgerReportPost(PDO $db, array $input, array &$view, string $domain): never
 {
-  $result = transaction($db, function () use ($db, $input, &$view, $domain) {
+  if (($input['action'] ?? '') === 'export') exportLedgerReport($db, $input, $view, $domain);
+  $rows = transaction($db, function () use ($db, $input, &$view, $domain) {
     $user = currentUser($db, true)['id'];
     $state = ledgerReportState($db, $user, $input, $domain);
     $view['report'] = $state;
@@ -182,40 +260,25 @@ function ledgerReportPost(PDO $db, array $input, array &$view, string $domain): 
     $unit = $state['unit'];
     $columns = ledgerReportColumns($state, $input);
     $rows = ledgerReportRows($state['parks'], $input, DOMAIN_NAMES[$domain]);
-    $details = ['domain' => $domain, 'department_id' => $unit, 'columns' => array_keys($columns)];
-    if (($input['action'] ?? '') === 'save') {
-      if (($input['revision'] ?? null) !== $state['revision']) {
-        throw new HttpError(409, '列設定が変わりました。画面を開き直してください。');
-      }
-      $table = REPORT_TABLES[$domain];
-      $save = $db->prepare("INSERT INTO {$table}_columns(user_id,department_id,columns_json,revision) VALUES (?,?,?,?)
-        ON CONFLICT(user_id,department_id) DO UPDATE SET columns_json=excluded.columns_json, revision=excluded.revision");
-      $save->execute([$user, $unit, json_encode($columns, JSON_THROW_ON_ERROR), newKey()]);
-      if ($save->rowCount() !== 1) throw new RuntimeException('列設定を保存できませんでした。');
-      audit($db, $user, $domain . '.report_columns', $unit, $details);
-      return $rows;
+    if (($input['action'] ?? '') !== 'save') throw new HttpError(422, '操作を選び直してください。');
+    if (($input['revision'] ?? null) !== $state['revision']) {
+      throw new HttpError(409, '列設定が変わりました。画面を開き直してください。');
     }
-    if (($input['action'] ?? '') !== 'export') throw new HttpError(422, '操作を選び直してください。');
-    $purpose = textField($input, 'purpose', '出力目的');
-    $file = ledgerReportFile($db, $state, $rows, $columns);
-    audit($db, $user, $domain . '.report_export', $unit, $details + [
-      'scope' => $input['scope'], 'count' => count($rows), 'purpose' => $purpose, 'ids' => array_keys($rows),
+    $table = REPORT_TABLES[$domain];
+    $save = $db->prepare("INSERT INTO {$table}_columns(user_id,department_id,columns_json,revision) VALUES (?,?,?,?)
+      ON CONFLICT(user_id,department_id) DO UPDATE SET columns_json=excluded.columns_json, revision=excluded.revision");
+    $save->execute([$user, $unit, json_encode($columns, JSON_THROW_ON_ERROR), newKey()]);
+    if ($save->rowCount() !== 1) throw new RuntimeException('列設定を保存できませんでした。');
+    audit($db, $user, $domain . '.report_columns', $unit, [
+      'domain' => $domain, 'department_id' => $unit, 'columns' => array_keys($columns),
     ]);
-    return $file;
+    return $rows;
   });
-  if (is_array($result)) {
-    $rows = $result;
-    $saved = newKey();
-    $_SESSION['ledgerReportSaved'][$domain] = [
-      'key' => $saved, 'unit' => $view['report']['unit'], 'user' => $view['user']['id'],
-      'scope' => !$rows && ($input['scope'] ?? '') === 'all' ? 'all' : 'selected',
-      'rows' => $rows, 'purpose' => $input['purpose'] ?? '',
-    ];
-    redirectTo($domain . '-report' . ledgerSuffix($view['report']['back'] + ['saved' => $saved]));
-  }
-  header('Content-Type: text/csv; charset=UTF-8');
-  header('Content-Disposition: attachment; filename="' . LEDGERS[$domain] . '.csv"');
-  fpassthru($result);
-  fclose($result);
-  exit;
+  $saved = newKey();
+  $_SESSION['ledgerReportSaved'][$domain] = [
+    'key' => $saved, 'unit' => $view['report']['unit'], 'user' => $view['user']['id'],
+    'scope' => !$rows && ($input['scope'] ?? '') === 'all' ? 'all' : 'selected',
+    'rows' => $rows, 'purpose' => $input['purpose'] ?? '',
+  ];
+  redirectTo($domain . '-report' . ledgerSuffix($view['report']['back'] + ['saved' => $saved]));
 }

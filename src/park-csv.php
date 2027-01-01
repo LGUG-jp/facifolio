@@ -135,25 +135,32 @@ function parkCsvChanges(PDO $db, int $user, array $form, array $row): array
   return $changes;
 }
 
-function parkCsvPlan(PDO $db, int $user, int $unit, array $mapping, array $rows): array
+function parkCsvPlan(PDO $db, int $user, int $unit, array $mapping, array $rows, array $access): array
 {
   $plan = [];
   $seen = [];
   $errors = [];
   $keys = array_values($mapping);
   $headers = array_keys($mapping);
+  $values = $db->prepare('SELECT field_id, value_state, value_raw, option_id FROM custom_field_values WHERE facility_id=?');
   foreach ($rows as $line => $cells) {
     $row = array_combine($keys, $cells);
     try {
       $id = positiveId($row['id']);
       if (isset($seen[$id])) throw new HttpError(422, $seen[$id] . '行目と重複しています。', 'id', 'BUSINESS_DUPLICATE');
       $seen[$id] = $line;
-      $form = ledgerFields($db, ['id' => $user], ['id' => $row['id'], 'department_id' => (string) $unit]);
-      $park = $form['park'];
+      // 同一の所管・種別だけを扱う。権限と定義はプレビュー、確定のそれぞれで取得し直す。
+      $park = editablePark($db, [$unit => $access], $unit, $id);
       if ($plan && $park['type_master_id'] !== $firstType) {
         throw new HttpError(422, '公園種別が異なります。種別ごとにCSVを分けてください。', 'id');
       }
-      $firstType = $park['type_master_id'];
+      if (!$plan) {
+        $firstType = $park['type_master_id'];
+        $definitions = parkFieldForm($db, [$unit => $access], [], $park)['definitions'];
+      }
+      $values->execute([$id]);
+      $form = ['park' => $park, 'row' => $park, 'definitions' => $definitions,
+        'values' => array_column($values->fetchAll(), null, 'field_id')];
       $changes = parkCsvChanges($db, $user, $form, $row);
       $missing = [];
       foreach ($form['definitions'] as $field => $d) {
@@ -229,7 +236,7 @@ function ledgerCsvPreview(PDO $db, array $access, array $request): array
     if (!$schema || array_diff(array_keys(PARK_CSV_KEYS), $mapping) || $duplicate) {
       throw new HttpError(422, '照合用の4列と追加項目を、重複しないように指定してください。', 'columns');
     }
-    $plan = parkCsvPlan($db, $user, $unit, $mapping, $rows);
+    $plan = parkCsvPlan($db, $user, $unit, $mapping, $rows, $access);
   }
   $proof = hash('sha256', serialize([$request, $access, $schema, $plan]));
   return compact('plan', 'proof');
@@ -237,10 +244,10 @@ function ledgerCsvPreview(PDO $db, array $access, array $request): array
 
 function saveLedgerCsv(PDO $db, array $request, string $key): int
 {
-  $result = transaction($db, function () use ($db, $request, $key) {
+  $hash = hash('sha256', serialize($request));
+  $result = transaction($db, function () use ($db, $request, $key, $hash) {
     ['user' => $user, 'unit' => $unit, 'rows' => $rows, 'mapping' => $mapping, 'remember' => $remember] = $request;
     if ($user !== currentUser($db)['id']) throw new HttpError(403, '職員を確認してください。');
-    $hash = hash('sha256', serialize($request));
     $scope = [$user, $unit, $key];
     try {
       $domain = $request['domain'] ?? 'park';

@@ -183,11 +183,52 @@ try {
   sql('DROP TRIGGER fail_report')
   sql("CREATE TRIGGER skip_report BEFORE INSERT ON audit_events WHEN NEW.action='park.report_export' BEGIN SELECT RAISE(IGNORE); END")
   check((await post()).status === 500, '監査の挿入が無視された場合も拒否')
+  sql('DROP TRIGGER skip_report')
+  const countExports = () => sql("SELECT count(*) FROM audit_events WHERE action='park.report_export'")
+  const before = countExports()
+  const busy = await app.withLock('IMMEDIATE', () => post({ scope: 'selected', row_101: '1' }))
+  check(busy.status === 503 && busy.body.includes('value="@案内"') && busy.body.includes('name="row_101" value="1" checked')
+    && countExports() === before, '監査のロック超過時は出力せず選択と入力を保持')
+  // 一時 DB で生成後、書込開始の直前に所管・権限を変える。短い書き込みも別の PHP プロセスで注入する。
+  const simulate = mode => app.php('-d', 'disable_functions=fwrite', '-r', `
+    require 'src/bootstrap.php';
+    function fwrite($file, $bytes) {
+      return $GLOBALS['mode'] === 'short' ? 1 : fputs($file, $bytes);
+    }
+    class ReportConnection extends PDO {
+      public function exec(string $statement): int|false {
+        if ($statement === 'BEGIN IMMEDIATE') {
+          if ($GLOBALS['mode'] === 'move') parent::exec('UPDATE facilities SET department_id=2 WHERE id=101');
+          if ($GLOBALS['mode'] === 'deny') parent::exec('UPDATE memberships SET active=0 WHERE user_id=2');
+        }
+        return parent::exec($statement);
+      }
+    }
+    $mode=$argv[1];
+    $config=loadConfig();
+    $db=new ReportConnection('sqlite:'.$config['db_path'], options: [PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+    $_SESSION['auth']=newKey();
+    $db->prepare('INSERT INTO auth_sessions VALUES (?,2,unixepoch(),unixepoch())')->execute([hash('sha256',$_SESSION['auth'])]);
+    $view=[];
+    $before=count(get_resources('stream'));
+    try {
+      ledgerReportPost($db,json_decode($argv[2],true),$view,'park');
+    } catch (RuntimeException $e) {
+      echo $e instanceof HttpError ? $e->status : $e->getMessage();
+      if ($db->inTransaction() || count(get_resources('stream')) !== $before) echo '未解放';
+      if ($mode !== 'short' && isset($view['report']) && in_array(101,array_column($view['report']['parks'],'id'))) echo '旧一覧';
+    }`, '--', mode, JSON.stringify({ ...input, csrf: '' }))
+  check(simulate('short') === 'CSV 書き込みに失敗しました。' && countExports() === before, '生成失敗時に成功監査なし')
+  check(simulate('move') === '409' && countExports() === before, '生成後に所管が変わった行を出力・再表示せず一時資材を解放')
+  sql('UPDATE facilities SET department_id=1 WHERE id=101')
+  const extra = await post({ scope: 'selected', row_101: '1', order_version: '4', heading_version: '版' })
+  check(extra.status === 200 && extra.body.endsWith(',3\r\n'), '一覧に含まれない版も選択行の値を出力')
   const revision = hidden(reopened, 'revision')
   sql("CREATE TRIGGER skip_columns BEFORE INSERT ON audit_events WHEN NEW.action='park.report_columns' BEGIN SELECT RAISE(IGNORE); END")
   const ignored = await post({ action: 'save', revision, heading_field_31: '保存しない' })
   check(ignored.status === 500 && sql('SELECT revision FROM park_report_columns WHERE user_id=2') === revision,
     '列設定の監査が無視されたら保存を取り消す')
+  check(simulate('deny') === '404' && countExports() === String(Number(before) + 1), '生成後の権限失効時も出力と監査なし')
   console.log(`park-report: ${checks} 件検証`)
 } finally {
   await app.dispose()
