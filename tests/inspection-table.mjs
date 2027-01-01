@@ -44,7 +44,7 @@ field('inspected_on', '2026-03-31')
 form.dataset = { actor: '1' }
 form.elements = { key: field('key'), csrf: field('csrf', 'before'), id: field('id', '2'), department_id: field('department_id', '3') }
 form.querySelectorAll = query => query === 'tr[data-target]' ? rows
-  : query.includes('#targets input') ? [byId('minutes-1'), byId('preview')] : []
+  : query.includes('#targets label') && query.includes('#targets input') ? [byId('minutes-1'), byId('preview')] : []
 let checks = 0
 function check(value) {
   assert.ok(value)
@@ -229,6 +229,7 @@ for (const status of [503, 0, 500, 401, 403]) {
   check(sent.length === before + 1 && sent.at(-1) === original)
   check(notice.textContent.includes('保存結果が不明') && notice.textContent.includes('履歴')
     && !/保存済み|全件取消|未保存|登録しました|権限外の名称/.test(notice.textContent))
+  check(notice.textContent.includes('登録済みなら元の受付結果') && notice.textContent.includes('未反映なら登録'))
   check(retry() && form.elements.key.value === 'retry' && byId('finding-1').value === '塗装の剥がれ')
   if (status >= 500) check(notice.textContent.includes('test-id'))
   await form.onsubmit({ preventDefault() {} })

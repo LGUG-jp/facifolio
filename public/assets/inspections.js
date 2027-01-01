@@ -472,7 +472,7 @@ function saved(list, data, again) {
 function holdInput(hold) {
   uncertain = hold
   // 履歴リンクと通知内の手動操作は利用できるようにする。inert は送信値を変えない。
-  for (const part of form.querySelectorAll('.defaults, #targets input, #targets select, #targets button, .ff-selection-bar, #all')) {
+  for (const part of form.querySelectorAll('.defaults, #targets label, #targets input, #targets select, #targets button, .ff-selection-bar, #all')) {
     part.inert = hold
   }
 }
@@ -502,7 +502,7 @@ async function renew(list, body, again) {
 
 function unknownSave(list, body, again, reason, denied = false) {
   holdInput(true)
-  message(reason + '保存結果が不明です。入力を保持しています。別のタブで点検履歴を確認し、未反映なら同じ内容を再送してください。')
+  message(reason + '保存結果が不明です。入力を保持しています。別のタブで点検履歴を確認してください。同じ内容を再送すると、登録済みなら元の受付結果を確認し、未反映なら登録を試みます。')
   if (denied) {
     const login = document.createElement('a')
     login.href = '/?page=login'
