@@ -64,6 +64,120 @@ function budgetLink(html, anchor) {
   return new URL(href.replaceAll('&amp;', '&'), 'http://localhost')
 }
 
+const csvRoute = 'budget-csv&domain=park'
+const csvHeader = '領域,部署ID,部署,年度,前年度,費目コード,費目,対象ID,対象,管理方式,予算額（円）,実績額（円）,実績残（円）,執行率（%）,警告,金額未入力（件）,状態,前年度費目,前年度管理方式,前年度予算額（円）,前年度実績額（円）,前年度実績残（円）,前年度執行率（%）,前年度警告,前年度金額未入力（件）,前年度状態,予算額差（円）,実績額差（円）,実績残差（円）,執行率差（ポイント）,比較不可理由'
+function exportFields(body, kind = '', alert = '') {
+  const form = body.match(/<form\b[^>]*id="budget-export"[^>]*>[\s\S]*?<\/form>/)?.[0]
+  assert.ok(form, '比較表の CSV 出力フォーム')
+  assert.match(form, /method="post"/i)
+  assert.match(form, /action="\/\?page=budget-csv&amp;domain=park"/)
+  const fields = Object.fromEntries(Array.from(form.matchAll(/<input\b[^>]*type="hidden"[^>]*>/g),
+    ([tag]) => [tag.match(/name="([^"]+)"/)[1], tag.match(/value="([^"]*)"/)[1]]))
+  assert.deepEqual(fields, { csrf: hidden(form, 'csrf'), ...scope, kind, alert })
+  return fields
+}
+async function exportRows(body, kind = '', alert = '') {
+  const result = await staff(csvRoute, exportFields(body, kind, alert))
+  check(result.status === 200 && result.rawCsv?.subarray(0, 3).toString('hex') === 'efbbbf'
+    && result.headers.get('content-disposition')?.startsWith('attachment'), '比較 CSV は BOM 付き UTF-8 のダウンロード')
+  assert.ok(result.body.startsWith(csvHeader + '\r\n') && result.body.endsWith('\r\n'))
+  const rows = JSON.parse(app.php('-r', `
+    $file=fopen("php://memory","w+");
+    fwrite($file,$argv[1]);
+    rewind($file);
+    $header=fgetcsv($file,escape:"");
+    $rows=[];
+    while ($row=fgetcsv($file,escape:"")) {
+      if (count($row)!==count($header)) exit(1);
+      $rows[]=$row;
+    }
+    echo json_encode($rows,JSON_THROW_ON_ERROR);
+  `, '--', result.body))
+  assert.deepEqual(rows.map(row => `${row[5]}:${row[7]}`),
+    Array.from(body.matchAll(/data-comparison="([^"]+)"/g), match => match[1]), '比較対象と同じ順で各1行')
+  return rows
+}
+async function noExport(actor, fields, label, statuses) {
+  const result = await actor(csvRoute, fields)
+  check(statuses.includes(result.status) && !result.rawCsv && !result.headers.has('content-disposition')
+    && !result.body.includes(csvHeader), `${label} は CSV を返さない: ${result.status}`)
+}
+async function checkTypedExport() {
+  sql("UPDATE master_items SET name='=SUM(1,2)' WHERE id=1")
+  try {
+    const body = (await open(staff, page, { ...compare, kind: '1' })).body
+    const rows = await exportRows(body, '1')
+    assert.equal(rows.length, 1)
+    const [city] = rows
+    assert.deepEqual(city.slice(1, 6), ['1', '公園課', '2026', '2025', 'repair'])
+    check(city[7] === '1' && city[8] === "'=SUM(1,2)（ID 1）" && city[10] === '5000000' && city[11] === '0',
+      '指定種別の予算と実績のみを出し、式に見える名称を文字列にする')
+    check(city.slice(19, 23).every(value => value === '') && city.slice(26, 30).every(value => value === '')
+      && city[30] === '管理方式変更', '管理方式が異なる内訳は前年度額や差を 0 にしない')
+  } finally {
+    sql("UPDATE master_items SET name='都市公園' WHERE id=1")
+  }
+  const unknown = (await open(staff, page, { ...compare, kind: '-1', alert: 'unset' })).body
+  const rows = await exportRows(unknown, '-1', 'unset')
+  assert.deepEqual(rows.map(row => [row[5], row[7], row[10], row[11], row[30]]),
+    [['repair', '-1', '', '61', '種別ID不明']])
+  const audit = JSON.parse(sql("SELECT details FROM audit_events WHERE action='budget.export' ORDER BY id DESC LIMIT 1"))
+  check(audit.domain === 'park' && audit.department_id === 1 && audit.year === 2026 && audit.alert === 'unset'
+    && audit.kind === '-1' && audit.count === 1 && audit.purpose, '出力条件・件数・目的を監査')
+  const all = await exportRows((await open(staff, page, compare)).body)
+  const repair = all.filter(row => row[5] === 'repair')
+  const total = repair.find(row => row[7] === '0')
+  const parts = repair.filter(row => row !== total)
+  check(total[10] === '8000000' && total[11] === '61'
+    && [10, 11].every(index => parts.reduce((sum, row) => sum + Number(row[index]), 0) === Number(total[index])),
+    '修繕の全体と各種別の予算・実績合計が一致')
+  const unset = all.find(row => row[5] === 'electricity' && row[7] === '0')
+  check(unset[10] === '' && unset[11] === '10001' && unset[12] === '' && unset[16].includes('未設定'),
+    '予算取消後は実績を残し、0 円ではなく未設定')
+}
+
+async function checkExportAccess() {
+  const count = () => sql("SELECT count(*) FROM audit_events WHERE action='budget.export'")
+  const before = count()
+  const fields = exportFields((await open(staff, page, compare)).body)
+  await noExport(staff, { ...fields, csrf: '' }, 'CSRF 不一致', [403])
+  for (const key of ['kind', 'alert', 'year', 'department_id']) {
+    const incomplete = { ...fields }
+    delete incomplete[key]
+    await noExport(staff, incomplete, `${key} 欠落`, [400, 403, 404, 422])
+  }
+  for (const bad of [{ kind: '0x' }, { kind: '-2' }, { kind: '9999' }, { alert: 'invalid' }, { year: '1000' }]) {
+    await noExport(staff, { ...fields, ...bad }, JSON.stringify(bad), [400, 403, 404, 422])
+  }
+  for (const failure of ["ABORT,'stop'", 'IGNORE']) {
+    sql(`CREATE TRIGGER fail_export BEFORE INSERT ON audit_events WHEN NEW.action='budget.export'
+      BEGIN SELECT RAISE(${failure}); END`)
+    try {
+      await noExport(staff, fields, `監査失敗 ${failure}`, [500, 503])
+    } finally {
+      sql('DROP TRIGGER fail_export')
+    }
+  }
+  // 既存職員の修繕・予算の追加許可を失効させないよう、閲覧者を一時的に職員にする。
+  const role = value => sql(`UPDATE user_department_roles SET role='${value}' WHERE user_id=3 AND domain='park' AND department_id=1`)
+  role('staff')
+  let stale
+  try {
+    stale = exportFields((await open(viewer, page, compare)).body)
+  } finally {
+    role('viewer')
+  }
+  sql('UPDATE park_report_grants SET allowed=1 WHERE user_id=3')
+  try {
+    const readOnly = (await open(viewer, page, compare)).body
+    check(readOnly.includes('data-comparison=') && !readOnly.includes('id="budget-export"'), '台帳帳票許可だけでは比較 CSV 不可')
+    await noExport(viewer, stale, '画面表示後に職員から閲覧者へ変更', [403])
+  } finally {
+    sql('UPDATE park_report_grants SET allowed=0 WHERE user_id=3')
+  }
+  assert.equal(count(), before, '拒否された操作は成功として記録しない')
+}
+
 async function compareRepairs() {
   const prior = { ...scope, year: '2025' }
   const previous = async row => save(staff, page, await form(staff, page, [row], prior))
@@ -79,6 +193,12 @@ async function compareRepairs() {
   const params = { ...compare, dash: '1', q: '公園' }
   const body = (await open(staff, page, params)).body
   const [selected, previousRow, delta] = comparison(body)
+  const repair = (await exportRows(body)).find(row => row[5] === 'repair' && row[7] === '0')
+  assert.deepEqual(repair.slice(10, 13), ['1200000', '900000', '300000'])
+  assert.deepEqual(repair.slice(19, 22), ['1000000', '600000', '400000'])
+  assert.deepEqual(repair.slice(26, 29), ['200000', '300000', '-100000'])
+  check(/^75(?:\.0)?$/.test(repair[13]) && /^60(?:\.0)?$/.test(repair[22]) && /^15(?:\.0)?$/.test(repair[29]),
+    '両年度の率とポイント差は単位・正符号なし')
   check(/1,200,000\D+900,000\D+300,000\D+75/.test(text(selected))
     && /1,000,000\D+600,000\D+400,000\D+60/.test(text(previousRow)), '当時所管で両年度の補正後予算・実績・残額・率を比較')
   check(/\+200,000\D+\+300,000\D+-100,000\D+\+15(?:\.0+)?\s*ポイント/.test(text(delta)), '実績残は10万円減、執行率は15ポイント増')
@@ -97,6 +217,11 @@ async function compareRepairs() {
     '比較を直接指定しても管理設定に業務データを出さない')
 
   sql('UPDATE repairs SET amount_yen=900000,version=2 WHERE repaired_on=\'2026-03-31\'')
+  const facility = await staff('budget-csv&domain=facility', exportFields(body))
+  check(facility.status === 200 && facility.rawCsv && facility.body.includes('施設,1,公園課,')
+    && !facility.body.includes('900000'), '同じ所管の施設領域には公園の予算・実績を含めない')
+  const refreshed = (await exportRows(body)).find(row => row[5] === 'repair' && row[7] === '0')
+  check(refreshed[20] === '900000' && refreshed[27] === '0', '表示後の前年度実績訂正を出力時に再集計')
   const equal = comparison((await open(staff, page, compare)).body)[2]
   check(/\+200,000\D+0\D+\+200,000\D+-15(?:\.0+)?\s*ポイント/.test(text(equal)), '前年度実績の訂正で実績差ゼロ・率差は負')
   await previous({ ...cancel('repair'), date: '2026-03-31' })
@@ -286,6 +411,15 @@ try {
   const zeroPage = (await open(staff, page, { ...scope, alert: 'zero' })).body
   check(summary(zeroPage, 'electricity').includes('超過') && !zeroPage.includes('data-budget-row="electricity:-1"'),
     '0円かつ超過の全体を抽出し、一括管理の内数を除く')
+  const noMatch = await open(staff, page, { ...compare, kind: '-1', alert: 'zero' })
+  const reset = noMatch.body.match(/href="([^"]+)">すべて表示<\/a>/)[1].replaceAll('&amp;', '&')
+  assert.deepEqual(Object.fromEntries(new URL(reset, 'http://localhost').searchParams),
+    { page: 'budget', domain: 'park', ...compare }, 'すべて表示は種別・警告を解除し年度比較を保つ')
+  check(noMatch.status === 200 && !noMatch.body.includes('data-comparison=')
+    && ![noMatch.body, zeroPage].some(body => body.includes('id="budget-export"')), '該当なし・比較なしでは出力不可')
+  const zeroComparison = (await open(staff, page, { ...compare, kind: '0', alert: 'zero' })).body
+  const zeroRows = await exportRows(zeroComparison, '0', 'zero')
+  assert.deepEqual(zeroRows.map(row => [row[5], ...row.slice(10, 15)]), [['electricity', '0', '10001', '-10001', '', '超過']])
   await grant('cancel', '1')
   await register(cancel('electricity'))
   const unset = await current('electricity')
@@ -314,6 +448,7 @@ try {
     '種別別では未配分を区別し、前年度と管理方式の違う内訳を比較しない')
   check(summary(byType, 'repair').includes('8,000,000') && summary(byType, 'repair', 1).includes('5,000,000')
     && summary(byType, 'repair', 2).includes('3,000,000'), '種別内訳の合計だけを使用')
+  await checkTypedExport()
   sql('UPDATE master_items SET active=0,version=version+1 WHERE id=1')
   await register({ ...adjust('repair', '500', '旧種別への補正'), type: '1' })
   check(summary((await open()).body, 'repair', 1).includes('5,000,500'), '種別無効化後も既存の配分を補正')
@@ -356,7 +491,14 @@ try {
   await grant('cancel', '0')
   await rejected(staff, page, retry, '成功済み再送でも取消許可を再検査')
   await grant('cancel', '1')
+  sql(`INSERT INTO repairs(facility_id,repaired_on,amount_yen,target_name,reason,content,facility_name,
+    department_id_at_event,department_name_at_event,type_unset_at_event,snapshot_source,record_status,created_by,created_at,version)
+    VALUES (1,'2024-05-01',400,'門','劣化','塗装','公園1',1,'公園課',1,'historical','active',2,'fixture',1)`)
+  const noMode = await staff(csvRoute, { ...exportFields((await open(staff, page, compare)).body), year: '2024', kind: '-1' })
+  check(noMode.status === 200 && noMode.body.includes('方式未設定,,400,') && !noMode.body.includes('一括管理'),
+    '方式未設定の当時種別不明を一括管理と表示しない')
   await compareRepairs()
+  await checkExportAccess()
   sql("INSERT INTO feature_limits VALUES ('park','budget',1)")
   await rejected(staff, page, first, '部署停止後の再送を拒否')
   check([403, 404].includes((await open()).status), '部署停止後の照会を拒否')

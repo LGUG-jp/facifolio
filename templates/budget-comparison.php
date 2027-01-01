@@ -13,9 +13,7 @@ $delta = static function (?string $value, string $unit = ''): string {
     <?php foreach ($visible as $code => $rows):
       $item = $budget['items'][$code];
       $oldItem = $previous['items'][$code] ?? null;
-      $previousByType = array_column($previous['summary'][$code]['rows'] ?? [], null, 'type');
-      foreach ($rows as $row):
-        $comparison = budgetComparison($row, $item['mode'], $oldItem, $previousByType);
+      foreach (budgetComparisonRows($budget, $code) as [$row, $comparison]):
         $diff = $comparison['difference'];
     ?>
       <tbody data-comparison="<?= html($code . ':' . $row['type']) ?>">
