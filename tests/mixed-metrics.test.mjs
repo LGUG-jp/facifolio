@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { complete, outcome, overlap, summarize } from './mixed-metrics.mjs'
+import { complete, lastStartDelay, outcome, overlap, summarize } from './mixed-metrics.mjs'
 
 const burst = Array.from({ length: 5 }, (_, user) =>
   ({ user, kind: 'sameVersion', start: user, end: 10, result: user ? 'conflict' : 'ok' }))
@@ -27,4 +27,9 @@ test('通信断とロック超過を分母に残し、競合・一般障害と�
   const samples = burst.map((s, i) => ({ ...s, result: outcome(responses[i], () => false) }))
   assert.deepEqual(summarize(samples).sameVersion, { count: 5, ok: 0, busy: 1, conflict: 1,
     network: 1, system: 1, unexpected: 1, p50: 8, p95: 10, max: 10 })
+})
+
+test('最初の要求が予定どおりでも同じ秒の後続要求の遅れを検出する', () => {
+  assert.equal(lastStartDelay([{ start: 2000 }, { start: 3100 }], 2000), 1100)
+  assert.equal(lastStartDelay([], 2000), Infinity)
 })

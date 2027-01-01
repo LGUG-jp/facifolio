@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { hidden } from './fixture.mjs'
 import { mixedFixture } from './mixed-data.mjs'
-import { complete, outcome, overlap, summarize } from './mixed-metrics.mjs'
+import { complete, lastStartDelay, outcome, overlap, summarize } from './mixed-metrics.mjs'
 
 const { values: { quick, representative, headroom } } = parseArgs({
   options: { quick: { type: 'boolean' }, representative: { type: 'boolean' }, headroom: { type: 'boolean' } },
@@ -86,7 +86,7 @@ async function recovery(app) {
   return { discarded: 1, conflict: 1, replay: 1, inserted: 1 }
 }
 
-function integrity(app, changes, inspections, transfers, reports, conflicts) {
+function integrity(app, changes, inspections, transfers, reports, conflicts, browsers) {
   const read = sql => JSON.parse(app.sql(sql))
   const parks = Array.from({ length: 300 }, (_, i) => [i + 1, '公園' + (i + 1), 1])
   for (const [id, , name, version] of changes) parks[id - 1] = [id, name, version]
@@ -98,6 +98,9 @@ function integrity(app, changes, inspections, transfers, reports, conflicts) {
     FROM audit_events WHERE action='park.update'`)
   const receipts = read(`SELECT json_group_array(json_array(facility_id,created_by))
     FROM save_receipts WHERE operation_type='update'`)
+  const recent = read(`SELECT json_group_array(json_array(user_id,department_id,facility_id))
+    FROM (SELECT * FROM ledger_preferences WHERE recent_at IS NOT NULL
+      ORDER BY user_id, recent_at DESC, facility_id DESC)`)
   const actual = read(`SELECT json_object(
     'conflicts',(SELECT count(*) FROM audit_events WHERE action='park.conflict'),
     'inspections',(SELECT count(*) FROM inspections)-${app.counts.history},
@@ -115,6 +118,7 @@ function integrity(app, changes, inspections, transfers, reports, conflicts) {
     'reports',(SELECT count(*) FROM audit_events WHERE action='park.report_export' AND json_extract(details,'$.count')=300))`)
   return {
     parks: isDeepStrictEqual(saved, parks),
+    recent: isDeepStrictEqual(recent, browsers.flatMap(actor => [[actor.id, 1, 21], [actor.id, 1, 22]])),
     audit: isDeepStrictEqual(audit.sort(), changes.slice().sort()),
     receipts: isDeepStrictEqual(receipts.sort(), changes.map(([id, actor]) => [id, actor]).sort()),
     actual, counts: isDeepStrictEqual(actual, { conflicts, inspections: inspections * 3, batches: inspections,
@@ -163,7 +167,7 @@ async function trial(users, mixed) {
     for (let t = 0; t < seconds; t++) {
       const due = clock + t * 1000
       await delay(Math.max(0, due - now()))
-      maxDelayMs = Math.max(maxDelayMs, now() - due)
+      const first = samples.length
       // 4 秒ごとに単独の 50 行、全件帳票、50 行ずつの連続 2 回を実行する。
       const kind = ['csv', 'report', 'csvFirst', 'csvSecond'][t % 4]
       let csv
@@ -222,6 +226,7 @@ async function trial(users, mixed) {
       const window = overlap(set)
       if (set.length === users && window) windows.push(window)
       for (const job of after) await job()
+      maxDelayMs = Math.max(maxDelayMs, lastStartDelay(samples.slice(first), due))
     }
     await delay(Math.max(0, clock + seconds * 1000 - now()))
     const elapsedMs = now() - clock
@@ -242,9 +247,9 @@ async function trial(users, mixed) {
       sheet: seconds, inspectionPreview: seconds, inspection: seconds, csvPreview: seconds - cycles,
       csv: cycles, report: cycles, csvFirst: cycles, csvSecond: cycles,
       ...(width ? { sameVersion: width, distinct: width } : {}) }
-    const db = integrity(app, changes, seconds, seconds - cycles, cycles, Math.max(0, width - 1))
+    const db = integrity(app, changes, seconds, seconds - cycles, cycles, Math.max(0, width - 1), browsers)
     const onSchedule = maxDelayMs < 1000 && elapsedMs < (seconds + 1) * 1000
-    const valid = complete(groups, expected) && db.parks && db.audit && db.receipts && db.counts && onSchedule
+    const valid = complete(groups, expected) && db.parks && db.recent && db.audit && db.receipts && db.counts && onSchedule
       && windows.length === (mixed ? seconds : 0) && bursts.every(Boolean)
     const performanceTarget = quick || headroom ? null :
       groups.search?.p95 <= (users === 3 ? 500 : 1000) && groups.single?.p95 <= (users === 3 ? 1000 : 3000)

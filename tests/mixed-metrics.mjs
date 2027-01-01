@@ -34,3 +34,8 @@ export function complete(groups, expected) {
     return count > 0 && group?.count === count && group.ok === count - conflicts && group.conflict === conflicts
   })
 }
+
+// プレビューなどに時間がかかって同じ秒に発行するはずの後続要求が遅れた場合も検出する。
+export function lastStartDelay(samples, due) {
+  return samples.length ? Math.max(...samples.map(s => s.start)) - due : Infinity
+}
