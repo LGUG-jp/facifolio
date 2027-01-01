@@ -96,6 +96,7 @@
     if (!feedback.has(field)) {
       // 台帳の 422 だけを解除し、競合・結果不明時の案内と離脱警告は残す。
       if (field.getAttribute('aria-invalid') !== 'true' || !field.closest('.ledger-form')) return
+      if (field.tagName === 'SELECT' ? field.selectedOptions[0]?.defaultSelected : field.value === field.defaultValue) return
       const link = document.querySelector('[data-ledger-validation] a')
       const detail = document.getElementById(`error-${field.id}`)
       if (!detail || link?.getAttribute('href') !== `#${field.id}`) return

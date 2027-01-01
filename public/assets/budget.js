@@ -43,7 +43,9 @@
       return control
     }
 
+    const rejectedValues = new WeakMap()
     function clearCell(cell) {
+      rejectedValues.delete(cell)
       cell.removeAttribute('id')
       cell.removeAttribute('aria-invalid')
       cell.removeAttribute('aria-describedby')
@@ -79,6 +81,7 @@
         cell.id = `budget-invalid-${number}`
         cell.setAttribute('aria-invalid', 'true')
         cell.setAttribute('aria-describedby', detail.id)
+        rejectedValues.set(cell, cell.value)
         const link = document.createElement('a')
         link.href = `#${cell.id}`
         link.textContent = `${cell.getAttribute('aria-label')}：${text}`
@@ -108,7 +111,8 @@
       const summary = notice.querySelector('.budget-problem')
       if (!cell || !summary) return clear()
       const invalid = cell.closest('tr').querySelector('[aria-invalid]')
-      if (!invalid || (cell !== invalid && !['action', 'item', 'type'].includes(cell.dataset.field))) return
+      if (!invalid || (cell === invalid ? cell.value === rejectedValues.get(cell)
+        : !['action', 'item', 'type'].includes(cell.dataset.field))) return
       const top = cell.getBoundingClientRect().top
       summary.querySelector(`a[href="#${invalid.id}"]`).remove()
       clearCell(invalid)
@@ -183,14 +187,14 @@
     numberRows()
     byId('check').disabled = false
     let beforeComposition
-    body.oncompositionstart = event => { beforeComposition = event.target.value }
+    body.addEventListener('compositionstart', event => { beforeComposition = event.target.value })
     body.oninput = event => {
       if (!event.isComposing && beforeComposition === undefined) changed(event.target)
     }
-    body.oncompositionend = event => {
+    body.addEventListener('compositionend', event => {
       if (beforeComposition !== event.target.value) changed(event.target)
       beforeComposition = undefined
-    }
+    })
     body.onchange = event => {
       const cell = event.target
       if (['action', 'item'].includes(cell.dataset.field)) update(cell.closest('tr'))
