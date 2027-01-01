@@ -57,8 +57,12 @@ $number = static fn(?string $value): string => $value === null ? '—' : html(gr
       <table>
         <thead><tr><th scope="col">費目全体</th><th scope="col">実績残（円）</th><th scope="col">執行率</th><th scope="col">判定</th></tr></thead>
         <tbody>
-        <?php foreach (array_slice($d['budgets'], 0, 3, true) as $code => $item):
+        <?php $additional = 0;
+        foreach ($d['budgets'] as $code => $item):
           $row = $item['row'];
+          $forecast = $row['forecast'];
+          $outstanding = $forecast && ($forecast['unknown'] || $forecast['planned'] !== '0' || $forecast['unpaid'] !== '0');
+          if (str_starts_with($code, 'custom') && (!$outstanding || ++$additional > 2)) continue;
           $status = $row['budget'] === null ? '未設定' : ($row['warning'] ?: ($row['actual'] === null ? '算出外' : ($row['budget'] === '0' ? '0円予算' : '—'))); ?>
           <tr>
             <th scope="row">
@@ -70,8 +74,14 @@ $number = static fn(?string $value): string => $value === null ? '—' : html(gr
             <td><?= $row['rate'] === null ? '—' : $number($row['rate']) . '%' ?></td>
             <td><span class="<?= $status === '超過' ? 'over' : ($status === '注意' ? 'watch' : '') ?>"><?= html($status) ?></span></td>
           </tr>
+          <?php if ($outstanding): ?>
+            <tr><td colspan="4">
+              <?php if ($row['budget'] === null): ?>予算未設定 ／ 未払 <?= $number($forecast['unpaid']) ?>円 ／ 未発注 <?= $forecast['unknown'] ? '不明' : $number($forecast['planned']) . '円' ?>
+              <?php else: ?>発注考慮残 <?= $number($forecast['ordered_balance']) ?>円 ／ 執行見込残 <?= $forecast['unknown'] ? '不明（予定額不明）' : $number($forecast['forecast_balance']) . '円' ?><?php endif ?>
+            </td></tr>
+          <?php endif ?>
         <?php endforeach ?>
-        </tbody>
+      </tbody>
       </table>
       <p>記録当時の所管 ／ 閲覧可能な実績の判明分</p>
       <?php if (array_filter(array_column($d['budgets'], 'note'))): ?>

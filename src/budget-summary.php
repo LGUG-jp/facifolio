@@ -109,11 +109,13 @@ const BUDGET_ALERTS = ['' => 'すべて', 'over' => '超過', 'watch' => '注意
 function budgetOverview(PDO $db, array $user, array $state, bool $compare, string $alert, string $kind,
                         bool $details = false, bool $prior = false): array
 {
-  $summary = budgetSummary($db, $user['id'], $state, $details && !$prior);
+  $unmapped = [];
+  $summary = budgetSummary($db, $user['id'], $state, $details && !$prior, $unmapped);
   $previous = null;
   if ($compare) {
     $previous = budgetState($db, $user, $state['domain'], $state['unit'], $state['year'] - 1);
-    $previous['summary'] = budgetSummary($db, $user['id'], $previous, $prior);
+    $previous['unmapped'] = [];
+    $previous['summary'] = budgetSummary($db, $user['id'], $previous, $prior, $previous['unmapped']);
   }
   $counts = array_fill_keys(array_keys(BUDGET_ALERTS), [0, 0]);
   $kinds = ['' => 'すべて', 0 => '全体のみ'];
@@ -136,7 +138,7 @@ function budgetOverview(PDO $db, array $user, array $state, bool $compare, strin
     if ($kind !== '-1') positiveId($kind);
     $kinds[$kind] = '指定した種別（該当なし）';
   }
-  return $state + compact('summary', 'previous', 'prior', 'alert', 'kind', 'counts', 'kinds', 'visible');
+  return $state + compact('summary', 'unmapped', 'previous', 'prior', 'alert', 'kind', 'counts', 'kinds', 'visible');
 }
 
 function budgetComparisonRows(array $budget, string $code): Generator
@@ -198,7 +200,51 @@ function budgetActuals(PDO $db, array $state, array $access, bool $utility, bool
   yield from $query;
 }
 
-function budgetSummary(PDO $db, int $userId, array $state, bool $withDetails = true): array
+// 全対象の認可後、支払日ではなく対象年度でまとめる。対象施設を結合して金額を複製しない。
+function budgetContracts(PDO $db, array $state, string $category, bool $withDetails): Generator
+{
+  $visible = contractVisibility($db, $state['domain'], $state['unit'], $category);
+  $fields = $withDetails ? ',p.id AS payment_id,p.date AS payment_date' : '';
+  $query = $db->prepare("SELECT c.id,c.service,c.status,c.kind,c.kind_name,y.item,
+      CAST(y.planned AS TEXT) AS planned,CAST(y.ordered AS TEXT) AS ordered,CAST(p.amount AS TEXT) AS amount $fields
+    FROM contracts c JOIN contract_years y ON y.contract_id=c.id
+    LEFT JOIN contract_payments p ON p.contract_id=c.id AND p.year=y.year AND p.status='active'
+    WHERE c.domain=? AND c.department_id=? AND c.category=? AND y.year=? AND $visible
+      AND (c.status<>'cancelled' OR y.ordered>0 OR p.id IS NOT NULL)
+    ORDER BY c.id,p.id");
+  $query->execute([$state['domain'], $state['unit'], $category, $state['year']]);
+  $contract = null;
+  foreach ($query as $row) {
+    if ($contract === null || $contract['id'] !== $row['id']) {
+      if ($contract !== null) yield $contract;
+      $contract = $row + ['paid' => '0', 'payments' => []];
+    }
+    if ($row['amount'] === null) continue;
+    $contract['paid'] = utilityAdd($contract['paid'], $row['amount']);
+    if ($withDetails) $contract['payments'][] = [
+      'id' => $row['payment_id'], 'date' => $row['payment_date'], 'amount' => $row['amount'],
+    ];
+  }
+  if ($contract !== null) yield $contract;
+}
+
+function budgetForecast(array $row, array $totals): array
+{
+  $unpaid = $totals['unpaid'] ?? '0';
+  $unknown = $totals['unknown'] ?? 0;
+  $planned = $unknown ? null : ($totals['planned'] ?? '0');
+  $lines = $totals['lines'] ?? [];
+  $ordered_balance = $forecast_balance = null;
+  if ($row['budget'] !== null) {
+    // 実績残が既に負でも、非負の控除額を合算してから引く。
+    $committed = utilityAdd($row['actual'], $unpaid);
+    $ordered_balance = budgetDifference($row['budget'], $committed);
+    if ($planned !== null) $forecast_balance = budgetDifference($row['budget'], utilityAdd($committed, $planned));
+  }
+  return compact('ordered_balance', 'forecast_balance', 'unpaid', 'planned', 'unknown', 'lines');
+}
+
+function budgetSummary(PDO $db, int $userId, array $state, bool $withDetails = true, ?array &$unmapped = null): array
 {
   if ($state['admin']) return [];
   $domain = $state['domain'];
@@ -254,28 +300,54 @@ function budgetSummary(PDO $db, int $userId, array $state, bool $withDetails = t
     }
   }
 
-  // 工事は完了日ではなく支払の対象年度に、契約単位で一度だけ計上する。
-  if (isset(domainAccess($db, $userId, $domain, 'projects')[$unit])) {
-    $enabled['repair'] = true;
-    $year = $state['year'];
-    foreach (projectState($db, ['id' => $userId], $domain, $unit)['contracts'] as $contract) {
-      if (!isset($contract['years'][$year])) continue;
-      // 複数種別・種別不明の工事は全体にだけ含める。
+  $forecasts = [];
+  $year = $state['year'];
+  foreach (['projects' => 'project', 'maintenance' => 'maintenance'] as $page => $category) {
+    $enabled[$page] = isset(domainAccess($db, $userId, $domain, $page)[$unit]);
+    if (!$enabled[$page]) continue;
+    $project = $category === 'project';
+    $label = $project ? '工事' : '委託';
+    foreach (budgetContracts($db, $state, $category, $withDetails) as $contract) {
+      $code = $project ? 'repair' : $contract['item'];
+      $mapped = $project || (str_starts_with($code, 'custom') && isset($state['items'][$code]));
+      if (!$mapped && $unmapped === null) continue;
       $type = (int) $contract['kind'];
       $type_name = $contract['kind_name'] . ($type ? "（ID {$type}）" : '');
-      foreach ($contract['payments'] as $payment) {
-        if ($payment['year'] !== $year || $payment['status'] !== 'active') continue;
-        $amount = $payment['amount'];
-        $sums['repair'][$type] ??= ['label' => $type_name, 'amount' => '0', 'missing' => 0];
-        $sums['repair'][$type]['amount'] = utilityAdd($sums['repair'][$type]['amount'], $amount);
-        if (!$withDetails) continue;
-        $link = '/?' . http_build_query(['page' => 'projects', 'domain' => $domain, 'department_id' => $unit,
+      $paid = $contract['paid'];
+      $unpaid = budgetDifference($contract['ordered'], $paid);
+      $planned = $contract['planned'];
+      if ($withDetails || !$mapped) {
+        $link = '/?' . http_build_query(['page' => $page, 'domain' => $domain, 'department_id' => $unit,
           'year' => $year, 'selected' => $contract['id']]);
-        $details['repair'][] = [
-          'project' => true, 'date' => $payment['date'], 'type' => $type, 'type_name' => $type_name,
-          'name' => "{$contract['service']}（工事契約ID {$contract['id']}・支払ID {$payment['id']}）",
-          'amount' => $amount, 'note' => "{$year}年度の支払", 'excluded' => false, 'link' => $link,
-        ];
+        $name = "{$contract['service']}（{$label}契約ID {$contract['id']}）";
+        $status = match ($contract['status']) {
+          'planned' => '未発注',
+          'ordered' => $project ? '発注済み' : '契約済み',
+          'cancelled' => $project ? '中止' : '取消済み',
+        };
+        $line = compact('name', 'type', 'type_name', 'link', 'paid', 'unpaid', 'planned', 'status');
+        if (!$mapped) {
+          $unmapped[] = $line;
+          continue;
+        }
+        foreach ($contract['payments'] as $payment) {
+          $details[$code][] = [
+            $category => true, 'date' => $payment['date'], 'type' => $type, 'type_name' => $type_name,
+            'name' => "{$contract['service']}（{$label}契約ID {$contract['id']}・支払ID {$payment['id']}）",
+            'amount' => $payment['amount'], 'note' => "{$year}年度の支払", 'excluded' => false, 'link' => $link,
+          ];
+        }
+      }
+      $sums[$code][$type] ??= ['label' => $type_name, 'amount' => '0', 'missing' => 0];
+      $sums[$code][$type]['amount'] = utilityAdd($sums[$code][$type]['amount'], $paid);
+      // 複数種別・種別不明は全体だけ。予定しかない種別も内訳に残す。
+      foreach ($type && $state['items'][$code]['mode'] === 'by_type' ? [0, $type] : [0] as $target) {
+        $total = &$forecasts[$code][$target];
+        $total['unpaid'] = utilityAdd($total['unpaid'] ?? '0', $unpaid);
+        if ($planned === null) $total['unknown'] = ($total['unknown'] ?? 0) + 1;
+        else $total['planned'] = utilityAdd($total['planned'] ?? '0', $planned);
+        if ($withDetails) $total['lines'][] = $line;
+        unset($total);
       }
     }
   }
@@ -283,7 +355,8 @@ function budgetSummary(PDO $db, int $userId, array $state, bool $withDetails = t
   $summary = [];
   foreach ($state['items'] as $code => $item) {
     $utility = in_array($code, ['electricity', 'water'], true);
-    $available = $utility ? $enabled['utility'] : ($code === 'repair' && $enabled['repair']);
+    $linked = $code === 'repair' ? $enabled['projects'] : (str_starts_with($code, 'custom') && $enabled['maintenance']);
+    $available = $linked || ($utility ? $enabled['utility'] : ($code === 'repair' && $enabled['repair']));
     $byType = $item['mode'] === 'by_type';
     $amounts = $item['amounts'];
     $budget = null;
@@ -308,8 +381,11 @@ function budgetSummary(PDO $db, int $userId, array $state, bool $withDetails = t
       $rows[] = budgetSummaryRow($type, $label, isset($amounts[$type]) ? (string) $amounts[$type] : null,
         isset($groups[$type]) ? $groups[$type]['amount'] : ($available ? '0' : null), $groups[$type]['missing'] ?? 0, $utility);
     }
-    $note = '';
-    if (!$available) $note = $utility || $code === 'repair' ? '実績の参照元を利用できません。' : '追加費目は実績と連動しません。';
+    foreach ($rows as &$row) {
+      $row['forecast'] = $linked && $row['type'] >= 0 ? budgetForecast($row, $forecasts[$code][$row['type']] ?? []) : null;
+    }
+    unset($row);
+    $note = $available ? '' : '実績の参照元を利用できません。';
     if ($unallocated) $note .= '全体の予算は設定済みの合計です。実績には予算未設定の種別も含みます。';
     if ($missing) $note .= '料金未入力を除き、判明した金額だけで集計・判定しています。';
     if (isset($unknown[$code])) $note .= '当時所管不明の明細は集計外です。';

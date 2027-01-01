@@ -83,7 +83,7 @@
     if (project) return year
     year.oninput = () => {
       item.replaceChildren(new Option('指定なし', ''))
-      for (const [code, name] of Object.entries(items[year.value] || {})) item.add(new Option(name, code))
+      for (const [code, name] of Object.entries(items[year.value] || {})) item.add(new Option(`費目：${name}`, code))
       item.parentElement.hidden = item.options.length === 1
     }
     year.oninput()
@@ -179,6 +179,22 @@
     for (const part of form.querySelectorAll('[data-for]')) show(part, part.dataset.for.split(' ').includes(action))
     project?.reset()
     if (action === 'create') addTarget(form.dataset.facility)
+    if (action === 'classify') {
+      const fy = button.dataset.year
+      const row = previous[fy]
+      get('item-title').textContent = `${fy}年度 ／ 現在：${button.parentElement.firstChild.textContent.trim()} ／ 執行済 ${Number(row.paid).toLocaleString('ja-JP')}円`
+      const select = fields.namedItem('item')
+      select.replaceChildren(new Option('未対応（予算集計外）', ''))
+      for (const [code, name] of Object.entries(items[fy] || {})) select.add(new Option(`費目：${name}`, code))
+      if (row.item && !Object.hasOwn(items[fy] || {}, row.item)) {
+        const inactive = new Option('現在の費目は無効です。変更先を選択してください', row.item)
+        inactive.disabled = true
+        select.add(inactive)
+      }
+      select.value = row.item
+      select.onchange = () => select.setCustomValidity(select.value === row.item ? '現在とは異なる計上先を選択してください。' : '')
+      select.onchange()
+    }
     configureContract()
     if (payment) {
       const p = JSON.parse(payment.dataset.payment)
@@ -285,7 +301,7 @@
         const selector = order ? `[data-order-id="${order.dataset.orderId}"] ` :
           action === 'correct' || action === 'void' ? `[data-payment-id="${fields.payment_id.value}"] ` : ''
         if (!doc.querySelector(`${selector}[data-action="${action}"]`) || fresh.dataset.items !== form.dataset.items ||
-            fresh.dataset.status !== form.dataset.status || (action === 'cancel' && fresh.dataset.years !== form.dataset.years) ||
+            fresh.dataset.status !== form.dataset.status || (['cancel', 'classify', 'order'].includes(action) && fresh.dataset.years !== form.dataset.years) ||
             fresh.elements.vendor_id.innerHTML !== fields.vendor_id.innerHTML ||
             ['target', 'equipment'].some(key => !doc.getElementById(get(key).id).content.isEqualNode(get(key).content)) ||
             fresh.elements.confirm_kind?.parentElement.textContent !== fields.confirm_kind?.parentElement.textContent ||
@@ -330,7 +346,12 @@
         const amount = fields.amount.disabled ? '' : `${fields.year.value}年度 ${Number(fields.amount.value).toLocaleString('ja-JP')}円`
         if (!confirm(`${get('context').textContent}\n${impact}${amount}\n理由：${fields.reason.value}\n「${opener.textContent}」を実行しますか？`)) return
       }
+      if (action === 'classify') {
+        const selected = fields.namedItem('item').selectedOptions[0]
+        if (!selected || !confirm(`${get('item-title').textContent}\n予定・未払・支払の計上先を「${selected.textContent}」に変更しますか？`)) return
+      }
       payload = new FormData(form)
+      if (action === 'classify') payload.set('year', opener.dataset.year)
       if (settlements.length) payload.set('settlements', JSON.stringify(settlements))
       if (project) project.serialize(payload, action)
       else if (action === 'create') payload.set('targets', serialize(targets))
