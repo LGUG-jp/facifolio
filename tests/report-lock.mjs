@@ -48,6 +48,7 @@ const mapping = Object.fromEntries(['id', 'version', 'management_no', 'name', 'f
 async function trial(kind, mixed) {
   const app = await editFixture(2, 300)
   const [a, b] = app.actors
+  const facility = kind === 'facility-report'
   try {
     app.php('-r', 'require "src/bootstrap.php"; connectDb(loadConfig())->exec($argv[1]);', '--', `
       BEGIN;
@@ -63,6 +64,20 @@ async function trial(kind, mixed) {
       INSERT INTO custom_field_values(field_id,facility_id,value_state,value_raw)
         SELECT d.id,f.id,'entered','値'||f.id FROM custom_field_definitions d CROSS JOIN facilities f;
       COMMIT;`)
+    if (facility) {
+      app.php('-r', 'require "src/bootstrap.php"; connectDb(loadConfig())->exec($argv[1]);', '--', `
+        BEGIN;
+        INSERT INTO template_applications VALUES ('facility',1,'2026-01-01','setup',0,'fixture');
+        INSERT INTO user_department_roles VALUES (1,1,'facility','staff');
+        INSERT INTO facilities(id,domain,department_id,name,search_name,created_by,created_at)
+          SELECT id+300,'facility',1,'施設'||id,'施設'||id,1,'2025-01-01' FROM facilities WHERE domain='park';
+        INSERT INTO custom_field_definitions(id,domain,template_key,target_entity,label,data_type)
+          SELECT id+20,'facility','facility.'||id,'facility',label,'text' FROM custom_field_definitions WHERE domain='park';
+        INSERT INTO custom_field_values(field_id,facility_id,value_state,value_raw)
+          SELECT d.id,f.id,'entered','値'||f.id FROM custom_field_definitions d CROSS JOIN facilities f
+          WHERE d.domain='facility' AND f.domain='facility';
+        COMMIT;`)
+    }
     for (const actor of [a, b]) actor.csrf = hidden((await actor.request('edit&department_id=1&id=300')).body, 'csrf')
     const records = []
     async function measure(actor, page, input) {
@@ -72,11 +87,17 @@ async function trial(kind, mixed) {
       const entered = Number(response.headers.get('x-test-start'))
       assert.ok(entered > 0)
       const timing = response.headers.get('x-test-lock')
+      const busy = response.status === 503 && response.error === 'DB_BUSY_RETRYABLE'
+      // 認証・先行読取でのロック超過は BEGIN の待ち時間を持たない。
+      if (busy && !timing) {
+        const sample = { entered, page, start, end, busy, outcome: 'beforeBegin' }
+        records.push(sample)
+        return sample
+      }
       assert.ok(timing, 'ロックの計測値なし')
       const [outcome, wait, held, done] = timing.split(',')
-      const busy = response.status === 503 && response.error === 'DB_BUSY_RETRYABLE'
       assert.ok(busy || (outcome === 'COMMIT' && response.status === (page === 'edit' ? 303 : 200)), page + ' ' + response.status)
-      if (!busy && page === 'park-report') assert.equal(response.body.split('\r\n').length, 302)
+      if (!busy && page.endsWith('-report')) assert.equal(response.body.split('\r\n').length, 302)
       if (!busy && page === 'park-csv') assert.ok(response.body.includes('50件の更新'))
       const sample = { entered, done: Number(done), page, start, end, busy, outcome, wait: wait / 1e6, held: held / 1e6 }
       assert.ok(sample.done >= entered && Number.isFinite(sample.wait) && (outcome === 'busy' || Number.isFinite(sample.held)))
@@ -86,13 +107,13 @@ async function trial(kind, mixed) {
     let version = 1, other = 1, overlaps = 0
     for (let i = 0; i < runs; i++) {
       const input = { department_id: '1', csrf: a.csrf }
-      if (kind === 'report') {
+      if (kind.endsWith('-report')) {
         Object.assign(input, { action: 'export', scope: 'all', purpose: '試験', order_id: '1', heading_id: 'ID' })
         for (let j = 1; j <= 20; j++) {
-          input['order_field_' + j] = String(j + 1)
-          input['heading_field_' + j] = '項目' + j
+          input['order_field_' + (facility ? j + 20 : j)] = String(j + 1)
+          input['heading_field_' + (facility ? j + 20 : j)] = '項目' + j
         }
-      } else if (kind === 'csv') {
+      } else if (kind === 'park-csv') {
         const csv = ['id,version,management_no,name,field_1', ...ids.map(id => [id, version, '', '公園' + id, '更新' + i].join(','))].join('\n')
         Object.assign(input, mapping, { csv, action: 'preview' })
         const preview = await a.request('park-csv', input)
@@ -101,7 +122,7 @@ async function trial(kind, mixed) {
       }
       // 同じ初期データで、別の職員が取込対象外の台帳を保存する。
       const [left, right] = await Promise.all([
-        kind !== 'edit' && measure(a, 'park-' + kind, input),
+        kind !== 'edit' && measure(a, kind, input),
         (mixed || kind === 'edit') && measure(b, 'edit', { department_id: '1', csrf: b.csrf, id: '300',
           expected_version: other, key: randomUUID().replaceAll('-', ''), name: '別件' + i }),
       ])
@@ -113,18 +134,46 @@ async function trial(kind, mixed) {
       const rows = records.filter(r => r.page === page)
       assert.equal(rows.length, runs)
       console.log(JSON.stringify({ kind, mixed, page, overlaps, busy503: rows.filter(r => r.busy).length,
+        beforeBegin503: rows.filter(r => r.outcome === 'beforeBegin').length,
         failedBeginMs: summary(rows.filter(r => r.outcome === 'busy').map(r => r.wait)),
-        waitMs: summary(rows.filter(r => r.outcome !== 'busy').map(r => r.wait)),
-        heldMs: summary(rows.filter(r => r.outcome !== 'busy').map(r => r.held)),
+        waitMs: summary(rows.filter(r => ['COMMIT', 'ROLLBACK'].includes(r.outcome)).map(r => r.wait)),
+        heldMs: summary(rows.filter(r => ['COMMIT', 'ROLLBACK'].includes(r.outcome)).map(r => r.held)),
         totalMs: summary(rows.map(r => r.end - r.start)) }))
       if (rows.some(r => r.busy)) process.exitCode = 1
     }
-    if (mixed) assert.equal(overlaps, runs, 'PHP 処理の重なりが予定件数に達していません')
-    const action = kind === 'report' ? 'park.report_export' : 'park.csv_update'
+    if (mixed && overlaps !== runs) process.exitCode = 1
+    if (kind === 'edit') {
+      const fields = { department_id: '1', csrf: b.csrf, id: '300', expected_version: other,
+        key: randomUUID().replaceAll('-', ''), name: '待機超過' }
+      const failure = await app.withLock('EXCLUSIVE', () => measure(b, 'edit', fields))
+      assert.equal(failure.outcome, 'beforeBegin')
+      console.log(JSON.stringify({ faultInjection: 'beforeBegin', busy503: 1 }))
+    }
+    const action = facility ? 'facility.report_export' : kind === 'park-report' ? 'park.report_export' : 'park.csv_update'
     if (kind !== 'edit') assert.equal(Number(app.sql("SELECT count(*) FROM audit_events WHERE action='" + action + "'")), version - 1)
     assert.equal(Number(app.sql('SELECT version FROM facilities WHERE id=300')), other)
-    if (kind === 'csv') assert.equal(app.sql('SELECT count(*) FROM facilities WHERE id<=50 AND version=' + version), '50')
-    console.log(JSON.stringify({ journal: app.sql('PRAGMA journal_mode'), timeoutMs: Number(app.sql('PRAGMA busy_timeout')) }))
+    if (kind === 'park-csv') assert.equal(app.sql('SELECT count(*) FROM facilities WHERE id<=50 AND version=' + version), '50')
+    // 通常の集計と分け、50 行の最終行だけを別職員が先に更新する。
+    if (kind === 'park-csv' && mixed && version === runs + 1) {
+      const csv = ['id,version,management_no,name,field_1', ...ids.map(id => [id, version, '', '公園' + id, '競合'].join(','))].join('\n')
+      const input = { department_id: '1', csrf: a.csrf, csv, ...mapping }
+      const preview = await a.request('park-csv', { ...input, action: 'preview' })
+      assert.equal(preview.status, 200)
+      const edit = await b.request('edit', { department_id: '1', csrf: b.csrf, id: '50',
+        expected_version: version, key: randomUUID().replaceAll('-', ''), name: '先行更新' })
+      assert.equal(edit.status, 303)
+      const rejected = await a.request('park-csv', { ...input, action: 'save', key: hidden(preview.body, 'key') })
+      assert.equal(rejected.status, 409)
+      assert.equal(rejected.error, 'VERSION_CONFLICT')
+      assert.equal(app.sql('SELECT count(*) FROM facilities WHERE id<50 AND version=' + version), '49')
+      assert.equal(app.sql("SELECT name FROM facilities WHERE id=50"), '先行更新')
+      assert.equal(app.sql("SELECT count(*) FROM custom_field_values WHERE value_raw='競合'"), '0')
+      assert.equal(Number(app.sql('SELECT count(*) FROM park_csv_updates')), runs)
+      assert.equal(Number(app.sql("SELECT count(*) FROM audit_events WHERE action='fields.update'")), runs * 50)
+      console.log(JSON.stringify({ conflictRows: 1, cancelledRows: 50 }))
+    }
+    console.log(JSON.stringify({ kind, mixed, facilities: facility ? 300 : 0, additionalValues: facility ? 6000 : 0,
+      journal: app.sql('PRAGMA journal_mode'), timeoutMs: Number(app.sql('PRAGMA busy_timeout')) }))
   } finally {
     await app.dispose()
   }
@@ -141,7 +190,7 @@ try {
   process.chdir(dir)
   instrument()
   await trial('edit', false)
-  for (const kind of ['report', 'csv']) for (const mixed of [false, true]) await trial(kind, mixed)
+  for (const kind of ['park-report', 'facility-report', 'park-csv']) for (const mixed of [false, true]) await trial(kind, mixed)
 } finally {
   process.chdir(cwd)
   rmSync(dir, { recursive: true, force: true })
