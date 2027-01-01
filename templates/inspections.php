@@ -128,7 +128,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
   ?>
   <noscript>点検の入力と保存には JavaScript を有効にしてください。</noscript>
   <div id="progress" class="ff-progress" role="status"></div>
-  <form id="inspection" class="fields" data-density="<?= html($v['density']) ?>" method="post" action="/?page=inspections" autocomplete="off">
+  <form id="inspection" class="fields" data-actor="<?= html($v['user']['id']) ?>" data-density="<?= html($v['density']) ?>" method="post" action="/?page=inspections" autocomplete="off">
     <?php csrfInput() ?>
     <input type="hidden" name="key" value="<?= newKey() ?>">
     <?php foreach ($scope as $field => $value): ?>

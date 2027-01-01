@@ -1,4 +1,4 @@
-import { editFixture, hidden } from './fixture.mjs'
+import { client, editFixture, hidden } from './fixture.mjs'
 
 const app = await editFixture(3, 3)
 const { sql, actors: [{ request }, { request: other }, { request: viewer }] } = app
@@ -98,11 +98,36 @@ try {
     && sql('SELECT count(*) FROM inspection_persons') === '0' && sql('SELECT version FROM equipments WHERE id=1') === '1'
     && sql("SELECT count(*) FROM audit_events WHERE action='inspection.create'") === '0', '5件目の失敗で分類・点検者・履歴・監査・再送結果を取消')
   sql('DROP TRIGGER fail_batch')
+  // 直前のロールバック後、別セッションでは確認をやり直す。確定応答は画面に渡さない。
+  const password = app.php('-r', `require 'src/bootstrap.php';
+    $db=connectDb(loadConfig());
+    $value=newKey();
+    $db->prepare("UPDATE users SET password_hash=? WHERE id=1")->execute([password_hash($value, PASSWORD_DEFAULT)]);
+    echo $value;`)
+  const session = client()
+  const renewed = (page, fields) => session(app.actors[0].host, page, fields)
+  const csrf = hidden((await renewed('login')).body, 'csrf')
+  check((await renewed('login', { login: 'staff1', password, csrf })).status === 303, '同じ職員で再ログイン')
+  const afterLogin = await renewed(entry)
+  const resumed = { ...batch, csrf: hidden(afterLogin.body, 'csrf') }
+  check(afterLogin.body.includes('data-actor="1"') && resumed.csrf !== batch.csrf && (await save(batch, renewed)).status === 403,
+    '再認証後の職員を照合でき、古い送信元トークンを拒否')
+  check((await save(resumed, renewed)).error === 'VERSION_CONFLICT' && !count(), '未確定で確認情報がない場合は再確認を要求')
+  check((await post(renewed, resumed)).status === 200, '元の対象・入力・版・キーを再確認')
+  check((await save(resumed, renewed)).status === 200, '再確認後に確定し、応答本文を破棄')
+  const committedOnce = () => count() === 8 && sql('SELECT count(*) FROM inspection_batches') === '1'
+    && sql("SELECT count(*) FROM audit_events WHERE action='inspection.create'") === '8'
+  check(committedOnce(), '確定応答を破棄しても業務行・受付・成功監査は保存済み')
+  const retryBusy = await app.withLock('IMMEDIATE', () => save(resumed, renewed))
+  check(retryBusy.status === 503 && retryBusy.error === 'DB_BUSY_RETRYABLE' && committedOnce(), '再送のロック超過は初回確定に影響しない')
+  sql("UPDATE user_department_roles SET role='viewer' WHERE user_id=1")
+  const revoked = await save(resumed, renewed)
+  check(revoked.status === 403 && !JSON.parse(revoked.body).latest && !revoked.body.includes('摩耗'), '権限失効後は受付済みでも最新値を返さない')
+  sql("UPDATE user_department_roles SET role='staff' WHERE user_id=1")
   const saved = await save(batch)
   check(saved.status === 200 && JSON.parse(saved.body).saved === 8 && count() === 8, '全件再試行')
   check(JSON.parse(saved.body).previous[1].finding === '<摩耗>', '保存後も選択した対象の前回結果を更新できる')
-  check((await save(batch)).status === 200 && count() === 8
-    && sql("SELECT count(*) FROM audit_events WHERE action='inspection.create'") === '8', '再送で重複なし')
+  check((await save(resumed, renewed)).status === 200 && committedOnce(), '再認可と同じ要求の再送で重複なし')
   check((await save({ ...batch, type: '4' })).error === 'IDEMPOTENCY_CONFLICT', '異なる内容で再送')
   const report = (await request(history + '&group=play')).body
   check(report.includes('8 / 10件（80%）') && (report.match(/<td[^>]*>未点検（条件に合う記録なし）<\/td>/g) || []).length === 2, '8件だけを数える')
