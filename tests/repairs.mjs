@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
+import { loadAsset } from './asset-vm.mjs'
 import { editFixture, hidden } from './fixture.mjs'
 
 // 配信する検索・集計処理に、実際の HTTP 応答に含まれる権限内の明細だけを渡す。
-const sandbox = {}
-runInNewContext(readFileSync('public/assets/repairs.js', 'utf8'), sandbox)
+const sandbox = loadAsset('repairs.js', { functions: ['repairSummary', 'repairPeriod', 'repairType'] })()
 const app = await editFixture(3, 3)
 const { sql, actors: [staff, { request: other }, { request: viewer }] } = app
 const request = staff.request

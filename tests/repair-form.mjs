@@ -1,6 +1,6 @@
 // 実際の修繕画面スクリプトに架空のフォームと応答を与え、画面遷移を検証する。
 import { readFileSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
+import { loadAsset } from './asset-vm.mjs'
 import assert from 'node:assert/strict'
 
 let checks = 0
@@ -96,7 +96,7 @@ const context = {
     return { ok: status === 200, status, json: () => data }
   },
 }
-runInNewContext(readFileSync('public/assets/repairs.js', 'utf8'), context)
+const { initRepairs } = loadAsset('repairs.js', { functions: ['initRepairs'] })(context)
 function blocksExit() {
   let blocked = false
   unload({ preventDefault() { blocked = true } })
@@ -172,7 +172,7 @@ const next = new URLSearchParams(sends.at(-1))
 check(next.get('key') === 'next' && !next.has('repair_id') && !next.has('version') && next.get('operation') === 'create', '新しいキーで別件を登録')
 byId('history').dataset.repairs = JSON.stringify({ facilities, vendors, records: [saved] })
 context.location.search = '?page=repairs&facility_id=2'
-context.initRepairs()
+initRepairs()
 const row = byId('records').children[0].children[0]
 const [correct, cancel, , before, after] = row.children.at(-1).children
 for (const [cell, stage] of [[before, 'before'], [after, 'after']]) {
@@ -224,7 +224,7 @@ check(filters.facility_id.value === '2' && byId('amount').textContent.includes('
   && !byId('cancelled').hidden && focused === byId('total'), '検索中の取消は同じ台帳で再集計し合計へ復帰')
 check(!filters.from.value && !filters.to.value && !filters.to.validationMessage && byId('filter-errors').hidden, '確定後は適用済みの期間で再検索できる')
 for (const status of [401, 403, 404]) {
-  context.initRepairs()
+  initRepairs()
   const trigger = byId('records').children[0].children[0].children.at(-1).children[0]
   trigger.onclick()
   byId('target_name').value = '未保存の修繕名'
@@ -252,7 +252,7 @@ for (const status of [401, 403, 404]) {
   check(reloaded && byId('history').hidden, `${status} 後は保存・破棄から旧権限の履歴を表示せず再取得`)
 }
 for (const [status, reason] of [[401, 'UNAUTHENTICATED'], [409, 'IDEMPOTENCY_CONFLICT']]) {
-  context.initRepairs()
+  initRepairs()
   byId('records').children[0].children[0].children.at(-1).children[0].onclick()
   byId('change_reason').value = '対象の訂正'
   const key = form.elements.key.value
@@ -274,7 +274,7 @@ let position, source
 context.window.scrollTo = (_, y) => { position = y }
 context.window.scrollY = 203
 context.history = { replaceState(_, title, url) { source = new URLSearchParams(url.slice(2)) } }
-context.initRepairs()
+initRepairs()
 const links = byId('recent-list').children.map(item => item.children[0])
 check(links.length === 5 && byId('total').textContent.includes('6件　合計 48,000円'), '一覧は最新5件で合計は全件')
 check(links.every((link, i) => link.children.some(cell => cell.textContent === '修繕ID ' + (106 - i))), '同日は修繕ID降順')

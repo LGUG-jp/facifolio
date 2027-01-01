@@ -249,7 +249,7 @@ function exportLedgerReport(PDO $db, array $input, array &$view, string $domain)
   exit;
 }
 
-function ledgerReportPost(PDO $db, array $input, array &$view, string $domain): never
+function ledgerReportPost(PDO $db, array $input, array &$view, string $domain): string
 {
   if (($input['action'] ?? '') === 'export') exportLedgerReport($db, $input, $view, $domain);
   $rows = transaction($db, function () use ($db, $input, &$view, $domain) {
@@ -280,5 +280,5 @@ function ledgerReportPost(PDO $db, array $input, array &$view, string $domain): 
     'scope' => !$rows && ($input['scope'] ?? '') === 'all' ? 'all' : 'selected',
     'rows' => $rows, 'purpose' => $input['purpose'] ?? '',
   ];
-  redirectTo($domain . '-report' . ledgerSuffix($view['report']['back'] + ['saved' => $saved]));
+  return $domain . '-report' . ledgerSuffix($view['report']['back'] + ['saved' => $saved]);
 }

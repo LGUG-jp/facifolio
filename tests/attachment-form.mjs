@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
+import { loadAsset } from './asset-vm.mjs'
+
+const runEdit = loadAsset('edit.js')
 
 // 公開スクリプトで、応答消失後の再送が失敗したときの入力と受付番号を確認する。
 export async function verifyAttachmentRetry(check) {
@@ -40,7 +41,7 @@ async function rejectRetry(status, check) {
     createElement: () => ({}),
   }
   const location = new URL(document.baseURI)
-  runInNewContext(readFileSync('public/assets/edit.js', 'utf8'), {
+  runEdit({
     document, URL, AbortSignal, TypeError, location, history: { replaceState() {} },
     FormData: class extends FormData {
       constructor() {

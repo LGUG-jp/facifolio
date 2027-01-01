@@ -525,7 +525,14 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   }
   if ($page === 'park-report') {
     if (($_GET['domain'] ?? $domain) !== $domain) throw new HttpError(404, '対象が見つかりません。');
-    if ($post) ledgerReportPost($db, $_POST, $view, $domain);
+    if ($post) {
+      $target = ledgerReportPost($db, $_POST, $view, $domain);
+      if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === $domain . '-report') {
+        header('X-FaciFolio-Detail: /?page=' . $target, true, 204);
+        exit;
+      }
+      redirectTo($target);
+    }
     ledgerReportPage($db, $user['id'], $_GET, $view, $domain);
     return $page;
   }

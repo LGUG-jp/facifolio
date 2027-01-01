@@ -131,7 +131,7 @@ function connectDb(array $config, bool $initialize = false): PDO
   return $db;
 }
 
-function checkEnvironment(array $config, PDO $db): void
+function checkPhpExtensions(): void
 {
   foreach (['pdo_sqlite', 'mbstring', 'fileinfo', 'gd', 'session', 'ctype', 'filter', 'hash', 'random', 'json'] as $ext) {
     if (!extension_loaded($ext)) {
@@ -142,6 +142,11 @@ function checkEnvironment(array $config, PDO $db): void
   if (empty($gd['JPEG Support']) || empty($gd['PNG Support'])) {
     throw new RuntimeException('GD の JPEG・PNG 対応が必要です。');
   }
+}
+
+function checkEnvironment(array $config, PDO $db): void
+{
+  checkPhpExtensions();
   foreach ([dirname($config['db_path']), $config['storage_path'], $config['log_path']] as $dir) {
     if (!is_dir($dir) || !is_writable($dir)) {
       throw new RuntimeException('保存先に書き込めません。');

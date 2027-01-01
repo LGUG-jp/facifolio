@@ -1,9 +1,11 @@
-'use strict'
+(() => {
+  'use strict';
 
-{
-  const byId = id => document.getElementById(`budget-${id}`)
-  const form = byId('form')
-  const saved = byId('saved')
+  const { byId, fetchSameOrigin } = window.FaciFolio
+
+  const budgetField = id => byId(`budget-${id}`)
+  const form = budgetField('form')
+  const saved = budgetField('saved')
   if (history.state?.budgetSaved) {
     history.replaceState({ ...history.state, budgetSaved: false }, '')
     saved.hidden = false
@@ -12,12 +14,12 @@
   if (form) editBudget(form)
 
   function editBudget(form) {
-    const grid = byId('grid')
+    const grid = budgetField('grid')
     const body = grid.tBodies[0]
-    const notice = byId('notice')
-    const dialog = byId('review')
-    const add = byId('add')
-    const config = !byId('paste')
+    const notice = budgetField('notice')
+    const dialog = budgetField('review')
+    const add = budgetField('add')
+    const config = !budgetField('paste')
     const limit = add ? 50 : 1
     const cells = row => [...row.querySelectorAll('[data-field]')]
     const fields = row => Object.fromEntries(cells(row).map(cell => [cell.dataset.field, cell]))
@@ -170,7 +172,7 @@
       f.amount.disabled = action === 'cancel'
     }
 
-    function makeRow(source, template = byId('template')) {
+    function makeRow(source, template = budgetField('template')) {
       const row = document.importNode(template.content.querySelector('tr'), true)
       const f = fields(row)
       if (source) {
@@ -186,7 +188,7 @@
 
     body.append(makeRow())
     numberRows()
-    byId('check').disabled = false
+    budgetField('check').disabled = false
     let beforeComposition
     body.addEventListener('compositionstart', event => { beforeComposition = event.target.value })
     body.oninput = event => {
@@ -206,7 +208,7 @@
       event.preventDefault()
       const editable = cells(body).filter(cell => !cell.disabled && !cell.closest('tr').hidden)
       const next = editable.indexOf(event.target) + (event.shiftKey ? -1 : 1)
-      const destination = editable[Math.max(0, next)] || byId('check')
+      const destination = editable[Math.max(0, next)] || budgetField('check')
       destination.focus()
     }
     if (add) {
@@ -236,10 +238,10 @@
     }
 
     // 途中のセルで失敗しても入力を一部だけ置き換えないよう、表の外で全行を組み立てる。
-    if (!config) byId('paste').onbeforeinput = event => event.preventDefault()
+    if (!config) budgetField('paste').onbeforeinput = event => event.preventDefault()
     if (!config) form.onpaste = event => {
       const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n$/, '')
-      const whole = event.target === byId('paste')
+      const whole = event.target === budgetField('paste')
       if (!whole && !event.target.dataset.field) return
       if (!whole && !/[\t\n]/.test(text)) return
       event.preventDefault()
@@ -359,9 +361,9 @@
       if (problems.length) return showErrors(problems)
       const payload = new FormData(form)
       payload.set('rows', JSON.stringify(rows))
-      byId('title').textContent = `${rows.length}行の保存内容を確認`
+      budgetField('title').textContent = `${rows.length}行の保存内容を確認`
       dialog.querySelector('.secondary').onclick = () => dialog.close()
-      byId('submit').onclick = () => {
+      budgetField('submit').onclick = () => {
         dialog.close()
         save(payload)
       }
@@ -383,7 +385,7 @@
       busy = form.inert = true
       message('最新の権限と登録内容を確認中です。', true)
       try {
-        const response = await fetch(form.dataset.latest, { mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(15000) })
+        const response = await fetchSameOrigin(form.dataset.latest)
         if (!response.ok) throw Error()
         const doc = new DOMParser().parseFromString(await response.text(), 'text/html')
         const fresh = doc.getElementById('budget-form')
@@ -400,7 +402,7 @@
         }
         const template = doc.getElementById('budget-template')
         let compatible = Boolean(add) === Boolean(doc.getElementById('budget-add')) &&
-          byId('context').textContent === doc.getElementById('budget-context').textContent
+          budgetField('context').textContent === doc.getElementById('budget-context').textContent
         message('最新の登録内容と入力を比較してください。まだ保存されていません。')
         for (const row of body.rows) {
           const old = fields(row)
@@ -421,8 +423,8 @@
         }
         if (compatible) button('最新の状態で再編集', () => {
           const rows = [...body.rows].map(row => makeRow(fields(row), template))
-          byId('template').replaceWith(template)
-          byId('overview').replaceWith(doc.getElementById('budget-overview'))
+          budgetField('template').replaceWith(template)
+          budgetField('overview').replaceWith(doc.getElementById('budget-overview'))
           body.replaceChildren(...rows)
           numberRows()
           for (const name of ['revision', 'key']) form.elements[name].value = fresh.elements[name].value
@@ -457,7 +459,7 @@
       message(`${body.rows.length}行を保存中です。`, true)
       let response, data
       try {
-        response = await fetch(form.action, { method: 'POST', body: payload, mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(30000) })
+        response = await fetchSameOrigin(form.action, { method: 'POST', body: payload, timeout: 30000 })
         data = await response.json()
       } catch {
         data = null
@@ -507,4 +509,4 @@
       }
     })
   }
-}
+})()

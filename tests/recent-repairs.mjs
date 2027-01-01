@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
+import { loadAsset } from './asset-vm.mjs'
 import { editFixture, hidden } from './fixture.mjs'
 
-const script = readFileSync('public/assets/repairs.js', 'utf8')
-const sandbox = {}
-runInNewContext(script, sandbox)
+const { repairSummary } = loadAsset('repairs.js', { functions: ['repairSummary'] })()
 const app = await editFixture(2, 3)
 const { sql, actors: [{ request }, { request: other }] } = app
 const park = 'repairs&domain=park&department_id=1&until=2026-04-30'
@@ -25,7 +22,7 @@ async function match(ids, amount, page = park) {
     const { recent, records } = await data(page + '&recent=' + mode)
     assert.equal(recent.from, '2026-04-01')
     assert.equal(recent.to, '2026-04-30')
-    const { rows, total } = sandbox.repairSummary(records, mode === 'summary' ? {} : recent)
+    const { rows, total } = repairSummary(records, mode === 'summary' ? {} : recent)
     assert.deepEqual(Array.from(rows, row => row.id), ids)
     check(total === BigInt(amount), mode + ' の件数・順序と合計 ' + amount)
   }
@@ -70,7 +67,7 @@ try {
       && params.get('until') === '2026-04-30' && params.get('selected_repair') === id && params.get('scroll') === '125'
       && params.get('back_status') === 'active' && params.get('q') === '中央', '初期HTMLの戻り先で所管と表示条件を保持 ' + domain)
     const summary = await data(link.slice('/?page='.length))
-    check(summary.recent.mode === 'summary' && sandbox.repairSummary(summary.records).total === BigInt(amount),
+    check(summary.recent.mode === 'summary' && repairSummary(summary.records).total === BigInt(amount),
       'スクリプトの初期化前でも同じ所管の集計に戻れる ' + domain)
   }
   const detail = park + '&recent=detail'

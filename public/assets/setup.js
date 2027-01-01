@@ -1,45 +1,51 @@
-let setupForm
-const setupUnknown = document.querySelector('#setup-unknown')
-document.addEventListener('submit', event => {
-  if (event.defaultPrevented || !event.target.matches('.onboarding form, form[data-credential]')) return
-  if (setupForm) {
-    event.preventDefault()
-    return
-  }
-  setupForm = event.target
-  if (setupUnknown) setupUnknown.hidden = true
-  setupForm.setAttribute('aria-busy', 'true')
-  const button = setupForm.querySelector('button')
-  button.disabled = true
-  if (setupForm.hasAttribute('data-credential')) {
-    button.dataset.label = button.textContent
-    button.textContent = '処理中…'
-  }
-})
+(() => {
+  'use strict';
 
-function unlockSetup(event) {
-  if (!setupForm?.hasAttribute('aria-busy')) return
-  setupForm.removeAttribute('aria-busy')
-  const button = setupForm.querySelector('button')
-  button.disabled = false
-  if (button.dataset.label) button.textContent = button.dataset.label
-  setupForm = null
-  if (setupUnknown && event.type === 'navigateerror') {
-    setupUnknown.hidden = false
-    setupUnknown.focus()
-  }
-}
+  const { byId } = window.FaciFolio
 
-window.addEventListener('pageshow', unlockSetup)
-// Esc で応答待ちを中止したときは元の文書に留まり、pageshow は発火しない。
-window.navigation?.addEventListener('navigateerror', unlockSetup)
+  let setupForm
+  const setupUnknown = document.querySelector('#setup-unknown')
+  document.addEventListener('submit', event => {
+    if (event.defaultPrevented || !event.target.matches('.onboarding form, form[data-credential]')) return
+    if (setupForm) {
+      event.preventDefault()
+      return
+    }
+    setupForm = event.target
+    if (setupUnknown) setupUnknown.hidden = true
+    setupForm.setAttribute('aria-busy', 'true')
+    const button = setupForm.querySelector('button')
+    button.disabled = true
+    if (setupForm.hasAttribute('data-credential')) {
+      button.dataset.label = button.textContent
+      button.textContent = '処理中…'
+    }
+  })
 
-// 戻る操作で完了画面や入力欄が復元されても、認証情報を再表示しない。
-window.addEventListener('pagehide', () => {
-  for (const field of document.querySelectorAll('main input[type=password]')) field.value = ''
-  const issued = document.getElementById('issued-token')
-  if (issued) issued.textContent = '一時認証情報は再表示できません。'
-  for (const entry of document.querySelectorAll('.handoff code')) {
-    entry.textContent = '初回認証情報は再表示できません。未設定の場合は再発行を依頼してください。'
+  function unlockSetup(event) {
+    if (!setupForm?.hasAttribute('aria-busy')) return
+    setupForm.removeAttribute('aria-busy')
+    const button = setupForm.querySelector('button')
+    button.disabled = false
+    if (button.dataset.label) button.textContent = button.dataset.label
+    setupForm = null
+    if (setupUnknown && event.type === 'navigateerror') {
+      setupUnknown.hidden = false
+      setupUnknown.focus()
+    }
   }
-})
+
+  window.addEventListener('pageshow', unlockSetup)
+  // Esc で応答待ちを中止したときは元の文書に留まり、pageshow は発火しない。
+  window.navigation?.addEventListener('navigateerror', unlockSetup)
+
+  // 戻る操作で完了画面や入力欄が復元されても、認証情報を再表示しない。
+  window.addEventListener('pagehide', () => {
+    for (const field of document.querySelectorAll('main input[type=password]')) field.value = ''
+    const issued = byId('issued-token')
+    if (issued) issued.textContent = '一時認証情報は再表示できません。'
+    for (const entry of document.querySelectorAll('.handoff code')) {
+      entry.textContent = '初回認証情報は再表示できません。未設定の場合は再発行を依頼してください。'
+    }
+  })
+})()

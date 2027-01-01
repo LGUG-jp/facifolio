@@ -1,10 +1,8 @@
 // 本体の送信処理に、応答の到着を制御できる架空フォームを渡す。
-import { readFileSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
+import { loadAsset } from './asset-vm.mjs'
 
 export async function verifyFavorite(check) {
-  const script = readFileSync('public/assets/ledger.js', 'utf8')
-  const setup = script.slice(script.indexOf('function setupPreference()'))
+  const setup = loadAsset('ledger.js', { from: 'function setupPreference()', functions: ['setupPreference'] })
   for (const scene of ['解除', '失敗', '別の行を表示済み', '別の行を照会中', '通常一覧']) {
     const location = new URL('https://example.test/?page=parks&department_id=1&area=1.2&q=公園&id=3#detail')
     if (scene !== '通常一覧') location.searchParams.set('show', 'favorite')
@@ -37,7 +35,7 @@ export async function verifyFavorite(check) {
         return response.promise
       },
     }
-    runInNewContext(setup + '\nsetupPreference()', context)
+    setup(context).setupPreference()
     if (scene === '解除' || scene === '通常一覧') {
       context.pendingRecord = {}
       const blocked = form.submit()

@@ -1,4 +1,6 @@
-<?php if (!$records): ?>
+<?php
+declare(strict_types=1);
+if (!$records): ?>
   <p>記録はありません。</p>
 <?php else: ?>
   <ol class="recent-records" aria-label="直近の記録（最大3件）">

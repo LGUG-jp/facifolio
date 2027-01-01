@@ -185,6 +185,7 @@ function renderPage(string $page, array $v): void
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= html($title) ?> | FaciFolio</title>
   <link rel="icon" type="image/svg+xml" href="/assets/brand/FaciFolio-A5-favicon.svg">
+  <script src="/assets/common.js" defer></script>
   <?php if ($onboarding): ?>
     <link rel="stylesheet" href="/assets/setup.css">
   <?php endif ?>

@@ -61,6 +61,7 @@ const sources = [
   'public/assets/recovery.css',
   'public/assets/icons/ok.svg', 'public/assets/icons/error.svg', 'public/assets/icons/plus.svg', 'public/assets/icons/search.svg',
   'public/assets/icons/ui.svg',
+  'public/assets/common.js',
   'public/assets/header.js', 'public/assets/feedback.js', 'public/assets/ledger.js', 'public/assets/equipment.js', 'public/assets/equipment-entry.css',
   'public/assets/setup.css', 'public/assets/setup.js',
   'src/auth.php', 'src/bootstrap.php', 'src/database.php', 'src/parks.php', 'src/setup.php',

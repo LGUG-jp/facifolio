@@ -13,9 +13,9 @@ export function hidden(body, name) {
 
 export function client() {
   let cookie = ''
-  return async (host, page, fields) => {
+  return async (host, page, fields, headers) => {
     const response = await fetch(`${host}/?page=${page}`, {
-      method: fields ? 'POST' : 'GET', redirect: 'manual', headers: { cookie },
+      method: fields ? 'POST' : 'GET', redirect: 'manual', headers: { ...headers, cookie },
       body: fields instanceof FormData ? fields : fields && new URLSearchParams(fields),
       signal: AbortSignal.timeout(fields instanceof FormData && fields.has('file') ? 120000 : 8000),
     })
@@ -124,7 +124,7 @@ export async function editFixture(users = 2, parks = 2) {
     for (const [index, password] of passwords.entries()) {
       const host = await app.serve()
       const session = client()
-      const request = (page, fields, server = host) => session(server, page, fields)
+      const request = (page, fields, server = host, headers) => session(server, page, fields, headers)
       const id = index + 1
       const csrf = hidden((await request('login')).body, 'csrf')
       assert.equal((await request('login', { login: `staff${id}`, password, csrf })).status, 303)

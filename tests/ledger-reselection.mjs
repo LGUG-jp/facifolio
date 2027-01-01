@@ -1,11 +1,9 @@
 // 台帳の行選択と履歴処理に、架空の DOM と順序を制御できる応答を渡す。
-import { readFileSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
+import { loadAsset } from './asset-vm.mjs'
 import { setImmediate } from 'node:timers/promises'
 
 export async function verifyReselection(check) {
-  const script = readFileSync('public/assets/ledger.js', 'utf8')
-  const selection = script.slice(script.indexOf('const layoutLinks ='), script.indexOf("const input = document.querySelector('#q')"))
+  const selection = loadAsset('ledger.js', { from: 'const layoutLinks =', until: 'const input =' })
   for (const page of ['parks', 'facilities']) {
     const url = id => new URL('https://example.test/?page=' + page + '&department_id=1&id=' + id + '#detail')
     const location = url(1)
@@ -36,7 +34,7 @@ export async function verifyReselection(check) {
     const account = { textContent: '', replaceChildren(text) { this.textContent = text } }
     const context = {
       URL, AbortController, AbortSignal, document, window: document, location, list, detail, selectedRow: row(1),
-      params: location.searchParams, position: 0, recent: false, two: false, peek: { addEventListener: noop },
+      params: location.searchParams, layout: null, groups: [], position: 0, recent: false, two: false, peek: { addEventListener: noop },
       withLayout: url => url, input: { form: { elements } }, fields: { csrf: { value: 'fixture' } },
       nav: { replaceChildren: noop }, panes: { before: noop }, summary: { firstElementChild: {} },
       notices: [], messageDisplay: {}, restoreOrder: noop, restoreLayout: noop, readLayout: noop,
@@ -63,7 +61,7 @@ export async function verifyReselection(check) {
         }
       },
     }
-    runInNewContext(selection, context)
+    selection(context)
     let prevented
     function click(anchor, ctrlKey = false) {
       prevented = false
