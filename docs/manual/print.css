@@ -39,7 +39,7 @@ dialog.ff-nav {
 dialog[open] { display: flex; flex-direction: column; }
 .brand,header,.ff-nav-item,.status,.crumb,button,.tabs,section h2,.topic,.summary,aside { display: flex; align-items: center; gap: .7rem; }
 .brand { padding: 1.45rem .85rem 2rem; }
-.brand svg { display: block; width: 8.9rem; }
+.brand > a svg { display: block; width: 8.9rem; }
 .close { display: none; }
 .ff-nav-item {
   padding: .66rem .8rem;
@@ -208,7 +208,8 @@ figure {
 }
 figcaption { font-size: 1rem; font-weight: 700; margin-bottom: 1rem; }
 figure>svg { width: 100%; display: block; max-width: 23rem; margin: auto; }
-figure text { font: 0.9375rem var(--ff-font); text-anchor: middle; fill: var(--ff-ink); }
+figure text:not([text-anchor]) { text-anchor: middle; }
+figure text { font: 0.9375rem var(--ff-font); fill: var(--ff-ink); }
 figure text[font-weight] { font-weight: bold; }
 .node,.query { fill: var(--ff-paper); stroke: var(--ff-line); }
 .query { stroke: var(--ff-edge); }
@@ -321,4 +322,34 @@ blockquote strong { display: block; color: var(--ff-ink); }
   #S03 .copytext h3 { margin: .35rem 0 .1rem; }
   #S03 li { margin: .1em 0; }
   #S03 table { margin: .4em 0; }
+}
+
+/* 導入資料の全体の流れは目次、ジャンル、印刷の各入口で同じ扱いにする。 */
+main>blockquote,.intro blockquote,.book>blockquote {
+  margin: var(--ff-space-4) 0;
+  padding: var(--ff-space-3);
+  background: var(--ff-tint);
+  border-inline-start: var(--ff-ring) solid var(--ff-teal);
+  color: var(--ff-accent);
+  font-weight: bold;
+  break-inside: avoid;
+}
+@media (forced-colors: active) {
+  dialog.ff-nav { border: 1px solid CanvasText; }
+  .brand > a svg { forced-color-adjust: none; background: var(--ff-ink); }
+  figure,aside,main>blockquote,.intro blockquote,.book>blockquote {
+    border: 1px solid CanvasText;
+  }
+  .ff-nav-item[aria-current="page"],.tabs a[aria-current="true"],
+  a.topic:is(:hover,:focus-visible) {
+    border-inline-start: var(--ff-ring) solid Highlight;
+    text-decoration: underline;
+  }
+  :focus-visible { outline: var(--ff-ring) solid Highlight; }
+  figure svg { forced-color-adjust: none; }
+  figure .node,figure .query,figure .selected { fill: Canvas; stroke: CanvasText; }
+  figure text { fill: CanvasText; }
+  figure .connector,figure .icon { stroke: CanvasText; }
+  figure .number { fill: Highlight; }
+  figure .digit { fill: HighlightText; }
 }

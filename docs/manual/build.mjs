@@ -61,6 +61,7 @@ for (const [, id, genre] of read('README.md').matchAll(/^\| ([AU]\d{2}) \| ([^|]
 }
 
 let intro = ''
+let printIntro = ''
 if (onboarding) {
   labels.setup = '導入ガイド'
   const source = readFileSync(join(onboarding, 'README.md'), 'utf8').replaceAll('\r\n', '\n')
@@ -68,7 +69,9 @@ if (onboarding) {
   if (chapters.length !== 5) throw Error('導入ガイドの章数を確認してください。')
   for (const file of ['onboarding.xlsx', 'parks.csv']) files.set(file, readFileSync(join(onboarding, file)))
   // リポジトリ内の技術資料は閉域配布物の外にあるため、参照名だけ残す。
-  intro = markdown(lead.slice(lead.indexOf('\n')).replace(/\[([^\]]+)\]\(\.\.\/([\w-]+\.md)\)/g, '$1（docs/$2）'), 'intro')
+  intro = markdown(lead.slice(lead.indexOf('\n')).replace(/\[([^\]]+)\]\(\.\.\/([\w-]+\.md)\)/g, '$1'), 'intro')
+  // 印刷用 HTML は PDF に変換しても作成端末の URL を持ち出さない。
+  printIntro = intro.replace(/<a href="(onboarding\.xlsx|parks\.csv)">([^<]+)<\/a>/g, '$2（$1）')
   for (const [n, chapter] of chapters.entries()) {
     const match = chapter.match(/^(\d)　(.+)$/m)
     if (!match || Number(match[1]) !== n + 1) throw Error('導入ガイドの章順を確認してください。')
@@ -147,7 +150,7 @@ for (const [role, label] of Object.entries(labels)) {
     <a class="ff-btn" href="print-${role}.html">${icon('print')}${title}をまとめて印刷</a></div>`
   const toc = items.map(t => `<a class="topic" href="#${t.id}">${t.id}　${t.title}</a>`).join('')
   page('print-' + role, title, `<div class="book"><h1>${title}</h1><nav>${toc}</nav>
-    ${role === 'setup' ? intro : ''}${items.map(t => article(t, true)).join('')}</div>`)
+    ${role === 'setup' ? printIntro : ''}${items.map(t => article(t, true)).join('')}</div>`)
 }
 
 page('index', '目次', `<div class="cover"><div class="copy"><div class="eyebrow">FACIFOLIO　/　HELP</div>
