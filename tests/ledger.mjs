@@ -249,6 +249,20 @@ try {
     check((await prefer('favorite')).status === 204 && (await prefer('recent', twinId)).status === 204
       && only(await personal('favorite'), id) && only(await personal('recent'), twinId)
       && only(await matches({ show: 'favorite' })) && only(await matches({ show: 'recent' })), `${domain} 閲覧者の個人設定は用途・職員別`)
+    const repeat = await app.withLock('IMMEDIATE', () => prefer('recent', twinId))
+    check(repeat.status === 204, `${domain} 先頭の再記録では書込ロックを取らない`)
+    const busy = await app.withLock('IMMEDIATE', () => prefer('recent', id))
+    check(busy.status === 503 && only(await personal('recent'), twinId) && only(await personal('favorite'), id)
+      && (await other(detail)).status === 200, `${domain} 別対象の記録失敗で選択・個人設定を変更しない`)
+    if (domain === 'park') {
+      const recent = target => request('ledger-preference', { csrf: data.csrf, domain, department_id: 1, id: target, action: 'recent' })
+      for (let target = 11; target >= 1; target--) {
+        check((await recent(target)).status === 204, '別職員の公園を順に記録')
+      }
+      const top = await matches({ show: 'recent' })
+      check(top.map(row => Number(row.id)).join() === '1,2,3,4,5,6,7,8,9,10' && only(await personal('recent'), twinId),
+        '最近使用を直近10件に限り別職員の順序を変えない')
+    }
     const display = { csrf, display_version: 0, domain, department_id: 1, panes: 2, density: 'compact', width: 330, motion: 1 }
     if (domain === 'park') display.progress = 1
     const apply = changes => other('ledger-display', { ...display, ...changes })
@@ -336,6 +350,10 @@ try {
     const hiddenTarget = await other(destination(domain, 2, outside))
     check(wrong.status === 404 && hiddenTarget.status === 404 && wrong.body === hiddenTarget.body
       && !wrong.body.includes(name) && !hiddenTarget.body.includes('他部署限定名'), `${domain} 誤領域と権限外の移動先を区別せず拒否`)
+    check((await prefer('favorite', id)).status === 204 && (await prefer('recent', id)).status === 204
+      && only(await personal('favorite'), id) && (await prefer('recent', twinId)).status === 204
+      && (await personal('recent')).map(row => Number(row.id)).join() === [twinId, id].join(),
+      `${domain} A→A→B→A で A を先頭に戻す`)
     sql(`DELETE FROM user_department_roles WHERE user_id=2 AND domain='${domain}'`)
     const revoked = await other(target)
     const empty = await search(other, 'aサク')
@@ -348,7 +366,8 @@ try {
       const denied = await other(`${page}&department_id=1${suffix}`)
       check(denied.status === 404 && !denied.body.includes(name) && !denied.body.includes('003-C'), `${domain} 閲覧失効後の一覧・候補・詳細を非開示 ${suffix}`)
     }
-    check([403, 404].includes((await prefer('recent')).status), `${domain} 閲覧失効後は最近使用も更新不可`)
+    check([403, 404].includes((await prefer('recent')).status)
+      && [403, 404].includes((await prefer('recent', twinId)).status), `${domain} 閲覧失効後は最近使用も更新不可`)
     check((await apply()).status === 404 && (await apply({ reset: 1 })).status === 404,
       `${domain} 閲覧失効後は表示設定の保存・初期化を拒否`)
   }
@@ -372,7 +391,14 @@ try {
   const elsewhere = both.parks.find(row => row.domain === 'facility').id
   check((await other(destination('facility', 2, moved))).status === 204
     && (await other(destination('facility', 2, elsewhere))).status === 404, '所管に権限があっても別所管の施設IDでは移動できない')
+  const record = { csrf: hidden((await other('facilities&department_id=2')).body, 'csrf'),
+    domain: 'facility', department_id: 2, action: 'recent', id: moved }
+  check((await other('ledger-preference', record)).status === 204
+    && (await other('ledger-preference', { ...record, id: elsewhere })).status === 404
+    && (await other('ledger-preference', { ...record, domain: 'park' })).status === 404,
+    '最近使用の記録で所管と領域を取り違えない')
   sql('UPDATE memberships SET active=0 WHERE user_id=2 AND department_id=2')
+  check((await other('ledger-preference', record)).status === 404, '所属失効後は同じ先頭の記録も拒否')
   const from = new URLSearchParams({ from_domain: 'park', from_department_id: 1, from_q: 'ミドリ',
     from_area: '1.2', from_layout: '11-52-ledger', from_id: '1' })
   const late = `facilities&department_id=2&id=${moved}&${from}`

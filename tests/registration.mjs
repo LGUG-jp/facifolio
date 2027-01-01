@@ -83,9 +83,51 @@ try {
     check((await staff(host, 'new', { ...registration, name })).status === 422, '公園名の検証')
   }
   check(sql('SELECT unixepoch()-last_seen_at < 60 FROM auth_sessions WHERE user_id=2') === '1', '入力失敗も利用者操作として記録')
+  sql('UPDATE auth_sessions SET last_seen_at=unixepoch()-10 WHERE user_id=2')
+  const seen = () => sql('SELECT last_seen_at FROM auth_sessions WHERE user_id=2')
+  const initialSeen = seen()
+  const browsing = await app.withLock('IMMEDIATE', () => Promise.all([
+    staff(host, 'parks&department_id=1&suggest=1'), staff(second, 'ledger-search&q=abc'),
+  ]))
+  check(browsing.every(r => r.status === 200) && seen() === initialSeen,
+    '同一セッションの別タブから連続照会するときは書込ロックを取らない')
   sql('UPDATE auth_sessions SET last_seen_at=unixepoch()-60 WHERE user_id=2')
   const locked = await app.withLock('IMMEDIATE', () => staff(host, 'parks'))
   check(locked.status === 503, '利用時刻更新のロック超過')
+  check((await staff(second, 'parks')).status === 200 && Number(seen()) > Number(initialSeen),
+    'ロック解放後の照会で必要な利用時刻を記録')
+  // 一時 DB 上の認証行と、同じ利用者の PHP セッションの時刻を一緒に過去へずらす。
+  // SQLite が UPDATE 条件を評価する時刻だけ進め、ロック待機中の期限到達を再現する。
+  const timing = JSON.parse(app.php('-r', `
+    require 'src/bootstrap.php';
+    $config = loadConfig();
+    $db = connectDb($config);
+    $db->beginTransaction();
+    $_SESSION['auth'] = newKey();
+    $key = hash('sha256', $_SESSION['auth']);
+    $now = time();
+    $db->prepare('INSERT INTO auth_sessions VALUES (?, 2, ?, ?)')->execute([$key, $now - 2400, $now - 20]);
+    currentUser($db, true, true);
+    $record = $_SESSION['ledger_activity'];
+    $shift = $db->prepare('UPDATE auth_sessions SET started_at = ?, last_seen_at = ? WHERE session_hash = ?');
+    $results = [];
+    foreach ([[1790, 2400, 0], [1800, 2400, 0], [1790, 2400, 10], [60, 28790, 0], [60, 28800, 0], [60, 28790, 10]]
+        as [$idle, $age, $wait]) {
+      $offset = $record['at'] - $now + $idle;
+      $shift->execute([$now - $age, $now - 20 - $offset, $key]);
+      $_SESSION['ledger_activity'] = ['base' => $record['base'] - $offset, 'at' => $record['at'] - $offset];
+      $db->createFunction('unixepoch', fn() => $now + $wait, 0);
+      try {
+        currentUser($db, true, true);
+        $results[] = 200;
+      } catch (HttpError $error) {
+        $results[] = $error->status;
+      }
+    }
+    $db->rollBack();
+    echo json_encode($results);
+  `))
+  check(timing.join() === '200,401,401,200,401,401', '実操作から30分・認証から8時間の直前まで利用でき、到達・待機中の失効を拒否')
   const busy = await app.withLock('IMMEDIATE', () => staff(host, 'new', registration))
   check(busy.status === 503 && hidden(busy.body, 'key') === registration.key && busy.body.includes(registration.name)
     && busy.body.includes('value="1" selected'), '登録時のロック超過でも同じ入力・所管・キーで再試行')
@@ -138,9 +180,12 @@ try {
   await app.stop(second)
   app.php('bin/console.php', 'migrate')
   host = await app.serve()
+  sql('UPDATE auth_sessions SET last_seen_at=unixepoch()-1810 WHERE user_id=2')
   const again = client()
   const signIn = await again(host, 'login')
   check((await again(host, 'login', { csrf: csrf(signIn), login: 'member', password: staffPassword })).status === 303, '再起動後のログイン')
+  check(sql('SELECT count(*) FROM auth_sessions WHERE user_id=2') === '2' && (await staff(host, 'parks')).status === 401,
+    '別ログインで未同期の可能性がある行を削除せず、実操作の記録がなければ期限を延長しない')
   const list = await again(host, 'parks&q=' + encodeURIComponent('abc ﾊﾅﾐｽﾞｷ'))
   check(list.body.includes(registration.name) && list.body.includes('id=1'), 'かなと幅を正規化して同じ ID を検索')
   check((await again(host, 'parks&id=1')).body.includes(registration.name), '詳細の原文を保持')
@@ -186,6 +231,14 @@ try {
   check((await again(host, 'login', retry)).status === 429 && sql('SELECT blocked_until FROM login_limits') === blocked, '制限を延長しない')
   sql('UPDATE login_limits SET blocked_until=unixepoch()')
   check((await again(host, 'login', retry)).status === 303, '試行制限の解除')
+  sql('UPDATE auth_sessions SET last_seen_at=unixepoch()-10 WHERE user_id=2')
+  const beforeLogout = await again(host, 'parks')
+  check((await again(host, 'logout', { csrf: csrf(beforeLogout) })).status === 303
+    && (await again(host, 'parks')).status === 401, '未同期の閲覧記録があってもログアウトで失効')
+  check((await again(host, 'login', { ...retry, csrf: csrf(await again(host, 'login')) })).status === 303,
+    'セッション再生成後に再認証できる')
+  sql('UPDATE auth_sessions SET last_seen_at=unixepoch()-10 WHERE user_id=2')
+  check((await again(host, 'parks')).status === 200, '職員無効化前に台帳を照会')
   sql('UPDATE users SET active=0 WHERE id=2')
   sql('UPDATE users SET active=1 WHERE id=2')
   check((await again(host, 'parks')).status === 401, '再有効化で旧セッションを復活させない')
