@@ -149,6 +149,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
     <?php foreach ($scope as $field => $value): ?>
       <input type="hidden" name="<?= $field ?>" value="<?= html($value) ?>">
     <?php endforeach ?>
+    <div id="input-errors" hidden role="alert" tabindex="-1" class="alert"></div>
     <div id="notice" hidden role="alert" tabindex="-1" class="alert"></div>
     <div class="search defaults" role="group" aria-labelledby="common-title">
       <h2 id="common-title">選択行の共通項目</h2>

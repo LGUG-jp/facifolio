@@ -211,10 +211,13 @@ function setupBatch() {
   function bind(row) {
     const { tr, fields } = row
     row.select.onchange = counts
-    tr.oninput = event => {
+    const input = event => {
+      if (event.isComposing) return
       byId('operation-error').hidden = true
       corrected(row, event.target)
     }
+    tr.oninput = input
+    tr.addEventListener('compositionend', input)
     tr.querySelector('button').onclick = () => {
       const values = columns.map(name => fields[name].value)
       operate('複製', list => change(list, list.map(() => values), 0, '複製'), row)
@@ -282,6 +285,7 @@ function setupBatch() {
   // 再確認までは前回のエラー行を絞り込めるようにする。
   function corrected(row, field) {
     if (!row.validation || (field !== row.error && !(field === row.fields.source && row.error.closest('[data-evidence]')))) return
+    if (field === row.error && field.value === row.errorValue) return
     row.error.removeAttribute('aria-invalid')
     row.error.removeAttribute('aria-describedby')
     row.inline.remove()
@@ -296,6 +300,7 @@ function setupBatch() {
       row.error.removeAttribute('aria-describedby')
       row.inline.remove()
       row.error = null
+      row.errorValue = undefined
       row.validation = false
       row.detail = row.inline = null
     }
@@ -417,6 +422,7 @@ function setupBatch() {
       field.setAttribute('aria-invalid', 'true')
       field.setAttribute('aria-describedby', inline.id)
       row.error = field
+      row.errorValue = field.value
       row.inline = inline
       const p = document.createElement('p')
       notice.append(p)

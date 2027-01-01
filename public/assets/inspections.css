@@ -66,7 +66,7 @@
 #inspection .defaults h2 { display: flex; align-items: center; min-height: var(--ff-control-height); }
 #inspection .target-title { align-self: center; }
 #notice { max-height: 32dvh; overflow: auto; overflow-wrap: anywhere; }
-#notice a, #inspection .invalid { display: block; overflow-wrap: anywhere; }
+#input-errors a, #notice a, #inspection .invalid { display: block; overflow-wrap: anywhere; }
 #targets tbody :is(th, td) { vertical-align: top; }
 #inspection .search:not(.defaults) { align-items: center; gap: var(--ff-space-2); }
 #inspection .search > a { margin-inline-start: auto; }

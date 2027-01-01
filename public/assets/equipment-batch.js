@@ -20,9 +20,9 @@ function setupBatch() {
   let reviewCount = 0
 
   if (csv) {
-    csv.oninput = () => {
+    csv.oninput = event => {
       dirty = true
-      corrected(csv)
+      if (!event.isComposing) corrected(csv)
     }
     byId('switch-csv').onclick = async () => {
       if (dirty && !await confirmAction('入力方法の切替', '現在の入力を破棄して切り替えますか？', '破棄して切替')) return
@@ -65,6 +65,8 @@ function setupBatch() {
   const errors = byId('errors')
   let filtered = false
   let errorField = null
+  let errorValue
+  form.addEventListener('compositionend', event => corrected(event.target))
   errors.onclick = async () => {
     if (!filtered && !await confirmAction('エラー行のみ表示', 'ほかの行の入力を残して一時的に隠しますか？ 確認前に全行を再表示します。', 'ほかの行を隠す')) return
     filtered = !filtered
@@ -75,7 +77,8 @@ function setupBatch() {
   }
 
   function corrected(input) {
-    if (!input.hasAttribute('aria-invalid') || !byId('conflict').hidden) return
+    if (input !== errorField || !byId('conflict').hidden || !input.hasAttribute('aria-invalid')) return
+    if (!input.disabled && input.value === errorValue) return
     input.removeAttribute('aria-invalid')
     input.removeAttribute('aria-describedby')
     byId('cell-error').remove()
@@ -88,6 +91,7 @@ function setupBatch() {
       filtered = false
     }
     errorField = null
+    errorValue = undefined
     errors.hidden = true
     errors.textContent = 'エラー行のみ表示'
     for (const id of ['notice', 'jump', 'lookup', 'retry', 'reload', 'conflict', 'reauth']) byId(id).hidden = true
@@ -105,6 +109,7 @@ function setupBatch() {
     if (input && !input.disabled) {
       const jump = byId('jump')
       errorField = input
+      errorValue = input.value
       jump.hidden = false
       jump.href = '#' + input.id
       jump.onclick = event => {
@@ -195,6 +200,7 @@ function setupBatch() {
   rows.oninput = event => {
     dirty = true
     lastEdit = event.target
+    if (event.isComposing) return
     if (event.target.dataset.key === 'type_master_id') {
       const row = event.target.closest('tr')
       applicability(row)

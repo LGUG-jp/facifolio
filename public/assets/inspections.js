@@ -2,6 +2,7 @@ const byId = id => document.getElementById(id)
 const form = byId('inspection')
 const review = byId('review')
 const notice = byId('notice')
+const inputErrors = byId('input-errors')
 const rows = [...form.querySelectorAll('tr[data-target]')]
 const cell = (row, key) => byId(key + '-' + row.dataset.target)
 const label = row => row.dataset.label
@@ -201,7 +202,7 @@ function clearField(input) {
   input.removeAttribute('aria-invalid')
   input.removeAttribute('aria-describedby')
   feedback.delete(input)
-  if (!notice.hasChildNodes()) notice.hidden = true
+  if (!issue.summary.hasChildNodes()) issue.summary.hidden = true
 }
 
 function resetNotice() {
@@ -212,7 +213,8 @@ function resetNotice() {
   notice.hidden = true
 }
 
-function fieldIssue(input, text) {
+function fieldIssue(input, text, summary = notice) {
+  clearField(input)
   const row = input.closest('tr')
   if (row && !errorRows.includes(row)) {
     errorRows.push(row)
@@ -231,7 +233,8 @@ function fieldIssue(input, text) {
     input.focus({ preventScroll: true })
     input.scrollIntoView({ block: 'center', inline: 'nearest' })
   }
-  notice.append(link)
+  summary.hidden = false
+  summary.append(link)
   const detail = document.createElement('small')
   detail.className = 'invalid'
   detail.id = input.id + '-error'
@@ -240,21 +243,25 @@ function fieldIssue(input, text) {
   anchor.after(detail)
   input.setAttribute('aria-invalid', 'true')
   input.setAttribute('aria-describedby', detail.id)
-  feedback.set(input, { link, detail })
+  feedback.set(input, { link, detail, summary, value: input.value })
 }
 
-function prepareMessage(text, field, success = false) {
+function prepareMessage(text, success = false) {
   resetNotice()
   notice.hidden = false
   notice.className = success ? 'success' : 'alert'
   notice.setAttribute('role', success ? 'status' : 'alert')
-  if (field) fieldIssue(field, text)
-  else notice.textContent = text
+  notice.textContent = text
   notice.scrollTop = 0
 }
 
 function message(text, field, success = false) {
-  prepareMessage(text, field, success)
+  if (field) {
+    fieldIssue(field, text, inputErrors)
+    inputErrors.focus()
+    return
+  }
+  prepareMessage(text, success)
   notice.focus()
 }
 
@@ -648,6 +655,12 @@ byId('all').onclick = () => {
   counts()
 }
 byId('apply').onclick = changeResults
+function clearEditedField(input) {
+  const issue = feedback.get(input)
+  if (issue && input.value !== issue.value) clearField(input)
+}
+
+form.addEventListener('compositionend', event => clearEditedField(event.target))
 form.oninput = event => {
   const row = event.target.closest('tr')
   if (row && event.target.type === 'radio' && cell(row, 'reference')) {
@@ -655,7 +668,7 @@ form.oninput = event => {
   }
   if (!event.isComposing && feedback.size) {
     const input = event.target
-    if (input.type !== 'checkbox') clearField(input)
+    if (input.type !== 'checkbox') clearEditedField(input)
     if (row && input.type === 'radio') clearField(cell(row, 'unknown'))
     if (row && input.type === 'checkbox') clearField(byId('targets'))
     if (input.id === 'inspected_on' || input.type === 'radio') {
@@ -744,9 +757,9 @@ form.onsubmit = async event => {
   if (uncertain) return notice.focus()
   const invalid = form.querySelectorAll('input:invalid, select:invalid')
   if (invalid.length) {
-    prepareMessage('')
-    for (const input of invalid) fieldIssue(input, input.validationMessage)
-    notice.focus()
+    // 共通項目の訂正中も、前回の未保存内訳と競合の比較・再編集操作を残す。
+    for (const input of invalid) fieldIssue(input, input.validationMessage, inputErrors)
+    inputErrors.focus()
     return
   }
   const list = await confirmationRows()

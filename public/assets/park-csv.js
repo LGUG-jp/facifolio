@@ -104,7 +104,7 @@ function csvCorrections(input, alert) {
   const mappings = input.form.querySelectorAll('select[id^=column-]')
   if (input.form.querySelector('select[id^=column-][aria-invalid]')) {
     const links = document.createElement('span')
-    alert.append(links)
+    alert.replaceChildren('列の取込先を確認してください。', links)
     function updateMappings() {
       links.replaceChildren()
       const counts = new Map()

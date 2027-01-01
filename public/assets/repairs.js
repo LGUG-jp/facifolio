@@ -278,6 +278,7 @@ function initRepairs() {
     }
   }
 
+  let rejectedValue
   function fieldError(summary, input, text) {
     const label = input.type === 'radio' ? '修繕当時の所管・種別の根拠' : input.labels[0].firstChild.textContent.trim()
     const link = append(summary, 'a', label + '：' + text)
@@ -317,6 +318,7 @@ function initRepairs() {
   filters.oninput = event => {
     if (!event.isComposing && !filterErrors.hidden) validateFilters()
   }
+  filters.addEventListener('compositionend', filters.oninput)
   filters.onsubmit = event => {
     event.preventDefault()
     validateFilters()
@@ -434,8 +436,10 @@ function initRepairs() {
     const alert = byId('errors')
     alert.hidden = false
     alert.textContent = ''
-    if (input && !input.matches(':disabled') && !input.closest('[hidden]')) fieldError(alert, input, text)
-    else append(alert, 'span', text)
+    if (input && !input.matches(':disabled') && !input.closest('[hidden]')) {
+      rejectedValue = input.value
+      fieldError(alert, input, text)
+    } else append(alert, 'span', text)
     alert.focus()
   }
 
@@ -657,14 +661,15 @@ function initRepairs() {
     }
     form.oninput = event => {
       const invalid = form.querySelector('[aria-invalid]')
-      if (invalid && !event.isComposing && (event.target === invalid || invalid.closest('[hidden]')
-          || (invalid.type === 'radio' && event.target.name === invalid.name))) {
+      if (invalid && !event.isComposing && ((event.target === invalid && invalid.value !== rejectedValue)
+          || invalid.closest('[hidden]') || (invalid.type === 'radio' && event.target.name === invalid.name))) {
         clearFieldErrors(form)
         byId('errors').hidden = true
       }
       dirty = true
       byId('retry').hidden = true
     }
+    form.addEventListener('compositionend', form.oninput)
     form.onsubmit = event => {
       event.preventDefault()
       const body = new URLSearchParams(new FormData(form))

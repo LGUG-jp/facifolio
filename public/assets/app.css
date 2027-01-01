@@ -312,7 +312,7 @@ label { font-weight: bold; color: var(--ff-secondary); }
 }
 .validation-summary a { display: block; color: inherit; font-weight: normal; }
 .field .invalid, td .invalid { font-size: var(--ff-label); }
-.field .invalid:not(:empty)::before, td .invalid:not(:empty)::before { content: "エラー："; font-weight: bold; }
+.field .invalid:not(:empty), td .invalid:not(:empty) { font-weight: bold; }
 .field .invalid, .field-warning { white-space: normal; }
 .ff-app :is(input, textarea, select)[aria-invalid=true] { background-color: var(--ff-danger-bg); }
 .ff-app :is(input, textarea, select)[aria-invalid=true]:focus-visible { outline-color: var(--ff-accent); }

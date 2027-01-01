@@ -12,6 +12,7 @@ let focused
 function element() {
   return {
     value: '', children: [], dataset: {},
+    addEventListener(name, listener) { this[name] = listener },
     matches() { return this.disabled },
     closest() { return null },
     getAttribute(key) { return this[key] },
@@ -132,8 +133,15 @@ check(focused === byId('errors') && focused.children[0].href === '#amount_yen', 
 check(byId('amount_yen').value === '-1' && byId('content').value === '塗装', '失敗時の入力保持')
 focused.children[0].onclick({ preventDefault() {} })
 check(focused === byId('amount_yen') && byId(focused['aria-describedby']).textContent.includes('費用を確認') && focused['aria-invalid'], '費用の説明と復帰先')
-byId('amount_yen').value = '8000'
-form.oninput({ target: byId('amount_yen') })
+focused.value = 'は'
+form.oninput({ target: focused, isComposing: true })
+check(focused['aria-invalid'], '変換中はエラーを保持')
+focused.value = '-1'
+form.compositionend({ target: focused, data: '' })
+form.oninput({ target: focused })
+check(focused['aria-invalid'] && !byId('errors').hidden, '変換取消で元の値ならエラーを保持')
+focused.value = '8000'
+form.compositionend({ target: focused, data: '8000' })
 check(byId('errors').hidden && !focused['aria-invalid'] && !focused['aria-describedby'], '訂正後は古いエラーを残さない')
 responses.push([200, { record: saved }])
 await submit()

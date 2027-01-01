@@ -211,8 +211,10 @@ rows.addEventListener('focusout', closePicker)
 rows.addEventListener('click', event => {
   if (!log && event.target.dataset.key === 'facility_id') suggest(event.target)
 })
-form.addEventListener('input', event => {
-  if (event.target.closest('#park-filters')) return
+form.addEventListener('input', handleInput)
+form.addEventListener('compositionend', handleInput)
+function handleInput(event) {
+  if (event.isComposing || event.target.closest('#park-filters')) return
   dirty = true
   const input = event.target
   byId('progress').textContent = ''
@@ -222,13 +224,13 @@ form.addEventListener('input', event => {
   }
   if (input.dataset.key === 'equipment_id') evidence(input.closest('tr'), true)
   if (input.dataset.evidence === 'source') evidence(input.closest('tr'))
-  if (input.dataset.key === 'facility_id' && input.dataset.id) setPark(input.closest('tr'), '', '', true)
+  if (input.dataset.key === 'facility_id' && input.dataset.id) {
+    if (event.type === 'compositionend' && !event.data && input.value === parks[input.dataset.id].name) return
+    setPark(input.closest('tr'), '', '', true)
+  }
   corrected(input)
-  if (input.dataset.key === 'facility_id' && !event.isComposing) suggest(input)
-})
-rows.addEventListener('compositionend', event => {
-  if (event.target.dataset.key === 'facility_id') suggest(event.target)
-})
+  if (input.dataset.key === 'facility_id') suggest(input)
+}
 rows.addEventListener('keydown', event => {
   const input = event.target
   if (!input.dataset.key || event.isComposing || event.keyCode === 229) return
@@ -271,6 +273,7 @@ function showAll() {
 function corrected(input) {
   if (!correction) return
   const { target, line, link, error } = correction
+  if (target === input && input.value === correction.value && input.dataset.id === correction.parkId) return
   if (target !== input && input.closest('#workers') !== target && !target.disabled && !target.closest('[hidden]')) return
   target.removeAttribute('aria-invalid')
   target.removeAttribute('aria-describedby')
@@ -319,7 +322,7 @@ function problem(message, input, detail = message, editable = true) {
     if (input.id === 'workers') input.append(error)
     else if (input.dataset.key === 'facility_id') input.nextElementSibling.after(error)
     else input.after(error)
-    if (editable) correction = { target: input, line, link, error }
+    if (editable) correction = { target: input, line, link, error, value: input.value, parkId: input.dataset.id }
     input.setAttribute('aria-invalid', 'true')
     input.setAttribute('aria-describedby', error.id)
     const target = input.closest('tr')

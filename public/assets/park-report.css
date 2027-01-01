@@ -12,7 +12,7 @@
 .report-columns thead { position: sticky; top: 0; background: var(--ff-mist); z-index: 1; }
 .report-columns th:first-child { width: 30%; }
 .report-columns th:nth-child(2) { width: 7rem; }
-.report-columns :is(td, th) { text-align: left; padding: var(--ff-space-1) var(--ff-space-2); border-bottom: var(--line); }
+.report-columns :is(td, th) { vertical-align: top; text-align: left; padding: var(--ff-space-1) var(--ff-space-2); border-bottom: var(--line); }
 .report-columns input { width: 100%; }
 .report-columns tr:focus-within { box-shadow: inset var(--ff-space-1) 0 var(--ff-teal); }
 #report-order { flex: 1 1 16rem; max-height: 5rem; overflow: auto; }

@@ -68,9 +68,10 @@
     if (!field.id) field.id = `validation-input-${number}`
     detail.id = `validation-message-${number}`
     detail.className = 'invalid'
-    detail.textContent = explanation(field)
+    const message = explanation(field)
+    detail.textContent = `エラー：${message}`
     link.href = '#' + field.id
-    link.textContent = `${describe(field)}：${detail.textContent}`
+    link.textContent = `${describe(field)}：${message}`
     link.onclick = e => {
       e.preventDefault()
       field.focus()
@@ -91,17 +92,33 @@
 
   function refresh(event) {
     const field = event.target
-    if (event.isComposing || !feedback.has(field)) return
+    if (event.isComposing || composing.has(field)) return
+    if (!feedback.has(field)) {
+      // 台帳の 422 だけを解除し、競合・結果不明時の案内と離脱警告は残す。
+      if (field.getAttribute('aria-invalid') !== 'true' || !field.closest('.ledger-form')) return
+      const link = document.querySelector('[data-ledger-validation] a')
+      const detail = document.getElementById(`error-${field.id}`)
+      if (!detail || link?.getAttribute('href') !== `#${field.id}`) return
+      feedback.set(field, { detail, link, summary: link.parentElement })
+      return removeFeedback(field)
+    }
     if (field.validity.valid) return removeFeedback(field)
     const { detail, link } = feedback.get(field)
     const message = explanation(field)
-    if (detail.textContent !== message) {
-      detail.textContent = message
-      link.textContent = `${describe(field)}：${detail.textContent}`
+    if (detail.textContent !== `エラー：${message}`) {
+      detail.textContent = `エラー：${message}`
+      link.textContent = `${describe(field)}：${message}`
     }
   }
+  const composing = new WeakMap()
+  document.addEventListener('compositionstart', ({ target }) => composing.set(target, target.value))
+  document.addEventListener('compositionend', event => {
+    const field = event.target
+    const original = composing.get(field)
+    composing.delete(field)
+    if (field.value !== original) refresh(event)
+  })
   document.addEventListener('input', refresh)
-  document.addEventListener('compositionend', refresh)
   document.addEventListener('change', event => {
     const form = event.target.form
     if (!form?.querySelector('.validation-summary')) return

@@ -40,6 +40,7 @@
       control.textContent = text
       control.onclick = handler
       notice.append(control)
+      return control
     }
 
     function clearCell(cell) {
@@ -73,7 +74,7 @@
         const detail = document.createElement('span')
         detail.className = 'invalid'
         detail.id = `budget-error-${number}`
-        detail.textContent = text
+        detail.textContent = `エラー：${text}`
         cell.after(detail)
         cell.id = `budget-invalid-${number}`
         cell.setAttribute('aria-invalid', 'true')
@@ -90,11 +91,12 @@
       notice.className = 'alert'
       notice.setAttribute('role', 'alert')
       notice.replaceChildren(summary)
-      if (body.rows.length > problems.length) button('エラー行だけを表示', event => {
+      const toggle = button('エラー行だけを表示', event => {
         const filter = !body.querySelector('tr[hidden]')
         for (const row of body.rows) row.hidden = filter && !row.querySelector('[aria-invalid]')
         event.currentTarget.textContent = filter ? '全行を表示' : 'エラー行だけを表示'
       })
+      toggle.hidden = body.rows.length === problems.length
       notice.hidden = false
       notice.focus()
     }
@@ -111,8 +113,10 @@
       summary.querySelector(`a[href="#${invalid.id}"]`).remove()
       clearCell(invalid)
       const count = summary.querySelectorAll('a').length
-      if (count) summary.querySelector('strong').textContent = errorTitle(count)
-      else clear()
+      if (count) {
+        summary.querySelector('strong').textContent = errorTitle(count)
+        notice.querySelector('button').hidden = false
+      } else clear()
       // 絞り込み解除で手前の行が戻っても、訂正中の欄を画面内に保つ。
       if (cell === document.activeElement) window.scrollBy(0, cell.getBoundingClientRect().top - top)
     }
@@ -178,11 +182,15 @@
     body.append(makeRow())
     numberRows()
     byId('check').disabled = false
+    let beforeComposition
+    body.oncompositionstart = event => { beforeComposition = event.target.value }
     body.oninput = event => {
-      dirty = true
-      if (!event.isComposing) changed(event.target)
+      if (!event.isComposing && beforeComposition === undefined) changed(event.target)
     }
-    body.oncompositionend = event => changed(event.target)
+    body.oncompositionend = event => {
+      if (beforeComposition !== event.target.value) changed(event.target)
+      beforeComposition = undefined
+    }
     body.onchange = event => {
       const cell = event.target
       if (['action', 'item'].includes(cell.dataset.field)) update(cell.closest('tr'))
@@ -308,7 +316,12 @@
         for (const [name, cell] of Object.entries(f)) {
           if (cell.disabled) continue
           entry[name] = cell.value.trim()
-          if (!entry[name] && !(name === 'item' && entry.action === 'item')) return error(cell, '入力してください。')
+          if (!entry[name] && !(name === 'item' && entry.action === 'item')) {
+            return error(cell, cell.tagName === 'SELECT' ? '選択してください。' : '入力してください。')
+          }
+          if (!config && name === 'item' && !cell.selectedOptions[0].dataset.mode) {
+            return error(cell, '管理者による方式の設定が必要です。')
+          }
           if (!cell.validity.valid) return error(cell, cell.validationMessage)
         }
         const item = f.item.selectedOptions[0]
@@ -317,7 +330,6 @@
         if (config) {
           if (entry.action === 'item') li.textContent += '（この年度の全領域・全部署に適用）'
         } else {
-          if (!item.dataset.mode) return error(f.item, '管理者による方式の設定が必要です。')
           if (item.dataset.active !== '1' && entry.action !== 'cancel') return error(f.item, '無効な費目は取消のみ可能です。')
           const target = `${entry.item}:${entry.type}`
           if (targets.has(target)) return error(f.type, '同じ費目・対象が重複しています。')
