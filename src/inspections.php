@@ -554,7 +554,11 @@ function inspectionCoverage(PDO $db, array &$view, array $input): void
   }
   $view['department'] = $access[$unit]['name'];
   $view['input'] = $input;
-  $view += parkLedgerReturn($input, $unit);
+  // 左ナビからも同じ公園・タブを引き継ぐため、詳細のリンクから開いた場合だけ操作に戻す。
+  $fromDetail = ($input['from_detail'] ?? '') === '1' && isset($input['id'])
+    && (explode('-', ledgerLayout($input))[3] ?? '') === 'work';
+  $view += parkLedgerReturn($input, $unit, detailAnchor: $fromDetail ? 'inspection-coverage' : 'detail');
+  if ($fromDetail) $view['back']['from_detail'] = '1';
   $view += compact('groups', 'group', 'unit', 'status', 'show', 'equipment');
   $from = equipmentDate($input, 'from', '開始日');
   $to = equipmentDate($input, 'to', '終了日');

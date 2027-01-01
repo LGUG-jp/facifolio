@@ -107,7 +107,7 @@ function ledgerSuffix(array $params): string
   return $params ? '&' . http_build_query($params, '', '&', PHP_QUERY_RFC3986) : '';
 }
 
-function parkLedgerReturn(array $input, int $department, string $domain = 'park'): array
+function parkLedgerReturn(array $input, int $department, string $domain = 'park', string $detailAnchor = 'detail'): array
 {
   $filters = ledgerFilters($input, 'back_');
   $back = ['department_id' => $department];
@@ -117,7 +117,7 @@ function parkLedgerReturn(array $input, int $department, string $domain = 'park'
   if (ledgerLayout($input) !== '') $back['layout'] = $input['layout'];
   return [
     'back' => $back + ledgerBackFilters($filters),
-    'detail' => LEDGERS[$domain] . ledgerSuffix($back + $filters) . (isset($back['id']) ? '#detail' : '#results'),
+    'detail' => LEDGERS[$domain] . ledgerSuffix($back + $filters) . (isset($back['id']) ? '#' . $detailAnchor : '#results'),
   ];
 }
 

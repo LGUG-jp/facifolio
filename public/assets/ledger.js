@@ -214,7 +214,7 @@ function setupDetail() {
     }
   }
   revealTarget = hash => {
-    if (['#inspection-history', '#work-history', '#repair-history', '#repair-entry'].includes(hash)) {
+    if (['#inspection-history', '#inspection-coverage', '#work-history', '#repair-history', '#repair-entry'].includes(hash)) {
       const link = detail.querySelector(hash)
       if (link && !link.closest('[hidden]')) link.focus()
       else detail.focus()
@@ -477,7 +477,7 @@ resizer.onkeyup = resizer.onblur = previewWidth
 setupDetail()
 applyDisplay()
 function detailAnchor() {
-  return /^#(?:detail|(?:inspection|work|repair)-history|inspection-entry(?:-basic)?|repair-entry|favorite|equipment-\d+)$/.test(location.hash)
+  return /^#(?:detail|(?:inspection|work|repair)-history|inspection-coverage|inspection-entry(?:-basic)?|repair-entry|favorite|equipment-\d+)$/.test(location.hash)
 }
 function openTarget() {
   if (detailAnchor()) showDetail()
@@ -778,7 +778,7 @@ async function switchRecord(url, mode = 'select') {
   }
   if (!id || (two && !peek.open)) focusSelection()
   else {
-    if (!detail.querySelector('dialog[open]') && !/-(entry(?:-basic)?|history)$/.test(location.hash)) {
+    if (!detail.querySelector('dialog[open]') && !/-(entry(?:-basic)?|history|coverage)$/.test(location.hash)) {
       const button = control && peek.open ? document.getElementById(control) : null
       if (button && !button.disabled) button.focus()
       else {
