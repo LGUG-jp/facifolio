@@ -636,8 +636,18 @@
     }
   }
 
+  function removeDraftItem(button) {
+    const drafts = byId('draft-list')
+    button.closest('li').remove()
+    const count = drafts.querySelector('ul').childElementCount
+    drafts.querySelector('summary span').textContent = count
+    drafts.hidden = !count
+    if (count) drafts.querySelector('summary').focus()
+    else byId('work_on').focus()
+  }
+
   function failure(status, data, saving) {
-    const { mode, body, list, action } = pending
+    const { mode, body, list, action, discardButton } = pending
     const text = data.message + (status >= 500 && data.request ? ' 障害識別子 ' + data.request : '')
     if (data.reason === 'IDEMPOTENCY_CONFLICT') {
       problem(text + (action ? ' 下書きの一覧を確認してください。' : ' 履歴で反映状況を確認してください。'))
@@ -661,11 +671,17 @@
       assist('同じ職員で権限を再確認', renew)
       return
     }
+    if (discardButton?.dataset.draftId && data.reason === 'DRAFT_NOT_FOUND') {
+      edit()
+      removeDraftItem(discardButton)
+      problem(text + ' 破棄の結果は確認できません。入力は保持しています。')
+      return
+    }
     if (data.reason === 'DB_BUSY_RETRYABLE' && !pending.uncertain) {
       problem('他の利用者の処理が集中しているため全件未保存です。少し待ってから再試行してください。')
       if (!saving || action) pending = null
       assist('再試行', () => {
-        if (action === 'discard') byId('draft-discard').click()
+        if (action === 'discard') discardButton.click()
         else if (saving && !action) request(true)
         else preview(mode, action)
       })
@@ -732,10 +748,23 @@
     }
     if (!response.ok) return failure(response.status, data, saving)
     if (!saving) return showReview(data)
+    if (action === 'discard') {
+      const { discardButton } = pending
+      pending = null
+      if (!discardButton.dataset.draftId) {
+        dirty = false
+        return location.replace(draftUrl())
+      }
+      form.inert = false
+      form.elements.key.value = data.key
+      byId('progress').textContent = '下書き ' + body.get('draft_id') + ' を破棄しました。'
+      review.inert = false
+      removeDraftItem(discardButton)
+      return
+    }
     dirty = false
     if (action) {
       pending = null
-      if (action === 'discard') return location.replace(draftUrl())
       form.inert = false
       form.elements.key.value = data.key
       selectDraft(data.draft_id, data.draft_version)
@@ -794,12 +823,18 @@
     preview(log ? 'edit' : 'create')
   }
   byId('draft-save')?.addEventListener('click', () => preview('create', 'draft'))
-  byId('draft-discard')?.addEventListener('click', async () => {
-    if (!draftId || busy || pending) return
-    if (await confirmAction('下書きの破棄', '下書き ' + draftId + ' と入力中の変更を破棄します。元に戻せません。', '下書きを破棄', { danger: true })) {
-      preview('create', 'discard')
-    }
-  })
+  for (const button of form.querySelectorAll('#draft-discard, #draft-list [data-draft-id]')) {
+    button.addEventListener('click', async () => {
+      const id = button.dataset.draftId || draftId
+      if (!id || busy || pending || form.inert) return
+      const target = '下書き ' + id + (button.dataset.draftId ? '' : ' と入力中の変更')
+      if (!await confirmAction('下書きの破棄', target + ' を破棄します。元に戻せません。', '下書きを破棄', { danger: true })) return
+      const body = new URLSearchParams({ mode: 'create', draft_id: id, draft_version: button.dataset.draftVersion || draftVersion })
+      for (const name of ['csrf', 'key', 'department_id', 'id']) body.set(name, form.elements.namedItem(name).value)
+      pending = { mode: 'create', body, action: 'discard', discardButton: button }
+      request(true)
+    })
+  }
   byId('preview').disabled = false
   byId('cancel')?.addEventListener('click', () => preview('cancel'))
   byId('revise').onclick = edit
@@ -843,6 +878,7 @@
         let response = await fetchSameOrigin(location.href, { cache: 'no-store' })
         // 確定・破棄が成功して応答だけ失われた場合、元の下書きはもう存在しない。
         const removed = response.status === 404 && draftId && pending?.uncertain && pending.action !== 'draft'
+          && pending.body.get('draft_id') === String(draftId)
         if (removed) response = await fetchSameOrigin(draftUrl().href, { cache: 'no-store' })
         if (!response.ok) throw Error()
         const fresh = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('work-log')

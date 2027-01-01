@@ -74,13 +74,20 @@ function workDraftData(array $data, array $catalog, bool $resume): array
     + ($resume ? compact('warning') : compact('versions'));
 }
 
-function readWorkDraft(PDO $db, array $scope, array $input, array $catalog): array
+function findWorkDraft(PDO $db, array $scope, array $input, bool $withPayload): array
 {
-  $query = $db->prepare('SELECT id,version,payload FROM work_drafts
+  $columns = $withPayload ? 'id,version,payload' : 'id,version';
+  $query = $db->prepare('SELECT '.$columns.' FROM work_drafts
     WHERE user_id=? AND department_id=? AND facility_id=? AND id=? AND expires_at>unixepoch()');
   $query->execute([...$scope, positiveId($input['draft_id'])]);
   $item = $query->fetch();
-  if (!$item) throw new HttpError(404, '下書きが見つかりません。期限切れ、確定済みまたは破棄済みの可能性があります。');
+  if (!$item) throw new HttpError(404, '下書きが見つかりません。期限切れ、確定済みまたは破棄済みの可能性があります。', reason: 'DRAFT_NOT_FOUND');
+  return $item;
+}
+
+function readWorkDraft(PDO $db, array $scope, array $input, array $catalog): array
+{
+  $item = findWorkDraft($db, $scope, $input, withPayload: true);
   $values = (array)json_decode($item['payload'], false, 8, JSON_THROW_ON_ERROR);
   // 所管と設備の閲覧範囲が保たれている場合だけ、撤去済み設備を選び直せる。
   $retired = false;
@@ -146,7 +153,7 @@ function writeWorkDraft(PDO $db, array $scope, array $input, string $key, string
 {
   [$user, $department] = $scope;
   $discard = $input['action'] === 'discard';
-  $catalog = workCatalog($db, $user, $department, null);
+  if (!$discard) $catalog = workCatalog($db, $user, $department, null);
   $query = $db->prepare('SELECT request_hash,draft_id,version FROM work_draft_receipts WHERE user_id=? AND request_key=?');
   $query->execute([$user, $key]);
   if ($receipt = $query->fetch()) {
@@ -158,7 +165,15 @@ function writeWorkDraft(PDO $db, array $scope, array $input, string $key, string
       'draft_version'=>(string)$receipt['version']], $catalog);
     return ['draft_id'=>$saved['id'], 'draft_version'=>$saved['version'], 'key'=>newKey()];
   }
-  $old = isset($input['draft_id']) ? readWorkDraft($db, $scope, $input, $catalog) : null;
+  if ($discard) {
+    // 再開できなくなった下書きも、本人が一覧で確認した版だけ破棄できる。
+    $old = findWorkDraft($db, $scope, $input, withPayload: false);
+    if ($input['draft_version'] !== (string)$old['version']) {
+      throw new HttpError(409, '下書きが更新されたため破棄できません。一覧を再読み込みしてください。', reason: 'VERSION_CONFLICT');
+    }
+  } else {
+    $old = isset($input['draft_id']) ? readWorkDraft($db, $scope, $input, $catalog) : null;
+  }
   expireWorkDrafts($db);
   $id = $old['id'] ?? null;
   $version = $old['version'] ?? 0;

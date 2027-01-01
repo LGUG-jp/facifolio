@@ -10,7 +10,7 @@ $canLink = $s['staff'] && $s['change'] && $s['repair'];
 $linkable = [];
 if ($canLink) {
   foreach ($s['repairs'] as $repair) {
-    if ($repair['can_correct']) $linkable[$repair['facility_id']] = true;
+    if ($repair['can_correct']) $linkable[$repair['facility_id']][$repair['equipment_id'] ?? 0] = true;
   }
 }
 $projectDetails = static function (array $contract) use ($s, $orders, $priorities, $caseStates, $linkable): void {
@@ -35,8 +35,10 @@ $projectDetails = static function (array $contract) use ($s, $orders, $prioritie
   <?php if (!$s['repair']): ?><p>工事完了の登録には修繕機能が必要です。</p><?php endif ?>
   <?php foreach ($cases as $case):
     $id = $case['id'];
-    $open = $case['status'] === 'open' && $contract['status'] === 'ordered'; ?>
-    <section class="project-case" data-order-id="<?= $id ?>" data-facility="<?= $case['facility_id'] ?>">
+    $open = $case['status'] === 'open' && $contract['status'] === 'ordered';
+    $candidates = $linkable[$case['facility_id']] ?? [];
+    $hasCandidate = isset($candidates[0]) || array_intersect_key($candidates, array_flip($case['equipment_ids'])); ?>
+    <section class="project-case" data-order-id="<?= $id ?>" data-facility="<?= $case['facility_id'] ?>" data-target-ids="<?= implode(',', $case['equipment_ids']) ?>">
       <h5>#<?= $id ?> <?= html($case['management_no']) ?>　<?= html($case['title']) ?> ／ <?= $caseStates[$case['status']] ?></h5>
       <p><?= html(implode('、', $targets[$case['facility_id']])) ?></p>
       <p>優先度：<?= $priorities[$case['priority']] ?> ／ 期限：<?= html($case['due_on'] ?: '未定') ?> ／ 工期：<?= html($case['start_on'] ?: '未定') ?> ～ <?= html($case['end_on'] ?: '未定') ?></p>
@@ -53,7 +55,7 @@ $projectDetails = static function (array $contract) use ($s, $orders, $prioritie
       <?php endif ?>
       <?php if ($s['staff'] && $s['repair']): ?>
         <div class="mn-bar">
-          <?php if ($open && !$case['repair_id'] && isset($linkable[$case['facility_id']])): ?><button type="button" class="secondary" data-action="link">既存修繕を関連付け</button><?php endif ?>
+          <?php if ($open && !$case['repair_id'] && $hasCandidate): ?><button type="button" class="secondary" data-action="link">既存修繕を関連付け</button><?php endif ?>
           <?php if ($open && !$case['inspection_unavailable']): ?><button type="button" data-action="complete">工事完了を登録</button><?php endif ?>
           <?php if ($case['status'] === 'completed' && $s['change'] && !$case['inspection_unavailable']): ?><button type="button" class="secondary" data-action="revise">完了内容を訂正</button><?php endif ?>
         </div>
@@ -123,7 +125,7 @@ $projectTemplates = static function (string $facility) use ($s, $priorities, $ca
       $department = $row['department_id_at_event'];
       $source = $department === null ? '' : ($department === $s['unit'] ? '現在の所管' : '当時の所管')
         . '：' . ($row['department_name_at_event'] ?? '所管名不明') . ' #' . $department; ?>
-      <option data-facility="<?= $row['facility_id'] ?>" data-version="<?= $row['version'] ?>" data-year="<?= $fy ?>"
+      <option data-facility="<?= $row['facility_id'] ?>" data-version="<?= $row['version'] ?>" data-year="<?= $fy ?>" data-repair-equipment="<?= $row['equipment_id'] ?? '' ?>"
         data-source="<?= html($source) ?>" data-amount="<?= html($row['amount_yen']) ?>" value="<?= $id ?>">修繕 #<?= $id ?> <?= html($row['repaired_on']) ?> <?= html($row['target_name']) ?> <?= groupDigits($row['amount_yen']) ?>円 ／ <?= html($row['content']) ?> ／ <?= html($source ?: '集計外') ?></option>
     <?php endforeach; endif ?>
   </template>

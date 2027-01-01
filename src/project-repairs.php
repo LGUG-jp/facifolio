@@ -61,7 +61,8 @@ function projectLinkRepairs(PDO $db, array $s, int $contractId, array $input): v
       AND NOT EXISTS (SELECT 1 FROM repairs WHERE work_order_id=w.id)");
   $query->execute([$contractId]);
   $orders = array_column($query->fetchAll(), null, 'facility_id');
-  foreach ($links as $link) {
+  $target = $db->prepare('SELECT 1 FROM work_order_equipment WHERE work_order_id=? AND equipment_id=?');
+  foreach ($links as $index => $link) {
     $facility = positiveId($link['facility_id']);
     $repair = $s['repairs'][positiveId($link['repair_id'])] ?? null;
     $order = $orders[$facility] ?? null;
@@ -69,6 +70,12 @@ function projectLinkRepairs(PDO $db, array $s, int $contractId, array $input): v
     if (!$order || !$repair || $repair['facility_id'] !== $facility
         || $link['order_id'] !== ($creating ? '' : (string) $order['id'])) {
       throw new HttpError(404, '対応する案件と修繕が見つかりません。');
+    }
+    if ($repair['equipment_id'] !== null) {
+      $target->execute([$order['id'], $repair['equipment_id']]);
+      if (!$target->fetchColumn()) {
+        throw new HttpError(422, '案件の対象設備または施設全体の修繕を選んでください。', "links.{$index}");
+      }
     }
     unset($orders[$facility]);
     $before = repairRecord($db, $facility, $repair['id'], (bool) $s['equipment']);
@@ -79,6 +86,34 @@ function projectLinkRepairs(PDO $db, array $s, int $contractId, array $input): v
     if (!$creating) contractExecute($db, 'UPDATE work_orders SET version=version+1 WHERE id=? AND version=?', [$order['id'], $order['version']]);
   }
   projectHistory($db, $s, $contractId, '修繕関連付け', count($links) . '件を工事の支払に切替／理由：' . $reason);
+}
+
+// 旧版で中止・全年度0円精算後も関連が残った案件だけ、同額の再精算で復帰できる。
+function projectCanRestoreRepairs(array $s, int $id): bool
+{
+  $contract = $s['contracts'][$id];
+  if ($contract['status'] !== 'cancelled' || array_filter(array_column($contract['years'], 'ordered'))) return false;
+  foreach ($s['orders'] as $order) {
+    if ($order['contract_id'] === $id && $order['status'] === 'cancelled'
+        && $order['repair_visible'] && $order['repair_status'] === 'active') return true;
+  }
+  return false;
+}
+
+function projectRestoreRepairs(PDO $db, array $s, int $contractId, string $reason): void
+{
+  // 精算後の全年度を照合。完了で作った履歴は契約に残し、中止した案件の既存修繕だけを戻す。
+  $query = $db->prepare("SELECT r.* FROM work_orders w JOIN repairs r ON r.work_order_id=w.id
+    WHERE w.contract_id=? AND w.status='cancelled' AND r.record_status='active'
+      AND NOT EXISTS (SELECT 1 FROM contract_years WHERE contract_id=? AND ordered>0)");
+  $query->execute([$contractId, $contractId]);
+  $repairs = $query->fetchAll();
+  foreach ($repairs as $before) {
+    $order = $s['orders'][$before['work_order_id']];
+    if ($before['facility_id'] !== $order['facility_id']) throw new HttpError(409, '関連する修繕履歴を確認してください。');
+    projectRepairWrite($db, $s, $before, ['work_order_id' => null], $reason);
+  }
+  if ($repairs) projectHistory($db, $s, $contractId, '修繕関連解除', count($repairs) . '件を単独修繕に復帰／理由：' . $reason);
 }
 
 // 設備数ではなく案件数で判定する。複数施設の工事は施設別の額を持たない。
@@ -105,9 +140,9 @@ function projectCompleteRepair(PDO $db, array $s, array $order, string $complete
   }
   // 既存修繕の設備は残し、複数設備から代表を選ばない。完了日は全設備について検査する。
   $equipmentId = $before ? $before['equipment_id'] : (count($order['equipment_ids']) === 1 ? $order['equipment_ids'][0] : null);
-  $equipment = $equipmentId === null ? null : repairEquipment($db, $facility, (bool) $s['equipment'], $equipmentId, $completedOn, $before);
+  $equipment = $equipmentId === null ? null : repairEquipment($db, $facility, (bool) $s['equipment'], $equipmentId, $completedOn, $before, fromProject: true);
   foreach ($order['equipment_ids'] as $target) {
-    if ($target !== $equipmentId) repairEquipment($db, $facility, (bool) $s['equipment'], $target, $completedOn, $before);
+    if ($target !== $equipmentId) repairEquipment($db, $facility, (bool) $s['equipment'], $target, $completedOn, $before, fromProject: true);
   }
   // 修繕テーブルの費用列は必須。一括契約では保存値を表示・集計せず、元修繕の値を残す。
   $values = [

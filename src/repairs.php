@@ -254,16 +254,17 @@ function repairSnapshot(PDO $db, array $facility, ?array $equipment, string $dat
   return $snapshot;
 }
 
-function repairEquipment(PDO $db, array $facility, bool $enabled, int $id, string $date, ?array $before): array
+function repairEquipment(PDO $db, array $facility, bool $enabled, int $id, string $date, ?array $before, bool $fromProject = false): array
 {
   $query = $db->prepare('SELECT * FROM equipments WHERE facility_id=? AND id=?');
   $query->execute([$facility['id'], $id]);
   if (!$enabled || !($equipment = $query->fetch())) throw new HttpError(404, '対象が見つかりません。');
-  if ($equipment['status'] === 'retired' && !isset($before['work_order_id']) && ($before['equipment_id'] ?? null) !== $id) {
+  if ($equipment['status'] === 'retired' && !$fromProject && ($before['equipment_id'] ?? null) !== $id) {
     throw new HttpError(422, '撤去した設備は指定できません。', 'equipment_id');
   }
   if ($date < ($equipment['installed_on'] ?? '') || $date < (lastTransferDate($db, $equipment, $facility['department_id']) ?? '')
       || ($equipment['retired_on'] && $date > $equipment['retired_on'])) {
+    if ($fromProject) throw new HttpError(422, '設備の設置・移設・撤去日と完了日を確認してください。', 'completed_on');
     throw new HttpError(422, '設備の設置・移設・撤去日と修繕日を確認してください。', 'repaired_on');
   }
   return $equipment;

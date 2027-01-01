@@ -333,22 +333,35 @@ async function scenario(choice) {
     for (const key of ['projects', 'maintenance']) await change(feature('park', key, 1, 0))
     sql(`INSERT INTO contracts(id,domain,department_id,service,status,kind,kind_name,category) VALUES
       (1,'park',1,'設備工事','planned','unknown','不明','project'),
-      (2,'park',1,'一括工事','planned','unknown','不明','project')`)
+      (2,'park',1,'一括工事','planned','unknown','不明','project'),
+      (3,'park',1,'設備清掃','planned','unknown','不明','maintenance'),
+      (4,'park',1,'園内清掃','planned','unknown','不明','maintenance'),
+      (5,'park',1,'一括清掃','planned','unknown','不明','maintenance')`)
     sql('INSERT INTO contract_targets(contract_id,facility_id,equipment_id) SELECT 1,1,id FROM equipments')
     sql("INSERT INTO contract_targets(contract_id,facility_id) SELECT 2,id FROM facilities WHERE domain='park'")
     sql("INSERT INTO work_orders(contract_id,facility_id,management_no,title,priority) VALUES (1,1,'工1','設備工事','normal')")
     sql('INSERT INTO work_order_equipment SELECT 1,id FROM equipments')
     sql('INSERT INTO work_order_inspections SELECT 1,id FROM inspections WHERE equipment_id IS NOT NULL')
+    sql(`INSERT INTO equipments(facility_id,name,type_master_id,quantity,registration_kind,created_by,created_at)
+      SELECT 1,'ベンチ二号',id,1,'new',2,'2026-01-04' FROM master_items WHERE template_key='park.etype.bench'`)
+    sql('INSERT INTO contract_targets(contract_id,facility_id,equipment_id) SELECT 3,1,id FROM equipments')
+    sql('INSERT INTO contract_targets(contract_id,facility_id) VALUES (4,1)')
+    sql('INSERT INTO contract_targets(contract_id,facility_id,equipment_id) SELECT 5,1,id FROM equipments')
+    sql("INSERT INTO contract_targets(contract_id,facility_id) SELECT 5,id FROM facilities WHERE name='別所管'")
     const limited = await admin('domain-settings')
-    check(limited.body.includes('工事記録 0件') && limited.body.includes('維持管理記録 0件'), '設備停止中の工事と一部移管した契約を除外')
+    check(limited.body.includes('工事記録 0件') && limited.body.includes('維持管理記録 1件')
+      && !limited.body.includes('設備対象の維持管理'), '設備停止中は公園全体の維持管理だけを集計')
     check(limited.body.includes('点検実績 1件') && !limited.body.includes('点検実績 2件') && !limited.body.includes('設備点検'),
       '設備停止中は現所管の公園全体の点検だけを集計')
     await change(feature('park', 'equipment', 1))
     const enabled = await admin('domain-settings')
     check(enabled.body.includes('点検実績 2件') && enabled.body.includes('設備点検 1件') && !enabled.body.includes('点検実績 3件'),
       '設備再開後も移管済みの点検は自治体合計に含めない')
-    check(enabled.body.includes('工事記録 1件') && enabled.body.includes('維持管理記録 0件')
-      && enabled.body.includes('指摘付き工事 1件') && enabled.body.includes('設備対象の工事 1件'), '設備再開後は工事だけを各停止対象に一度ずつ表示')
+    check(enabled.body.includes('工事記録 1件') && enabled.body.includes('維持管理記録 2件')
+      && enabled.body.includes('指摘付き工事 1件') && enabled.body.includes('設備対象の工事 1件'), '設備再開後も一部移管した契約は集計しない')
+    const affectedForms = enabled.body.match(/<form\b[^]*?<\/form>/g).filter(form => form.includes('設備対象の維持管理'))
+    check(affectedForms.length === 2 && affectedForms.every(form => form.includes('name="feature" value="equipment"')
+      && form.includes('設備対象の維持管理 1件')), '自治体と閲覧可能な部署の設備停止確認だけに、複数設備の維持管理を契約単位で表示')
     await change(feature('park', 'inspection', 0))
     check((await admin('domain-settings')).body.includes('工事記録 0件'), '点検停止中は指摘付き工事を件数にも含めない')
     await change(feature('park', 'inspection', 1))

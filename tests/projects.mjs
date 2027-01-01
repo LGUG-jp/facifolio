@@ -251,6 +251,70 @@ try {
   assert.ok(!visible[0].project_url && !visible[0].work_order_id)
   checks++
   await actual(2026, 401234, 2)
+  // 片方の年度だけをゼロにしても計上元は戻さない。全年度ゼロへの再精算でのみ戻す。
+  const existing = order_id => JSON.stringify([{ order_id, facility_id: '1', repair_id: '11' }])
+  const linked = { ...plan, ...ordered, orders: JSON.stringify([job('1', 'E01')]),
+    links: existing(''), confirm_link: '1', reason: '門の修繕を含む' }
+  const gate = await register(linked)
+  const gateOrder = orderId(gate)
+  const zeros = (contract_id, amount = '0') => ({ action: 'cancel', contract_id, date: '2027-04-03',
+    settlements: JSON.stringify([{ year: '2026', amount: '0' }, { year: '2027', amount }]), reason: '工事範囲から除外' })
+  await register(zeros(gate, '100'))
+  assert.equal(sql('SELECT work_order_id FROM repairs WHERE id=11'), gateOrder)
+  await actual(2026, 400000, 1)
+  sql("DELETE FROM repair_grants WHERE facility_id=1 AND fiscal_year=2026 AND operation='correct'")
+  await invalid(zeros(gate), '再精算による修繕復帰の資格なし', [403])
+  assert.equal(sql(`SELECT ordered FROM contract_years WHERE contract_id=${gate} AND year=2027`), '100')
+  grant(1, 2026)
+  const restore = await form(zeros(gate))
+  await save(restore)
+  await save(restore)
+  assert.equal(sql(`SELECT count(*) FROM contract_history WHERE contract_id=${gate} AND action='案件中止'`), '1')
+  assert.equal(sql(`SELECT count(*) FROM audit_events WHERE action='repair.correct' AND target_id=11
+    AND json_extract(details,'$.before.work_order_id')=${gateOrder} AND json_type(details,'$.after.work_order_id')='null'`), '1')
+  assert.equal(sql('SELECT version FROM repairs WHERE id=11 AND work_order_id IS NULL AND amount_yen=1234'), '3')
+  await actual(2026, 401234, 2)
+
+  // 旧版で中止済みの行は、同額での再精算を復帰時の一度だけ受け付ける。
+  sql(`UPDATE repairs SET work_order_id=${gateOrder},version=version+1 WHERE id=11`)
+  assert.match(await open({ selected: gate }), /data-action="cancel"/)
+  await register(zeros(gate))
+  await invalid(zeros(gate), '復帰後の同額再精算')
+  await actual(2026, 401234, 2)
+
+  // 設備付き修繕は対象設備だけで候補に出し、直接送信でも別設備や設備なしを拒否する。
+  sql("UPDATE repairs SET equipment_id=2,equipment_name='西ベンチ',version=version+1 WHERE id=11")
+  const bench = { ...linked, orders: JSON.stringify([job('1', 'E02')]), targets: JSON.stringify([target('1', '1')]) }
+  await invalid(bench, '別設備の修繕を発注時に関連付け')
+  const east = await register({ ...bench, links: '[]' })
+  assert.doesNotMatch(await open({ selected: east }), /data-action="link"/)
+  const attach = contract_id => ({ action: 'link', contract_id, links: existing(orderId(contract_id)), confirm_link: '1', reason: '設備照合' })
+  await invalid(attach(east), '別設備の修繕を追加')
+  const parkOnly = await register({ ...plan, ...ordered, targets: JSON.stringify([target('1')]), orders: JSON.stringify([job('1', 'E03')]) })
+  await invalid(attach(parkOnly), '設備なしの工事に設備付き修繕を追加')
+  const west = await register({ ...plan, ...ordered, orders: JSON.stringify([job('1', 'E04')]) })
+  assert.match(await open({ selected: west }), /data-action="link"/)
+  await register(attach(west))
+  await register(zeros(west))
+  assert.equal(sql('SELECT equipment_id FROM repairs WHERE id=11 AND work_order_id IS NULL'), '2')
+  await actual(2026, 401234, 2)
+  const repairsPage = 'repairs&domain=park'
+  const tokens = (await staff(repairsPage)).body
+  const edit = { csrf: hidden(tokens, 'csrf'), key: hidden(tokens, 'key'), action: 'preview', operation: 'correct',
+    facility_id: '1', repair_id: '11', version: sql('SELECT version FROM repairs WHERE id=11'), change_reason: '原票照合',
+    equipment_id: '2', repaired_on: '2027-03-31', target_name: '西ベンチ', reason: '老朽化', content: '塗装', amount_yen: '1235' }
+  assert.equal((await staff(repairsPage, edit)).status, 200)
+
+  sql("UPDATE equipments SET status='retired',retired_on='2027-03-31',version=version+1 WHERE id=1")
+  const retired = { ...complete, contract_id: east, order_id: orderId(east) }
+  const late = await staff(page, await form({ ...retired, completed_on: '2027-04-01' }))
+  assert.equal(late.status, 422)
+  assert.equal(JSON.parse(late.body).field, 'completed_on')
+  await register(retired)
+  assert.equal(sql(`SELECT equipment_id FROM repairs WHERE work_order_id=${retired.order_id} AND repaired_on='2027-03-31'`), '1')
+  await register(zeros(east))
+  assert.equal(sql(`SELECT amount_yen FROM repairs WHERE work_order_id=${retired.order_id}`), '0')
+  await actual(2026, 401234, 2)
   console.log(`projects: ${checks} 件検証`)
 } finally {
   await app.dispose()

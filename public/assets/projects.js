@@ -34,9 +34,11 @@
         if (!list.childElementCount) list.textContent = '選択できる設備・指摘はありません。'
         list.onchange = event => {
           const asset = assets.get(event.target.dataset.inspection)
-          if (!asset) return
-          if (event.target.checked) asset.checked = true
-          asset.disabled = !!list.querySelector(`[data-inspection="${asset.value}"]:checked`)
+          if (asset) {
+            if (event.target.checked) asset.checked = true
+            asset.disabled = !!list.querySelector(`[data-inspection="${asset.value}"]:checked`)
+          }
+          refreshLinks()
         }
       }
       facility.onchange = () => {
@@ -84,7 +86,7 @@
       if (!linking) return
       const previous = new Map([...links.querySelectorAll('select')].map(input => [input.dataset.facility, input]))
       links.replaceChildren()
-      const add = (facility, title, orderId) => {
+      const add = (facility, title, orderId, equipmentIds) => {
         if (!facility) return
         const label = document.createElement('label')
         label.className = 'field'
@@ -95,33 +97,43 @@
         input.required = requiredLink
         input.add(new Option(requiredLink ? '選択してください' : '該当なし', ''))
         for (const option of catalog.get(facility) || []) {
-          if (option.matches('option')) input.add(option.cloneNode(true))
+          const equipment = option.dataset.repairEquipment
+          if (option.matches('option') && (!equipment || equipmentIds.has(equipment))) input.add(option.cloneNode(true))
         }
-        if (input.options.length === 1) {
+        const old = previous.get(facility)
+        if (input.options.length === 1 && !old?.value && old?.selectedIndex !== -1) {
           const text = document.createElement('p')
           text.textContent = `${title}：関連付けできる修繕がありません。`
           links.append(text)
           return
         }
-        const old = previous.get(facility)
-        if (old?.selectedIndex === -1) {
+        input.value = old?.value || ''
+        if (old?.selectedIndex === -1 || input.selectedIndex === -1) {
           input.selectedIndex = -1
-          input.setCustomValidity(old.validationMessage)
+          const warning = document.createElement('span')
+          warning.className = 'alert'
+          warning.textContent = old.validationMessage || '対象設備が変わりました。既存修繕または「該当なし」を選び直してください。'
+          input.setCustomValidity(warning.textContent)
+          label.append(warning)
+          input.onchange = () => {
+            input.setCustomValidity('')
+            warning.remove()
+          }
         } else {
-          input.value = old?.value || ''
+          input.onchange = () => input.setCustomValidity('')
         }
-        input.onchange = () => input.setCustomValidity('')
         label.append(input)
         links.append(label)
       }
       if (fields.action.value === 'create') {
         for (const input of cases.querySelectorAll('[data-field="facility_id"]')) {
-          add(input.value, input.selectedOptions[0]?.textContent, '')
+          const checked = input.closest('fieldset').querySelectorAll('[data-equipment]:checked')
+          add(input.value, input.selectedOptions[0]?.textContent, '', new Set(Array.from(checked, box => box.value)))
         }
       } else {
         for (const row of get('detail').querySelectorAll('[data-order-id]')) {
           if (!requiredLink || row.dataset.orderId === fields.order_id.value) {
-            add(row.dataset.facility, row.querySelector('h5').textContent, row.dataset.orderId)
+            add(row.dataset.facility, row.querySelector('h5').textContent, row.dataset.orderId, new Set(row.dataset.targetIds.split(',')))
           }
         }
       }
