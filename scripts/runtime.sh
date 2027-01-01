@@ -31,7 +31,7 @@ add() {
 }
 
 add /usr/sbin/apache2 /usr/sbin/apache2 direct 0755
-for module in mpm_prefork authz_core dir mime alias actions cgi env; do
+for module in mpm_prefork authz_core dir mime alias actions cgi env headers; do
   file=/usr/lib/apache2/modules/mod_$module.so
   add "$file" "$file" direct
 done
@@ -47,7 +47,12 @@ cat > "$root/etc/php.ini" <<'INI'
 expose_php = Off
 display_errors = Off
 display_startup_errors = Off
+; 未加工の例外やパスをコンテナログに残さない。
 log_errors = Off
+cgi.force_redirect = 1
+; /db は manage.sh が更新前の DB を読み取り専用で検査する際に使う。
+open_basedir = /app:/state:/tmp:/db
+disable_functions = exec,passthru,shell_exec,system,proc_open,popen,pcntl_exec
 user_ini.filename =
 allow_url_fopen = Off
 file_uploads = On
