@@ -194,7 +194,7 @@ $json = static fn(array $data): string => html(json_encode($data, JSON_THROW_ON_
         <legend><?= $project ? '工事と対象' : '業務と対象' ?></legend>
         <label class="field"><?= $project ? '契約の表題' : '業務名' ?>（必須）<input name="service" required maxlength="200"></label>
         <?php if ($project): ?>
-          <p>1<?= $facility ?>につき1案件です。複数案件をまとめて発注する場合、金額は契約全体で登録します。指摘を選ぶと対応する設備も対象になります。</p>
+          <?php guideButton('project-target-guide', '工事の対象', "1{$facility}につき1案件です。指摘を選ぶと、対応する設備も対象になります。") ?>
           <label class="field">登録方法<select id="maintenance-mode"><option value="planned">未発注の予定</option><option value="ordered">同時に発注</option></select></label>
         <?php endif ?>
         <div id="maintenance-targets"></div>
@@ -225,9 +225,11 @@ $json = static fn(array $data): string => html(json_encode($data, JSON_THROW_ON_
         <?php endif ?>
       </fieldset>
       <fieldset data-for="create order">
-        <legend>年度別内訳</legend>
+        <legend>年度別内訳<?= $project ? '（契約全体の修繕費）' : '' ?></legend>
         <?php if ($project): ?>
-          <p>修繕費として契約全体の額を年度別に入力します。予定には採用した見積額、なければ概算額を使います。案件欄の金額は自動加算されません。</p>
+          <?php guideButton('project-amount-guide', '年度別の金額',
+            '複数案件をまとめて発注するときも、契約全体の金額を年度別に入力します。案件欄の金額は自動加算されません。',
+            '予定には採用した見積額を使います。見積額がなければ概算額を使います。') ?>
           <p data-for="order">すべての予定を発注額に切り替えます。</p>
         <?php else: ?>
           <label data-for="create" class="field">契約の状態<select id="maintenance-mode"><option value="direct">契約なし</option><option value="planned">未発注の予定</option><option value="ordered">契約済み（委託のみ）</option></select></label>

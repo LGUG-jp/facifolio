@@ -56,8 +56,10 @@ $active = array_filter($filters, static fn($value) => $value !== '');
     <?php elseif ($report['rows']): ?>
       <a href="#work-rows">明細へ</a>
     <?php endif ?>
+    <?php guideButton('work-total-guide', '延べ時間と集計範囲',
+      $filters['person_id'] === '' ? '延べ時間は一人当たりの分数と人数の積を合計します。' : '延べ時間は選んだ作業員一人の分数を合計します。',
+      '時間未入力の作業は件数だけに含めます。取消済みと旧版は集計・CSVの対象外です。') ?>
   </div>
-  <p>延べ時間（人・分）は<?= $filters['person_id'] === '' ? '一人当たりの分数と人数の積' : '選んだ作業員一人の分数' ?>を合計します。時間未入力の作業は件数だけに含めます。取消済みと旧版は集計・CSVの対象外です。</p>
 </section>
 <?php if (!$report['rows']): ?>
   <p class="empty">条件に合う有効な日誌はありません。</p>

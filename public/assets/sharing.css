@@ -7,7 +7,7 @@ main.sheet:has(.sharing), dialog.sheet.share-diff:modal {
   gap: var(--ff-space-3);
   margin-top: var(--ff-space-3);
 }
-.sharing > p { grid-column: 1 / -1; }
+.sharing > :is(p, details) { grid-column: 1 / -1; }
 .sharing > form {
   min-width: 0;
   align-self: start;

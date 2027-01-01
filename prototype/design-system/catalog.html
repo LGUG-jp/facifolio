@@ -997,16 +997,17 @@ const $$ = s => Array.from(document.querySelectorAll(s));
     const panel = document.querySelector('.ff-note:is(:popover-open, :modal)')
     if (!panel) return
     closeGuide(panel)
-    document.querySelector(`.ff-guide-toggle[popovertarget="${CSS.escape(panel.id)}"]`).focus()
+    document.querySelector(`.ff-guide-toggle[popovertarget="${CSS.escape(panel.id)}"]`)?.focus()
   })
   document.addEventListener('click', event => {
     const trigger = event.target.closest('.ff-guide-toggle')
     if (trigger && guideDrawer.matches) {
       event.preventDefault()
-      trigger.popoverTargetElement.showModal()
+      trigger.popoverTargetElement?.showModal()
     }
     const dismiss = event.target.closest('.ff-guide-head button')
-    if (dismiss) closeGuide(dismiss.closest('dialog'))
+    const panel = dismiss?.closest('dialog')
+    if (panel) closeGuide(panel)
   })
   document.addEventListener('focusin', event => {
     const panel = document.querySelector('.ff-note:popover-open')

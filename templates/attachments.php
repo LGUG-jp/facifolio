@@ -12,10 +12,13 @@ if (isset($v['plan'])) {
   return;
 }
 $deleted = $state['deleted'];
-$fileSize = static function (int $bytes): string {
-  if ($bytes % 1000000 === 0) return number_format(intdiv($bytes, 1000000)) . ' MB';
-  if ($bytes % 1000 === 0) return number_format(intdiv($bytes, 1000)) . ' KB';
-  return number_format($bytes) . ' B';
+$fileSize = static function (int $bytes, bool $approximate = false): string {
+  if ($bytes < 1000) return $bytes . ' B';
+  [$scale, $unit, $digits] = $bytes >= 1000000 ? [1000000, 'MB', 6] : [1000, 'KB', 3];
+  // 登録可否を判断する上限は、1バイト単位で正確に示す。
+  $rounded = $approximate && $bytes % intdiv($scale, 10) !== 0;
+  $value = number_format($bytes / $scale, $rounded ? 1 : $digits);
+  return ($rounded ? '約' : '') . rtrim(rtrim($value, '0'), '.') . ' ' . $unit;
 };
 $fields = static function (string $action, ?array $row = null) use ($state): void {
   csrfInput();
@@ -89,7 +92,7 @@ $fields = static function (string $action, ?array $row = null) use ($state): voi
     <?php endif ?>
     <div class="media-info">
       <h3><span><?= html(ATTACHMENT_KINDS[$row['attachment_kind']]) ?> ／ 添付 ID <?= html($id) ?> ／ 第 <?= html($row['current_revision']) ?> 版</span> <?= html($row['original_filename']) ?></h3>
-      <p><strong><?= $deleted ? '削除済み' : '利用中' ?></strong> ／ <?= html($fileSize($row['size_bytes'])) ?> ／ <?= html($row['created_at']) ?></p>
+      <p><strong><?= $deleted ? '削除済み' : '利用中' ?></strong> ／ <?= html($fileSize($row['size_bytes'], true)) ?> ／ <?= html($row['created_at']) ?></p>
     </div>
     <?php if ($deleted): ?>
       <p>削除日時：<?= html($row['deleted_at']) ?> ／ 理由：<?= html($row['delete_reason']) ?></p>

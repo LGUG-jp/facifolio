@@ -76,8 +76,8 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       ?>
       <strong><?= $name ?>　<?= !$set ? '対象なし' : html(groupDigits($count)) . ' / ' . html(groupDigits(count($set))) . '件（' . round(100 * $count / count($set), 1) . '%）' ?></strong>
     <?php endforeach ?>
+    <?php if ($equipmentEnabled) guideButton('inspection-count-guide', '点検対象の数え方', '設備は台帳の1行を1件と数えます。台帳の状態が「すべて」なら撤去済みも含めます。') ?>
   </div>
-  <?php if ($equipmentEnabled): ?><small>台帳の状態が「すべて」の場合は撤去済みも含め、設備は台帳の1行を1件と数えます。</small><?php endif ?>
   <?php if (!$targets): ?>
     <p class="empty">条件に合う対象はありません。</p>
   <?php else: ?>

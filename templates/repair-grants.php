@@ -6,7 +6,10 @@ $state = $v['grants'];
 $matched = false;
 ?>
 <a href="/?page=domain-settings">領域・部署と権限の設定に戻る</a>
-<p>所管と職員を確認し、操作ごとに台帳IDと年度を指定して付与します。解除は許可済みの台帳・年度を開いてください。</p>
+<div class="heading">
+  <h2>台帳・年度ごとの権限</h2>
+  <?php guideButton('repair-grant-guide', '権限の付与と解除', '所管と職員を確認し、操作ごとに台帳IDと年度を指定します。解除するには許可済みの台帳・年度を開きます。') ?>
+</div>
 <?php if (!$state['operations']): ?><p class="empty">設定できる職員がいません。</p><?php endif ?>
 <?php foreach ($state['operations'] as $code => $targets): ?>
   <h2><?= html(GRANT_OPERATIONS[$code]) ?></h2>

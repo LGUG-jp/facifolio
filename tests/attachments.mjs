@@ -210,6 +210,13 @@ try {
     await post(422, create(kind), { ...jpg, bytes: sizedJpeg(jpg.bytes, limit + 1) })
     assert.deepEqual(files(), before)
   }
+  for (const [size, label] of [[1548290, '約1.5 MB'], [15482, '約15.5 KB']]) {
+    await post(303, create('photo'), { ...jpg, bytes: sizedJpeg(jpg.bytes, size) })
+    check((await request(page)).body.includes(label), `一覧の実サイズを十進単位で概算表示 ${label}`)
+  }
+  sql('UPDATE attachment_limits SET photo_bytes=1548290,drawing_bytes=15482,version=version+1')
+  const limits = await request(page)
+  check(limits.body.includes('1.54829 MBまで') && limits.body.includes('15.482 KBまで'), '端数のある登録上限は丸めない')
   sql('UPDATE attachment_limits SET photo_bytes=1,drawing_bytes=1,version=version+1')
   await post(422, change('replace', 4), jpg)
   await post(422, { ...change('replace', 1), attachment_id: planId }, pdf)
