@@ -14,3 +14,4 @@
 - [0004: 公園管理・施設管理の業務領域境界と共通データモデル](0004-domain-boundaries-and-common-data-model.md)（提案）
 - [0005: 共通レイアウトと配色テーマの分離](0005-shared-layout-and-themes.md)（採用・視覚と操作の設計）
 - [0006: 年度予算の補正と実績の帰属](0006-annual-budget.md)（提案）
+- [0007: 工事・委託の対象年度と支払実績](0007-contract-accounting.md)（採用・後続機能の設計）
