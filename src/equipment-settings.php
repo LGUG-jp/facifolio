@@ -6,6 +6,8 @@ const EQUIPMENT_GRANTS = [
   'park-csv-grant' => ['feature' => 'ledger', 'table' => 'park_csv_grants', 'label' => '公園の追加項目のCSV更新権限', 'event' => 'park.csv_grant'],
   'park-import-grant' => ['feature' => 'ledger', 'table' => 'park_import_grants', 'label' => '公園のCSV新規登録権限', 'event' => 'park.import_grant'],
   'park-report-grant' => ['feature' => 'ledger', 'table' => 'park_report_grants', 'label' => '閲覧者の公園帳票CSV出力権限', 'event' => 'park.report_grant'],
+  'facility-csv-grant' => ['domain' => 'facility', 'feature' => 'ledger', 'table' => 'facility_csv_grants',
+    'label' => '施設の追加項目のCSV更新権限', 'event' => 'facility.csv_grant'],
   'facility-import-grant' => ['domain' => 'facility', 'feature' => 'ledger', 'table' => 'facility_import_grants',
     'label' => '施設のCSV新規登録権限', 'event' => 'facility.import_grant'],
   'facility-report-grant' => ['domain' => 'facility', 'feature' => 'ledger', 'table' => 'facility_report_grants',
@@ -26,6 +28,8 @@ const EQUIPMENT_GRANTS = [
     'label' => '施設の光熱費の一括新規登録権限', 'event' => 'utility.batch_grant'],
   'work-correction-grant' => ['feature' => 'work_log', 'table' => 'work_correction_grants', 'label' => '日誌の訂正・取消資格', 'event' => 'work_log.correction_grant'],
   'grant' => ['feature' => 'equipment', 'table' => 'equipment_transfer_grants', 'label' => '移設権限', 'event' => 'equipment.transfer_grant'],
+  'equipment-import-grant' => ['feature' => 'equipment', 'table' => 'equipment_import_grants',
+    'label' => '設備のCSV新規登録権限', 'event' => 'equipment.import_grant'],
   'confirmation-grant' => ['feature' => 'inspection', 'table' => 'inspection_confirmation_grants', 'label' => '原資料確認資格', 'event' => 'inspection.confirmation_grant'],
 ];
 

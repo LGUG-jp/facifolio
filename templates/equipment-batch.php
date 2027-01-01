@@ -37,7 +37,7 @@ foreach ($equipment['fieldForm']['definitions'] as $id => $d) {
   $columns["field_$id"] = $column;
 }
 ?>
-<p class="batch-destination">新設先
+<p class="batch-destination"><span id="destination-label">新設先</span>
   <strong id="park-name"><?= html($park['name']) ?></strong>
   <span>台帳ID <?= html($park['id']) ?> ／ <span id="department-name"><?= html($park['department']) ?></span></span>
 </p>
@@ -68,7 +68,36 @@ foreach ($equipment['fieldForm']['definitions'] as $id => $d) {
     <?php foreach ($scope as $key => $value): ?>
       <input type="hidden" name="<?= html($key) ?>" value="<?= html($value) ?>">
     <?php endforeach ?>
-    <div class="heading">
+    <?php if ($equipment['csvAllowed']): ?>
+      <button type="button" id="switch-csv" class="secondary" aria-controls="csv-mode">CSVで複数公園に新設</button>
+      <div id="csv-mode" class="fields" hidden>
+        <h2>設備のCSV新規登録（最大50件）</h2>
+        <p>登録先は上の公園に限らず、同じ所管の行ごとの公園IDです。公園IDと管理番号の組み合わせを重複させないでください。1行につき1つの設備IDを発行します。数量分の行には分けません。</p>
+        <p>設備種別ごとに分け、次の見出しを使用してください。当初設置日と備考は列を省略できます。管理番号は先頭のゼロを保つため文字列にしてください。</p>
+        <code><?= html(implode(',', EQUIPMENT_CSV_KEYS)) ?></code>
+        <details class="batch-help"><summary>登録先の設備種別IDと追加項目の列</summary>
+          <ul>
+            <?php foreach ($types as $type): ?>
+              <li><?= html($type['id']) ?>　<?= html($type['name']) ?></li>
+            <?php endforeach ?>
+          </ul>
+          <p>追加項目は登録先の項目IDを使い、選択肢はIDで指定します。状態を扱う列では「不明」「なし」を指定できます。</p>
+          <ul>
+            <?php foreach ($columns as $key => $column): ?>
+              <?php if (!str_starts_with($key, 'field_')) continue ?>
+              <li><?= html($key) ?>　<?= html($column['label']) ?><?= $column['required'] ? ' 必須' : '' ?>
+                <?php foreach ($column['options'] ?? [] as $option => $label): ?>
+                  <?= html($option) ?>（<?= html($label) ?>）
+                <?php endforeach ?>
+              </li>
+            <?php endforeach ?>
+          </ul>
+        </details>
+        <label for="csv">見出しを含むCSV（UTF-8、256 KiBまで）</label>
+        <textarea id="csv" rows="8" spellcheck="false" disabled></textarea>
+      </div>
+    <?php endif ?>
+    <div class="heading" id="batch-heading">
       <h2>新設する設備（最大50件）</h2>
       <p>Tab・Enter で次へ、Shift を押しながらで前へ。複製時は管理番号を引き継ぎません。</p>
       <button type="button" class="secondary add" id="add">行を追加</button>

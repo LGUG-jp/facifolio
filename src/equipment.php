@@ -75,7 +75,8 @@ function equipmentForm(PDO $db, array $user, array $input, bool $redisplay = fal
     $types = array_filter($types, fn($type) => in_array($type['transfer_rule'], ['optional', 'none'], true));
   }
   $fieldForm = fieldForm($db, 'equipment', $source ? [$source['type_master_id'] => $source['type_name']] : array_column($types, 'name', 'id'));
-  return compact('park', 'types', 'source', 'destinations', 'fieldForm');
+  $csvAllowed = equipmentCsvGrant($db, $user['id'], $park['department_id']) !== null;
+  return compact('park', 'types', 'source', 'destinations', 'fieldForm', 'csvAllowed');
 }
 
 function equipmentNumber(array $input, string $field, string $label): int

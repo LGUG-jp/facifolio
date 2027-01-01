@@ -5,10 +5,16 @@ const PARK_CSV_KEYS = ['id' => '台帳ID', 'version' => '出力時の版', 'mana
 
 const IMPORT_TABLES = ['park' => 'park_import', 'facility' => 'facility_import'];
 
+const UPDATE_TABLES = ['park' => 'park_csv', 'facility' => 'facility_csv'];
+
+function ledgerUpdateKeys(string $domain): array
+{
+  return ['name' => DOMAIN_NAMES[$domain] . '名'] + PARK_CSV_KEYS;
+}
+
 function ledgerCsvGrant(PDO $db, int $user, int $unit, bool $create, string $domain): ?string
 {
-  if (!$create && $domain !== 'park') return null;
-  $table = $create ? IMPORT_TABLES[$domain] . '_grants' : 'park_csv_grants';
+  $table = $create ? IMPORT_TABLES[$domain] . '_grants' : UPDATE_TABLES[$domain] . '_grants';
   $query = $db->prepare("SELECT revision FROM $table WHERE user_id=? AND department_id=? AND allowed=1");
   $query->execute([$user, $unit]);
   return $query->fetchColumn() ?: null;
@@ -102,7 +108,7 @@ function parkCsvLiteral(string $cell, bool $extended = false): string
 function parkCsvChanges(PDO $db, int $user, array $form, array $row): array
 {
   $park = $form['park'];
-  if ($park['status'] === 'retired') throw new HttpError(409, '廃止済みの公園は更新できません。', 'id', 'DELETED_CONFLICT');
+  if ($park['status'] === 'retired') throw new HttpError(409, '廃止済みの台帳は更新できません。', 'id', 'DELETED_CONFLICT');
   if ((string) $park['version'] !== $row['version']) {
     throw new HttpError(409, '現在の版と異なります。台帳の最新の内容を確認してください。', 'version', 'VERSION_CONFLICT');
   }
@@ -117,7 +123,7 @@ function parkCsvChanges(PDO $db, int $user, array $form, array $row): array
     $id = substr($key, 6);
     $d = $form['definitions'][$id] ?? null;
     if (!$d || ($d['target_type_id'] !== null && $d['target_type_id'] !== $park['type_master_id'])) {
-      throw new HttpError(422, 'この公園で利用できない項目です。', $key);
+      throw new HttpError(422, 'この台帳で利用できない項目です。', $key);
     }
     if ($cell === '') continue;
     $extended = $d['value_state_mode'] === 'extended';
@@ -135,7 +141,8 @@ function parkCsvChanges(PDO $db, int $user, array $form, array $row): array
   return $changes;
 }
 
-function parkCsvPlan(PDO $db, int $user, int $unit, array $mapping, array $rows, array $access): array
+function parkCsvPlan(PDO $db, int $user, int $unit, array $mapping, array $rows, array $access,
+  string $domain = 'park', ?int $type = null): array
 {
   $plan = [];
   $seen = [];
@@ -150,13 +157,13 @@ function parkCsvPlan(PDO $db, int $user, int $unit, array $mapping, array $rows,
       if (isset($seen[$id])) throw new HttpError(422, $seen[$id] . '行目と重複しています。', 'id', 'BUSINESS_DUPLICATE');
       $seen[$id] = $line;
       // 同一の所管・種別だけを扱う。権限と定義はプレビュー、確定のそれぞれで取得し直す。
-      $park = editablePark($db, [$unit => $access], $unit, $id);
-      if ($plan && $park['type_master_id'] !== $firstType) {
-        throw new HttpError(422, '公園種別が異なります。種別ごとにCSVを分けてください。', 'id');
+      $park = editablePark($db, [$unit => $access], $unit, $id, $domain);
+      if ($domain === 'facility' ? $park['type_master_id'] !== $type : $plan && $park['type_master_id'] !== $firstType) {
+        throw new HttpError(422, DOMAIN_NAMES[$domain] . '種別が異なります。種別ごとにCSVを分けてください。', 'id');
       }
       if (!$plan) {
         $firstType = $park['type_master_id'];
-        $definitions = parkFieldForm($db, [$unit => $access], [], $park)['definitions'];
+        $definitions = parkFieldForm($db, [$unit => $access], [], $park, domain: $domain)['definitions'];
       }
       $values->execute([$id]);
       $form = ['park' => $park, 'row' => $park, 'definitions' => $definitions,
@@ -192,7 +199,7 @@ function parkCsvPlan(PDO $db, int $user, int $unit, array $mapping, array $rows,
 
 function ledgerCsvPreset(PDO $db, int $user, int $unit, bool $create, string $domain, ?int $type): array
 {
-  $table = $create ? IMPORT_TABLES[$domain] . '_mappings' : 'park_csv_mappings';
+  $table = $create ? IMPORT_TABLES[$domain] . '_mappings' : UPDATE_TABLES[$domain] . '_mappings';
   $scope = $domain === 'facility' ? ' AND type_id=?' : '';
   $query = $db->prepare("SELECT columns_json, revision FROM $table WHERE user_id=? AND department_id=?$scope");
   $query->execute($domain === 'facility' ? [$user, $unit, $type ?? 0] : [$user, $unit]);
@@ -216,7 +223,7 @@ function ledgerCsvPreview(PDO $db, array $access, array $request): array
   $create = isset($request['create']);
   $domain = $request['domain'] ?? 'park';
   $type = $request['type'] ?? null;
-  $fixed = $create ? ledgerImportKeys($domain) : PARK_CSV_KEYS;
+  $fixed = $create ? ledgerImportKeys($domain) : ledgerUpdateKeys($domain);
   $definitions = ledgerCsvDefinitions($db, $domain, $unit, $access, $type);
   $schema = [];
   foreach ($mapping as $header => $key) {
@@ -236,7 +243,7 @@ function ledgerCsvPreview(PDO $db, array $access, array $request): array
     if (!$schema || array_diff(array_keys(PARK_CSV_KEYS), $mapping) || $duplicate) {
       throw new HttpError(422, '照合用の4列と追加項目を、重複しないように指定してください。', 'columns');
     }
-    $plan = parkCsvPlan($db, $user, $unit, $mapping, $rows, $access);
+    $plan = parkCsvPlan($db, $user, $unit, $mapping, $rows, $access, $domain, $type);
   }
   $proof = hash('sha256', serialize([$request, $access, $schema, $plan]));
   return compact('plan', 'proof');
@@ -255,7 +262,8 @@ function saveLedgerCsv(PDO $db, array $request, string $key): int
       $create = isset($request['create']);
       $access = ledgerCsvAccess($db, $user, $unit, $create, $domain);
       $imports = IMPORT_TABLES[$domain] . 's';
-      $receipt = $create ? "ids_json FROM $imports" : 'updated FROM park_csv_updates';
+      $updates = UPDATE_TABLES[$domain] . '_updates';
+      $receipt = $create ? "ids_json FROM $imports" : "updated FROM $updates";
       $query = $db->prepare("SELECT request_hash,$receipt
         WHERE created_by=? AND department_id=? AND idempotency_key=?");
       $query->execute($scope);
@@ -270,7 +278,7 @@ function saveLedgerCsv(PDO $db, array $request, string $key): int
           return count($ids);
         }
         $index = array_search('id', array_values($mapping), true);
-        foreach ($rows as $row) editablePark($db, [$unit => $access], $unit, positiveId($row[$index]));
+        foreach ($rows as $row) editablePark($db, [$unit => $access], $unit, positiveId($row[$index]), $domain);
         return $prior['updated'];
       }
       $preview = $_SESSION['park_csv'][$key] ?? null;
@@ -290,7 +298,7 @@ function saveLedgerCsv(PDO $db, array $request, string $key): int
     }
 
     if ($remember) {
-      $table = $create ? IMPORT_TABLES[$domain] . '_mappings' : 'park_csv_mappings';
+      $table = $create ? IMPORT_TABLES[$domain] . '_mappings' : UPDATE_TABLES[$domain] . '_mappings';
       $presetScope = ['user_id' => $user, 'department_id' => $unit];
       if ($domain === 'facility') $presetScope['type_id'] = $type ?? 0;
       $columns = implode(',', array_keys($presetScope));
@@ -316,12 +324,12 @@ function saveLedgerCsv(PDO $db, array $request, string $key): int
     }
     $updated = 0;
     $update = $db->prepare("UPDATE facilities SET version=version+1
-      WHERE domain='park' AND department_id=? AND id=? AND version=? AND status<>'retired'");
+      WHERE domain=? AND department_id=? AND id=? AND version=? AND status<>'retired'");
     foreach ($plan as $item) {
       if (!$item['changes']) continue;
       $id = $item['id'];
       $version = $item['version'];
-      $update->execute([$unit, $id, $version]);
+      $update->execute([$domain, $unit, $id, $version]);
       if (!$update->rowCount()) throw new HttpError(409, '台帳の版を確認してください。', reason: 'VERSION_CONFLICT');
       writeLedgerValues($db, 'facility', $id, $item['changes']);
       audit($db, $user, 'fields.update', $id, [
@@ -331,9 +339,9 @@ function saveLedgerCsv(PDO $db, array $request, string $key): int
       ]);
       ++$updated;
     }
-    $db->prepare('INSERT INTO park_csv_updates(created_by,department_id,idempotency_key,request_hash,updated,created_at)
-      VALUES (?,?,?,?,?,?)')->execute([...$scope, $hash, $updated, nowJst()]);
-    audit($db, $user, 'park.csv_update', (int) $db->lastInsertId(), [
+    $db->prepare("INSERT INTO $updates(created_by,department_id,idempotency_key,request_hash,updated,created_at)
+      VALUES (?,?,?,?,?,?)")->execute([...$scope, $hash, $updated, nowJst()]);
+    audit($db, $user, $domain . '.csv_update', (int) $db->lastInsertId(), [
       'department_id' => $unit, 'rows' => count($rows), 'updated' => $updated, 'mapping_saved' => $remember,
     ]);
     return $updated;
@@ -356,7 +364,7 @@ function submittedFacilityMapping(array $input, string $csv): array
   } catch (HttpError) {
     return [];
   }
-  $labels = ledgerImportKeys('facility');
+  $labels = isset($input['create']) ? ledgerImportKeys('facility') : ledgerUpdateKeys('facility');
   $mapping = [];
   foreach ($headers as $header) {
     $key = $input['column_' . hash('sha256', $header)] ?? '';
@@ -373,7 +381,7 @@ function ledgerCsvPage(PDO $db, array $actor, bool $post, array &$view, string $
   $input = $post ? $_POST : $_GET;
   $unit = positiveId($input['department_id'] ?? '');
   if (($_GET['domain'] ?? $domain) !== $domain || ($input['domain'] ?? $domain) !== $domain
-    || ($domain === 'facility' && !isset($input['create'])) || (isset($input['create']) && $input['create'] !== '1')) {
+    || (isset($input['create']) && $input['create'] !== '1')) {
     throw new HttpError(400, DOMAIN_NAMES[$domain] . 'の取込方法を確認してください。');
   }
   $create = isset($input['create']);
@@ -452,7 +460,7 @@ function ledgerCsvPage(PDO $db, array $actor, bool $post, array &$view, string $
         $view['mappingReloaded'] = true;
       }
       $revision = $currentRevision;
-      $defaults = array_flip($create ? ledgerImportKeys($domain) : PARK_CSV_KEYS);
+      $defaults = array_flip($create ? ledgerImportKeys($domain) : ledgerUpdateKeys($domain));
       foreach ($headers as $label) {
         if ($create && !$changed && isset($_POST['column_' . hash('sha256', $label)])) continue;
         $mapping[$label] = $preset[$label] ?? $defaults[$label] ?? '';

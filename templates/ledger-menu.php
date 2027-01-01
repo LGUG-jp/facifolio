@@ -122,7 +122,7 @@ if ($scoped) {
           ] + $scope)) ?>"<?= $current($page === 'park-csv' && $v['csvCreate']) ?>><?= html($labelDomain) ?>をCSVで新規登録</a>
         <?php endif ?>
         <?php if ($menu['csvAvailable']): ?>
-          <a class="ff-nav-item" data-register href="/?page=park-csv<?= html(ledgerSuffix($scope)) ?>"<?= $current($page === 'park-csv' && !$v['csvCreate']) ?>>追加項目をCSVで更新</a>
+          <a class="ff-nav-item" data-register href="/?page=<?= $domain ?>-csv<?= html(ledgerSuffix($scope)) ?>"<?= $current($page === 'park-csv' && !$v['csvCreate']) ?>>追加項目をCSVで更新</a>
         <?php endif ?>
       </details>
     <?php endif ?>

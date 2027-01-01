@@ -55,7 +55,7 @@ try {
   check(list.body.includes('page=facility-csv&amp;create=1') && !list.body.includes('page=park-csv'), '施設一覧から新規取込')
   const start = await request(url)
   check(start.status === 200 && start.body.includes('会館') && !start.body.includes('街区公園'), '施設種別のみ提示')
-  check((await request('facility-csv&department_id=1')).status === 400, '施設更新は扱わない')
+  check((await request('facility-csv&department_id=1')).status === 403, '施設新規登録の許可では既存施設を更新できない')
   const base = { csrf: hidden(start.body, 'csrf'), department_id: '1', create: '1', import_type: '1', q: '中央', csv }
   const post = (action, patch = {}) => request(page, { ...base, ...mapping, action, remember: '1', revision: '', ...patch })
   const columns = patch => request(page, { ...base, action: 'columns', ...patch })

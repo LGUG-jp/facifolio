@@ -15,6 +15,31 @@ function setupBatch() {
   let dirty = false
   let busy = false
   let pending = null
+  const csv = byId('csv')
+  const csvMode = () => csv && !csv.disabled
+  let reviewCount = 0
+
+  if (csv) {
+    csv.oninput = () => { dirty = true }
+    byId('switch-csv').onclick = async () => {
+      if (dirty && !await confirmAction('入力方法の切替', '現在の入力を破棄して切り替えますか？', '破棄して切替')) return
+      clearNotice()
+      dirty = false
+      csv.value = ''
+      csv.disabled = !csv.disabled
+      const importing = csvMode()
+      byId('switch-csv').textContent = importing ? '表入力に戻る' : 'CSVで複数公園に新設'
+      byId('destination-label').textContent = importing ? '作業を開いた公園' : '新設先'
+      byId('csv-mode').hidden = !importing
+      byId('batch-heading').hidden = form.querySelector('.batch-table').hidden = importing
+      form.querySelector(':scope > .batch-help').hidden = importing
+      rows.replaceChildren()
+      add()
+      if (importing) byId('count').textContent = 'CSVの全行を確認します（未保存）'
+      lastEdit = importing ? csv : rows.querySelector('input')
+      lastEdit.focus()
+    }
+  }
 
   // 追加項目の見出しが折り返しても、移動先のセルを固定見出しで隠さない。
   const resize = new ResizeObserver(entries => {
@@ -36,7 +61,7 @@ function setupBatch() {
 
   function clearNotice() {
     for (const id of ['notice', 'jump', 'lookup', 'retry', 'reload', 'conflict', 'reauth']) byId(id).hidden = true
-    const invalid = rows.querySelector('[aria-invalid]')
+    const invalid = form.querySelector('[aria-invalid]')
     if (invalid) {
       invalid.removeAttribute('aria-invalid')
       invalid.removeAttribute('aria-describedby')
@@ -51,7 +76,7 @@ function setupBatch() {
       const jump = byId('jump')
       jump.hidden = false
       jump.href = '#' + input.id
-      jump.textContent = input.getAttribute('aria-label') + 'へ移動'
+      jump.textContent = input === csv ? 'CSV入力へ移動' : input.getAttribute('aria-label') + 'へ移動'
       const error = document.createElement('strong')
       error.className = 'invalid'
       error.id = 'cell-error'
@@ -213,8 +238,35 @@ function setupBatch() {
     return values
   }
 
-  function showReview(list, data) {
-    const table = byId('confirmed')
+  function showCsv(table, summary) {
+    table.replaceChildren()
+    const header = table.createTHead().insertRow()
+    for (const label of ['行', '新設先', '管理番号', '設備名', '設備種別', '数量', '当初設置日', '備考', '追加項目']) {
+      const cell = document.createElement('th')
+      cell.scope = 'col'
+      cell.textContent = label
+      header.append(cell)
+    }
+    const body = table.createTBody()
+    for (const [index, values] of summary.entries()) {
+      const row = body.insertRow()
+      row.insertCell().textContent = index + 2
+      const detail = new URL(byId('lookup').href)
+      detail.search = new URLSearchParams({
+        page: detail.searchParams.get('page'), department_id: detail.searchParams.get('department_id'),
+        id: values.parkId, layout: '11-0-ledger-equipment',
+      })
+      const link = document.createElement('a')
+      link.href = detail.href
+      link.target = '_blank'
+      link.rel = 'noopener'
+      link.textContent = values.park + '（別タブ）'
+      row.insertCell().append(link)
+      for (const value of values.cells) row.insertCell().textContent = value || '未入力'
+    }
+  }
+
+  function showRows(table, list) {
     const head = headings.cloneNode(true)
     head.rows[0].lastElementChild.remove()
     table.replaceChildren(head)
@@ -232,6 +284,13 @@ function setupBatch() {
         row.insertCell().textContent = value === undefined ? '対象外' : option?.textContent || value || '未入力'
       }
     }
+  }
+
+  function showReview(list, data) {
+    const table = byId('confirmed')
+    byId('revise').textContent = csvMode() ? 'CSV取込を取り消して入力に戻る' : '入力に戻って修正'
+    if (csvMode()) showCsv(table, data.summary)
+    else showRows(table, list)
     byId('park-name').textContent = data.park
     byId('department-name').textContent = data.department
     byId('summary').textContent = '登録内容の確認　全' + data.checked + '件（未保存）'
@@ -251,9 +310,11 @@ function setupBatch() {
   }
 
   function uncertain(message) {
-    byId('summary').textContent = '登録対象　全' + rows.rows.length + '件（保存結果不明）'
-    problem(message + ' 入力は保持しています。公園詳細で反映状況を確認し、未反映の場合だけ同じ内容を再送してください。')
-    byId('lookup').hidden = byId('retry').hidden = false
+    byId('summary').textContent = '登録対象　全' + reviewCount + '件（保存結果不明）'
+    const destination = csvMode() ? '確認表の各新設先を開き、管理番号で' : '公園詳細で'
+    problem(message + ' 入力は保持しています。' + destination + '反映状況を確認し、未反映の場合だけ同じ内容を再送してください。')
+    byId('lookup').hidden = Boolean(csvMode())
+    byId('retry').hidden = false
     byId('registration').hidden = true
   }
 
@@ -268,7 +329,7 @@ function setupBatch() {
       const response = await fetch(location.href, { mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(15000) })
       if (!response.ok) throw Error()
       const fresh = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('equipment-batch')
-      if (!fresh || fresh.dataset.actor !== form.dataset.actor ||
+      if (!fresh || (csvMode() && !fresh.querySelector('#csv')) || fresh.dataset.actor !== form.dataset.actor ||
           ['id', 'department_id'].some(name => fresh.elements.namedItem(name).value !== form.elements.namedItem(name).value)) throw Error()
       form.elements.csrf.value = fresh.elements.csrf.value
       if (pending) pending.set('csrf', fresh.elements.csrf.value)
@@ -295,7 +356,7 @@ function setupBatch() {
     panel.setAttribute('aria-busy', 'true')
     form.inert = review.inert = true
     clearNotice()
-    byId('progress').textContent = '全' + rows.rows.length + (saving ? '件を登録しています。' : '件を確認しています。')
+    byId('progress').textContent = saving ? '全' + reviewCount + '件を登録しています。' : '全件を確認しています。'
     pending.set('action', saving ? 'save' : 'preview')
     let response, data
     try {
@@ -303,7 +364,11 @@ function setupBatch() {
         method: 'POST', body: pending, mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(30000),
       })
       data = await response.json()
-      if (response.ok && (saving ? data.saved : data.checked) !== rows.rows.length) throw Error()
+      if (response.ok && !saving && csvMode()) {
+        if (!Array.isArray(data.summary) || !data.summary.length) throw Error()
+        reviewCount = data.summary.length
+      }
+      if (response.ok && (saving ? data.saved : data.checked) !== reviewCount) throw Error()
       if (!response.ok && !data.message) throw Error()
     } catch {
       byId('progress').textContent = ''
@@ -338,7 +403,7 @@ function setupBatch() {
         return uncertain(message)
       }
       if (data.reason === 'IDEMPOTENCY_CONFLICT') {
-        byId('summary').textContent = '登録対象　全' + rows.rows.length + '件（前回の結果を要確認）'
+        byId('summary').textContent = '登録対象　全' + reviewCount + '件（前回の結果を要確認）'
         problem(message + ' 前回の結果を確認してから公園詳細で登録をやり直してください。')
         byId('lookup').hidden = false
         byId('registration').hidden = true
@@ -352,7 +417,7 @@ function setupBatch() {
       const input = /^row_\d+_/.test(field) ? byId(field) : null
       const conflict = data.reason === 'VERSION_CONFLICT'
       const current = conflict && input ? ' 入力値：' + (input.selectedOptions?.[0].textContent || input.value || '未入力') : ''
-      problem('全件未保存です。' + message + current + ' 入力を保持しています。修正後に全件を再確認してください。', input, data.message)
+      problem('全件未保存です。' + message + current + ' 入力を保持しています。修正後に全件を再確認してください。', csvMode() ? csv : input, data.message)
       byId('conflict').hidden = byId('reload').hidden = !conflict
       return
     }
@@ -361,6 +426,17 @@ function setupBatch() {
     pending = null
     review.inert = true
     byId('progress').textContent = data.saved + '件を登録しました。'
+    if (csvMode()) {
+      review.inert = false
+      byId('registration').hidden = true
+      byId('summary').textContent = data.saved + '件を登録しました。新設先ごとに管理番号で確認できます。'
+      byId('summary').focus()
+      byId('lookup').textContent = '作業を開いた公園に戻る'
+      byId('lookup').removeAttribute('target')
+      byId('lookup').hidden = false
+      review.append(byId('lookup'))
+      return
+    }
     location.replace(byId('lookup').href)
   }
 
@@ -368,13 +444,40 @@ function setupBatch() {
   form.onsubmit = event => {
     event.preventDefault()
     if (busy || pending || byId('preview').disabled) return
-    const list = [...rows.rows].map(payload)
+    const list = csvMode() ? [] : [...rows.rows].map(payload)
+    reviewCount = list.length
     // 確認と確定・再送で同一の内容とキーを使い、確認後は表を読み直さない。
     pending = new URLSearchParams(new FormData(form))
-    pending.set('rows', JSON.stringify(list))
+    if (csvMode()) pending.set('csv', csv.value)
+    else pending.set('rows', JSON.stringify(list))
     request(list)
   }
+  async function discardCsvPreview() {
+    if (busy || !pending || !csvMode()) return
+    busy = true
+    review.inert = true
+    const body = new URLSearchParams(pending)
+    body.set('action', 'cancel')
+    body.set('csv', '')
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST', body, mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(15000),
+      })
+      const data = await response.json()
+      if (!response.ok || !data.cancelled) throw Error()
+      form.elements.key.value = data.key
+      clearNotice()
+      edit()
+      byId('progress').textContent = 'CSVの取込を取り消しました。入力は保持しています。'
+    } catch {
+      problem('取消を確認できませんでした。入力を保持しています。')
+    } finally {
+      busy = false
+      review.inert = false
+    }
+  }
   byId('revise').onclick = () => {
+    if (csvMode()) return discardCsvPreview()
     clearNotice()
     edit()
   }
