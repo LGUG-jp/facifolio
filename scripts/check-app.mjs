@@ -19,7 +19,7 @@ console.log(`公開 JavaScript 構文 ${checkPublicJs('.')} 件成功`)
 const groups = [
   [process.execPath, 'tests/check-public-js.mjs', 'check-public-js', 4],
   [process.execPath, 'tests/demo.mjs', 'demo', 28],
-  ['php', 'tests/database.php', 'database', 80],
+  ['php', 'tests/database.php', 'database', 89],
   ['php', 'tests/csv-ledger.php', 'csv-ledger', 18],
   [process.execPath, 'tests/park-csv.mjs', 'park-csv', 59],
   ['php', 'tests/park-import-migration.php', 'park-import-migration', 23],
@@ -33,6 +33,9 @@ const groups = [
   [process.execPath, 'tests/ledger.mjs', 'ledger', 187],
   [process.execPath, 'tests/recent-records.mjs', 'recent-records', 11],
   [process.execPath, 'tests/registration.mjs', 'registration', 69],
+  [process.execPath, 'tests/passwords.mjs', 'passwords', 37],
+  [process.execPath, 'tests/staff-accounts.mjs', 'staff-accounts', 46],
+  [process.execPath, 'tests/credential-recovery.mjs', 'credential-recovery', 10],
   [process.execPath, 'tests/domains.mjs', 'domains', 110],
   [process.execPath, 'tests/edit.mjs', 'edit', 40],
   [process.execPath, 'tests/equipment.mjs', 'equipment', 76],

@@ -148,4 +148,7 @@ $submit = match ($page) {
     <button<?= $page === 'new' ? ' class="add"' : '' ?>><?= html($submit) ?></button>
   </div>
 </form>
-<?php if ($page === 'login'): ?><p><a href="/?page=activate">初めての方はパスワードを設定</a></p><?php endif ?>
+<?php if ($page === 'login'): ?>
+  <p><a href="/?page=activate">初めての方はパスワードを設定</a></p>
+  <p><a href="/?page=reset-password">設定済みのパスワードを忘れた場合</a></p>
+<?php endif ?>

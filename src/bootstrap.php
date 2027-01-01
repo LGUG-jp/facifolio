@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/credential-journal.php';
+require_once __DIR__ . '/staff-accounts.php';
 require_once __DIR__ . '/setup.php';
 require_once __DIR__ . '/domains.php';
 require_once __DIR__ . '/parks.php';

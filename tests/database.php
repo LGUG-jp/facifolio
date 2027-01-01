@@ -57,8 +57,16 @@ function testLedgerDisplayMigration(): void
   dbCheck(!$db->query("SELECT 1 FROM sqlite_schema WHERE name='ledger_display'")->fetchColumn()
     && $db->query('SELECT max(version) FROM schema_migrations')->fetchColumn() === '0020_utility_batches.sql',
     '失敗時に表示設定の表・版を残さない');
-  $db->exec('DROP TRIGGER stop_display');
+  $db->exec("DROP TRIGGER stop_display;
+    CREATE TRIGGER stop_accounts BEFORE INSERT ON schema_migrations WHEN NEW.version='0023_staff_accounts.sql'
+      BEGIN SELECT RAISE(ABORT,'stop'); END");
+  expectDbFailure(fn() => migrate($db), '職員管理の版記録失敗', PDOException::class);
+  dbCheck(!$db->query("SELECT 1 FROM sqlite_schema WHERE name IN ('account_states','credential_events','credential_origin')")->fetchColumn(),
+    '職員管理の版記録失敗時に表を残さない');
+  $db->exec('DROP TRIGGER stop_accounts');
   migrate($db);
+  $origin = $db->query('SELECT id FROM credential_origin')->fetchColumn();
+  dbCheck($db->query('SELECT * FROM account_states')->fetchAll(PDO::FETCH_NUM) === [[1,1,0]], '既存職員の初回設定待ちを維持');
   dbCheck(!$db->query('SELECT 1 FROM ledger_display')->fetchColumn()
     && $db->query('SELECT * FROM ledger_preferences')->fetchAll(PDO::FETCH_NUM) === [[1,1,1,1,'2026-01-01']]
     && $db->query('SELECT * FROM user_department_roles')->fetchAll(PDO::FETCH_NUM) === [[1,1,'park','viewer']],
@@ -67,10 +75,12 @@ function testLedgerDisplayMigration(): void
   expectDbFailure(fn() => $db->exec('UPDATE ledger_display SET width=400.5'), '小数の幅を拒否', PDOException::class);
   expectDbFailure(fn() => $db->exec("UPDATE ledger_display SET user_id=999"), '存在しない職員を拒否', PDOException::class);
   migrate($db);
+  dbCheck($origin && $db->query('SELECT id FROM credential_origin')->fetchColumn() === $origin, '再移行で照合元を変えない');
   dbCheck(ledgerDisplay($db, 1, 'park', true) === [
     'panes' => 2, 'density' => 'compact', 'width' => 330, 'motion' => true, 'progress' => true, 'version' => 1,
   ] && !$db->query('PRAGMA foreign_key_check')->fetch(), '再移行後も保存値と参照を維持');
   $db->exec("PRAGMA ignore_check_constraints=ON; UPDATE ledger_display SET density='obsolete'");
+  dbCheck($origin && $db->query('SELECT id FROM credential_origin')->fetchColumn() === $origin, '再移行で照合元を変えない');
   dbCheck(ledgerDisplay($db, 1, 'park', true) === ['version' => 1] + LEDGER_DISPLAY_DEFAULTS, '未知の旧値を含む表示設定は初期表示に戻す');
 }
 
@@ -283,7 +293,19 @@ function testDatabase(string $root): void
   dbCheck($db->query("SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name = 'users'")->fetchColumn() === 0,
     '記録できなかった版のテーブルも残さない');
   $db->exec('DROP TRIGGER fail_record');
-  migrate($db);
+  $journal = credentialJournalPath($config);
+  file_put_contents($journal, 'reserved');
+  expectDbFailure(fn() => migrate($db, $config), '別配備の照合ファイルを上書きしない');
+  dbCheck(file_get_contents($journal) === 'reserved' && !$db->query('SELECT count(*) FROM schema_migrations')->fetchColumn(),
+    '既存の記録に触れず移行を取り消す');
+  unlink($journal);
+  migrate($db, $config);
+  rename($journal, pendingJournal($db, $config));
+  migrate($db, $config);
+  dbCheck(is_file($journal) && !file_exists(pendingJournal($db, $config)), '本体確定後の中断は同じ準備済みファイルから再開する');
+  rename($journal, $journal . '.saved');
+  expectDbFailure(fn() => migrate($db, $config), '移行済みの照合ファイル消失を初期化で補わない');
+  rename($journal . '.saved', $journal);
   $versions = $db->query('SELECT * FROM schema_migrations ORDER BY version')->fetchAll();
   dbCheck(isset($versions[0]['applied_at']), '再試行で適用日時を記録');
   $db->exec('CREATE TABLE sample (name TEXT NOT NULL)');

@@ -53,6 +53,7 @@ async function scenario(choice) {
     const entry = await staff(choice === 'both' ? 'domains' : choice === 'park' ? 'parks' : 'facilities')
     const account = entry.body.match(/<form id="account-options"[^]*?<\/form>/)?.[0]
     check(account?.includes('member') && account.includes('管理課') && account.includes('ログアウト')
+      && account.includes('page=change-password') && (choice === 'both' || account.includes('台帳の閲覧・登録・編集'))
       && !/管理設定|page=domain-settings|page=csv-settings/.test(entry.body), '一般職員の所属と個人操作のみを表示')
     async function payload(input) {
       const r = await admin('domain-settings')

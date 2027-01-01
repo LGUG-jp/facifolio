@@ -136,11 +136,14 @@ try {
   renameSync(restored, join(other, 'unused'))
   for (const dir of ['config', 'db', 'storage']) cpSync(join(backup, dir), join(restored, dir), { recursive: true })
   mkdirSync(join(restored, 'logs'))
+  const journal = join(data, 'logs/credentials.sqlite')
+  const expected = digest(journal)
+  copyFileSync(journal, join(restored, 'logs/credentials.sqlite'))
   const settings = JSON.parse(readFileSync(otherConfig))
   for (const key of ['db_path', 'storage_path', 'log_path']) settings[key] = paths[key]
   writeFileSync(otherConfig, JSON.stringify(settings))
   execFileSync('php.exe', [join(other, 'app/bin/console.php'), 'restore-revoke'], {
-    env: { ...env, FACIFOLIO_CONFIG_PATH: otherConfig }, stdio: 'ignore',
+    env: { ...env, FACIFOLIO_CONFIG_PATH: otherConfig, FACIFOLIO_CREDENTIAL_SHA256: expected }, stdio: 'ignore',
   })
   manage('update', { target: other, source: next })
   assert.equal(readFileSync(join(restored, attachment), 'utf8'), 'sample')

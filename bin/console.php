@@ -41,14 +41,15 @@ try {
     exit;
   }
   if (in_array($command, ['init', 'migrate'], true)) {
-    migrate($db);
+    migrate($db, $config);
     securityLog('migration.completed');
   }
   if ($command === 'init' || $command === 'setup-token') {
     echo transaction($db, fn() => issueSetupToken($db)), "\n";
   } elseif ($command === 'activate') {
     echo transaction($db, function () use ($db, $argv) {
-      $query = $db->prepare('SELECT id FROM users WHERE login = ? AND password_hash IS NULL AND active = 1');
+      $query = $db->prepare('SELECT id FROM users JOIN account_states s ON s.user_id=users.id
+        WHERE login = ? AND password_hash IS NULL AND active = 1 AND s.reset_required=0');
       $query->execute([$argv[2] ?? '']);
       $id = $query->fetchColumn();
       if (!$id) {

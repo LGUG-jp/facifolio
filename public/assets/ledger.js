@@ -731,6 +731,11 @@ async function switchRecord(url, mode = 'select') {
   layout = readLayout(params)
   document.title = page.title
   nav.replaceChildren(...nextMenu.childNodes)
+  const account = document.querySelector('#account-options')
+  const nextAccount = page.querySelector('#account-options')
+  if (account && nextAccount && account.textContent !== nextAccount.textContent) {
+    account.replaceChildren(...nextAccount.childNodes)
+  }
   const missing = document.querySelector('.missing-fields')
   const nextMissing = page.querySelector('.missing-fields')
   if (nextMissing) {

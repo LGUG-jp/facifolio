@@ -181,18 +181,61 @@ Docker では対象のコンテナとネットワークを撤去し、イメー�
 [復元後の照合](authentication-authorization/operations.md#32-バックアップ復元後の照合)に従い、通常接続を遮断した状態で行う。
 次のコマンドはバックアップの取得や復元、接続の遮断・再開を自動では行わない。
 
+移行 0023 以降は、初回導入時または移行時に `log_path` に作成する **認証変更記録** `credentials.sqlite` を保護する。
+記録には導入先の識別子、連番、記録 ID、利用者 ID、日時、操作種別が入る。
+運用担当者はアプリの実行アカウントと保守担当者にだけ必要な権限を与え、ログの循環削除や DB と同時点への巻戻しから除外する。
+記録先の障害に備えて通常の退避とは別に保全し、稼働停止時点までの記録がそろっているか確認する。
+初回パスワード設定、本人変更、再設定も照合する。記録の書込みに失敗すると操作は確定しない。
+退避後に発行した職員の ID も別記録に残し、復元先で別人に割り当てない。
+移行中断時は保守を続け、空き容量と権限を確認して `migrate` を再実行する。DB に移行済みの版が記録されていれば、同じ導入先の `credentials.sqlite.pending-` で始まる準備済みファイルから確定を再開する。
+既存の記録や他の準備ファイルを削除したり、失った記録を空のファイルや別の導入先のファイルで置き換えたりしない。
+
+復元には移行 0023 以降の照合機能が必要になる。
+旧版の退避に戻す場合も、旧版の失効処理だけで通常接続を再開しない。
+移行 0023 より前の DB には照合の基点がないため、移行で空の記録を作る前に、隔離した復元先で照合機能のある版の `restore-revoke` を使う。
+全員を停止したまま、管理者の復旧と対応版への移行について別途承認を受ける。
+
 1. 保守担当者が書込みを止め、全接続の終了と未反映の WAL がないことを確認する。
    同じ時点の DB 本体、`storage`、外部設定と対応するアプリを確保する。`db/sessions` は退避・復元しない。
+   稼働側の最新の `credentials.sqlite` に `-journal` や `-wal` が残っていないことを確認し、復元作業の前に稼働側で SHA-256 を取得して保守記録に残す。
+   退避時点のコピーや復元先から求めた値では、その後の本人変更の欠落を検出できない。
+   記録の完全性や出所を確認できない場合は照合値を指定せず、手順 2 で全員を停止する。
 2. 新しい非公開の領域に整合セットを復元する。
-   IIS の管理コマンドを使っていた場合は、プールを停止したまま退避時と同じ版を新しい `-Root` へ `install` し、復元先専用の `app` を用意する。
+   IIS の管理コマンドを使っていた場合は、プールを停止したまま退避時と同じ版（移行 0023 より前なら照合機能のある版）を新しい `-Root` へ `install` し、復元先専用の `app` を用意する。
    初期化直後の `data` は非公開の別名で保管し、一時認証情報を使わない。
    新しい `data` に退避した `db`、`storage`、`config` を戻し、空の `logs` を作る。
    復元した `config.json` の `db_path`、`storage_path`、`log_path` だけを新しい初期設定の値に合わせ、退避時の秘密設定は維持する。
    `FACIFOLIO_CONFIG_PATH` は復元先の設定に向け、元の `app` やパス上書き用の環境変数は流用しない。
    Docker の管理コマンドを使っていた場合は、[Docker の復元先を用意する](#docker-の復元先を用意する)に従い、以下の PHP コマンドを復元先のコンテナで実行する。
    その他の構成では復元先の `FACIFOLIO_CONFIG_PATH`、`FACIFOLIO_DB_PATH`、`FACIFOLIO_STORAGE_PATH`、`FACIFOLIO_LOG_PATH` を指定する。
-   元の稼働領域を参照していないことを確認し、Web 起動前に `php bin/console.php restore-revoke` を実行する。
+   手順 1 の記録だけを復元先の空の `logs` にコピーする。
+   元の稼働領域を参照していないことを確認し、手順 1 の値を環境変数 `FACIFOLIO_CREDENTIAL_SHA256` に設定して Web 起動前に `php bin/console.php restore-revoke` を実行する。
+   IIS の例では、手順 1 で次の最初の 2 行を実行し、手順 2 で復元先の設定を指定してから残りを実行する。
+
+   ```powershell
+   $source = 'D:\FaciFolio\data\logs\credentials.sqlite'
+   $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $source -ErrorAction Stop).Hash
+   Copy-Item -LiteralPath $source -Destination 'D:\FaciFolio-restored\data\logs\' -ErrorAction Stop
+   $env:FACIFOLIO_CREDENTIAL_SHA256 = $digest
+   php bin/console.php restore-revoke
+   Remove-Item Env:FACIFOLIO_CREDENTIAL_SHA256
+   if ($LASTEXITCODE -ne 0) { throw '保守を解除しないでください。' }
+   ```
    DB の整合性と初期設定の完了を確認し、旧セッションと一時認証情報を無効にする。セッション領域が存在するときは処理を拒否するため、復元元と復元先を再確認する。
+   別記録にだけある変更は、確定の成否が不明なものも含めて対象者を停止する。
+   照合値の未指定、不一致、別の導入先の記録、記録の欠落や破損の場合は全員を停止する。
+   管理者の停止や照合不能では、失効を確定してから異常終了する。
+   終了コードが 0 以外なら保守を解除せず、管理者の復旧は別途承認を受ける。
+   停止対象は復元先の監査記録で確認する。
+   次の照会は保守用端末から復元先の DB を読み取り専用で開き、今回の `restore.revoke` と同じ要求の `restore.stop` に絞って実行する。
+   現任者名簿で本人と所属を確認し、必要な権限を改めて指定して新しいパスワードを設定するまで利用させない。
+
+   ```sql
+   SELECT target_id FROM audit_events
+   WHERE action = 'restore.stop' AND request_id = (
+     SELECT request_id FROM audit_events WHERE action = 'restore.revoke' ORDER BY id DESC LIMIT 1
+   );
+   ```
 3. 現任者名簿で確認した自治体管理者が、保守担当者の立会いで退避後の失効を別管理の記録から再適用する。
    `php bin/console.php restore-restrict` は、管理者のログイン名 `admin`、パスワード `password`、変更配列 `changes` を含む JSON オブジェクトを保護された標準入力から受け取る。
    認証情報を端末に表示せず、引数・履歴・ファイル・ログに残さない。保護された入力経路がなければ作業を止める。
@@ -209,15 +252,19 @@ Docker では対象のコンテナとネットワークを撤去し、イメー�
 ### Docker の復元先を用意する
 
 元の `web` は停止し、HTTPS 終端の通常接続も遮断したままにする。
-同じ保守担当者が、退避時の `image.txt` と照合した旧版のタグ・ID と配布物を使う。
+同じ保守担当者が、退避時の `image.txt` と照合したタグ・ID と配布物を使う。
+移行 0023 より前の DB の失効処理には、照合機能のある版のイメージと配布物を別に確保して使う。
 ローカルのイメージがなければハッシュを照合して `docker image load -i facifolio-linux.tar` で搬入し、`docker image inspect` で ID を再確認する。
 
 導入時と同じ条件で新しい空の専用領域を作る。例では `/srv/facifolio-restored` の `data` に退避した `db`、`storage`、`config` を置き、空の `logs` を作る。
 コンテナ内のデータパスは変えない。`install` は実行しない。
-旧版の配布物のディレクトリから Bash で次を実行する。
+手順 1 で稼働側の `source` を指定し、`digest` を取得する。
+手順 2 で照合機能のある配布物のディレクトリから同じ Bash で `unset` 以降を実行する。
 
 ```sh
 set -euo pipefail
+source=/srv/facifolio/data/logs/credentials.sqlite
+digest=$(sha256sum "$source")
 unset DOCKER_CONTEXT COMPOSE_FILE COMPOSE_ENV_FILES COMPOSE_REMOVE_ORPHANS
 export DOCKER_HOST=unix:///var/run/docker.sock COMPOSE_DISABLE_ENV_FILE=1
 root=/srv/facifolio-restored
@@ -231,7 +278,8 @@ networks=$(docker network ls -q --filter "$label")
 test -z "$containers$networks"
 compose() { docker compose -p "$project" -f compose.yml "$@"; }
 compose create --no-build --pull never web
-compose run --rm --no-deps -T web php /app/bin/console.php restore-revoke
+cp "$source" "$root/data/logs/credentials.sqlite"
+compose run --rm --no-deps -T -e "FACIFOLIO_CREDENTIAL_SHA256=${digest%% *}" web php /app/bin/console.php restore-revoke
 ```
 
 これが手順 2 の失効処理に当たる。失敗したら起動しない。
