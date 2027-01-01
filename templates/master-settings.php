@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 
+if (isset($v['migrationScopes'])) {
+  require __DIR__ . '/ledger-migration.php';
+  return;
+}
+
 $state = $v['masterState'];
 $kind = $state['kind'];
 $label = MASTER_SETTING_KINDS[$kind];
@@ -114,6 +119,7 @@ $control = static function (string $key, bool $required = true, string $hint = '
 <div class="heading">
   <a href="/?page=domains">利用領域に戻る</a>
   <a href="/?page=sharing">設定の共有</a>
+  <?php if (!empty($v['migrationAvailable'])): ?><a href="/?page=master-settings&amp;migration=1">台帳値の移行</a><?php endif ?>
 </div>
 <?php if (!empty($v['masterSaved'])): ?><p role="status" class="success">設定を保存しました。</p><?php endif ?>
 <nav aria-label="設定の種類" class="master-kinds">

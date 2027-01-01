@@ -101,7 +101,7 @@ function renderPage(string $page, array $v): void
     'inspection-coverage' => '所管の点検率と未点検一覧',
     'inspection-history' => '点検履歴',
     'park-report' => $labelDomain . '台帳から帳票用CSVを出力',
-    'park-csv' => $v['csvCreate'] ? $labelDomain . 'をCSVで新規登録' : '公園の追加項目をCSVで更新',
+    'park-csv' => $v['csvCreate'] ? $labelDomain . 'をCSVで新規登録' : $labelDomain . 'の追加項目をCSVで更新',
     'csv-settings' => '台帳のCSV新規登録・更新・出力権限',
     'work-settings' => '作業日誌の権限設定',
     'equipment-settings' => !isset($v['settings']['targets']['grant']) ? '原資料確認の設定'
@@ -280,7 +280,7 @@ function renderPage(string $page, array $v): void
           <?= html($menu['department']) ?> ／ <?= html($labelDomain) ?>管理
           <h2>この所管・領域でできる主な操作</h2>
           <p><?= $menu['canCreate'] ? '台帳の閲覧・登録・編集' : '台帳の閲覧のみ' ?></p>
-          <?php foreach (['reportAvailable' => '帳票用CSV出力', 'csvAvailable' => '台帳CSV出力',
+          <?php foreach (['reportAvailable' => '帳票用CSV出力', 'csvAvailable' => '追加項目のCSV更新',
             'importAvailable' => '台帳CSV取込', 'utilityBatch' => '光熱費の一括入力'] as $right => $label): ?>
             <?php if (!empty($menu[$right])): ?><p><?= html($label) ?></p><?php endif ?>
           <?php endforeach ?>

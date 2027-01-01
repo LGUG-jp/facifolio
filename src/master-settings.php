@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/ledger-migration.php';
+
 const MASTER_SETTING_KINDS = MASTER_CATEGORIES + [
   'person' => '点検者・作業員', 'vendor' => '委託先', 'field' => '追加項目', 'option' => '選択肢',
 ];
@@ -470,7 +472,12 @@ function saveMasterSetting(PDO $db, int $actor, array $state, array $change): vo
 
 function masterSettingsPage(PDO $db, bool $post, array $user, array &$view): void
 {
+  if (isset($_GET['migration'])) {
+    ledgerMigrationPage($db, $post, $user, $view);
+    return;
+  }
   if (!$post) {
+    $view['migrationAvailable'] = (bool) migrationScopes($db, $user);
     $view['masterState'] = masterSettingState($db, $user, $_GET);
     $view['masterSaved'] = !empty($_SESSION['masterSaved']);
     unset($_SESSION['masterSaved']);
@@ -537,6 +544,22 @@ function masterSettingsReturn(array $state): string
 
 function masterSettingsRecovery(array &$view): void
 {
+  // CSRF 照合済みの送信内容だけを控え、失効後に設定や台帳を再照会しない。
+  if (isset($_GET['migration'])) {
+    $input = array_filter(array_intersect_key($_POST, array_flip(['scope', 'action', 'key', 'csv'])), 'is_string');
+    if (isset($input['csv']) && mb_check_encoding($input['csv'], 'UTF-8') && !str_contains($input['csv'], "\0")) {
+      $view['submittedCsv'] = normalizeParkCsv($input['csv']);
+    }
+    $view['input'] = array_intersect_key($input, ['scope' => true]);
+    $view['submitted'] = array_intersect_key(['scope' => '送信した領域・所管ID'], $view['input']);
+    if ($view['error']->status === 503 && isset($view['submittedCsv']) && strlen($input['csv']) <= 262144) {
+      $view['retryPage'] = 'master-settings&migration=1';
+      $view['retry'] = $input;
+    } else {
+      unset($view['retry'], $view['retryPage']);
+    }
+    return;
+  }
   $preview = $_SESSION['master_preview'] ?? null;
   $valid = $preview && hash_equals($preview['nonce'], $_POST['nonce'] ?? '');
   $submitted = $valid ? $preview['input'] : $_POST;

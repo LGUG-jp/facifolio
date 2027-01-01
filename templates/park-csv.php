@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 $unit = $v['csvUnit'];
 $create = $v['csvCreate'];
-$fixed = $create ? ledgerImportKeys($domain) : PARK_CSV_KEYS;
+$fixed = $create ? ledgerImportKeys($domain) : ledgerUpdateKeys($domain);
 $operation = $create ? '新規登録' : '更新';
 $preview = isset($v['plan']);
 $mapped = isset($v['mapping']);
@@ -46,7 +46,7 @@ $display = static function (?array $value, array $definition): string {
     <?php if ($create): ?>
       <p><?= html($unit['name']) ?>に<?= html($labelDomain) ?>を<?= count($v['plan']) ?>件新規登録します。<span class="csv-pending">まだ保存していません。</span></p>
     <?php else: ?>
-      <p><?= html($unit['name']) ?>の既存の公園<?= count($v['plan']) ?>件のうち、<?= count(array_filter(array_column($v['plan'], 'changes'))) ?>件を更新します。<span class="csv-pending">まだ保存していません。</span></p>
+      <p><?= html($unit['name']) ?>の既存の<?= html($labelDomain) ?><?= count($v['plan']) ?>件のうち、<?= count(array_filter(array_column($v['plan'], 'changes'))) ?>件を更新します。<span class="csv-pending">まだ保存していません。</span></p>
     <?php endif ?>
     <div class="csv-table" role="region" tabindex="0" aria-label="<?= $operation ?>内容の確認">
       <table>
@@ -127,7 +127,7 @@ $display = static function (?array $value, array $definition): string {
     <div class="csv-grid">
       <div class="fields">
       <?php if ($domain === 'facility'): ?>
-        <label for="import_type">今回登録する施設種別</label>
+        <label for="import_type">今回<?= $create ? '登録' : '更新' ?>する施設種別</label>
         <select id="import_type" name="import_type"<?= $error?->field === 'import_type' ? ' aria-invalid="true"' : '' ?>>
           <?php if ($error?->field === 'import_type' && isset($v['importType'])): ?>
             <option value="<?= html($v['importType']) ?>" selected>利用できない種別（ID <?= html($v['importType']) ?>）</option>
@@ -137,7 +137,7 @@ $display = static function (?array $value, array $definition): string {
             <option value="<?= $id ?>"<?= $id === ($v['importType'] ?? null) ? ' selected' : '' ?>><?= html($type['name']) ?>（ID <?= $id ?>）</option>
           <?php endforeach ?>
         </select>
-        <p>全行にこの種別を使います。施設種別IDの列がある場合は全行を選択と一致させてください。種別を変えたら見出しを読み直してください。</p>
+        <p>全行にこの種別を使います。<?= $create ? '施設種別IDの列がある場合は全行を選択と一致させてください。' : '台帳の施設種別と一致させてください。' ?>種別を変えたら見出しを読み直してください。</p>
         <?php if (isset($v['mapping'])): ?>
           <input type="hidden" name="mapping_type" value="<?= html($v['importType'] ?? '') ?>">
         <?php endif ?>
@@ -148,7 +148,7 @@ $display = static function (?array $value, array $definition): string {
         <p>空欄は未入力です。状態は active（供用中）・suspended（休止）・retired（廃止）、日常管理対象は 1（対象）・0（対象外）です。分類と選択項目はIDを入力してください。</p>
         <p>消去はできません。文字列の <code>__CLEAR__</code> を登録するときは <code>'__CLEAR__</code> と入力します。</p>
       <?php else: ?>
-        <p><?= html($unit['name']) ?>の既存の公園が対象です。台帳ID、出力時の版、管理番号、公園名の4列で照合し、追加項目だけを変更します。</p>
+        <p><?= html($unit['name']) ?>の既存の<?= html($labelDomain) ?>が対象です。台帳ID、出力時の版、管理番号、<?= html($labelDomain) ?>名の4列で照合し、追加項目だけを変更します。</p>
         <details><summary>空欄・入力形式と上限</summary>
         <p>空欄は変更しません。消去は <code>__CLEAR__</code>、同じ文字列を値として入れるときは <code>'__CLEAR__</code> と入力します。選択項目は選択肢IDを使います。</p>
       <?php endif ?>

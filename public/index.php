@@ -305,7 +305,7 @@ function ledgerMenuRights(PDO $db, array $user, string $domain, array $access, ?
   $view = [];
   $view['canCreate'] = ($access[$department]['role'] ?? '') === 'staff';
   $view['reportAvailable'] = $department && ledgerReportAllowed($db, $user['id'], $department, $access[$department]['role'], $domain);
-  $view['csvAvailable'] = $domain === 'park' && $view['canCreate'] && ledgerCsvGrant($db, $user['id'], $department, false, 'park');
+  $view['csvAvailable'] = $view['canCreate'] && ledgerCsvGrant($db, $user['id'], $department, false, $domain);
   $view['importAvailable'] = $view['canCreate'] && ledgerCsvGrant($db, $user['id'], $department, true, $domain);
   if ($view['importAvailable']) $view['importLayout'] = ledgerLayout($_GET);
   $repairAccess = domainAccess($db, $user['id'], $domain, 'repair');
@@ -986,7 +986,8 @@ try {
     'edit' => isset($view['detail'], $view['submittedName'], $_POST['expected_version'], $_POST['key'])
       && in_array($error->status, [409, 422, 500, 503], true),
     'fields' => isset($view['fields'], $view['key'], $view['detail']),
-    'master-settings' => isset($view['masterState']) && in_array($error->status, [409, 422, 500, 503], true),
+    'master-settings' => isset($view['masterState']) && !(isset($_GET['migration']) && $error->status === 503)
+      && in_array($error->status, [409, 422, 500, 503], true),
     'park-report' => isset($view['report']) && (in_array($error->status, [409, 422, 500, 503], true)
       || ($error->status === 403 && $error->field === 'report-scope')),
     'park-csv' => isset($view['csvUnit']) && ($error->field === 'csv' || in_array($error->status, [409, 422], true)),

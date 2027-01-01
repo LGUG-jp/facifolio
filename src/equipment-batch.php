@@ -1,14 +1,17 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/equipment-csv.php';
+
 function equipmentBatchRows(array $input): array
 {
-  $allowed = ['page', 'csrf', 'key', 'department_id', 'id', 'q', 'layout', 'action', 'rows'];
+  $allowed = ['page', 'csrf', 'key', 'department_id', 'id', 'q', 'layout', 'action', isset($input['csv']) ? 'csv' : 'rows'];
   foreach ($input as $key => $value) {
     if (!in_array($key, $allowed, true) || !is_string($value)) {
       throw new HttpError(422, '新設の表入力に必要な項目だけを送信してください。');
     }
   }
+  if (isset($input['csv'])) return ['csv' => $input['csv']];
   $rows = json_decode($input['rows'] ?? '', false, 5);
   if (!is_array($rows) || !$rows || count($rows) > 50) {
     throw new HttpError(422, '新設する設備を1～50行で入力してください。', 'rows');
@@ -72,6 +75,7 @@ function processEquipmentBatch(PDO $db, array $input, array $rows, bool $save): 
   $key = $input['key'];
   $scope = [$user, $department, $key];
   $hash = hash('sha256', serialize([$scope, $park['id'], $rows]));
+  $csv = isset($rows['csv']) ? equipmentCsvDestinations($db, $user, $department, $rows['csv']) : null;
   $query = $db->prepare('SELECT facility_id, request_hash, saved FROM equipment_batches
     WHERE created_by=? AND department_id=? AND idempotency_key=?');
   $query->execute($scope);
@@ -95,21 +99,38 @@ function processEquipmentBatch(PDO $db, array $input, array $rows, bool $save): 
     throw new HttpError(409, '公園の情報が変わりました。登録先を確認し直してください。', reason: 'VERSION_CONFLICT',
       latest: ['message' => $park['department'] . ' ／ ' . $park['name']]);
   }
+  $summary = [];
+  if ($csv) {
+    $rows = $csv['rows'];
+    $proof['csv'] = hash('sha256', serialize([$csv['parks'], $csv['grant']]));
+    if ($save && $preview['csv'] !== $proof['csv']) {
+      throw new HttpError(409, '設置先またはCSV登録権限が変わりました。再確認してください。', 'csv', 'VERSION_CONFLICT');
+    }
+  }
   $types = masterCandidates($db, 'equipment_type', $department);
   $definitions = ledgerDefinitions($db, 'equipment');
   $numbers = [];
   $items = [];
   foreach ($rows as $index => $row) {
-    $line = $index + 1;
+    $line = $index + ($csv ? 2 : 1);
     try {
+      $destination = $park;
+      if ($csv) {
+        $destination = $csv['parks'][$row['park_id']];
+        requireEquipmentDestination($destination);
+        if ($index && $row['type_master_id'] !== $rows[0]['type_master_id']) {
+          throw new HttpError(422, '設備種別ごとにCSVを分けてください。', 'type_master_id');
+        }
+      }
       if ($save && !isset($types[$row['type_master_id']])) {
         throw new HttpError(409, '設備種別を選び直してください。', 'type_master_id', 'VERSION_CONFLICT',
           ['message' => 'この種別は利用できません。']);
       }
+      if ($csv) $row = equipmentCsvRow($row, $types, $definitions);
       $data = newEquipmentData($row, $types, false);
       $type = $data['type'];
       $master = $types[$type];
-      if ($master['version'] !== equipmentNumber($row, 'type_version', '設備種別の版')) {
+      if (!$csv && $master['version'] !== equipmentNumber($row, 'type_version', '設備種別の版')) {
         throw new HttpError(409, '設備種別が変更されました。選び直してください。', 'type_master_id', 'VERSION_CONFLICT',
           ['message' => $master['name'] . '（版 ' . $master['version'] . '）']);
       }
@@ -136,40 +157,58 @@ function processEquipmentBatch(PDO $db, array $input, array $rows, bool $save): 
           }
         }
       }
-      $data['changes'] = equipmentBatchFields($db, $user, $definitions, $type, $row);
-      $data += equipmentDetails($db, $park['id'], $row);
+      $data['changes'] = $csv ? ledgerChanges($db, $user, $definitions, $type, $row)
+        : equipmentBatchFields($db, $user, $definitions, $type, $row);
+      if ($data['changes'] instanceof HttpError) throw $data['changes'];
+      $target = $destination['id'];
+      $data += equipmentDetails($db, $target, $row);
       $number = $data['number'];
       if ($number !== '') {
-        if (isset($numbers[$number])) {
-          throw new HttpError(422, "{$numbers[$number]}行目と管理番号が重複しています。", 'management_no', 'BUSINESS_DUPLICATE');
+        if (isset($numbers[$target][$number])) {
+          throw new HttpError(422, "{$numbers[$target][$number]}行目と管理番号が重複しています。", 'management_no', 'BUSINESS_DUPLICATE');
         }
-        $numbers[$number] = $line;
+        $numbers[$target][$number] = $line;
       }
-      if ($save) $items[] = $data;
+      if ($save) $items[] = [$target, $data];
+      elseif ($csv) $summary[] = equipmentCsvSummary($data, $destination, $master, $definitions);
     } catch (HttpError $error) {
+      if ($csv) {
+        $column = EQUIPMENT_CSV_KEYS[$error->field] ?? ($error->field ?: '設置先');
+        $errors[] = "{$line}行目「{$column}」：" . $error->getMessage();
+        $failure ??= $error;
+        continue;
+      }
       throw new HttpError($error->status, "{$line}行目：" . $error->getMessage(), "row_{$line}_" . $error->field,
         $error->reason, $error->latest);
     }
   }
+  if (isset($failure)) throw new HttpError($failure->status, implode("\n", $errors), 'csv', $failure->reason);
   if (!$save) {
     $_SESSION['equipment_previews'][$key] = $proof;
     $_SESSION['equipment_previews'] = array_slice($_SESSION['equipment_previews'], -10, null, true);
-    return ['checked' => count($rows), 'park' => $park['name'], 'department' => $park['department']];
+    return ['summary' => $summary, 'checked' => count($rows), 'park' => $park['name'], 'department' => $park['department']];
   }
-  foreach ($items as $item) {
-    insertEquipment($db, $user, $department, $park['id'], $item, 'new');
+  foreach ($items as [$target, $item]) {
+    insertEquipment($db, $user, $department, $target, $item, 'new');
   }
   $db->prepare('INSERT INTO equipment_batches(created_by, department_id, idempotency_key, facility_id, request_hash, saved, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([...$scope, $park['id'], $hash, count($items), nowJst()]);
-  audit($db, $user, 'equipment.batch_create', (int) $db->lastInsertId(), [
-    'department_id' => $department, 'facility_id' => $park['id'], 'saved' => count($items),
-  ]);
+  $details = ['department_id' => $department, 'saved' => count($items)];
+  // 受付の facility_id は操作の起点。複数公園への新設先は行ごとに設備の監査にも記録する。
+  if ($csv) $details['facility_ids'] = array_keys($csv['parks']);
+  else $details['facility_id'] = $park['id'];
+  audit($db, $user, $csv ? 'equipment.csv_create' : 'equipment.batch_create', (int) $db->lastInsertId(), $details);
   return ['saved' => count($items)];
 }
 
 function equipmentBatchRequest(PDO $db, array $input): array
 {
   $action = $input['action'] ?? '';
+  if ($action === 'cancel' && isset($input['csv'])) {
+    equipmentBatchRows($input);
+    unset($_SESSION['equipment_previews'][saveKey($input)]);
+    return ['cancelled' => true];
+  }
   if (!in_array($action, ['preview', 'save'], true)) {
     throw new HttpError(400, '操作を確認してください。');
   }
