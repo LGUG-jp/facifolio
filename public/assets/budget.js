@@ -26,7 +26,12 @@
     const label = cell => grid.tHead.rows[0].cells[cell.parentElement.cellIndex].textContent
     const money = amount => BigInt(amount).toLocaleString('ja-JP') + ' 円'
     let dirty = false
-    let busy = false
+    function beginRequest() {
+      if (form.getAttribute('aria-busy') === 'true') return false
+      form.setAttribute('aria-busy', 'true')
+      form.inert = true
+      return true
+    }
 
     function message(text, status = false) {
       notice.className = status ? 'info' : 'alert'
@@ -309,7 +314,7 @@
 
     form.onsubmit = event => {
       event.preventDefault()
-      if (busy || form.inert) return
+      if (form.inert) return
       clear()
       const rows = []
       const targets = new Set()
@@ -365,7 +370,7 @@
       dialog.querySelector('.secondary').onclick = () => dialog.close()
       budgetField('submit').onclick = () => {
         dialog.close()
-        save(payload)
+        return save(payload)
       }
       dialog.showModal()
     }
@@ -381,8 +386,7 @@
 
     // 同じ職員・領域・部署・年度の画面からだけ新しい版を取得する。
     async function compare(pending) {
-      if (busy) return
-      busy = form.inert = true
+      if (!beginRequest()) return
       message('最新の権限と登録内容を確認中です。', true)
       try {
         const response = await fetchSameOrigin(form.dataset.latest)
@@ -439,7 +443,7 @@
         message('同じ職員・年度・部署の編集権限を確認できません。入力を保持しています。')
         resume(pending)
       } finally {
-        busy = false
+        form.removeAttribute('aria-busy')
       }
     }
 
@@ -454,8 +458,7 @@
     }
 
     async function save(payload, retry = false) {
-      if (busy) return
-      busy = form.inert = true
+      if (!beginRequest()) return
       message(`${body.rows.length}行を保存中です。`, true)
       let response, data
       try {
@@ -464,7 +467,7 @@
       } catch {
         data = null
       } finally {
-        busy = false
+        form.removeAttribute('aria-busy')
       }
       if (response?.ok && data?.ok === true) {
         dirty = false
@@ -503,7 +506,7 @@
     }
 
     window.addEventListener('beforeunload', event => {
-      if (dirty || busy) {
+      if (dirty || form.getAttribute('aria-busy') === 'true') {
         event.preventDefault()
         event.returnValue = true
       }

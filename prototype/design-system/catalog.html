@@ -26,6 +26,7 @@
   --ff-amber: #92400E;
   --ff-warning-bg: #FFF2D8;
   --ff-red: #B91C1C;
+  --ff-danger-hover: #991B1B;
   --ff-danger-bg: #FEEBEC;
   --ff-blue: #1E40AF;
   --ff-info-bg: #EAF1FF;
@@ -44,6 +45,7 @@
   --ff-sm: .875rem;
   --ff-md: 1rem;
   --ff-lg: 1.25rem;
+  --ff-ring: 3px;
   --ff-radius: 6px;
   --ff-panel-radius: 10px;
   --ff-row: 3rem;
@@ -109,14 +111,32 @@
 .ff-btn:where(:hover:not(:disabled)), :where(.ff-app) :is(button, .button):where(:hover:not(:disabled)) {
   background: var(--ff-mist);
 }
-.ff-btn.ff-main:where(:not(:disabled)), :where(.ff-app) :is(button, .button):where(:not(.secondary, :disabled)) {
+.ff-btn.ff-main:where(:not(:disabled)), :where(.ff-app) :is(button, .button):where(:not(.secondary, .danger, .ghost, :disabled)) {
   background: var(--ff-teal);
   border-color: var(--ff-teal);
   color: var(--ff-paper);
 }
-.ff-btn.ff-main:hover:not(:disabled), :where(.ff-app) :is(button, .button):where(:not(.secondary)):hover:not(:disabled) {
+.ff-btn.ff-main:hover:not(:disabled), :where(.ff-app) :is(button, .button):where(:not(.secondary, .danger, .ghost)):hover:not(:disabled) {
   background: var(--ff-accent);
   border-color: var(--ff-accent);
+}
+:where(.ff-app) :is(button, .button).danger:where(:not(:disabled)) {
+  background: var(--ff-red);
+  border-color: var(--ff-red);
+  color: var(--ff-paper);
+}
+:where(.ff-app) :is(button, .button).danger:hover:not(:disabled) {
+  background: var(--ff-danger-hover);
+  border-color: var(--ff-danger-hover);
+}
+.ff-confirm .actions .danger { margin-inline-end: auto; }
+:where(.ff-app) :is(button, .button).ghost:where(:not(:disabled)) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ff-accent);
+}
+:where(.ff-app) :is(button, .button).ghost:hover:not(:disabled) {
+  background: var(--ff-tint);
 }
 .ff-btn:disabled, :where(.ff-app) :is(button, input, select, textarea):disabled {
   background: var(--ff-neutral-bg);
@@ -129,6 +149,16 @@
   border-color: var(--ff-red);
   box-shadow: inset 0 0 0 1px var(--ff-red);
 }
+.brand-home {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--ff-radius);
+}
+.nav-brand .brand-home img { width: 100%; }
+.brand-home:focus-visible {
+  outline: var(--ff-ring) solid var(--ff-accent);
+  outline-offset: 2px;
+}
 .ff-nav {
   background: var(--ff-nav-bg);
   color: var(--ff-nav-text);
@@ -137,8 +167,9 @@
 .ff-nav .ff-logo-light { display: var(--ff-nav-logo-light); }
 @media (forced-colors: active) {
   /* SVG 内の文字色は Canvas に追従しないため、ロゴにだけ対応する下地を敷く。 */
-  .ff-nav .ff-logo-dark { forced-color-adjust: none; background: var(--ff-ink); }
-  .ff-nav .ff-logo-light { forced-color-adjust: none; background: var(--ff-paper); }
+  .ff-nav .ff-logo-dark, .brand-home .brand img { forced-color-adjust: none; background: var(--ff-ink); }
+  .ff-nav .ff-logo-light, .entry-shell .brand-home .brand img { forced-color-adjust: none; background: var(--ff-paper); }
+  :where(.ff-app) :is(button, .button).danger { border-style: double; border-width: 3px; }
 }
 .ff-nav .ff-nav-item {
   background: transparent;
@@ -164,7 +195,7 @@
   border-inline-start: 3px solid var(--ff-nav-bar);
 }
 .ff-nav :is(a, button, summary):focus-visible:not(:where([popover] *)) {
-  outline: 3px solid var(--ff-nav-focus);
+  outline: var(--ff-ring) solid var(--ff-nav-focus);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--ff-nav-halo);
 }

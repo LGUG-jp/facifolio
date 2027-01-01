@@ -15,6 +15,7 @@ function fixture(t) {
   const write = (name, content) => writeFileSync(join(cwd, name), content)
   mkdirSync(join(cwd, 'prototype/design-system/brand'), { recursive: true })
   mkdirSync(join(cwd, 'public/assets/brand'), { recursive: true })
+  mkdirSync(join(cwd, 'templates'))
   write(html, '<script>1</script>')
   write('public/assets/tokens.css', ':root { --ink: blue }\r\n')
   write('public/assets/controls.css', '.btn { color: var(--ink) }\r\n')
@@ -71,13 +72,32 @@ test('相対リンクと複数のスクリプトを確認し、コードは実�
   const { write, check } = fixture(t)
   write('prototype/README.md', '[参照](../a%20b.txt#section) [外部](https://example.org/)')
   write('a b.txt', 'sample')
+  write('templates/table.php', `<table><thead><tr><!-- <th>非表示</th> -->
+    <?php if ($config): ?><th data-label="<?= html($label) ?>" scope="col">状態</th>
+    <?php else: ?><th
+      scope='col'>対象</th><?php endif ?>
+    </tr></thead><tbody><tr><th scope="row">行</th></tr></tbody></table>`)
   write(html, '<a href="https://example.org/">参考</a><link href="https://example.org/" rel="canonical"><style>svg { fill: url(#ink) }</style>'
     + '<script>throw Error()</script><script>const s = \'import("./x")\'; // import("./y")\n</script>')
   const result = check()
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /相対リンク 1 件/)
+  assert.match(result.stdout, /列見出し 2 件/)
   assert.match(result.stdout, /facifolio-v4\.5\.html: JavaScript 2 件/)
   assert.match(result.stdout, /catalog\.html: JavaScript 1 件/)
+})
+
+test('PHP 分岐内の列見出しの scope 漏れと行指定を元の行番号で示す', t => {
+  const { write, check } = fixture(t)
+  write('README.md', '[参照](README.md)')
+  write('templates/table.php', `<table><thead><tr>
+    <?php if ($config): ?><th>状態</th>
+    <?php else: ?><th data-scope="col" title='例 scope="col"' scope="row">対象</th><?php endif ?>
+    </tr></thead></table>`)
+  const result = check()
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /templates\/table\.php:2 .*scope="col"/)
+  assert.match(result.stderr, /templates\/table\.php:3 .*scope="col"/)
 })
 
 test('リンク切れの行を示し、後続の検査を成功扱いしない', t => {

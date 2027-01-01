@@ -26,7 +26,10 @@ $stateName = static fn(int $status): string => $status ? '有効' : '無効';
     <input type="hidden" name="active" value="1">
   <?php endif ?>
   <?php foreach (['name' => '設備種別名', 'sort_order' => '表示順', 'active' => '利用状態'] as $field => $label): ?>
-    <?php if ($field === 'active' && $type === null) continue; ?>
+    <?php
+    if ($field === 'active' && $type === null) continue;
+    $message = $error?->fieldErrors[$field] ?? ($error?->field === $field ? $error->getMessage() : null);
+    ?>
     <div class="field">
       <label for="<?= html($field) ?>"><?= html($label) ?><span class="required">必須</span></label>
       <?php if ($field === 'active'): ?>
@@ -35,7 +38,7 @@ $stateName = static fn(int $status): string => $status ? '有効' : '無効';
         <input type="text" value="<?= html($values[$field]) ?>"<?= $field === 'sort_order' ? ' inputmode="numeric"' : '' ?>
       <?php endif ?>
         id="<?= html($field) ?>" name="<?= html($field) ?>" required
-        <?php if ($error?->field === $field): ?>aria-invalid="true" aria-describedby="error-<?= html($field) ?>"<?php endif ?>>
+        <?php if ($message !== null): ?>aria-invalid="true" aria-describedby="error-<?= html($field) ?>"<?php endif ?>>
       <?php if ($field === 'active'): ?>
           <?php foreach ([1, 0] as $status): ?>
             <option value="<?= $status ?>"<?= (string) $status === (string) $values[$field] ? ' selected' : '' ?>><?= html($stateName($status)) ?></option>
@@ -44,7 +47,7 @@ $stateName = static fn(int $status): string => $status ? '有効' : '無効';
       <?php else: ?>
         <small><?= $field === 'name' ? '100文字以内。無効な種別を含め同名は使えません。' : '0以上の整数。小さい順に表示し、同じ場合は登録順です。' ?></small>
       <?php endif ?>
-      <?php if ($error?->field === $field): ?><strong class="invalid" id="error-<?= html($field) ?>"><?= html($error->getMessage()) ?></strong><?php endif ?>
+      <?php if ($message !== null): ?><strong class="invalid" id="error-<?= html($field) ?>"><?= html($message) ?></strong><?php endif ?>
     </div>
   <?php endforeach ?>
   <div class="actions">

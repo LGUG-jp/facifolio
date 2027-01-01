@@ -491,7 +491,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <?php if (isset($tabs['attachments'])): ?>
         <div id="panel-attachments">
           <div class="actions">
-            <h2>写真・図面（<?= html(groupDigits(count($v['attachmentRows']))) ?>件）</h2>
+            <h4>写真・図面（<?= html(groupDigits(count($v['attachmentRows']))) ?>件）</h4>
             <?php $manage = $v['canCreate'] && $selected['status'] !== 'retired';
               $attachmentUrl = '/?page=attachments' . ($domain === 'facility' ? '&domain=facility' : ''); ?>
             <a class="button secondary" href="<?= html($attachmentUrl . $inspectionScope) ?>"><?= $manage ? '添付を登録・管理' : '添付の詳細一覧' ?></a>

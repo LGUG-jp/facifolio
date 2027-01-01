@@ -25,6 +25,15 @@ function redirectTo(string $page): never
 function route(PDO $db, string $page, bool $post, array &$view): string
 {
   $settings = $db->query('SELECT municipality_name FROM app_settings')->fetchColumn();
+  // ロゴからのホーム移動はログイン済みのときだけ領域選択へ。期限切れなら通常の認証画面を出す。
+  if (!$post && $page === '' && $settings !== false && isset($_SESSION['auth'])) {
+    try {
+      currentUser($db);
+      redirectTo('domains');
+    } catch (HttpError $error) {
+      if ($error->status !== 401) throw $error;
+    }
+  }
   $page = $page ?: ($settings === false ? 'setup' : 'login');
   $view['input'] = array_intersect_key($_POST, array_flip([
     'municipality', 'department', 'admin', 'staff', 'grant', 'login', 'name', 'department_id',
@@ -297,6 +306,37 @@ function loadAccountScope(PDO $db, array &$view): void
     if ($area === $view['domain']) $view['ledgerAccess'] = $roles;
     $view['accountDepartments'] += array_column($roles, 'name', 'id');
   }
+}
+
+// エラーの対象 ID や名称は引き継がず、閲覧できる元の所管・領域だけに戻す。
+function errorLedgerLink(PDO $db, array $view): ?string
+{
+  $post = $_SERVER['REQUEST_METHOD'] === 'POST';
+  $input = $post ? $_POST : $_GET;
+  $domain = $view['domain'];
+  $unit = $view['page'] === 'new' ? ($input['back_department'] ?? null) : null;
+  $unit ??= $input['department_id'] ?? $view['departmentId'] ?? null;
+  if (!isset($view['ledgerAccess'][$unit]) || ($_GET['domain'] ?? $domain) !== $domain
+      || !in_array($view['page'], ['parks', 'new', 'edit', 'history', 'dashboard', 'equipment', 'equipment-batch',
+        'fields', 'inspections', 'inspection-history', 'inspection-coverage', 'work-log', 'work-history', 'work-summary',
+        'repairs', 'utility', 'utility-batch', 'utility-summary', 'budget', 'attachments', 'park-report', 'park-csv', 'history-import'], true)) {
+    return null;
+  }
+  if ($post) {
+    // 保存中に権限が変わった可能性がある。再照合できなければ元のエラーと入力控えだけを残す。
+    try {
+      $db->beginTransaction();
+      try {
+        $user = currentUser($db);
+        if (!isset(domainAccess($db, $user['id'], $domain)[$unit])) return null;
+      } finally {
+        $db->rollBack();
+      }
+    } catch (HttpError | PDOException) {
+      return null;
+    }
+  }
+  return LEDGERS[$domain] . ledgerSuffix(['department_id' => $unit]);
 }
 
 // 一覧の件数や詳細は読み込まず、台帳と同じ権限で所管全体の操作を決める。
@@ -1076,6 +1116,9 @@ try {
   }
   if (!$canRetry) {
     $page = 'error';
+    if ($error->status !== 401 && isset($view['ledgerAccess'])) {
+      $view['returnLedger'] = errorLedgerLink($db, $view);
+    }
     if (in_array($_GET['page'] ?? '', ['attachment-settings', 'repair-grants'], true) && isset($_SESSION['csrf'], $_POST['csrf'])
         && is_string($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
       $labels = ['photo_bytes' => '写真（バイト）', 'drawing_bytes' => '図面（バイト）', 'target' => '職員ID-部署ID-領域',

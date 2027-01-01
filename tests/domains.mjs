@@ -47,6 +47,9 @@ async function scenario(choice) {
       const expected = i ? { park: 'parks', facility: 'facilities', both: 'domains' }[choice] : 'domains'
       check(r.location === '/?page=' + expected, '有効な領域数ごとのログイン先')
     }
+    const guestHome = await session()('')
+    check((await staff('')).location === '/?page=domains' && !guestHome.body.includes('ホームへ戻る')
+      && guestHome.body.includes('name="password"'), 'ホームはログイン中だけ領域選択に戻る')
     const landing = await admin('domains')
     check(landing.body.includes('利用できる業務領域がありません') && landing.body.includes('aria-label="管理設定"')
       && landing.body.includes('page=domain-settings') && !landing.body.includes('管理者に連絡'), '管理専任者は案内から設定を開ける')
@@ -170,6 +173,13 @@ async function scenario(choice) {
     check(read.body.includes('施設だけの名称') && !read.body.includes('公園だけの名称') && !read.body.includes('設備')
       && read.body.includes('公園管理に切り替え'), '施設の表示に公園候補や設備を出さない')
     check((await staff('parks&id=2')).status === 404 && (await staff('facilities&id=1')).status === 404, '領域外の詳細拒否')
+    const lost = await staff('facility-edit&department_id=1&id=99999')
+    check(lost.status === 404 && lost.body.includes('href="/?page=facilities&amp;department_id=1">施設台帳へ戻る')
+      && !lost.body.includes('99999') && !lost.body.includes('公園だけの名称'), '対象消失時は元の所管・領域だけに戻る')
+    const unauthorized = await staff('facility-edit&department_id=99999&id=2')
+    check(unauthorized.status === 404 && !unauthorized.body.includes('台帳へ戻る'), '閲覧できない所管を復帰先にしない')
+    const expired = await session()('facility-edit&department_id=1&id=2')
+    check(expired.status === 401 && !expired.body.includes('台帳へ戻る'), '認証前に元の所管を案内しない')
     const edit = await staff('facility-edit&department_id=1&id=2')
     const post = { ...facility, id: 2, expected_version: 1, key: hidden(edit.body, 'key'), name: '編集後の施設' }
     check((await staff('facility-edit', post)).status === 303
@@ -190,8 +200,13 @@ async function scenario(choice) {
     const viewer = await staff(detail)
     check(viewer.body.includes(post.name) && !viewer.body.includes('facility-new') && !viewer.body.includes('facility-edit')
       && (await staff('parks&id=1')).body.includes('page=edit&amp;department_id=1&amp;id=1'), '公園編集・施設閲覧')
-    check((await staff('facility-new', facility)).status === 403 && (await staff('facility-edit', post)).status === 403,
+    const deniedPost = await staff('facility-edit', post)
+    check((await staff('facility-new', facility)).status === 403 && deniedPost.status === 403,
       '閲覧者へ降格後の登録・編集再送を拒否')
+    check(deniedPost.body.includes('href="/?page=facilities&amp;department_id=1" target="_blank" rel="noopener">別のタブで施設台帳を開く')
+      && deniedPost.body.includes('入力控え') && deniedPost.body.includes('ホームへ戻る（別のタブ）')
+      && [...deniedPost.body.matchAll(/<a href="\/"[^>]*>|<a class="button secondary" href="\/"[^>]*>/g)]
+        .every(([link]) => link.includes('target="_blank" rel="noopener"')), '編集権限を失った場合は控えを残して台帳やホームを開く')
     const department = await payload({ action: 'department', department: '移管先' })
     await change({ action: 'department', department: '移管先' })
     for (const status of [409, 422]) {

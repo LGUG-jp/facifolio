@@ -194,11 +194,11 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
         </colgroup>
         <thead>
           <tr class="print-context">
-            <th colspan="9">
+            <td colspan="9"><b>
               <?= html($park['name']) ?>（台帳ID <?= html($park['id']) ?> ／ <?= html($park['department']) ?>）
               ／ 管理番号：<?= ($park['management_no'] ?? '') !== '' ? html($park['management_no']) : '未登録' ?>
               ／ 点検日：<span id="print-inspected-on"></span>
-            </th>
+            </b></td>
           </tr>
           <tr><th scope="col">実施した対象</th><th scope="col">種別</th><th scope="col">前回結果</th><th scope="col">分</th><th scope="col">今回の結果<span class="required">必須</span></th><th scope="col">指摘</th><th scope="col">対応</th><th scope="col">複製</th><th scope="col">当時の所管<?= $equipmentEnabled ? '・種別' : '' ?></th></tr>
         </thead>

@@ -21,6 +21,7 @@
   --ff-amber: #92400E;
   --ff-warning-bg: #FFF2D8;
   --ff-red: #B91C1C;
+  --ff-danger-hover: #991B1B;
   --ff-danger-bg: #FEEBEC;
   --ff-blue: #1E40AF;
   --ff-info-bg: #EAF1FF;
@@ -39,6 +40,7 @@
   --ff-sm: .875rem;
   --ff-md: 1rem;
   --ff-lg: 1.25rem;
+  --ff-ring: 3px;
   --ff-radius: 6px;
   --ff-panel-radius: 10px;
   --ff-row: 3rem;

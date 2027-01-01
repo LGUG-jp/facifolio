@@ -657,7 +657,7 @@
       }
       byId('revise').onclick = () => byId('review').close()
       byId('close').onclick = async () => {
-        if (dirty && !await confirmAction('修繕入力の破棄', '入力内容を破棄して戻りますか？', '破棄して戻る')) return
+        if (dirty && !await confirmAction('修繕入力の破棄', '入力内容を破棄して戻りますか？', '破棄して戻る', { danger: true })) return
         dirty = false
         if (!opener) location.assign(byId('back').href)
         else if (!byId('retry').hidden) location.reload()

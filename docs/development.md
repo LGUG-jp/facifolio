@@ -515,13 +515,15 @@ node tests/mixed-load.mjs --headroom        # 余裕確認だけを 20 人で 18
 ```sh
 node scripts/check.mjs docs       # Markdown の相対リンク
 node scripts/check.mjs prototype  # v4.5 と見本帳の JavaScript 構文・外部読込指定、見本帳と共通資材の一致
-node scripts/check.mjs            # 上記の両方
+node scripts/check.mjs            # 文書、テンプレートの列見出し、見本の順に検査
 ```
 
 - `docs` は Git 管理下の Markdown と、無視されていない新規 Markdown（拡張子 `.md`）を調べる。
   1 行内の `[説明](相対パス)` 形式を対象に、リンク先のファイル名と存在を確認する。
   空白や丸括弧を含むパス、参照形式、見出しのアンカー、外部 URL は検査しない。
   新規ファイルも対象になるため、提出前に Git の差分と追加漏れを確認する。
+- 引数なしの場合は、`templates/` 以下の PHP ファイルで `<thead>` 内の `<th>` に `scope="col"` があるかも調べる。
+  PHP の条件分岐は両側の HTML を検査する。PHP や JavaScript が実行時に生成するタグや属性は検査しない。
 - `prototype` は HTML コメントの外にある属性のない `<script>` 要素を対象に、コードを実行せずに構文を確認する。
   コメント内にしかスクリプトがない場合は対象 0 件として失敗する。
   [見本帳 v2](../prototype/README.md#デザインシステム見本帳-v2) では、トークンと `/* ここまで controls.css */` までの共通部品、ダウンロード用 SVG 4 点を原本と照合する。
@@ -532,7 +534,7 @@ node scripts/check.mjs            # 上記の両方
 公開 push 前には、[リリース方針](release.md)に従って[履歴と公開対象の秘密情報検査](verification.md#公開前の秘密情報検査)も行う。
 
 検査スクリプトの変更時は、Node.js の標準テストランナーと Git で[回帰テスト](../scripts/check.test.mjs)を実行する。
-一時ディレクトリ内に架空の文書と HTML を作り、正常時の件数と異常時の終了コードを確認する。
+一時ディレクトリ内に架空の文書、PHP テンプレート、HTML を作り、正常時の件数と異常時の終了コードを確認する。
 個別実行でも成功件数を[必須件数](../scripts/run-tests.mjs)と照合し、失敗・取消・スキップ・未実装がないことを確認する。
 
 ```sh

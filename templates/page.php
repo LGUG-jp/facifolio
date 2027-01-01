@@ -48,8 +48,8 @@ function managementLinks(array $v, string $page): void
   ?>
   <nav aria-label="管理設定" class="management">
     <?php foreach ($groups as $heading => $links): ?>
-      <section>
-        <h2><?= html($heading) ?></h2>
+      <section aria-label="<?= html($heading) ?>">
+        <p class="menu-label"><?= html($heading) ?></p>
         <?php foreach ($links as $route => $label): ?>
           <?php if ($label !== null): ?>
             <a href="/?page=<?= html($route) ?>"<?= $page === $route ? ' aria-current="page"' : '' ?>><?= html($label) ?></a>
@@ -133,6 +133,8 @@ function renderPage(string $page, array $v): void
   $focused = in_array($page, ['new', 'edit', 'fields', 'inspections', 'work-log', 'equipment',
     'equipment-batch', 'utility-batch', 'equipment-type', 'sharing'], true) || (in_array($page, ['park-csv', 'history-import'], true) && !$sidebar);
   $hasAccount = $page !== 'error' && $v['user'] !== null;
+  $homeLink = $hasAccount || isset($v['returnLedger']);
+  $keepRecovery = $hasReceipt || isset($v['retry']);
   $error = $v['error'];
   $onboarding = isset($steps[$page]) || in_array($page, ['complete', 'activate', 'reset-password'], true);
   $input = $v['input'];
@@ -259,10 +261,14 @@ function renderPage(string $page, array $v): void
       <?php endif ?>
   <?php else: ?>
     <header<?= $hasAccount ? ' class="app-bar"' : '' ?>>
+      <?php if ($homeLink): ?>
+        <a href="/" class="brand-home" aria-label="FaciFolio ホームへ戻る<?= $keepRecovery ? '（別のタブ）' : '' ?>"<?= $keepRecovery ? ' target="_blank" rel="noopener"' : '' ?>>
+      <?php endif ?>
       <picture class="brand">
         <?php if ($hasAccount): ?><source media="(max-width: 44rem)" srcset="/assets/brand/FaciFolio-A5-favicon.svg" width="32" height="32"><?php endif ?>
         <img src="/assets/brand/FaciFolio-A5-<?= ($page === 'login' || $focused) ? 'light' : 'dark' ?>.svg" width="267" height="60" alt="FaciFolio">
       </picture>
+      <?php if ($homeLink): ?></a><?php endif ?>
       <?php if ($page === 'login'): ?>
         <span class="brand-caption">公園・施設管理システム</span>
       <?php endif ?>
@@ -279,17 +285,17 @@ function renderPage(string $page, array $v): void
         <svg class="menu-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/assets/icons/ui.svg#i-account"/></svg>
         <span class="bar-label"><?= html($v['user']['login']) ?><?php if ($sidebar): ?><small><?= html($v['municipality']) ?></small><?php endif ?></span>
       </button>
-      <form id="account-options" class="account ff-guide bar-panel" popover action="/?page=logout" method="post">
+      <form id="account-options" class="account ff-guide bar-panel" popover action="/?page=logout" method="post" aria-label="アカウント">
         <?php csrfInput() ?>
         <small>ログイン名</small>
         <strong><?= html($v['user']['login']) ?></strong>
         <?php if ($v['municipality'] !== ''): ?><p><?= html($v['municipality']) ?></p><?php endif ?>
-        <h2>所属部署</h2>
+        <p class="menu-label">所属部署</p>
         <?= $v['accountDepartments'] ? html(implode('、', $v['accountDepartments'])) : '利用できる部署なし' ?>
         <?php if ($scoped): ?>
-          <h2>現在の所管・領域</h2>
+          <p class="menu-label">現在の所管・領域</p>
           <?= html($menu['department']) ?> ／ <?= html($labelDomain) ?>管理
-          <h2>この所管・領域でできる主な操作</h2>
+          <p class="menu-label">この所管・領域でできる主な操作</p>
           <p><?= $menu['canCreate'] ? '台帳の閲覧・登録・編集' : '台帳の閲覧のみ' ?></p>
           <?php foreach (['reportAvailable' => '帳票用CSV出力', 'csvAvailable' => '追加項目のCSV更新',
             'importAvailable' => '台帳CSV取込', 'utilityBatch' => '光熱費の一括入力'] as $right => $label): ?>
@@ -363,10 +369,16 @@ function renderPage(string $page, array $v): void
       <?php endif ?>
     </div>
     <?php if ($error !== null): ?>
-      <div class="alert" role="alert" tabindex="-1" autofocus<?= $error->status === 422 && $ledgerForm ? ' data-ledger-validation' : '' ?><?= (($ledgerForm && !$error->unchanged)
+      <div class="alert" role="alert" tabindex="-1" autofocus<?= $error->status === 422 && ($ledgerForm || $page === 'equipment-type') ? ' data-ledger-validation' : '' ?><?= (($ledgerForm && !$error->unchanged)
         || $hasReceipt || ($page === 'error' && isset($v['retry']))) ? ' data-retained-input' : '' ?>>
         <?php if ($page === 'error' && $error->status === 500): ?>
           処理結果が分かりません。再登録する前に、一覧や履歴、設定画面で反映状況を確認してください。
+        <?php elseif ($error->fieldErrors && $page !== 'error'): ?>
+          <ul>
+            <?php foreach ($error->fieldErrors as $id => $message): ?>
+              <li><a href="#<?= html($id) ?>"><?= html($message) ?></a></li>
+            <?php endforeach ?>
+          </ul>
         <?php elseif ($error->field !== '' && $page !== 'error'): ?>
           <a href="#<?= html($error->field) ?>"><?= html($error->getMessage()) ?></a>
         <?php else: ?>
@@ -394,8 +406,17 @@ function renderPage(string $page, array $v): void
         <p>画面を離れる前に、下の「入力控え」から必要な内容をコピーしてください。</p>
       <?php endif ?>
       <div class="actions">
+        <?php if (isset($v['returnLedger'])): ?>
+          <?php if ($keepRecovery): ?>
+            <a class="button" href="/?page=<?= html($v['returnLedger']) ?>" target="_blank" rel="noopener">別のタブで<?= html($labelDomain) ?>台帳を開く</a>
+          <?php else: ?>
+            <a class="button" href="/?page=<?= html($v['returnLedger']) ?>"><?= html($labelDomain) ?>台帳へ戻る</a>
+          <?php endif ?>
+        <?php endif ?>
         <?php if (!empty($v['returnSettings'])): ?>
           <a class="button secondary" href="/?page=domain-settings">現在の設定を確認する</a>
+        <?php elseif ($keepRecovery): ?>
+          <a class="button secondary" href="/" target="_blank" rel="noopener"><?= $error->status === 401 ? '別のタブで認証し直す' : '別のタブで開始画面を開く' ?></a>
         <?php elseif ($error->status === 401): ?>
           <a class="button" href="/">開始画面から認証し直す</a>
         <?php else: ?>

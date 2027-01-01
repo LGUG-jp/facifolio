@@ -88,7 +88,8 @@ header {
   overflow: auto;
 }
 .bar-panel strong { display: block; font-size: var(--ff-md); }
-.bar-panel > h2 {
+.menu-label { font-weight: bold; line-height: 1.4; }
+.bar-panel > .menu-label {
   border-top: var(--line);
   margin-top: var(--ff-space-3);
   padding-block: var(--ff-space-3) var(--ff-space-1);
@@ -123,7 +124,7 @@ header {
   grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
   gap: var(--ff-space-4);
 }
-.management h2 {
+.management .menu-label {
   padding: var(--ff-space-2);
   border-bottom: var(--line);
   font-size: var(--ff-sm);
@@ -423,7 +424,9 @@ form.search > .invalid, #condition-error {
   padding: 0 var(--ff-space-2) var(--ff-space-2) var(--ff-space-4);
   border-bottom: var(--separator);
 }
-.nav-brand img { width: min(8.25rem, 72%); height: auto; }
+.nav-brand .brand-home { width: min(8.25rem, 72%); }
+.nav-brand img { height: auto; }
+header:not(.app-bar) > .brand-home:focus-visible { outline-color: var(--ff-mint); }
 #menu-close { padding: 0; width: var(--ff-control-height); }
 .nav-scroll {
   flex: 1 0 8rem;
@@ -476,7 +479,7 @@ form.search > .invalid, #condition-error {
 @media (width > 68rem) {
   .ff-nav .bar-panel:popover-open { inset-inline-start: 14rem; margin-inline-start: 0; }
 }
-#ledger-menu h2 {
+#ledger-menu .menu-label {
   padding: var(--ff-space-3) var(--ff-space-2) var(--ff-space-1);
   border-top: var(--separator);
   color: var(--ff-nav-muted);
@@ -1179,7 +1182,7 @@ dialog.sheet > h2:first-child, .dialog-bar {
   @keyframes confirm-in { from { opacity: 0; } }
   @keyframes equipment-in { from { transform: translateX(100%); } }
 }
-#panel-attachments h2 { margin-inline-end: auto; }
+#panel-attachments h4 { margin-inline-end: auto; }
 .attachment-gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
