@@ -55,7 +55,9 @@
       const summary = document.createElement('div')
       summary.className = 'budget-problem'
       const heading = document.createElement('strong')
-      heading.textContent = `入力内容を確認してください（未保存：${body.rows.length}行）`
+      heading.textContent = body.rows.length === 1
+        ? '入力内容を確認してください（未保存）'
+        : `保存済み 0 件 ／ エラー 1 件 ／ その他の未保存 ${body.rows.length - 1} 件`
       const link = document.createElement('a')
       cell.id = 'budget-invalid'
       link.href = `#${cell.id}`
