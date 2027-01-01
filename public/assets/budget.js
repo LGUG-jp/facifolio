@@ -401,7 +401,10 @@
         return
       }
       const denied = [401, 403].includes(response?.status)
-      if (response?.ok || !data?.message || response.status === 500 || (retry && denied)) {
+      // 再送時、受付履歴の照合前に失敗しても初回は確定している可能性がある。
+      const rejected = (response?.status === 409 && data?.reason === 'VERSION_CONFLICT') ||
+        (response?.status === 422 && data?.field?.startsWith('rows.'))
+      if (response?.ok || !data?.message || response.status === 500 || (retry && !rejected)) {
         message(`保存結果が不明です。入力を保持しています。登録状況を確認し、未反映の場合のみ同じ内容で再送してください。${data?.request ? `（障害識別子 ${data.request}）` : ''}`)
         latestLink()
         button('同じ内容で再送', () => save(payload, true))
