@@ -200,6 +200,15 @@ try {
   const cancelled = await open(budget, repair)
   assert.match(cancelled, /対象明細 2件/)
   detail(lines(cancelled), 'projects', free, '2026', 0, 0, 0)
+  const payment_id = sql(`SELECT id FROM contract_payments WHERE contract_id=${second}`)
+  await save(projects, { action: 'correct', contract_id: second, payment_id, year: '2026', date: '2027-04-01', amount: '80000', reason: '過大入力' })
+  forecast(await open(budget, repair), 'repair:0', 920000, 370000, 550000, 0, 550000)
+  await save(projects, { action: 'cancel', contract_id: second, date: '2027-04-03', reason: '残額の精算訂正',
+    settlements: JSON.stringify([{ year: '2026', amount: '80000' }]) })
+  const revised = await open(budget, repair)
+  forecast(revised, 'repair:0', 920000, 300000, 620000, 0, 620000)
+  detail(lines(revised), 'projects', second, '2026', 80000, 0, 0)
+  assert.equal(sql(`SELECT last_change_on FROM contracts WHERE id=${second}`), '2027-04-02')
   console.log(`budget-forecast: ${checks} 件検証`)
 } finally {
   await app.dispose()

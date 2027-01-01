@@ -204,7 +204,8 @@
       fields.amount.value = p.amount
       get('context').append(` ／ 支払 #${p.id}　${p.date}　${Number(p.amount).toLocaleString('ja-JP')}円`)
     }
-    get('date-label').textContent = ({ change: '変更日', cancel: '取消日' }[action] || '支払日') + '（必須）'
+    const cancelDate = form.dataset.status === 'cancelled' ? '訂正日' : '取消日'
+    get('date-label').textContent = ({ change: '変更日', cancel: cancelDate }[action] || '支払日') + '（必須）'
     get('amount-label').textContent = (action === 'change' ? '変更後契約額' : '支払額') + '（円・必須）'
     submit.classList.toggle('danger', ['cancel', 'void'].includes(action))
     submit.textContent = button.textContent

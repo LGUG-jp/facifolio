@@ -87,7 +87,8 @@ try {
   const conflict = JSON.parse(await post('draft', { ...update, key: key(), work_on: '' }, 409))
   check(conflict.latest.draft.version === 2 && conflict.latest.draft.work_on === data.work_on,
     '版競合で比較用の最新下書きを返す')
-  await post('discard', { ...update, key: key() }, 409)
+  const staleDrop = JSON.parse(await post('discard', { ...update, key: key() }, 409))
+  check(staleDrop.reason === 'VERSION_CONFLICT' && !staleDrop.latest && drafts() === 1, '旧版の破棄は最新版を返さず拒否')
   await report(data.csrf, false)
 
   // 別セッションから同じ職員が再開する。別の職員には一覧も本文も返さない。
@@ -108,6 +109,8 @@ try {
   check(!foreign.includes('draft_id=' + first.draft_id), '同じ所管の別職員には非表示')
   await read(resumed, 404, other)
   await read(resumed.replace('id=1&draft', 'id=2&draft'), 404)
+  await post('discard', { ...batch, id: '2' }, 404)
+  await post('discard', { ...batch, csrf: 'invalid' }, 403)
   for (const action of ['draft', 'discard', 'preview', 'save']) {
     await post(action, { ...batch, csrf: hidden(foreign, 'csrf') }, 404, other)
   }
@@ -136,6 +139,7 @@ try {
   sql('UPDATE memberships SET active=0 WHERE user_id=1')
   await read(resumed, 404)
   await post('save', batch, 404)
+  await post('discard', batch, 404)
   sql('UPDATE memberships SET active=1 WHERE user_id=1')
   sql("INSERT INTO user_department_roles VALUES (1,1,'park','staff')")
   sql('UPDATE work_batch_grants SET allowed=1 WHERE user_id=1')
@@ -167,6 +171,7 @@ try {
   check(remaining <= 30 * 86400 && remaining >= 30 * 86400 - 60, '最終更新から30日保持')
   sql('UPDATE work_drafts SET expires_at=unixepoch()-1')
   await read(entry + '&draft_id=' + expired.draft_id, 404)
+  await post('discard', { ...drop, key: key(), draft_id: expired.draft_id }, 404)
   check(!(await read(entry)).includes('draft_id=' + expired.draft_id), '期限切れの時点で一覧から除く')
   sql("CREATE TRIGGER fail_expire BEFORE INSERT ON audit_events WHEN NEW.action='work_draft.expire' BEGIN SELECT RAISE(ABORT,'stop'); END")
   await post('draft', { ...extra, key: key() }, 500)
@@ -185,6 +190,29 @@ try {
   sql("INSERT INTO equipments(facility_id,name,type_master_id,quantity,registration_kind,created_by,created_at) VALUES(1,'架空設備',2,1,'new',1,'2025-01-01')")
   const equipment = { ...data, csrf: batch.csrf, key: key(),
     rows: JSON.stringify([{ ...rows[0], equipment_id: '1' }, rows[1]]) }
+  sql('UPDATE work_confirmation_grants SET allowed=1 WHERE user_id=1')
+  const confirmedRows = JSON.stringify([{ ...rows[0], equipment_id: '1', source: 'confirmed' }, rows[1]])
+  for (const [disable, restore, status] of [
+    ['UPDATE facilities SET department_id=2 WHERE id=2', 'UPDATE facilities SET department_id=1 WHERE id=2', 404],
+    ['UPDATE work_batch_grants SET allowed=0 WHERE user_id=1', 'UPDATE work_batch_grants SET allowed=1 WHERE user_id=1', 403],
+    ['UPDATE work_confirmation_grants SET allowed=0 WHERE user_id=1', 'UPDATE work_confirmation_grants SET allowed=1 WHERE user_id=1', 403],
+    ["INSERT INTO feature_limits VALUES ('park','equipment',1)", "DELETE FROM feature_limits WHERE feature='equipment'", 404],
+  ]) {
+    const blocked = await post('draft', { ...equipment, key: key(), rows: confirmedRows })
+    sql(disable)
+    await read(entry + '&draft_id=' + blocked.draft_id, status)
+    const index = await read(entry)
+    check(!index.includes(rows[0].content) && index.includes(`data-draft-id="${blocked.draft_id}" data-draft-version="${blocked.draft_version}"`),
+      '再開不可でも本文を出さず一覧に破棄対象と版を表示')
+    const remove = { ...drop, key: key(), draft_id: blocked.draft_id, draft_version: blocked.draft_version }
+    const before = drafts()
+    const denied = JSON.parse(await post('discard', { ...remove, draft_version: 2 }, 409))
+    check(!denied.latest && drafts() === before, '再開不可の版競合でも非開示')
+    check((await post('discard', remove)).discarded && (await post('discard', remove)).discarded
+      && drafts() === before - 1 && !(await read(entry)).includes('draft_id=' + blocked.draft_id), '本人が対象だけ破棄でき再送も成功')
+    await post('discard', { ...remove, draft_id: expired.draft_id }, 409)
+    sql(restore)
+  }
   const active = await post('draft', equipment)
   const link = entry + '&draft_id=' + active.draft_id
   sql("UPDATE equipments SET status='retired',version=version+1 WHERE id=1")

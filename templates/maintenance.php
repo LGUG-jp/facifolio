@@ -8,6 +8,9 @@ $year = $s['year'];
 $facility = $s['domain'] === 'park' ? '公園' : '施設';
 $query = $s['base'] + array_intersect_key($s, array_flip(['year', 'kind', 'facility_id', 'on']));
 $selected = $s['contracts'][$s['selected']] ?? null;
+$restoreRepairs = $project && $selected && projectCanRestoreRepairs($s, $selected['id']);
+$resettle = $selected && $selected['status'] === 'cancelled' && ($restoreRepairs
+  || array_any($selected['years'], static fn($row) => $row['unpaid'] !== '0'));
 $methods = ['direct' => '直営', 'outsourced' => '委託', 'community' => '地域管理'];
 $states = ['direct' => '契約なし', 'planned' => '未発注', 'ordered' => '契約済み', 'cancelled' => '取消済み'];
 $columns = ['planned' => '未発注予定額', 'ordered' => '契約額', 'paid' => '執行済額', 'unpaid' => '未払額'];
@@ -141,15 +144,17 @@ $json = static fn(array $data): string => html(json_encode($data, JSON_THROW_ON_
         <?php endif ?>
         <?php if ($s['staff']): ?>
           <div class="mn-bar">
-            <?php if ($s['change'] && in_array($selected['status'], ['planned', 'ordered'], true)): ?>
+            <?php if ($s['change'] && $resettle): ?>
+              <button type="button" class="danger" data-action="cancel"><?= $restoreRepairs ? '単独修繕に戻す' : '精算額を減額訂正' ?></button>
+            <?php elseif ($s['change'] && in_array($selected['status'], ['planned', 'ordered'], true)): ?>
               <button type="button" class="danger" data-action="cancel"><?= $selected['status'] === 'planned' ? '予定を中止' : '契約を中止・精算' ?></button>
             <?php endif ?>
             <?php if (!$project): ?><button type="button" class="secondary" data-action="term">担当交代</button><?php endif ?>
-            <?php if (in_array($selected['status'], ['direct', 'planned'], true) && (!$project || !in_array(true, array_column($orders[$selected['id']], 'inspection_unavailable'), true))): ?>
+            <?php if (contractCanOrder($selected) && (!$project || !in_array(true, array_column($orders[$selected['id']], 'inspection_unavailable'), true))): ?>
               <button type="button" data-action="order"><?= $project ? '発注を確定' : '契約を確定' ?></button>
             <?php endif ?>
             <?php if ($selected['status'] === 'ordered' && $s['change']): ?><button type="button" class="secondary" data-action="change">契約額を変更</button><?php endif ?>
-            <?php if ($selected['ordered_on'] !== '' && array_filter(array_column($selected['years'], 'unpaid'))): ?><button type="button" data-action="pay">支払を追加</button><?php endif ?>
+            <?php if ($selected['ordered_on'] !== '' && array_any($selected['years'], static fn($row) => contractCanPay($selected['status'], $row))): ?><button type="button" data-action="pay">支払を追加</button><?php endif ?>
           </div>
         <?php endif ?>
         <?php if ($project) $projectDetails($selected) ?>
@@ -238,9 +243,10 @@ $json = static fn(array $data): string => html(json_encode($data, JSON_THROW_ON_
         <div id="maintenance-years"></div>
         <button type="button" class="secondary" id="maintenance-add-year">年度を追加</button>
       </fieldset>
-      <?php if (($selected['status'] ?? '') === 'ordered' && $s['change']): ?>
+      <?php if ((($selected['status'] ?? '') === 'ordered' || $resettle) && $s['change']): ?>
         <fieldset data-for="cancel" id="maintenance-settlements">
           <legend>中止後の精算額（支払済みを含む）</legend>
+          <?php if ($project): ?><p>全年度の精算額を0円にすると、未完了の案件に関連付けた修繕は単独修繕に戻り、修繕日に実績を計上します。</p><?php endif ?>
           <?php foreach ($selected['years'] as $fy => $row): ?>
             <label class="field"><?= $fy ?>年度（必須） <?= groupDigits($row['paid']) ?> ～ <?= groupDigits($row['ordered']) ?>円
               <input data-settlement="<?= $fy ?>" inputmode="numeric" pattern="[0-9]{1,12}" required>

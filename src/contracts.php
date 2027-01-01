@@ -263,9 +263,15 @@ function contractCreate(PDO $db, array $s, array $input): array
   return [$id, $order ? '契約登録' : '登録', $description];
 }
 
+function contractCanOrder(array $record): bool
+{
+  return in_array($record['status'], ['planned','direct'], true)
+    && ($record['category'] === 'project' || $record['terms'][array_key_last($record['terms'])]['method'] === 'outsourced');
+}
+
 function contractOrder(PDO $db, array $s, array $record, array $input): string
 {
-  if (!in_array($record['status'], ['planned','direct'], true)) throw new HttpError(422, '未契約の業務を選んでください。');
+  if (!contractCanOrder($record)) throw new HttpError(422, '未契約の案件を選んでください。維持管理では先に担当交代で委託を選んでください。');
   $targets = contractTargets($s, $record['targets']);
   [$kind, $name] = contractKind($targets, $s['facilities']);
   if ($record['kind_changed'] && ($input['confirm_kind'] ?? '') !== '1') {
@@ -294,21 +300,22 @@ function contractOrder(PDO $db, array $s, array $record, array $input): string
     . contractSaveYears($db, $id, $years, true);
 }
 
-function contractChange(PDO $db, array $record, array $input): string
+function contractChange(PDO $db, array $record, array $input, bool $restoreRepairs = false): string
 {
   $cancel = $input['action'] === 'cancel';
-  if ($record['status'] !== 'ordered' && !($cancel && $record['status'] === 'planned')) {
+  $resettle = $cancel && $record['status'] === 'cancelled' && $record['ordered_on'] !== '';
+  if ($record['status'] !== 'ordered' && !($cancel && $record['status'] === 'planned') && !$resettle) {
     throw new HttpError(422, '変更・取消できる契約または予定を選んでください。');
   }
   $id = $record['id'];
-  $date = contractDate($input, 'date', $cancel ? '取消日' : '変更日');
+  $date = contractDate($input, 'date', $resettle ? '訂正日' : ($cancel ? '取消日' : '変更日'));
   if ($date < max($record['ordered_on'], $record['last_change_on'])) {
     throw new HttpError(422, '契約日と直近の変更日以降の日付を指定してください。', 'date');
   }
   $details = [];
   if ($cancel) {
     $settled = [];
-    if ($record['status'] === 'ordered') {
+    if ($record['status'] !== 'planned') {
       foreach (contractRows($input, 'settlements', ['year', 'amount']) as $entry) {
         $year = $entry['year'];
         if (!isset($record['years'][$year]) || isset($settled[$year])) throw new HttpError(422, '精算する年度を確認してください。', 'settlements');
@@ -323,8 +330,9 @@ function contractChange(PDO $db, array $record, array $input): string
         throw new HttpError(422, "{$year}年度の精算額は執行済額以上、契約額以下で指定してください。", 'settlements');
       }
       $amount = $record['status'] === 'planned' ? $row['planned'] : budgetDifference($row['ordered'], $final);
+      if ($resettle && $amount === '0') continue;
       $details[] = "{$year}年度 取消額 " . ($amount === null ? '不明' : "{$amount}円")
-        . ($record['status'] === 'ordered' ? "（精算額 {$final}円）" : '');
+        . ($record['status'] !== 'planned' ? "（精算額 {$final}円）" : '');
       contractExecute($db, 'UPDATE contract_years SET planned=0,ordered=?,version=version+1 WHERE contract_id=? AND year=? AND version=?',
         [$final, $id, $year, $row['version']]);
     }
@@ -338,6 +346,11 @@ function contractChange(PDO $db, array $record, array $input): string
     $details[] = "{$year}年度 {$row['ordered']}円 → {$amount}円（増減 {$delta}円）";
     contractExecute($db, 'UPDATE contract_years SET ordered=?,version=version+1 WHERE contract_id=? AND year=? AND version=?',
       [$amount, $id, $year, $row['version']]);
+  }
+  if ($resettle) {
+    if (!$details && !$restoreRepairs) throw new HttpError(422, '精算額を減額してください。', 'settlements');
+    // 完了日の上限となる当初の中止日は動かさない。
+    return $date . ' ' . ($restoreRepairs ? '精算額0円・単独修繕へ復帰' : implode('、', $details));
   }
   contractExecute($db, 'UPDATE contracts SET status=?,last_change_on=? WHERE id=?', [$cancel ? 'cancelled' : 'ordered', $date, $id]);
   return $date . ' ' . implode('、', $details);
@@ -356,6 +369,11 @@ function contractClassify(PDO $db, array $s, array $record, array $input): strin
   contractExecute($db, 'UPDATE contract_years SET item=?,version=version+1 WHERE contract_id=? AND year=? AND version=?',
     [$item, $record['id'], $year, $row['version']]);
   return "{$year}年度 {$before} → {$after}";
+}
+
+function contractCanPay(string $status, array $year): bool
+{
+  return ($status === 'ordered' && $year['ordered'] === '0') || $year['unpaid'] !== '0';
 }
 
 function contractPayment(PDO $db, array $record, array $input): string
@@ -393,7 +411,7 @@ function contractPayment(PDO $db, array $record, array $input): string
     contractExecute($db, 'UPDATE contract_payments SET year=?,date=?,amount=?,version=version+1 WHERE contract_id=? AND id=? AND version=?',
       [$year, $date, $amount, $id, $payment, $before['version']]);
   } else {
-    if ($record['status'] === 'cancelled' && $available === '0') throw new HttpError(422, '取消済みで未払のない契約です。');
+    if (!contractCanPay($record['status'], $record['years'][$year])) throw new HttpError(422, 'この年度は支払済みです。', 'year');
     contractExecute($db, 'INSERT INTO contract_payments(contract_id,year,date,amount) VALUES (?,?,?,?)', [$id, $year, $date, $amount]);
     $payment = (int) $db->lastInsertId();
   }
@@ -449,7 +467,9 @@ function contractWrite(PDO $db, array $s, array $input): int
       'order' => ['契約決定', contractOrder($db, $s, $record, $input)],
       'change' => ['契約変更', contractChange($db, $record, $input)],
       'classify' => ['予算費目の変更', contractClassify($db, $s, $record, $input)],
-      'cancel' => [$record['status'] === 'planned' ? '予定中止' : '契約取消', contractChange($db, $record, $input)],
+      'cancel' => [match ($record['status']) {
+        'planned' => '予定中止', 'cancelled' => '精算訂正', default => '契約取消',
+      }, contractChange($db, $record, $input, $category === 'project' && projectCanRestoreRepairs($s, $id))],
       'pay' => ['支払', contractPayment($db, $record, $input)],
       'correct' => ['支払訂正', contractPayment($db, $record, $input)],
       'void' => ['支払取消', contractPayment($db, $record, $input)],

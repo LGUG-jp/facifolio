@@ -19,7 +19,8 @@ function projectCatalog(PDO $db, array $s): array
   }
   if ($s['contracts']) {
     // 契約は全対象の現在所属を照合済み。取消済み修繕も関連を保持し、新規作成に戻さない。
-    $query = $db->prepare('SELECT o.*,r.id AS repair_id,r.version AS repair_version,r.equipment_id AS repair_equipment FROM contracts c
+    $query = $db->prepare('SELECT o.*,r.id AS repair_id,r.version AS repair_version,r.equipment_id AS repair_equipment,
+      r.record_status AS repair_status FROM contracts c
       JOIN work_orders o ON o.contract_id=c.id LEFT JOIN repairs r ON r.work_order_id=o.id
       WHERE c.domain=? AND c.department_id=? ORDER BY o.id');
     $query->execute($scope);
@@ -209,7 +210,7 @@ function projectWrite(PDO $db, array $s, array $input): int
     projectLinkRepairs($db, $s, $id, $input);
   } elseif ($action === 'change' || $action === 'cancel') {
     projectSyncRepairs($db, $s, $id, $input['reason']);
-    if ($action === 'cancel') {
+    if ($action === 'cancel' && $record['status'] !== 'cancelled') {
       foreach ($s['orders'] as $order) {
         if ($order['contract_id'] !== $id) continue;
         if ($order['completed_on'] > $input['date']) throw new HttpError(422, '中止日は完了済み案件の完了日以降にしてください。', 'date');
@@ -218,6 +219,7 @@ function projectWrite(PDO $db, array $s, array $input): int
         projectHistory($db, $s, $id, '案件中止', "{$order['management_no']}：{$input['date']}／理由：{$input['reason']}");
       }
     }
+    if ($action === 'cancel') projectRestoreRepairs($db, $s, $id, $input['reason']);
   }
   return $id;
 }

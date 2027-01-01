@@ -66,10 +66,13 @@ function featureImpact(PDO $db, int $userId): array
     foreach ($features as $feature => $label) {
       $sql = match ($feature) {
         'budget' => "SELECT count(*) AS 年度予算 FROM budgets f WHERE f.record_status='active' AND f.domain=? AND f.department_id=?",
-        'maintenance' => "SELECT count(*) AS 維持管理記録 FROM contracts f WHERE f.category='maintenance' AND NOT EXISTS (
-          SELECT 1 FROM contract_targets t JOIN facilities p ON p.id=t.facility_id
-          WHERE t.contract_id=f.id AND (p.department_id<>f.department_id OR p.domain<>f.domain
-            OR (t.equipment_id IS NOT NULL AND CAST(? AS INTEGER)=0))) AND f.domain=? AND f.department_id=?",
+        'maintenance' => "SELECT count(*) AS 維持管理記録,
+          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM contract_targets t
+            WHERE t.contract_id=f.id AND t.equipment_id IS NOT NULL)) AS 設備対象の維持管理
+          FROM contracts f WHERE f.category='maintenance' AND NOT EXISTS (
+            SELECT 1 FROM contract_targets t JOIN facilities p ON p.id=t.facility_id
+            WHERE t.contract_id=f.id AND (p.department_id<>f.department_id OR p.domain<>f.domain
+              OR (t.equipment_id IS NOT NULL AND CAST(? AS INTEGER)=0))) AND f.domain=? AND f.department_id=?",
         'projects' => "WITH scope AS (
           SELECT f.id,
             EXISTS (SELECT 1 FROM contract_targets t WHERE t.contract_id=f.id AND t.equipment_id IS NOT NULL) AS equipment,
@@ -154,7 +157,7 @@ function featureImpact(PDO $db, int $userId): array
             '点検添付', '指摘付き工事' => isset($impact[$domain][$unit]['inspection']) ? ['inspection'] : [],
             '作業添付' => isset($impact[$domain][$unit]['work_log']) ? ['work_log'] : [],
             '修繕添付' => isset($impact[$domain][$unit]['repair']) ? ['repair'] : [],
-            '設備添付', '設備点検', '設備作業', '設備修繕', '設備対象の工事' => isset($impact[$domain][$unit]['equipment']) ? ['equipment'] : [],
+            '設備添付', '設備点検', '設備作業', '設備修繕', '設備対象の工事', '設備対象の維持管理' => isset($impact[$domain][$unit]['equipment']) ? ['equipment'] : [],
             '設備', '点検実績', '作業実績', '修繕実績', '光熱費契約', '光熱費明細', '年度予算', '維持管理記録', '工事記録', '添付' => [$feature, 'ledger'],
             default => [$feature],
           };

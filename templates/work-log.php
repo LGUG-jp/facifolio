@@ -55,11 +55,14 @@ $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '作業時�
       <strong id="draft-title"><?= $draft ? '下書き ' . html($draft['id']) . ' を編集中' : '新規入力' ?></strong>
       <?php if ($otherDrafts): ?>
         <details id="draft-list" class="filters">
-          <summary>この公園で始めた自分の下書き（<?= count($otherDrafts) ?>件）</summary>
+          <summary>この公園で始めた自分の下書き（<span><?= count($otherDrafts) ?></span>件）</summary>
           <ul>
             <?php foreach ($otherDrafts as $item): ?>
               <li><a href="/?page=work-log<?= html(ledgerSuffix($draftScope + ['draft_id' => $item['id']])) ?>">
-                下書き <?= html($item['id']) ?> を再開（<?= html(str_replace('T', ' ', substr($item['updated_at'], 0, 16))) ?> 更新）</a></li>
+                下書き <?= html($item['id']) ?> を再開（<?= html(str_replace('T', ' ', substr($item['updated_at'], 0, 16))) ?> 更新）</a>
+                <button type="button" class="secondary danger" data-draft-id="<?= html($item['id']) ?>" data-draft-version="<?= html($item['version']) ?>"
+                  aria-label="下書き <?= html($item['id']) ?> を破棄">破棄</button>
+              </li>
             <?php endforeach ?>
           </ul>
         </details>
