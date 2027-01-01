@@ -7,7 +7,9 @@
   const rows = byId('rows')
   const review = byId('review')
   const notice = byId('notice')
-  const { parks, equipment, log } = JSON.parse(form.dataset.catalog)
+  const { parks, equipment, log, draft } = JSON.parse(form.dataset.catalog)
+  let draftId = draft?.id
+  let draftVersion = draft?.version
   const template = byId('new-row').content.querySelector('tr')
   const headings = [...form.querySelectorAll('th[data-key]')]
   const columns = headings.map(th => th.dataset.key)
@@ -113,7 +115,18 @@
     field(row, 'facility_id').focus()
   }
 
-  rows.append(newRow(log || { facility_id: form.elements.namedItem('id').value }))
+  if (draft) {
+    for (const values of draft.rows) {
+      const row = newRow(values)
+      for (const input of row.querySelectorAll('[data-evidence]')) {
+        const value = values[input.dataset.evidence]
+        if (value != null) input.value = value
+      }
+      evidence(row)
+      if (values.source === 'confirmed') row.querySelector('.evidence').open = true
+      rows.append(row)
+    }
+  } else rows.append(newRow(log || { facility_id: form.elements.namedItem('id').value }))
   renumber()
   byId('add')?.addEventListener('click', () => addRow())
   rows.addEventListener('click', async event => {
@@ -487,6 +500,7 @@
     clearNotice()
     pending = null
     review.inert = false
+    form.inert = false
     review.hidden = true
     form.hidden = false
     byId(trigger).focus()
@@ -531,9 +545,64 @@
     })
   }
 
+  function draftUrl(id) {
+    const url = new URL(location.href)
+    if (id) url.searchParams.set('draft_id', id)
+    else url.searchParams.delete('draft_id')
+    return url
+  }
+
+  function selectDraft(id, version) {
+    draftId = id
+    draftVersion = version
+    history.replaceState(null, '', draftUrl(id))
+    byId('draft-title').textContent = id ? '下書き ' + id + ' を編集中' : '新規入力'
+    byId('draft-save').textContent = id ? '下書きを更新' : '下書き保存'
+    byId('draft-discard').hidden = !id
+    byId('draft-warning').hidden = true
+  }
+
+  function compareDraft(latest, body, list) {
+    const table = document.createElement('table')
+    table.className = 'work-comparison'
+    function line(label, before, after) {
+      const row = table.insertRow()
+      for (const value of [label, before, after]) row.insertCell().textContent = value || '—'
+    }
+    line('項目', '入力中', '下書きの最新版 ' + latest.version)
+    line('作業日', body.get('work_on'), latest.work_on)
+    line('人物ID', JSON.parse(body.get('workers')).join('、'), latest.workers.join('、'))
+    const items = { ...labels, source: '根拠', confirmation_reference: '参照番号',
+      department_name_at_event: '当時の所管', type_name_at_event: '当時の設備種別' }
+    for (let i = 0; i < Math.max(list.length, latest.rows.length); i++) {
+      for (const [key, label] of Object.entries(items)) {
+        const before = list[i]?.[key] || ''
+        const after = latest.rows[i]?.[key] || ''
+        if (before === after) continue
+        const display = value => key === 'source' ? sources[value] : key === 'status' ? statusName(value) : value
+        line((i + 1) + '行目 ' + label + (key.endsWith('_id') ? 'ID' : ''), display(before), display(after))
+      }
+    }
+    notice.append(table)
+    if (latest.warning) {
+      notice.append(latest.warning)
+      return
+    }
+    assist('最新版を確認して再編集', async () => {
+      if (!await confirmAction('下書きの再編集', '最新版を確認しましたか？ 次に更新すると、入力中の内容で下書きを置き換えます。', '再編集する')) return
+      // 新規保存の応答が失われた後で別のタブが更新した場合は、ID もここで初めて確定する。
+      selectDraft(latest.id, latest.version)
+      dirty = true
+      clearNotice()
+      byId('work_on').focus()
+    })
+  }
+
   function uncertain(message) {
     pending.uncertain = true
-    problem(message + ' 保存結果が不明です。別のタブで履歴を確認し、未反映なら同じ内容を再送してください。')
+    const target = pending.action ? '下書きの一覧' : '履歴'
+    problem(message + ' 処理結果が不明です。別のタブで' + target + 'を確認し、未反映なら同じ内容を再送してください。')
+    if (pending.action) form.inert = true
     review.inert = true
     assist('同じ内容を再送', () => request(true))
   }
@@ -542,7 +611,7 @@
     if (busy) return
     busy = true
     try {
-      const response = await fetchSameOrigin(location.href)
+      const response = await fetchSameOrigin(draftId ? draftUrl().href : location.href)
       if (!response.ok) throw Error()
       const fresh = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('work-log')
       if (!fresh || fresh.dataset.actor !== form.dataset.actor ||
@@ -564,10 +633,11 @@
   }
 
   function failure(status, data, saving) {
-    const { mode, body, list } = pending
+    const { mode, body, list, action } = pending
     const text = data.message + (status >= 500 && data.request ? ' 障害識別子 ' + data.request : '')
     if (data.reason === 'IDEMPOTENCY_CONFLICT') {
-      problem(text + ' 履歴で反映状況を確認してください。')
+      problem(text + (action ? ' 下書きの一覧を確認してください。' : ' 履歴で反映状況を確認してください。'))
+      if (action) form.inert = true
       review.inert = true
       byId('preview').disabled = true
       return
@@ -589,15 +659,25 @@
     }
     if (data.reason === 'DB_BUSY_RETRYABLE' && !pending.uncertain) {
       problem('他の利用者の処理が集中しているため全件未保存です。少し待ってから再試行してください。')
-      if (!saving) pending = null
-      assist('再試行', () => saving ? request(true) : preview(mode))
+      if (!saving || action) pending = null
+      assist('再試行', () => {
+        if (action === 'discard') byId('draft-discard').click()
+        else if (saving && !action) request(true)
+        else preview(mode, action)
+      })
       return
     }
     if (saving && (status >= 500 || data.reason === 'IDEMPOTENCY_IN_PROGRESS' || (pending.uncertain && data.reason !== 'VERSION_CONFLICT'))) return uncertain(text)
     edit()
-    if (data.key) form.elements.key.value = data.key
-    const input = /^(work_on|workers|reason|row_\d+_\w+)$/.test(data.field) ? byId(data.field) : null
-    problem('全件未保存です。' + text + ' 入力を保持しています。', input, text.replace(/^\d+行目：/, ''), status === 422)
+    if (data.latest?.draft) {
+      form.elements.key.value = data.latest.key
+      problem(text + ' 入力を保持しています。')
+      compareDraft(data.latest.draft, body, list)
+    } else {
+      if (data.key) form.elements.key.value = data.key
+      const input = /^(work_on|workers|reason|row_\d+_\w+)$/.test(data.field) ? byId(data.field) : null
+      problem('全件未保存です。' + text + ' 入力を保持しています。', input, text.replace(/^\d+行目：/, ''), status === 422)
+    }
     if (status === 409 || status === 404) {
       if (data.latest?.log?.record_status === 'cancelled') {
         notice.prepend('この日誌は取消済みです。')
@@ -609,7 +689,8 @@
       assist('入力を破棄して再読込', async () => {
         if (!await confirmAction('日誌入力の破棄', '未保存の入力を破棄しますか？', '破棄して再読込', { danger: true })) return
         dirty = false
-        location.reload()
+        if (data.latest?.draft) location.replace(draftUrl(data.latest.draft.id))
+        else location.reload()
       })
     }
   }
@@ -617,19 +698,22 @@
   async function request(saving) {
     if (busy || !pending) return
     busy = true
-    const { body, list, mode } = pending
+    const { body, list, mode, action } = pending
     clearNotice()
-    const panel = saving ? review : form
+    const panel = saving && !action ? review : form
     panel.inert = true
     panel.setAttribute('aria-busy', 'true')
     byId('progress').className = 'ff-progress'
-    byId('progress').textContent = operation[mode] + '対象 ' + list.length + (saving ? '件を保存中です。' : '件を確認しています。')
-    body.set('action', saving ? 'save' : 'preview')
+    byId('progress').textContent = action === 'discard' ? '下書きを破棄しています。'
+      : action === 'draft' ? '下書きを保存しています。' : operation[mode] + '対象 ' + list.length + (saving ? '件を保存中です。' : '件を確認しています。')
+    body.set('action', action || (saving ? 'save' : 'preview'))
     let response, data
     try {
       response = await fetchSameOrigin(form.action, { method: 'POST', body, timeout: 30000 })
       data = await response.json()
-      if (response.ok && ((saving ? data.saved : data.checked) !== list.length || !data.key)) throw Error()
+      const success = action === 'draft' ? data.draft_id && data.draft_version
+        : action === 'discard' ? data.discarded : (saving ? data.saved : data.checked) === list.length
+      if (response.ok && (!success || !data.key)) throw Error()
       if (!response.ok && !data.message) throw Error()
     } catch {
       if (saving) return uncertain('通信を確認してください。')
@@ -645,8 +729,19 @@
     if (!response.ok) return failure(response.status, data, saving)
     if (!saving) return showReview(data)
     dirty = false
+    if (action) {
+      pending = null
+      if (action === 'discard') return location.replace(draftUrl())
+      form.inert = false
+      form.elements.key.value = data.key
+      selectDraft(data.draft_id, data.draft_version)
+      byId('progress').textContent = '下書きを保存しました。作業日誌にはまだ登録されていません。'
+      byId('draft-save').focus()
+      return
+    }
     byId('progress').textContent = data.saved + '件を' + operation[mode] + 'しました。'
     if (pending.again) {
+      if (draftId) selectDraft()
       // 作業日・作業員と最終行の公園だけを残し、明細と受付キーを作り直す。
       form.elements.key.value = data.key
       rows.replaceChildren(newRow({ facility_id: list.at(-1).facility_id }))
@@ -661,7 +756,7 @@
     }
   }
 
-  function preview(mode) {
+  function preview(mode, action) {
     if (busy || pending) return
     if ([...rows.rows].some(row => row.hidden)) {
       clearNotice()
@@ -670,20 +765,37 @@
     const body = new URLSearchParams(new FormData(form))
     const workers = mode === 'cancel' ? Object.keys(log.workers) : [...byId('workers').querySelectorAll(':checked')].map(c => c.value)
     const list = mode === 'cancel' ? [log] : [...rows.rows].map(row => ({ ...valuesOf(row), ...evidence(row) }))
+    if (draftId) {
+      body.set('draft_id', draftId)
+      body.set('draft_version', draftVersion)
+    }
+    if (action === 'draft') {
+      for (const row of rows.rows) {
+        const park = field(row, 'facility_id')
+        if (park.value && !park.dataset.id) return problem('公園を候補から選択するか、検索欄を空にしてください。', park)
+      }
+    }
     body.set('mode', mode)
     if (mode === 'cancel') body.delete('work_on')
     else {
       body.set('workers', JSON.stringify(workers))
       body.set('rows', JSON.stringify(list))
     }
-    pending = { mode, body, workers, list }
-    request(false)
+    pending = { mode, body, workers, list, action }
+    request(!!action)
   }
 
   form.onsubmit = event => {
     event.preventDefault()
     preview(log ? 'edit' : 'create')
   }
+  byId('draft-save')?.addEventListener('click', () => preview('create', 'draft'))
+  byId('draft-discard')?.addEventListener('click', async () => {
+    if (!draftId || busy || pending) return
+    if (await confirmAction('下書きの破棄', '下書き ' + draftId + ' と入力中の変更を破棄します。元に戻せません。', '下書きを破棄', { danger: true })) {
+      preview('create', 'discard')
+    }
+  })
   byId('preview').disabled = false
   byId('cancel')?.addEventListener('click', () => preview('cancel'))
   byId('revise').onclick = edit
@@ -697,6 +809,16 @@
     pending.again = false
     request(true)
   }
+  // 共用端末の履歴から復帰したときは前の利用者の入力を表示せず、改めて本人を確認する。
+  window.addEventListener('pagehide', event => {
+    if (event.persisted && !log) document.body.hidden = true
+  })
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted || log) return
+    dirty = busy = false
+    pending = null
+    location.reload()
+  })
   window.addEventListener('beforeunload', event => {
     if (dirty || busy || pending) {
       event.preventDefault()

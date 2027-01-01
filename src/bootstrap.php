@@ -38,6 +38,7 @@ require_once __DIR__ . '/fields.php';
 require_once __DIR__ . '/sharing.php';
 require_once __DIR__ . '/inspections.php';
 require_once __DIR__ . '/work-log.php';
+require_once __DIR__ . '/work-drafts.php';
 require_once __DIR__ . '/work-history.php';
 require_once __DIR__ . '/repairs.php';
 require_once __DIR__ . '/repair-grants.php';

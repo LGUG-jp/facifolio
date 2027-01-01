@@ -26,8 +26,8 @@ execFileSync('php', ['scripts/check-php.php', ...files], { stdio: 'inherit' })
 console.log(`公開 JavaScript 構文 ${checkPublicJs('.')} 件成功`)
 const groups = [
   [process.execPath, 'tests/check-public-js.mjs', 'check-public-js', 4],
-  [process.execPath, 'tests/demo.mjs', 'demo', 50],
-  ['php', 'tests/database.php', 'database', 113],
+  [process.execPath, 'tests/demo.mjs', 'demo', 57],
+  ['php', 'tests/database.php', 'database', 115],
   ['php', 'tests/csv-ledger.php', 'csv-ledger', 18],
   [process.execPath, 'tests/park-csv.mjs', 'park-csv', 59],
   ['php', 'tests/park-import-migration.php', 'park-import-migration', 23],
@@ -64,6 +64,7 @@ const groups = [
   [process.execPath, 'tests/inspections.mjs', 'inspections', 113],
   [process.execPath, 'tests/inspection-table.mjs', 'inspection-table', 23],
   [process.execPath, 'tests/work-log.mjs', 'work-log', 156],
+  [process.execPath, 'tests/work-drafts.mjs', 'work-drafts', 103],
   [process.execPath, 'tests/work-summary.mjs', 'work-summary', 128],
   ['php', 'tests/repair-migration.php', 'repair-migration', 8],
   ['php', 'tests/utility-month.php', 'utility-month', 27],

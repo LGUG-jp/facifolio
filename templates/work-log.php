@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 $park = $v['park'];
 $log = $v['log'];
+$draft = $v['draft'] ?? null;
 $catalog = $v['catalog'];
 $scope = ['department_id' => $park['department_id'], 'id' => $park['id'], 'q' => $v['q'], 'layout' => $v['layout']] + $v['backFilters'];
 $workers = $log['workers'] ?? [];
@@ -39,25 +40,46 @@ $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人'
 <div id="progress" role="status"></div>
 <form id="work-log" class="fields" method="post" action="/?page=work-log" autocomplete="off" novalidate
   data-actor="<?= html($v['user']['id']) ?>"
-  data-catalog="<?= html(json_encode(['parks' => $catalog['parks'], 'equipment' => $catalog['equipment'], 'log' => $log], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) ?>">
+  data-catalog="<?= html(json_encode(['parks' => $catalog['parks'], 'equipment' => $catalog['equipment'], 'log' => $log, 'draft' => $draft], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) ?>">
   <?php csrfInput() ?>
   <input type="hidden" name="key" value="<?= html($v['key']) ?>">
   <input type="hidden" name="department_id" value="<?= html($park['department_id']) ?>">
   <input type="hidden" name="id" value="<?= html($park['id']) ?>">
   <input type="hidden" name="log_id" value="<?= html($log['id'] ?? '') ?>">
   <input type="hidden" name="version" value="<?= html($log['version'] ?? '') ?>">
+  <?php if (!$log):
+    $otherDrafts = array_filter($v['drafts'], static fn($d) => $d['id'] !== ($draft['id'] ?? null));
+    $draftScope = $filters === null ? $scope : $scope + ['history' => workReturnQuery($filters)];
+  ?>
+    <div class="work-tools">
+      <strong id="draft-title"><?= $draft ? '下書き ' . html($draft['id']) . ' を編集中' : '新規入力' ?></strong>
+      <?php if ($otherDrafts): ?>
+        <details id="draft-list" class="filters">
+          <summary>この公園で始めた自分の下書き（<?= count($otherDrafts) ?>件）</summary>
+          <ul>
+            <?php foreach ($otherDrafts as $item): ?>
+              <li><a href="/?page=work-log<?= html(ledgerSuffix($draftScope + ['draft_id' => $item['id']])) ?>">
+                下書き <?= html($item['id']) ?> を再開（<?= html(str_replace('T', ' ', substr($item['updated_at'], 0, 16))) ?> 更新）</a></li>
+            <?php endforeach ?>
+          </ul>
+        </details>
+      <?php endif ?>
+      <small>下書きは最終保存から30日間、本人だけが再開できます。登録を確定すると下書きは消えます。</small>
+    </div>
+    <p id="draft-warning" class="alert"<?= empty($draft['warning']) ? ' hidden' : '' ?>><?= html($draft['warning'] ?? '') ?></p>
+  <?php endif ?>
   <section class="work-common">
     <div class="heading">
       <h2><?= $batch ? '全行に共通の条件' : '作業日と作業員' ?></h2>
       <strong id="work-count" role="status"></strong>
     </div>
     <div class="search">
-    <label class="field" for="work_on">作業日（必須）<input type="date" id="work_on" name="work_on" required value="<?= html($log['work_on'] ?? substr(nowJst(), 0, 10)) ?>"></label>
+    <label class="field" for="work_on">作業日（必須）<input type="date" id="work_on" name="work_on" required value="<?= html($log['work_on'] ?? $draft['work_on'] ?? substr(nowJst(), 0, 10)) ?>"></label>
     <fieldset id="workers" tabindex="-1">
       <legend>作業員（必須・複数選択可）</legend>
       <div class="search">
         <?php foreach ($workers + $people as $id => $name): ?>
-          <label><input type="checkbox" value="<?= html($id) ?>"<?= isset($workers[$id]) ? ' checked' : '' ?>>
+          <label><input type="checkbox" value="<?= html($id) ?>"<?= isset($workers[$id]) || in_array((string) $id, $draft['workers'] ?? [], true) ? ' checked' : '' ?>>
             <?= html($name) ?>（人物ID <?= html($id) ?><?= !isset($people[$id]) ? '・過去の作業員' : ($catalog['people'][$id]['kind'] === 'internal' ? '・内部職員' : '・外部作業者') ?>）</label>
         <?php endforeach ?>
       </div>
@@ -156,6 +178,10 @@ $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人'
   <?php endif ?>
   <div class="actions">
     <?php if ($log): ?><button type="button" class="secondary danger" id="cancel">取消対象を確認</button><?php endif ?>
+    <?php if (!$log): ?>
+      <button type="button" class="secondary danger" id="draft-discard"<?= $draft ? '' : ' hidden' ?>>下書きを破棄</button>
+      <button type="button" class="secondary" id="draft-save"><?= $draft ? '下書きを更新' : '下書き保存' ?></button>
+    <?php endif ?>
     <a id="return" href="<?= html($back) ?>"><?= $filters !== null ? '作業履歴に戻る' : '公園詳細に戻る' ?></a>
     <button id="preview" disabled><?= $log ? '訂正内容を確認' : '登録内容を確認' ?></button>
   </div>

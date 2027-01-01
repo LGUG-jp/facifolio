@@ -41,6 +41,7 @@ try {
   select(root)
   const sql = app.sql
   check(sql("SELECT count(*) FROM plan_markers p JOIN equipments e ON e.id=p.equipment_id WHERE e.name='すべり台' AND e.facility_id=1") === '2', '同名の遊具2台を配置')
+  check(sql("SELECT count(*) FROM work_drafts d JOIN users u ON d.user_id=u.id WHERE u.login='demo-staff' AND d.facility_id=1 AND json_extract(d.payload,'$.rows[0].duration_minutes')=''") === '1', '職員本人の分数未入力の下書き1件')
   const before = sample()
   const original = readFileSync(join(root, 'db', 'facifolio.sqlite'))
   check(generate(root, 'large').status === 1 && original.equals(readFileSync(join(root, 'db', 'facifolio.sqlite'))), '再実行で DB を変更しない')
