@@ -61,8 +61,10 @@ export async function verifyReselection(check) {
       },
     }
     runInNewContext(selection, context)
+    let prevented
     function click(anchor, ctrlKey = false) {
-      listeners.click({ target: { closest: () => anchor }, button: 0, ctrlKey, preventDefault: noop })
+      prevented = false
+      listeners.click({ target: { closest: () => anchor }, button: 0, ctrlKey, preventDefault() { prevented = true } })
       return requests.at(-1)
     }
     async function respond(request, value) {
@@ -71,9 +73,9 @@ export async function verifyReselection(check) {
     }
     await respond(click(row(2)), '変更前')
     click(list.row, true)
-    check(entries.length === 2 && requests.length === 1, page + ' 別タブ操作は横取りしない')
+    check(!prevented && entries.length === 2 && requests.length === 1, page + ' 別タブ操作は横取りしない')
     const refresh = click(list.row)
-    check(requests.length === 2 && refresh.cache === 'no-store', page + ' 同一行を1回再照会')
+    check(prevented && requests.length === 2 && refresh.cache === 'no-store', page + ' 同一行を1回再照会')
     await respond(refresh, '変更後')
     check(detail.value === '変更後' && list.row.id === 'park-2' && entries.join() === [url(1), url(2)].join(),
       page + ' 最新の詳細を表示し履歴は A → B のまま')
