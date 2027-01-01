@@ -826,29 +826,49 @@
     login.target = '_blank'
     login.rel = 'noopener'
     login.textContent = '別タブでログイン'
-    lock.append(message, retry, login)
+    const resend = document.createElement('button')
+    resend.textContent = '同じ内容を再送'
+    resend.hidden = true
+    lock.append(message, retry, login, resend)
     document.body.prepend(lock)
     let generation = 0
     async function checkOwner() {
       const current = ++generation
       lock.hidden = false
+      resend.hidden = true
       retry.disabled = true
       message.textContent = '本人と権限を確認しています。'
       if (document.hidden) return
       try {
-        const response = await fetchSameOrigin(location.href, { cache: 'no-store' })
+        let response = await fetchSameOrigin(location.href, { cache: 'no-store' })
+        // 確定・破棄が成功して応答だけ失われた場合、元の下書きはもう存在しない。
+        const removed = response.status === 404 && draftId && pending?.uncertain && pending.action !== 'draft'
+        if (removed) response = await fetchSameOrigin(draftUrl().href, { cache: 'no-store' })
         if (!response.ok) throw Error()
         const fresh = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('work-log')
         if (!fresh || fresh.dataset.actor !== form.dataset.actor) throw Error()
         if (current !== generation || document.hidden) return
         form.elements.csrf.value = fresh.elements.csrf.value
         if (pending) pending.body.set('csrf', fresh.elements.csrf.value)
+        if (removed) {
+          message.textContent = '下書きが見つかりません。入力を非表示のまま、同じ操作の受付結果を確認できます。'
+          resend.hidden = false
+          return
+        }
         lock.hidden = true
       } catch {
         if (current !== generation) return
         message.textContent = '入力を非表示にしています。通信状態とログイン中の利用者、閲覧権限を確認してください。'
         retry.disabled = false
       }
+    }
+    resend.onclick = async () => {
+      if (busy || !pending?.uncertain) return
+      resend.hidden = true
+      pending.again = false
+      await request(true)
+      if (pending?.uncertain) await checkOwner()
+      else if (pending) message.textContent = '受付結果を確認できません。作業履歴を確認してください。'
     }
     retry.onclick = checkOwner
     document.addEventListener('visibilitychange', checkOwner)
