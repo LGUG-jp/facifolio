@@ -106,6 +106,26 @@ try {
     ON e.work_order_id=w.work_order_id AND e.equipment_id=i.equipment_id
     JOIN work_orders o ON o.id=w.work_order_id WHERE o.management_no='K-2026-001' AND i.facility_id=1`) === '2',
     '工事の対象設備と点検指摘が2台とも一致')
+  const forecastScope = { domain: 'park', department_id: '1', year: '2026' }
+  for (const [item, name, amounts, page, selected] of [
+    ['repair', '修繕費', ['1,120,000', '120,000', '1,000,000', '180,000', '820,000', '200,000', '620,000'], 'projects', '2'],
+    [sql("SELECT item_code FROM budget_items WHERE fiscal_year=2026 AND name='除草委託費'"), '除草委託費',
+      ['1,250,000', '400,000', '850,000', '600,000', '250,000'], 'maintenance', '1'],
+  ]) {
+    const { status, body } = await actor(host, `budget&domain=park&department_id=1&year=2026&item=${item}&target=0`)
+    const detail = body.split('id="budget-actuals"')[1] ?? ''
+    const displayed = new Set(body.match(/\d{1,3}(?:,\d{3})+/g))
+    check(status === 200 && amounts.every(amount => displayed.has(amount)) && detail.includes(name),
+      `${name}の予算・実績・発注考慮残・執行見込残`)
+    const source = await actor(host, destination(detail, page, { ...forecastScope, selected }))
+    check(source.status === 200 && source.body.includes(item === 'repair' ? 'K-2026-001' : '園路の除草'),
+      `${name}の支払元を確認`)
+    if (item === 'repair') {
+      const plan = await actor(host, destination(detail, 'projects', { ...forecastScope, selected: '3' }))
+      check(plan.status === 200 && ['園路の舗装補修', 'K-2026-002', '200,000'].every(text => plan.body.includes(text)),
+        '修繕費の見込から未発注の舗装補修を確認')
+    }
+  }
   const budget = await actor(host, 'budget&domain=park&department_id=1&year=2025')
   const row = item => budget.body.split(`data-budget-row="${item}:0"`)[1]?.split('</tr>')[0] ?? ''
   check(budget.status === 200 && budget.body.includes('夏季の追加配分') && row('electricity').includes('220,000')

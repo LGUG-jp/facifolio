@@ -78,6 +78,7 @@ const groups = [
   [process.execPath, 'tests/utility-summary.mjs', 'utility-summary', 57],
   ['php', 'tests/budget-summary.php', 'budget-summary', 26],
   [process.execPath, 'tests/budget.mjs', 'budget', 86],
+  [process.execPath, 'tests/budget-forecast.mjs', 'budget-forecast', 10],
   [process.execPath, 'tests/maintenance.mjs', 'maintenance', 84],
   [process.execPath, 'tests/projects.mjs', 'projects', 64],
   ['php', 'tests/attachment-migration.php', 'attachment-migration', 58],

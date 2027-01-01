@@ -40,6 +40,27 @@ if ($previous) {
 } else $toggle['compare'] = 1;
 $query = $alert === '' ? $base : $base + ['alert' => $alert];
 $latest = '/?' . http_build_query($query + $selection);
+$contractTable = static function (array $lines, string $label) use ($money): void {
+?>
+   <div class="inspection-table budget-contracts" role="region" aria-label="<?= html($label) ?>" tabindex="0">
+     <table>
+       <thead><tr><th scope="col">案件（別タブ）</th><th scope="col">種別</th><th scope="col">状態</th>
+         <th scope="col" class="budget-number">支払済み（円）</th><th scope="col" class="budget-number">発注済み未払（円）</th><th scope="col" class="budget-number">未発注予定（円）</th></tr></thead>
+       <tbody>
+         <?php foreach ($lines as $line): ?>
+           <tr>
+             <th scope="row"><a href="<?= html($line['link']) ?>" target="_blank" rel="noopener"><?= html($line['name']) ?></a></th>
+             <td><?= html($line['type_name']) ?></td><td><?= html($line['status']) ?></td>
+             <td class="budget-number"><?= $money($line['paid']) ?></td>
+             <td class="budget-number"><?= $money($line['unpaid']) ?></td>
+             <td class="budget-number"><?= $line['planned'] === null ? '不明' : $money($line['planned']) ?></td>
+           </tr>
+         <?php endforeach ?>
+       </tbody>
+     </table>
+   </div>
+<?php
+};
 ?>
 <div class="budget">
   <form id="budget-search" method="get" action="/" class="search" role="search">
@@ -80,7 +101,7 @@ $latest = '/?' . http_build_query($query + $selection);
       <table><thead><tr><th scope="col">費目</th><th scope="col">実績の集計元</th><th scope="col">状態</th><th scope="col">管理方式</th></tr></thead><tbody>
         <?php foreach ($budget['items'] as $code => $item): ?>
           <tr data-budget-item="<?= html($code) ?>"><th scope="row"><?= html($item['name']) ?></th>
-            <td><?= html(BUDGET_ITEMS[$code] ?? '自動集計なし') ?></td>
+            <td><?= html($code === 'repair' ? '修繕額・工事の支払' : (BUDGET_ITEMS[$code] ?? '費目を指定した委託の支払')) ?></td>
             <td><?= $item['active'] ? '有効' : '無効' ?></td><td><?= $modes[$item['mode']] ?></td></tr>
         <?php endforeach ?>
       </tbody></table>
@@ -150,6 +171,55 @@ $latest = '/?' . http_build_query($query + $selection);
       </table>
     </div>
     <?php endif ?>
+    <?php
+      $showForecast = false;
+      if (!$previous) {
+        foreach ($visible as $rows) {
+          foreach ($rows as $row) {
+            if ($row['forecast'] === null) continue;
+            $showForecast = true;
+            break 2;
+          }
+        }
+      }
+      if ($showForecast):
+    ?>
+       <h3>発注・予定を含めた残額（円）</h3>
+       <div class="inspection-table" role="region" aria-label="発注・予定を含めた残額" tabindex="0">
+         <table class="budget-totals budget-forecast">
+           <thead><tr><th scope="col">費目・対象</th><th scope="col">実績残</th><th scope="col">発注済み未払</th>
+             <th scope="col">発注考慮残</th><th scope="col">未発注予定</th><th scope="col">執行見込残</th><th scope="col">明細</th></tr></thead>
+           <tbody>
+           <?php foreach ($visible as $code => $rows):
+             foreach ($rows as $row):
+               $forecast = $row['forecast'];
+               if ($forecast === null) continue;
+               $name = $budget['items'][$code]['name'] . '・' . $row['label'];
+           ?>
+             <tr data-forecast="<?= html($code . ':' . $row['type']) ?>" class="<?= $row['type'] ? 'budget-part' : 'budget-whole' ?>">
+               <th scope="row"><?= html($name) ?></th>
+               <td><?= $money($row['balance']) ?><?php if ($row['budget'] === null): ?><small>予算未設定</small><?php endif ?></td>
+               <td><?= $money($forecast['unpaid']) ?></td>
+               <td><?= $money($forecast['ordered_balance']) ?></td>
+               <td><?= $forecast['unknown'] ? '不明 ' . groupDigits($forecast['unknown']) . '件' : $money($forecast['planned']) ?></td>
+               <td><?= $forecast['unknown'] && $row['budget'] !== null ? '不明' : $money($forecast['forecast_balance']) ?></td>
+               <td><a href="<?= html('/?' . http_build_query($query + ['item' => $code, 'target' => $row['type']])) ?>#budget-actuals"
+                      aria-label="<?= html($name) ?>の見込明細">明細</a></td>
+             </tr>
+           <?php endforeach; endforeach ?>
+           </tbody>
+         </table>
+       </div>
+       <p>実績残から未払を引いた額が発注考慮残、さらに未発注予定を引いた額が執行見込残です。警告は実績のみで判定します。</p>
+    <?php endif ?>
+    <?php foreach ($previous ? [$budget, $previous] : [$budget] as $annual):
+       if (!$annual['unmapped']) continue;
+     ?>
+       <details data-unmapped="<?= $annual['year'] ?>">
+         <summary><?= $annual['year'] ?>年度の費目未対応の委託（<?= groupDigits(count($annual['unmapped'])) ?>件・予算集計外）</summary>
+         <?php $contractTable($annual['unmapped'], $annual['year'] . '年度の費目未対応の委託') ?>
+       </details>
+     <?php endforeach ?>
     <?php foreach ($visible as $code => $rows): ?>
       <?php foreach ($previous ? [$budget, $previous] : [$budget] as $annual):
         $note = $annual['summary'][$code]['note'] ?? '';
@@ -175,6 +245,18 @@ $latest = '/?' . http_build_query($query + $selection);
           <a href="<?= html('/?' . http_build_query($query)) ?>#budget-overview">明細を閉じる</a>
         </p>
         <?php if (!isset($visible[$code]) && $summary['note'] !== ''): ?><p><?= html($summary['note']) ?></p><?php endif ?>
+         <?php if ($forecast = $selectedRow['forecast']): ?>
+           <section id="budget-forecast-lines" aria-labelledby="budget-forecast-title">
+             <h4 id="budget-forecast-title">執行見込の内訳（<?= groupDigits(count($forecast['lines'])) ?>件）</h4>
+             <p>発注済み未払 <?= $money($forecast['unpaid']) ?>円 ／ 発注考慮残 <?= $forecast['ordered_balance'] === null ? '—（予算未設定）' : $money($forecast['ordered_balance']) . '円' ?></p>
+             <p>未発注予定 <?= $forecast['unknown'] ? '不明 ' . groupDigits($forecast['unknown']) . '件' : $money($forecast['planned']) . '円' ?> ／
+               執行見込残 <?= $selectedRow['budget'] === null ? '—（予算未設定）' : ($forecast['unknown'] ? '不明（予定額不明）' : $money($forecast['forecast_balance']) . '円') ?></p>
+             <?php if ($forecast['lines']): ?>
+               <p>支払済みは実績額に含まれます。複数種別・種別不明の案件は全体だけに含めます。</p>
+               <?php $contractTable($forecast['lines'], '執行見込の内訳') ?>
+             <?php endif ?>
+           </section>
+         <?php endif ?>
         <?php foreach ($groups as $excluded => $lines): if ($excluded && !$lines) continue; ?>
           <h4><?= $excluded ? '計上外（当時所管不明）' : '対象明細' ?> <?= groupDigits(count($lines)) ?>件</h4>
           <?php if (!$lines): ?><p>該当する明細はありません。</p><?php else: ?>
@@ -183,7 +265,7 @@ $latest = '/?' . http_build_query($query + $selection);
                 <?php foreach ($lines as $line): ?>
                   <tr><th scope="row"><?= html($line['date']) ?></th><td><?= html($line['name']) ?></td><td><?= html($line['type_name']) ?></td>
                     <td class="budget-number"><?= $money($line['amount']) ?></td><td><?= html($line['note']) ?></td>
-                    <td><?php if ($line['link']): ?><a href="<?= html($line['link']) ?>" target="_blank" rel="noopener"><?= !empty($line['project']) ? '工事' : ($code === 'repair' ? '修繕' : '光熱費') ?>（別タブ）</a><?php else: ?>—<?php endif ?></td></tr>
+                     <td><?php if ($line['link']): ?><a href="<?= html($line['link']) ?>" target="_blank" rel="noopener"><?= !empty($line['maintenance']) ? '委託' : (!empty($line['project']) ? '工事' : ($code === 'repair' ? '修繕' : '光熱費')) ?>（別タブ）</a><?php else: ?>—<?php endif ?></td></tr>
                 <?php endforeach ?>
               </tbody></table>
             </div>

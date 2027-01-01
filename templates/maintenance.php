@@ -129,7 +129,12 @@ $json = static fn(array $data): string => html(json_encode($data, JSON_THROW_ON_
           <div class="inspection-table" role="region" aria-label="年度別内訳（円）" tabindex="0">
             <table><thead><tr><th scope="col">年度</th><th scope="col">費目</th><?php $moneyHead() ?></tr></thead><tbody>
               <?php foreach ($selected['years'] as $fy => $amounts): ?>
-                <tr><th scope="row"><?= $fy ?></th><td><?= $project ? '修繕費' : html($s['items'][$fy][$amounts['item']] ?? ($amounts['item'] ?: '—')) ?></td><?php $moneyCells($amounts) ?></tr>
+                <tr><th scope="row"><?= $fy ?></th><td>
+                  <?= $project ? '修繕費' : (isset($s['itemNames'][$fy][$amounts['item']]) ? '「' . html($s['itemNames'][$fy][$amounts['item']]) . '」' : ($s['budget'] ? '未対応' : '—')) ?>
+                  <?php if ($s['change'] && $s['budget'] && ($amounts['item'] !== '' || !empty($s['items'][$fy]))): ?>
+                    <button class="secondary" type="button" data-action="classify" data-year="<?= $fy ?>" aria-label="<?= $fy ?>年度の費目を変更">費目を変更</button>
+                  <?php endif ?>
+                </td><?php $moneyCells($amounts) ?></tr>
               <?php endforeach ?>
             </tbody></table>
           </div>
@@ -252,7 +257,13 @@ $json = static fn(array $data): string => html(json_encode($data, JSON_THROW_ON_
           <label class="field" data-for="pay change correct"><span id="maintenance-amount-label"></span><input name="amount" inputmode="numeric" pattern="[0-9]{1,12}" required></label>
         </div>
       </fieldset>
-      <fieldset data-for="change cancel correct void revise link" id="maintenance-reason">
+      <?php if ($s['budget'] && $s['change']): ?>
+        <fieldset data-for="classify">
+          <legend id="maintenance-item-title"></legend>
+          <label class="field">変更先の予算費目<select name="item"></select></label>
+        </fieldset>
+      <?php endif ?>
+      <fieldset data-for="change cancel correct void revise link classify" id="maintenance-reason">
         <legend>理由（必須）</legend>
         <label class="field">変更・訂正の理由<textarea name="reason" rows="3" maxlength="1000" required></textarea></label>
       </fieldset>

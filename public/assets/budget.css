@@ -45,6 +45,11 @@
 }
 #budget-actuals { display: grid; gap: var(--ff-space-2); grid-template-columns: minmax(0, 1fr); }
 #budget-actuals .inspection-table { max-height: 50dvh; }
+#budget-forecast-lines { min-width: 0; font-variant-numeric: tabular-nums; }
+.budget .budget-contracts a { white-space: normal; }
+.budget-contracts th[scope=row] { min-width: 12rem; max-width: 30rem; }
+.budget-forecast th[scope=row] { min-width: 8rem; }
+.budget-forecast td:is(:nth-child(4), :nth-child(6)) { border-inline-start: thin solid var(--ff-edge); }
 .budget summary { cursor: pointer; padding-block: var(--ff-space-2); }
 .budget .search select { max-width: 100%; }
 .budget .inspection-table :is(.budget-number, .budget-totals td, .budget-totals th:not(:first-child)) {

@@ -115,7 +115,13 @@ summaryCheck(!budgetAlertMatches($repair['rows'][1], 'unset', 'lump_sum'), '部�
 summaryCheck($repair['rows'][0]['balance'] === '50' && $repair['rows'][1]['actual'] === '20', '年度・現所管・当時所管・領域と種別不明');
 summaryCheck(array_column($repair['details'], 'amount') === ['20','30','600']
   && str_contains($repair['details'][2]['note'], '集計外'), '設備非開示と当時所管不明の別掲');
-summaryCheck($summary['custom1']['rows'][0]['actual'] === null && $summary['custom1']['rows'][0]['balance'] === null, '追加費目');
+$custom = $summary['custom1']['rows'][0];
+summaryCheck($custom['actual'] === '0' && $custom['balance'] === '100' && $custom['forecast']['forecast_balance'] === '100',
+  '維持管理が有効で委託のない追加費目');
+$forecast = budgetForecast(budgetSummaryRow(0, '全体', '1', '20000000000000000000', 0, false),
+  ['unpaid' => '20000000000000000000', 'planned' => '2']);
+summaryCheck($forecast['ordered_balance'] === '-39999999999999999999' && $forecast['forecast_balance'] === '-40000000000000000001',
+  '整数上限を超える負の実績残から未払と未発注を控除');
 $state['items']['repair'] = ['mode' => 'by_type', 'amounts' => [42 => 100]];
 $db->exec('UPDATE repairs SET amount_yen=15 WHERE id=2');
 $repair = budgetSummary($db, 1, $state)['repair'];

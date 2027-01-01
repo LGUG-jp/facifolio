@@ -343,6 +343,21 @@ function contractChange(PDO $db, array $record, array $input): string
   return $date . ' ' . implode('、', $details);
 }
 
+// 契約後に予算を有効にした場合も、支払を作り直さず年度ごとに対応させる。
+function contractClassify(PDO $db, array $s, array $record, array $input): string
+{
+  $year = $input['year'] ?? '';
+  $row = $record['years'][$year] ?? throw new HttpError(422, '契約の対象年度を選んでください。', 'year');
+  $item = $input['item'] ?? null;
+  if ($item !== '' && !isset($s['items'][$year][$item])) throw new HttpError(422, 'この年度の有効な費目を選んでください。', 'item');
+  if ($item === $row['item']) throw new HttpError(422, '変更先の費目を選んでください。', 'item');
+  $before = $row['item'] === '' ? '未対応' : '「' . $s['itemNames'][$year][$row['item']] . '」';
+  $after = $item === '' ? '未対応' : '「' . $s['items'][$year][$item] . '」';
+  contractExecute($db, 'UPDATE contract_years SET item=?,version=version+1 WHERE contract_id=? AND year=? AND version=?',
+    [$item, $record['id'], $year, $row['version']]);
+  return "{$year}年度 {$before} → {$after}";
+}
+
 function contractPayment(PDO $db, array $record, array $input): string
 {
   if ($record['ordered_on'] === '') throw new HttpError(422, '契約決定後に支払を登録してください。');
@@ -406,6 +421,8 @@ function contractWrite(PDO $db, array $s, array $input): int
   if ($category === 'project') {
     unset($fields['term']);
     $fields['create'] = ['service','targets','years','vendor_id','ordered_on'];
+  } elseif ($s['budget']) {
+    $fields['classify'] = ['year','item','reason'];
   }
   $action = $input['action'] ?? '';
   if (!is_string($action) || !isset($fields[$action])) throw new HttpError(422, '操作を選んでください。', 'action');
@@ -431,6 +448,7 @@ function contractWrite(PDO $db, array $s, array $input): int
       'term' => ['担当交代', contractTerm($db, $s, $id, $input, $record['terms'])],
       'order' => ['契約決定', contractOrder($db, $s, $record, $input)],
       'change' => ['契約変更', contractChange($db, $record, $input)],
+      'classify' => ['予算費目の変更', contractClassify($db, $s, $record, $input)],
       'cancel' => [$record['status'] === 'planned' ? '予定中止' : '契約取消', contractChange($db, $record, $input)],
       'pay' => ['支払', contractPayment($db, $record, $input)],
       'correct' => ['支払訂正', contractPayment($db, $record, $input)],

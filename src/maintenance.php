@@ -17,18 +17,20 @@ function contractState(PDO $db, array $user, string $domain, int $unit, string $
   $access = domainAccess($db, $actor, $domain, $feature)[$unit] ?? throw new HttpError(404, '対象が見つかりません。');
   $staff = $access['role'] === 'staff';
   $grant = null;
-  $vendors = $items = $facilities = $equipment = [];
+  $vendors = $items = $facilities = $equipment = $itemNames = [];
+  $budget = $feature === 'maintenance' && featureEnabled($db, $unit, $domain, 'budget');
+  if ($budget) {
+    foreach ($db->query("SELECT fiscal_year,item_code,name,active FROM budget_items WHERE item_code GLOB 'custom*' ORDER BY fiscal_year,item_code") as $row) {
+      $itemNames[$row['fiscal_year']][$row['item_code']] = $row['name'];
+      if ($staff && $row['active']) $items[$row['fiscal_year']][$row['item_code']] = $row['name'];
+    }
+  }
   if ($staff) {
     $table = $feature === 'projects' ? 'projects_change_grants' : 'maintenance_change_grants';
     $query = $db->prepare("SELECT allowed,revision FROM $table WHERE user_id=? AND department_id=? AND domain=?");
     $query->execute([$actor, $unit, $domain]);
     $grant = $query->fetch();
     $vendors = array_column(repairVendors($db, $unit), 'name', 'id');
-    if ($feature === 'maintenance' && featureEnabled($db, $unit, $domain, 'budget')) {
-      foreach ($db->query("SELECT fiscal_year,item_code,name FROM budget_items WHERE active=1 AND item_code GLOB 'custom*' ORDER BY fiscal_year,item_code") as $row) {
-        $items[$row['fiscal_year']][$row['item_code']] = $row['name'];
-      }
-    }
   }
   $query = $db->prepare('SELECT f.id,f.name,f.version,f.status,t.id AS type_id,t.name AS type_name
     FROM facilities f LEFT JOIN master_items t ON t.id=f.type_master_id WHERE f.domain=? AND f.department_id=? ORDER BY f.search_name,f.id');
@@ -42,6 +44,7 @@ function contractState(PDO $db, array $user, string $domain, int $unit, string $
   }
   $state = compact('feature', 'unit', 'domain', 'staff', 'vendors', 'items', 'facilities', 'equipment') + [
     'user' => $actor, 'department' => $access['name'], 'change' => !empty($grant['allowed']),
+    'budget' => $budget, 'itemNames' => $itemNames,
   ];
   $state['contracts'] = contractRecords($db, $state);
   if ($feature === 'projects') {
@@ -83,7 +86,7 @@ function contractRequest(PDO $db, string $feature, string $domain, array $input)
   $unit = positiveId($input['department_id'] ?? '');
   $key = saveKey($input);
   $action = $input['action'] ?? '';
-  $specific = $feature === 'projects' ? ['complete', 'revise', 'link'] : ['term'];
+  $specific = $feature === 'projects' ? ['complete', 'revise', 'link'] : ['term', 'classify'];
   if (!in_array($action, ['create', 'order', 'change', 'cancel', 'pay', 'correct', 'void', ...$specific], true)) {
     throw new HttpError(422, '操作を選び直してください。', 'action');
   }
@@ -95,7 +98,8 @@ function contractRequest(PDO $db, string $feature, string $domain, array $input)
     $user = currentUser($db);
     $actor = $user['id'];
     $state = contractState($db, $user, $domain, $unit, $feature);
-    $restricted = $linking || in_array($action, ['change', 'cancel', 'correct', 'void', 'link', 'revise'], true);
+    if ($action === 'classify' && !$state['budget']) throw new HttpError(403, 'この所管で簡易予算を利用できません。');
+    $restricted = $linking || in_array($action, ['change', 'cancel', 'correct', 'void', 'link', 'revise', 'classify'], true);
     if (!$state['staff'] || (!$state['change'] && $restricted)) {
       throw new HttpError(403, 'この操作の権限がありません。');
     }

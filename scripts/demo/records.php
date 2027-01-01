@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+const DEMO_WEEDING_ITEM = 'custom00000000000000000000000000000001';
+
 function demoRecords(PDO $db, int $scale): void
 {
   $user = (int) $db->query("SELECT id FROM users WHERE login='demo-staff'")->fetchColumn();
@@ -81,7 +83,7 @@ function demoContracts(PDO $db, int $unit): void
   ]);
   $write($contract + [
     'action' => 'order', 'vendor_id' => $vendor, 'ordered_on' => '2026-04-01',
-    'years' => '[{"year":"2026","amount":"1000000","item":""}]',
+    'years' => json_encode([['year' => '2026', 'amount' => '1000000', 'item' => DEMO_WEEDING_ITEM]], JSON_THROW_ON_ERROR),
   ]);
   $write($contract + ['action' => 'pay', 'year' => '2026', 'date' => '2026-08-31', 'amount' => '400000']);
 
@@ -106,6 +108,16 @@ function demoContracts(PDO $db, int $unit): void
   ]);
   projectWrite($db, projectState($db, $staff, 'park', $unit), [
     'action' => 'pay', 'contract_id' => (string) $project, 'year' => '2026', 'date' => '2026-05-29', 'amount' => '120000',
+  ]);
+  $title = '園路の舗装補修';
+  projectWrite($db, projectState($db, $staff, 'park', $unit), [
+    'action' => 'create', 'service' => $title, 'targets' => '[{"facility_id":"1","equipment_id":""}]',
+    'vendor_id' => '', 'ordered_on' => '', 'years' => '[{"year":"2026","amount":"200000","item":"repair"}]',
+    'orders' => json_encode([[
+      'facility_id' => '1', 'management_no' => 'K-2026-002', 'title' => $title, 'priority' => 'normal',
+      'due_on' => '2027-03-31', 'emergency' => '', 'estimate' => '200000', 'quote' => '',
+      'start_on' => '', 'end_on' => '', 'inspection_ids' => [],
+    ]], JSON_THROW_ON_ERROR),
   ]);
 }
 
@@ -148,13 +160,21 @@ function demoBudgets(PDO $db, int $unit, int $user, int $scale): void
     VALUES ('park',?,?,?,?,?,?)");
   $initial = $db->prepare("INSERT INTO budgets(domain,department_id,fiscal_year,item_code,initial_yen,created_by,created_at)
     VALUES ('park',?,?,?,?,?,?)");
-  foreach ([
+  $budgets = [
     [2024, 'electricity', 180000 * $scale],
     [2025, 'electricity', 200000 * $scale],
     [2025, 'water', 0],
-    [2025, 'repair', null],
-  ] as [$year, $item, $amount]) {
-    $mode->execute([$unit, $year, $item, $item === 'repair' ? 'by_type' : 'lump_sum', $admin, $now]);
+    [2025, 'repair', null, 'by_type'],
+  ];
+  if ($scale === 1) {
+    $db->prepare("INSERT INTO budget_items(fiscal_year,item_code,name,active) VALUES (2026,?,'除草委託費',1)")
+      ->execute([DEMO_WEEDING_ITEM]);
+    $budgets[] = [2026, 'repair', 1120000];
+    $budgets[] = [2026, DEMO_WEEDING_ITEM, 1250000];
+  }
+  foreach ($budgets as $budget) {
+    [$year, $item, $amount] = $budget;
+    $mode->execute([$unit, $year, $item, $budget[3] ?? 'lump_sum', $admin, $now]);
     if ($amount === null) continue;
     $initial->execute([$unit, $year, $item, $amount, $user, $now]);
     if ($year === 2025 && $item === 'electricity') {
