@@ -26,6 +26,11 @@
   padding-inline-start: var(--ff-space-3);
   border-inline-start: var(--line);
 }
+.inspections .search.history-filters, #inspection .defaults, #inspection .ff-selection-bar { align-items: start; }
+#inspection .ff-selection-bar > div { flex: 1 1 22rem; min-width: 0; }
+#inspection .ff-selection-bar > label { display: grid; grid-template-columns: auto auto; align-items: center; gap: var(--ff-space-1); }
+#inspection .ff-selection-bar .invalid { grid-column: 1 / -1; contain: inline-size; }
+.history-filters > :is(button, a) { margin-block-start: calc(1lh + var(--ff-space-1)); }
 .history-filters .field { flex: 1 1 10rem; }
 .history-filters .field:has([name=target]) { flex-basis: 18rem; }
 .inspection-table {
@@ -58,7 +63,11 @@
 #inspection { gap: var(--ff-space-2); }
 #inspection .defaults { padding: var(--ff-space-2) var(--ff-space-3); border-radius: var(--ff-radius); }
 #inspection .defaults .field { flex: 1 1 12rem; }
-#inspection .defaults h2, #inspection .target-title { align-self: center; }
+#inspection .defaults h2 { display: flex; align-items: center; min-height: var(--ff-control-height); }
+#inspection .target-title { align-self: center; }
+#notice { max-height: 32dvh; overflow: auto; overflow-wrap: anywhere; }
+#notice a, #inspection .invalid { display: block; overflow-wrap: anywhere; }
+#targets tbody :is(th, td) { vertical-align: top; }
 #inspection .search:not(.defaults) { align-items: center; gap: var(--ff-space-2); }
 #inspection .search > a { margin-inline-start: auto; }
 #inspection #targets {
@@ -123,6 +132,7 @@
   .sheet.inspections:has(#inspection) { grid-template-columns: auto 1fr; column-gap: var(--ff-space-4); }
   .sheet.inspections:has(#inspection) > :not(.heading) { grid-column: 1 / -1; }
   #inspection .defaults .field { grid-template-columns: auto minmax(9rem, 1fr); align-items: center; }
+  #inspection .defaults .invalid { grid-column: 2; }
 }
 @media print {
   @page inspection { size: landscape; }

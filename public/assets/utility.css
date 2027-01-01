@@ -16,7 +16,7 @@
 .contract[aria-current], .recorded { background: var(--ff-tint); }
 .recorded, .not-billed { padding: var(--ff-space-2); font-weight: bold; }
 .not-billed { background: var(--ff-warning-bg); color: var(--ff-amber); }
-.utility-editor .fields { align-items: end; }
+.utility-editor .fields { align-items: start; }
 .utility-editor form > :not(.field), .utility-editor .field:has(#usage_state, #manager) { grid-column: 1 / -1; }
 .utility-editor form > button { justify-self: end; }
 @media (width > 64rem) {

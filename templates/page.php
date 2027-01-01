@@ -215,7 +215,10 @@ function renderPage(string $page, array $v): void
   <?php endif ?>
   <?php if (in_array($page, ['inspections', 'inspection-history', 'inspection-coverage'], true)): ?><link rel="stylesheet" href="/assets/inspections.css"><?php endif ?>
   <?php if ($page === 'inspections'): ?><script src="/assets/inspections.js" defer></script><?php endif ?>
-  <?php if ($hasAccount): ?><script src="/assets/header.js" defer></script><?php endif ?>
+  <?php if ($hasAccount): ?>
+    <script src="/assets/header.js" defer></script>
+    <script src="/assets/feedback.js" defer></script>
+  <?php endif ?>
   <?php if ($ledger): ?><script src="/assets/ledger.js" defer></script><?php endif ?>
   <?php if ($grantPage || $page === 'equipment-type'): ?>
     <link rel="stylesheet" href="/assets/operation-grants.css">

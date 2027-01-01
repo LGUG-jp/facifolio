@@ -19,11 +19,12 @@ $labels = $report['labels'];
   <?php endforeach ?>
   <input type="hidden" name="revision" value="<?= html($input ? ($input['revision'] ?? 'invalid') : $report['revision']) ?>">
   <div class="report-layout">
-  <fieldset class="fields" id="report-scope" tabindex="-1">
+  <fieldset class="fields" id="report-scope" tabindex="-1" aria-describedby="report-count scope-error">
     <legend>出力範囲</legend>
     <label class="choice"><input type="radio" name="scope" value="all"<?= !$selectedOnly ? ' checked' : '' ?>>一覧の絞り込み結果すべて（<?= count($report['parks']) ?>件）</label>
     <label class="choice"><input type="radio" name="scope" value="selected"<?= $selectedOnly ? ' checked' : '' ?>>下で選んだ<?= html($labelDomain) ?>のみ</label>
     <strong id="report-count" role="status"></strong>
+    <strong id="scope-error" class="invalid" hidden></strong>
     <div class="report-rows" role="group" aria-label="台帳の選択">
       <?php if (!$report['parks']): ?><p>絞り込みに合う台帳はありません。</p><?php endif ?>
       <?php foreach ($report['parks'] as $park): ?>
@@ -36,7 +37,7 @@ $labels = $report['labels'];
   <h2>列と見出し</h2>
   <p>出力する項目に列順を入力します。小さい順に左から並び、空欄の列は出力しません。保存した列順と列名は次回この画面を開くと反映されます。</p>
   <?php if (array_diff_key($columns, $labels)): ?>
-    <p role="alert">利用できない列があります。設定を保存し直すと、その列が設定から外れます。</p>
+    <p class="info" role="status">注意：利用できない列があります。設定を保存し直すと、その列が設定から外れます。</p>
   <?php endif ?>
   <div class="report-columns" role="region" aria-label="出力列の設定" tabindex="0">
     <table>
@@ -81,7 +82,7 @@ $labels = $report['labels'];
   <p>選択項目は「名称（選択肢ID 番号）」で出力します。<?php if ($domain === 'park'): ?>公園のCSV更新に使う場合は、名称ではなく選択肢IDの番号だけを指定してください。<?php endif ?></p>
   </details>
   <label class="field" for="purpose">出力目的（必須）<input id="purpose" name="purpose" value="<?= html($input['purpose'] ?? '') ?>" maxlength="100" required aria-describedby="purpose-note purpose-error"<?= $error?->field === 'purpose' ? ' aria-invalid="true"' : '' ?>></label>
-  <p id="purpose-note"><strong id="purpose-error" class="invalid"><?= $error?->field === 'purpose' ? html($error->getMessage()) : '' ?></strong>目的は監査記録に残ります。個人名や秘密情報は記入しないでください。</p>
+  <p><strong id="purpose-error" class="invalid"><?= $error?->field === 'purpose' ? html($error->getMessage()) : '' ?></strong> <span id="purpose-note">目的は監査記録に残ります。個人名や秘密情報は記入しないでください。</span></p>
   <button type="submit" name="action" value="export">この列順でCSVをダウンロード</button>
   </section>
 </form>

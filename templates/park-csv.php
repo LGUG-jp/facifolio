@@ -89,7 +89,7 @@ $display = static function (?array $value, array $definition): string {
                 <strong><?= html($item['name']) ?></strong><br>管理番号 <?= $number === '' ? '未入力' : html($number) ?>
                 <?php if (!$create): ?>
                   <br>台帳ID <?= html($item['id']) ?> ／ 版 <?= html($item['version']) ?>
-                  <?php if ($item['missing']): ?><p class="alert">必須項目が未入力のままです。<?= html(implode('、', $item['missing'])) ?></p><?php endif ?>
+                  <?php if ($item['missing']): ?><p class="info">注意：必須項目が未入力のままです。<?= html(implode('、', $item['missing'])) ?>（更新は可能です）</p><?php endif ?>
                 <?php endif ?>
                 </div>
               </td>
@@ -155,7 +155,7 @@ $display = static function (?array $value, array $definition): string {
       <p><?= html($labelDomain) ?>種別ごとに、UTF-8のカンマ区切りで見出しと1～50件のデータを指定します。最大50列、256 KiBです。セル内の改行は使えません。管理番号の先頭のゼロを残してください。</p>
       </details>
       <?php if (!isset($v['mapping'])): ?>
-        <label hidden>CSVファイルを読み込む <input id="csv-file" type="file" accept=".csv,text/csv"></label>
+        <label hidden>CSVファイルを読み込む <input id="csv-file" type="file" accept=".csv,text/csv" aria-describedby="csv-message"></label>
         <p id="csv-message" role="status"></p>
       <?php endif ?>
       <label class="field" for="csv"><?= isset($v['mapping']) ? 'CSVの内容を修正' : 'CSVの内容（直接入力可）' ?></label>
@@ -187,13 +187,13 @@ $display = static function (?array $value, array $definition): string {
                 <td><?= $index ?></td>
                 <th scope="row"><label for="column-<?= $index ?>"><?= html($header) ?></label></th>
                 <td>
-                  <select id="column-<?= $index ?>" name="column_<?= hash('sha256', (string) $header) ?>"<?= $invalid ? ' aria-invalid="true"' : '' ?>>
+                  <select id="column-<?= $index ?>" name="column_<?= hash('sha256', (string) $header) ?>" aria-describedby="column-error-<?= $index ?>"<?= $invalid ? ' aria-invalid="true"' : '' ?>>
                     <option value=""><?= $selected !== '' && !isset($options[$selected]) ? '利用できない項目です。選び直してください' : '取込先を選択' ?></option>
                     <?php foreach ($options as $key => $label): ?>
                       <option value="<?= html($key) ?>"<?= $selected === $key ? ' selected' : '' ?>><?= html($label) ?></option>
                     <?php endforeach ?>
                   </select>
-                  <?php if ($invalid): ?><strong>未選択または重複</strong><?php endif ?>
+                  <small class="invalid" id="column-error-<?= $index ?>"><?= $invalid ? '未選択または重複です。別の取込先を選んでください。' : '' ?></small>
                 </td>
               </tr>
             <?php endforeach ?>

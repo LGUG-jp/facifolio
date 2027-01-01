@@ -12,7 +12,7 @@ function setupReport(report) {
     count.textContent = all && selected ? '選択中 ' + selected + '件。全件出力するには選択を解除してください。'
       : '出力対象 ' + (all ? rows.length : selected) + '件 ／ 選択中 ' + selected + '件'
   }
-  scope.addEventListener('change', event => {
+  scope.addEventListener('input', event => {
     if (event.target.type === 'checkbox' && event.target.checked) report.elements.scope.value = 'selected'
     showScope()
   })
@@ -48,6 +48,66 @@ function setupReport(report) {
     order.textContent = invalid ? '列順と出力列名のエラーを修正してください。'
       : names.length + '列　' + names.sort((a, b) => a.position - b.position).map(item => item.title).join(' → ')
   }
+  // 列設定の保存には出力範囲と目的は不要。ブラウザーの最初の吹き出しではなく全件を案内する。
+  report.noValidate = true
+  const summary = document.createElement('div')
+  summary.className = 'alert'
+  summary.setAttribute('role', 'alert')
+  summary.tabIndex = -1
+  summary.hidden = true
+  report.prepend(summary)
+  const purpose = report.elements.purpose
+  const serverError = document.querySelector('#main > .alert[role=alert]')
+  const rejectedField = report.querySelector('[aria-invalid=true]')
+  if (serverError && rejectedField) {
+    const link = serverError.querySelector('a')
+    if (link) link.textContent = fieldLabel(rejectedField) + '：' + link.textContent
+    rejectedField.addEventListener('input', () => serverError.remove(), { once: true })
+  }
+  let exporting = false
+
+  function fieldLabel(input) {
+    if (input === purpose) return '出力目的'
+    const row = input.closest('tr')
+    return `${row.rowIndex}行目・${row.cells[0].textContent}の${input.labels[0].textContent}`
+  }
+
+  function showErrors() {
+    const links = []
+    function add(field, label) {
+      const link = document.createElement('a')
+      link.href = '#' + field.id
+      link.textContent = label
+      links.push(' ', link)
+    }
+    const scopeError = report.querySelector('#scope-error')
+    const selected = rows.some(row => row.checked)
+    const all = report.elements.scope.value === 'all'
+    scopeError.textContent = !exporting ? '' : !rows.length ? '一覧の絞り込み条件を見直してください。'
+      : all && selected ? '選択を解除するか、選んだ台帳のみを指定してください。'
+      : !all && !selected ? '出力する台帳を選んでください。' : ''
+    scopeError.hidden = !scopeError.textContent
+    if (!scopeError.hidden) {
+      scope.setAttribute('aria-invalid', 'true')
+      add(scope, '出力範囲')
+    } else scope.removeAttribute('aria-invalid')
+    if (!columns.some(input => input.value)) explain(columns[0], '出力する項目に列順を指定してください。')
+    for (const input of report.querySelectorAll('.report-columns :invalid')) {
+      add(input, fieldLabel(input))
+    }
+    if (!exporting) {
+      document.getElementById('purpose-error').textContent = ''
+      purpose.removeAttribute('aria-invalid')
+    } else if (!purpose.validity.valid) {
+      document.getElementById('purpose-error').textContent = purpose.validity.valueMissing ? '出力目的を入力してください。' : purpose.validationMessage
+      purpose.setAttribute('aria-invalid', 'true')
+      add(purpose, '出力目的')
+    }
+    summary.hidden = !links.length
+    summary.replaceChildren('入力エラー：次の項目を修正してください。', ...links)
+    return links.length > 0
+  }
+
   report.querySelector('.report-columns').addEventListener('input', showOrder)
   report.elements.purpose.addEventListener('input', event => {
     document.getElementById('purpose-error').textContent = ''
@@ -55,7 +115,10 @@ function setupReport(report) {
   })
   showOrder()
   showScope()
-  report.addEventListener('input', () => { report.dataset.retained = '' })
+  report.addEventListener('input', () => {
+    report.dataset.retained = ''
+    if (!summary.hidden) showErrors()
+  })
   const status = document.createElement('p')
   status.setAttribute('role', 'status')
   status.tabIndex = -1
@@ -63,10 +126,14 @@ function setupReport(report) {
 
   report.addEventListener('submit', async event => {
     event.preventDefault()
-    if (report.inert || report.querySelector('.report-columns :invalid')?.reportValidity() === false) return
-
+    if (report.inert) return
     const button = event.submitter
     const saving = button.value === 'save'
+    exporting = !saving
+    if (showErrors()) {
+      summary.focus()
+      return
+    }
     const body = new URLSearchParams(new FormData(report, button))
     const label = button.textContent
     report.inert = true
@@ -81,7 +148,7 @@ function setupReport(report) {
         link.href = URL.createObjectURL(await response.blob())
         link.click()
         setTimeout(() => URL.revokeObjectURL(link.href), 0)
-        document.querySelector('#main .alert[role=alert]')?.remove()
+        document.querySelector('#main > .alert[role=alert]')?.remove()
         status.textContent = 'CSVのダウンロードを開始しました。'
         return
       }
@@ -119,7 +186,7 @@ function setupReport(report) {
     } catch {
       status.textContent = saving ? '保存結果を確認できません。列設定を確認してから再試行してください。'
         : 'CSVを取得できません。通信状況を確認して再試行してください。'
-      status.scrollIntoView({ block: 'nearest' })
+      status.focus()
     } finally {
       report.inert = false
       report.removeAttribute('aria-busy')

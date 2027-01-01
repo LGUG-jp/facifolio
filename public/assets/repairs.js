@@ -270,19 +270,62 @@ function initRepairs() {
   }
 
   field('facility_id').onchange = () => equipmentFilter()
-  filters.oninput = () => field('to').setCustomValidity('')
-  filters.onsubmit = event => {
-    event.preventDefault()
+  function clearFieldErrors(container) {
+    for (const input of container.querySelectorAll('[aria-invalid]')) {
+      byId(input.getAttribute('aria-describedby')).remove()
+      input.removeAttribute('aria-invalid')
+      input.removeAttribute('aria-describedby')
+    }
+  }
+
+  function fieldError(summary, input, text) {
+    const label = input.type === 'radio' ? '修繕当時の所管・種別の根拠' : input.labels[0].firstChild.textContent.trim()
+    const link = append(summary, 'a', label + '：' + text)
+    link.href = '#' + input.id
+    link.onclick = event => {
+      event.preventDefault()
+      input.focus({ preventScroll: true })
+      input.scrollIntoView({ block: 'center' })
+    }
+    const detail = append(input.parentElement, 'small', 'エラー：' + text)
+    detail.className = 'invalid'
+    detail.id = input.id + '-error'
+    input.setAttribute('aria-invalid', 'true')
+    input.setAttribute('aria-describedby', detail.id)
+  }
+
+  const filterErrors = byId('filter-errors')
+  function clearFilterErrors() {
+    field('to').setCustomValidity('')
+    clearFieldErrors(filters)
+    filterErrors.hidden = true
+    filterErrors.replaceChildren()
+  }
+
+  function validateFilters() {
+    clearFilterErrors()
     if (field('from').value && field('to').value && field('from').value > field('to').value) {
       field('to').setCustomValidity('終了日は開始日以降にしてください。')
-      field('to').reportValidity()
-      return
     }
+    for (const input of filters.querySelectorAll('input:invalid')) {
+      filterErrors.hidden = false
+      fieldError(filterErrors, input, input.name === 'year' ? '年度は半角数字4桁で入力してください。' : input.validationMessage)
+    }
+  }
+
+  filters.noValidate = true
+  filters.oninput = event => {
+    if (!event.isComposing && !filterErrors.hidden) validateFilters()
+  }
+  filters.onsubmit = event => {
+    event.preventDefault()
+    validateFilters()
+    if (!filterErrors.hidden) return filterErrors.focus()
     search()
     byId('total').focus()
   }
   filters.onreset = () => {
-    field('to').setCustomValidity('')
+    clearFilterErrors()
     // reset イベントの後、ブラウザが入力欄を初期化してから再集計する。
     setTimeout(() => initSearch(''), 0)
   }
@@ -331,11 +374,7 @@ function initRepairs() {
   }
 
   function clearErrors() {
-    byId('field-error')?.remove()
-    for (const input of form.querySelectorAll('[aria-invalid]')) {
-      input.removeAttribute('aria-invalid')
-      input.removeAttribute('aria-describedby')
-    }
+    clearFieldErrors(form)
     byId('errors').hidden = true
     byId('conflict').hidden = true
     byId('retry').hidden = true
@@ -395,14 +434,8 @@ function initRepairs() {
     const alert = byId('errors')
     alert.hidden = false
     alert.textContent = ''
-    const message = append(alert, input && !input.disabled ? 'a' : 'span', text)
-    if (input && !input.disabled) {
-      message.href = '#' + input.id
-      input.setAttribute('aria-invalid', 'true')
-      const detail = append(input.parentElement, 'small', text)
-      detail.id = 'field-error'
-      input.setAttribute('aria-describedby', detail.id)
-    }
+    if (input && !input.matches(':disabled') && !input.closest('[hidden]')) fieldError(alert, input, text)
+    else append(alert, 'span', text)
     alert.focus()
   }
 
@@ -504,7 +537,7 @@ function initRepairs() {
     }
     changed = false
     for (const [key, value] of Object.entries(applied)) field(key).value = value
-    field('to').setCustomValidity('')
+    clearFilterErrors()
     initSearch(applied.facility_id, applied.type, applied.equipment_id)
     const row = byId('records').querySelector(`[data-id="${id}"]`)
     if (row) {
@@ -622,7 +655,13 @@ function initRepairs() {
       else if (!byId('retry').hidden) location.reload()
       else showHistory(original.id)
     }
-    form.oninput = () => {
+    form.oninput = event => {
+      const invalid = form.querySelector('[aria-invalid]')
+      if (invalid && !event.isComposing && (event.target === invalid || invalid.closest('[hidden]')
+          || (invalid.type === 'radio' && event.target.name === invalid.name))) {
+        clearFieldErrors(form)
+        byId('errors').hidden = true
+      }
       dirty = true
       byId('retry').hidden = true
     }

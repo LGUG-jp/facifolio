@@ -28,7 +28,7 @@ async function rejectRetry(status, check) {
   const form = {
     elements: controls, dataset: {}, matches: () => false,
     hasAttribute: name => name === 'data-attachment',
-    getAttribute: () => '/?page=attachments', querySelector: () => alert,
+    getAttribute: () => '/?page=attachments', querySelector: selector => selector === '.alert' ? alert : null,
     setAttribute() {}, removeAttribute() {},
   }
   const document = {

@@ -7,7 +7,13 @@ const controls = new Map()
 const field = (id, value = '') => {
   const control = {
     id, value, checked: false, hidden: false, children: [],
-    setAttribute() {}, removeAttribute() {}, focus() {},
+    setAttribute(key, value) { this[key] = value },
+    removeAttribute(key) { delete this[key] },
+    focus() { this.focused = true },
+    scrollIntoView(options) { this.scroll = options },
+    after(node) { this.detail = node },
+    remove() { this.removed = true },
+    hasChildNodes() { return this.children.some(node => !node.removed) || Boolean(this.textContent) },
     append(...nodes) { this.children.push(...nodes) },
     replaceChildren(...nodes) { this.children = nodes; this.textContent = nodes.join('') },
   }
@@ -22,6 +28,7 @@ const rows = Array.from({ length: 10 }, (_, index) => {
   field('previous-' + id).dataset = {}
   field('source-label-' + id)
   const row = {
+    sectionRowIndex: index,
     dataset: { target: id, label: (index < 3 ? '東' : '西') + id, group: 'play', type: '遊具', revision: '1-1-0' },
   }
   field('candidate-' + id).dataset = { history: JSON.stringify([{ effective_from: '2026-04-01', name: '遊具' }]) }
@@ -294,4 +301,27 @@ context.fetch = async () => rejected(409, 'VERSION_CONFLICT')
 await retry().onclick()
 check(notice.textContent.includes('全件取消') && !retry() && !byId('preview').inert)
 check((await context.confirmationRows()).length === remaining.length && byId('result-4').value === 'normal')
+// 絞り込みで隠れた行も、要約から展開して訂正し、他のエラーと元の保存範囲を保つ。
+focused = false
+context.failedRequest(remaining, {
+  message: '入力を確認', key: 'revise',
+  latest: { errors: [{ id: 4, issues: { 'minutes-4': '整数を入力', 'result-4': '結果を選択' } }] },
+}, 422)
+const minutes = byId('minutes-4')
+const result = byId('result-4')
+check(focused && minutes.detail.id === minutes['aria-describedby'] && minutes.detail.textContent.includes('整数を入力'))
+check(result.detail.id === result['aria-describedby'] && result.detail.textContent.includes('結果を選択'))
+await byId('errors').onclick()
+check(!rows[3].hidden && rows[4].hidden)
+narrow.value = '東'
+await narrow.oninput({})
+check(rows[3].hidden)
+const link = notice.children.find(node => node.href === '#minutes-4')
+check(link.textContent.includes('4行目') && link.textContent.includes('時間（分）'))
+link.onclick({ preventDefault() {} })
+check(!rows[3].hidden && minutes.focused && minutes.scroll.block === 'center')
+minutes.value = '20'
+form.oninput({ target: minutes })
+check(minutes.detail.removed && !minutes['aria-invalid'] && result['aria-invalid'] && !result.detail.removed)
+check((await context.confirmationRows()).length === remaining.length && byId('result-5').value === 'normal')
 console.log('inspection-table: ' + checks + ' 件検証')

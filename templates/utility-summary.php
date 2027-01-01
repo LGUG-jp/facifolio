@@ -19,7 +19,7 @@ $choices = [
   'month' => ['明細の月', $months],
 ];
 ?>
-<form method="get" action="/" class="search summary-search">
+<form method="get" action="/" class="search summary-search" role="search">
   <?php foreach ($s['base'] as $name => $value): ?>
     <input type="hidden" name="<?= html($name) ?>" value="<?= html($value) ?>">
   <?php endforeach ?>

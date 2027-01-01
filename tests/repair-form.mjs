@@ -12,6 +12,12 @@ let focused
 function element() {
   return {
     value: '', children: [], dataset: {},
+    matches() { return this.disabled },
+    closest() { return null },
+    getAttribute(key) { return this[key] },
+    set id(value) { this.identifier = value; nodes.set(value, this) },
+    get id() { return this.identifier },
+    remove() { nodes.delete(this.id) },
     get parentElement() { return element() },
     scrollIntoView(options) { this.scroll = options },
     focus() { focused = this },
@@ -43,7 +49,13 @@ const form = byId('editor')
 const fields = ['facility_id', 'equipment_id', 'vendor_id', 'repaired_on', 'amount_yen', 'reason', 'content', 'target_name', 'change_reason']
 const filters = Object.fromEntries(['facility_id', 'equipment_id', 'type', 'from', 'to'].map(key => [key, element()]))
 filters.to.setCustomValidity = message => { filters.to.validationMessage = message }
-filters.to.reportValidity = () => !filters.to.validationMessage
+filters.to.id = 'filter-to'
+filters.to.labels = [{ firstChild: { textContent: '終了日' } }]
+byId('amount_yen').labels = [{ firstChild: { textContent: '費用（半角整数）' } }]
+byId('target_name').labels = [{ firstChild: { textContent: '対象名称' } }]
+byId('filters').querySelectorAll = selector => (selector === 'input:invalid' ? filters.to.validationMessage : filters.to['aria-invalid']) ? [filters.to] : []
+form.querySelector = () => fields.map(byId).find(input => input['aria-invalid'])
+form.querySelectorAll = selector => selector === '[aria-invalid]' ? fields.map(byId).filter(input => input['aria-invalid']) : []
 byId('filters').elements = { namedItem: name => filters[name] }
 byId('history').dataset = { repairs: JSON.stringify({ facilities, vendors, records: [] }) }
 form.elements = { key: { value: 'first' } }
@@ -99,7 +111,7 @@ byId('equipment_id').value = '1'
 byId('vendor_id').value = '1'
 byId('facility_id').value = '2'
 byId('facility_id').onchange()
-form.oninput()
+form.oninput({ target: byId('facility_id') })
 check(!byId('equipment_id').value && !byId('vendor_id').value, '公園変更で設備と業者を解除')
 check(byId('equipment_id').children.map(o => o.value).join() === ',2', '旧候補を破棄')
 check(byId('vendor_id').children.map(o => o.value).join() === ',2', '対象部署の業者のみ表示')
@@ -118,7 +130,11 @@ responses.push([422, { field: 'amount_yen', message: '費用を確認してく�
 await submit()
 check(focused === byId('errors') && focused.children[0].href === '#amount_yen', 'エラー概要から項目へ戻れる')
 check(byId('amount_yen').value === '-1' && byId('content').value === '塗装', '失敗時の入力保持')
+focused.children[0].onclick({ preventDefault() {} })
+check(focused === byId('amount_yen') && byId(focused['aria-describedby']).textContent.includes('費用を確認') && focused['aria-invalid'], '費用の説明と復帰先')
 byId('amount_yen').value = '8000'
+form.oninput({ target: byId('amount_yen') })
+check(byId('errors').hidden && !focused['aria-invalid'] && !focused['aria-describedby'], '訂正後は古いエラーを残さない')
 responses.push([200, { record: saved }])
 await submit()
 check(byId('review').open && byId('summary').children.some(cell => cell.textContent === '8,000円'), '費用を確認')
@@ -167,7 +183,7 @@ await submit()
 await byId('save').onclick()
 check(byId('errors').children.at(-1).textContent === busy.message && !byId('retry').hidden
   && !byId('inputs').disabled && !byId('change_reason').disabled && !byId('preview').disabled, '初回の503は編集・再試行が可能')
-form.oninput()
+form.oninput({ target: byId('facility_id') })
 check(byId('retry').hidden, '入力変更後は旧内容で再試行させない')
 responses.push([200, { record: saved }], [0], [409, { reason: 'VERSION_CONFLICT', message: '再確認してください。', key: 'recheck' }])
 await submit()
@@ -181,7 +197,8 @@ context.confirmAction = () => false
 filters.from.value = '2026-04-02'
 filters.to.value = '2026-04-01'
 byId('filters').onsubmit({ preventDefault() {} })
-check(!filters.to.reportValidity(), '期間が逆なら有効な検索結果を残して入力を拒否')
+check(focused === byId('filter-errors') && focused.children[0].href === '#filter-to' && filters.to['aria-invalid']
+  && filters.to.validationMessage.includes('開始日以降'), '期間が逆なら検索を止めて終了日のエラーに案内')
 cancel.onclick()
 byId('change_reason').value = '重複登録'
 const latest = { ...saved, version: 2, amount_yen: '9000' }
@@ -197,7 +214,7 @@ await submit()
 await byId('void-save').onclick()
 check(filters.facility_id.value === '2' && byId('amount').textContent.includes('0件　合計 0円')
   && !byId('cancelled').hidden && focused === byId('total'), '検索中の取消は同じ台帳で再集計し合計へ復帰')
-check(!filters.from.value && !filters.to.value && filters.to.reportValidity(), '確定後は適用済みの期間で再検索できる')
+check(!filters.from.value && !filters.to.value && !filters.to.validationMessage && byId('filter-errors').hidden, '確定後は適用済みの期間で再検索できる')
 for (const status of [401, 403, 404]) {
   context.initRepairs()
   const trigger = byId('records').children[0].children[0].children.at(-1).children[0]

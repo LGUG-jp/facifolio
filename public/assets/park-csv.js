@@ -4,8 +4,43 @@ function initCsv() {
   if (!input) return
   const alert = document.querySelector('main > .alert:not([hidden])')
   if (alert) csvCorrections(input, alert)
-  const checkSize = () => input.setCustomValidity(new Blob([input.value]).size > 262144
-    ? 'CSVを256 KiB以内に分けてください。' : '')
+  const sizeError = document.createElement('small')
+  sizeError.className = 'invalid'
+  sizeError.id = 'csv-size-error'
+  sizeError.hidden = true
+  input.after(sizeError)
+  const checkSize = () => {
+    const message = new Blob([input.value]).size > 262144 ? 'CSVを256 KiB以内に分けてください。' : ''
+    input.setCustomValidity(message)
+    if (!message && sizeError.hidden) return
+    sizeError.hidden = !message
+    sizeError.textContent = message
+    if (message) {
+      input.setAttribute('aria-invalid', 'true')
+      input.setAttribute('aria-describedby', sizeError.id)
+    } else {
+      input.removeAttribute('aria-invalid')
+      input.removeAttribute('aria-describedby')
+      document.getElementById('csv-size-summary')?.remove()
+    }
+  }
+  input.addEventListener('invalid', event => {
+    event.preventDefault()
+    let summary = document.getElementById('csv-size-summary')
+    if (!summary) {
+      summary = document.createElement('div')
+      summary.id = 'csv-size-summary'
+      summary.className = 'alert'
+      summary.tabIndex = -1
+      summary.setAttribute('role', 'alert')
+      const link = document.createElement('a')
+      link.href = '#csv'
+      link.textContent = 'CSVの内容'
+      summary.append('入力エラー：', link, ' ', sizeError.textContent)
+      input.form.prepend(summary)
+    }
+    summary.focus()
+  })
   input.addEventListener('input', checkSize)
   checkSize()
   // ファイルは送信せず、直接入力と同じ経路で確認する。
@@ -17,7 +52,7 @@ function initCsv() {
     const file = picker.files[0]
     if (!file) return
     if (input.value !== '') {
-      message.textContent = '入力した内容を消してからファイルを選び直してください。'
+      message.textContent = '注意：入力を保持しました。ファイルを読み込むには内容を消してから選び直してください。'
       picker.value = ''
       return
     }
@@ -28,13 +63,13 @@ function initCsv() {
       const csv = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
       if (!csv || csv.includes('\0')) throw Error()
       input.value = csv
+      input.dispatchEvent(new Event('input', { bubbles: true }))
       message.textContent = '読み込みました。内容を確認してください。'
     } catch {
-      message.textContent = '読み込めません。UTF-8で256 KiB以内のCSVを選んでください。'
+      message.textContent = '読込エラー：UTF-8で256 KiB以内のCSVを選んでください。'
     } finally {
       picker.value = ''
       button.disabled = picker.disabled = input.readOnly = false
-      checkSize()
     }
   })
 }
@@ -66,31 +101,92 @@ function csvSelection(text, row, column, create) {
 }
 
 function csvCorrections(input, alert) {
-  alert.id = 'csv-errors'
-  for (const field of input.form.querySelectorAll('[aria-invalid=true]')) {
-    field.setAttribute('aria-describedby', alert.id)
-    if (field.matches('select')) {
-      const link = document.createElement('a')
-      link.href = '#' + field.id
-      link.textContent = field.labels[0].textContent + 'を修正'
-      alert.append(' ', link)
+  const mappings = input.form.querySelectorAll('select[id^=column-]')
+  if (input.form.querySelector('select[id^=column-][aria-invalid]')) {
+    const links = document.createElement('span')
+    alert.append(links)
+    function updateMappings() {
+      links.replaceChildren()
+      const counts = new Map()
+      for (const field of mappings) counts.set(field.value, (counts.get(field.value) || 0) + 1)
+      for (const field of mappings) {
+        const detail = document.getElementById(field.getAttribute('aria-describedby'))
+        const error = !field.value ? '取込先を選んでください。'
+          : counts.get(field.value) > 1 ? '重複しています。別の取込先を選んでください。' : ''
+        detail.textContent = error
+        if (!error) {
+          field.removeAttribute('aria-invalid')
+          continue
+        }
+        field.setAttribute('aria-invalid', 'true')
+        const link = document.createElement('a')
+        link.href = '#' + field.id
+        link.textContent = `${field.closest('tr').rowIndex}列目・${field.labels[0].textContent}の取込先`
+        links.append(' ', link)
+      }
+      alert.hidden = !links.childElementCount
     }
+    for (const field of mappings) field.addEventListener('change', updateMappings)
+    updateMappings()
+    return
   }
-  const summary = alert.querySelector('a[href="#csv"], a[href="#columns"]')
+  const mappingError = alert.querySelector('a[href="#columns"]')
+  if (mappingError && mappings.length) {
+    mappingError.href = '#' + mappings[0].id
+    mappingError.textContent = '列の対応：' + mappingError.textContent
+    // 必要な列の不足は先頭行の誤りではなく、対応表全体のエラー。
+    const table = input.form.querySelector('.csv-table')
+    const detail = document.createElement('small')
+    detail.className = 'invalid'
+    detail.id = 'mapping-error'
+    detail.textContent = mappingError.textContent
+    table.before(detail)
+    table.setAttribute('aria-describedby', detail.id)
+    table.addEventListener('change', () => {
+      table.removeAttribute('aria-describedby')
+      detail.remove()
+      alert.hidden = true
+    }, { once: true })
+    return
+  }
+  const summary = alert.querySelector('a[href="#csv"]')
+  const message = summary?.textContent ?? ''
+  const multiple = /^\d+行目.*\n\d+行目/m.test(message)
+  const field = input.form.querySelector('[aria-invalid=true]')
+  if (field) {
+    const link = alert.querySelector('a[href="#import_type"]')
+    if (link) link.textContent = field.labels[0].textContent + '：' + link.textContent
+    const detail = document.createElement('small')
+    detail.className = 'invalid'
+    detail.id = 'csv-field-error'
+    detail.textContent = alert.textContent.trim()
+    field.after(detail)
+    field.setAttribute('aria-describedby', detail.id)
+    field.addEventListener('input', () => {
+      detail.remove()
+      field.removeAttribute('aria-invalid')
+      field.removeAttribute('aria-describedby')
+      if (multiple) alert.prepend('前回の確認結果です。修正後にもう一度確認してください。 ')
+      else alert.hidden = true
+    }, { once: true })
+  }
   if (!summary) return
   const create = !!input.form.elements.namedItem('create')
-  const message = summary.textContent
-  for (const match of message.matchAll(/^(\d+)行目の(?:(\d+)列目|列数)/gm)) {
+  const headers = document.getElementById('headers')?.value.split(',') ?? []
+  for (const match of message.matchAll(/^(\d+)行目(?:の(\d+)列目)?(.*)$/gm)) {
     const row = Number(match[1])
     const column = Number(match[2] || 0)
+    const label = match[3].match(/^「(.+?)」/)?.[1]
+      ?? headers.find(name => match[3].startsWith('の' + name) || match[3].startsWith(' ' + name + '：'))
     const link = document.createElement('a')
     link.href = '#csv'
-    link.textContent = row + '行目' + (column ? '・' + column + '列目' : '') + 'を修正'
+    link.textContent = row + '行目' + (column ? '・' + column + '列目' : '') + '・' + (label || 'CSVの内容') + 'を修正'
     link.addEventListener('click', event => {
       event.preventDefault()
       input.focus()
       const range = csvSelection(input.value, row, column, create)
-      if (range) input.setSelectionRange(...range)
+      // 訂正で列が移動している場合は別のセルを上書きしないよう先頭にカーソルだけ置く。
+      if (range) input.setSelectionRange(range[0], input.hasAttribute('aria-invalid') ? range[1] : range[0])
     })
     alert.append(' ', link)
   }

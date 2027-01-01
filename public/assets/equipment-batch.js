@@ -20,7 +20,10 @@ function setupBatch() {
   let reviewCount = 0
 
   if (csv) {
-    csv.oninput = () => { dirty = true }
+    csv.oninput = () => {
+      dirty = true
+      corrected(csv)
+    }
     byId('switch-csv').onclick = async () => {
       if (dirty && !await confirmAction('入力方法の切替', '現在の入力を破棄して切り替えますか？', '破棄して切替')) return
       clearNotice()
@@ -59,7 +62,34 @@ function setupBatch() {
     event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   })
 
+  const errors = byId('errors')
+  let filtered = false
+  let errorField = null
+  errors.onclick = async () => {
+    if (!filtered && !await confirmAction('エラー行のみ表示', 'ほかの行の入力を残して一時的に隠しますか？ 確認前に全行を再表示します。', 'ほかの行を隠す')) return
+    filtered = !filtered
+    const target = errorField.closest('tr')
+    for (const row of rows.rows) row.hidden = filtered && row !== target
+    errors.textContent = filtered ? '全行を表示' : 'エラー行のみ表示'
+    errorField.focus()
+  }
+
+  function corrected(input) {
+    if (!input.hasAttribute('aria-invalid') || !byId('conflict').hidden) return
+    input.removeAttribute('aria-invalid')
+    input.removeAttribute('aria-describedby')
+    byId('cell-error').remove()
+    byId('problem').textContent = '入力を変更しました。全件未保存です。登録内容を再確認してください。'
+  }
+
   function clearNotice() {
+    if (filtered) {
+      for (const row of rows.rows) row.hidden = false
+      filtered = false
+    }
+    errorField = null
+    errors.hidden = true
+    errors.textContent = 'エラー行のみ表示'
     for (const id of ['notice', 'jump', 'lookup', 'retry', 'reload', 'conflict', 'reauth']) byId(id).hidden = true
     const invalid = form.querySelector('[aria-invalid]')
     if (invalid) {
@@ -74,13 +104,19 @@ function setupBatch() {
     byId('problem').textContent = message
     if (input && !input.disabled) {
       const jump = byId('jump')
+      errorField = input
       jump.hidden = false
       jump.href = '#' + input.id
+      jump.onclick = event => {
+        event.preventDefault()
+        errorField.focus()
+      }
+      errors.hidden = input === csv || rows.rows.length < 2
       jump.textContent = input === csv ? 'CSV入力へ移動' : input.getAttribute('aria-label') + 'へ移動'
       const error = document.createElement('strong')
       error.className = 'invalid'
       error.id = 'cell-error'
-      error.textContent = inline
+      error.textContent = 'エラー：' + inline.replace(/^\d+行目：/, '')
       input.parentElement.append(error)
       input.setAttribute('aria-invalid', 'true')
       input.setAttribute('aria-describedby', error.id)
@@ -159,13 +195,22 @@ function setupBatch() {
   rows.oninput = event => {
     dirty = true
     lastEdit = event.target
-    if (event.target.dataset.key === 'type_master_id') applicability(event.target.closest('tr'))
-    if (event.target.hasAttribute('aria-invalid') && byId('conflict').hidden) clearNotice()
+    if (event.target.dataset.key === 'type_master_id') {
+      const row = event.target.closest('tr')
+      applicability(row)
+      if (errorField?.disabled) {
+        corrected(errorField)
+        errorField = event.target
+        byId('jump').href = '#' + errorField.id
+        byId('jump').textContent = errorField.getAttribute('aria-label') + 'へ移動'
+      }
+    }
+    corrected(event.target)
   }
   rows.onkeydown = event => {
-    if (event.key !== 'Enter' || event.isComposing || !event.target.matches('[data-key]')) return
+    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || !event.target.matches('[data-key]')) return
     event.preventDefault()
-    const cells = [...rows.querySelectorAll('[data-key]:enabled:not([type=hidden])')]
+    const cells = [...rows.querySelectorAll('tr:not([hidden]) [data-key]:enabled:not([type=hidden])')]
     cells[cells.indexOf(event.target) + (event.shiftKey ? -1 : 1)]?.focus()
   }
 
@@ -176,6 +221,7 @@ function setupBatch() {
     if (!/[\t\n]/.test(text) && !anchor.options) return
     if (!text) return
     event.preventDefault()
+    if (filtered) return problem('全行を再表示しました。貼り付け範囲を確認してからやり直してください。', anchor)
     const start = anchor.closest('tr').sectionRowIndex
     const first = anchor.parentElement.cellIndex
     const grid = text.split('\n').map(line => line.split('\t'))
@@ -444,6 +490,7 @@ function setupBatch() {
   form.onsubmit = event => {
     event.preventDefault()
     if (busy || pending || byId('preview').disabled) return
+    if (filtered) return problem('全行を再表示しました。全件の内容を確認してから進んでください。')
     const list = csvMode() ? [] : [...rows.rows].map(payload)
     reviewCount = list.length
     // 確認と確定・再送で同一の内容とキーを使い、確認後は表を読み直さない。

@@ -18,7 +18,6 @@ $statuses = ['' => '撤去済みを含むすべて', 'active' => '稼働中の�
     <label class="field"><?= $label ?><input type="date" id="<?= $field ?>" name="<?= $field ?>"
       value="<?= html($input[$field] ?? '') ?>"<?= $error?->field === $field ? ' aria-invalid="true" aria-describedby="period-error"' : '' ?>></label>
   <?php endforeach ?>
-  <?php if ($error): ?><strong id="period-error" class="invalid"><?= html($error->getMessage()) ?></strong><?php endif ?>
   <?php if ($v['equipment']): ?>
     <label class="field">設備の状態<select name="status">
       <?php foreach ($statuses as $code => $label): ?>
@@ -28,6 +27,7 @@ $statuses = ['' => '撤去済みを含むすべて', 'active' => '稼働中の�
   <?php endif ?>
   <button class="find">集計する</button>
   <a href="/?<?= html(http_build_query($base)) ?>">条件を解除</a>
+  <?php if ($error): ?><strong id="period-error" class="invalid"><?= html($error->getMessage()) ?></strong><?php endif ?>
 </form>
 <?php
 if ($error) return;

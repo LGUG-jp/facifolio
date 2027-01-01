@@ -49,6 +49,7 @@ foreach ($equipment['fieldForm']['definitions'] as $id => $d) {
   <div id="notice" class="alert" role="alert" tabindex="-1" hidden>
     <p id="problem"></p>
     <a id="jump" hidden></a>
+    <button type="button" class="secondary" id="errors" hidden>エラー行のみ表示</button>
     <a id="lookup" href="/?page=<?= html($v['equipmentResult']) ?>#detail" target="_blank" rel="noopener" hidden>別のタブで公園詳細を確認</a>
     <button id="retry" type="button" hidden>同じ内容を再送</button>
     <div id="reauth" hidden>

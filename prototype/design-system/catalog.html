@@ -216,7 +216,7 @@
 .ff-notice a {color:inherit}
 .ff-notice b {display:block;font-size:var(--ff-sm);margin-bottom:2px}
 .ff-fields {display:grid;grid-template-columns:1fr 1fr;gap:var(--ff-space-4) var(--ff-space-6)}
-.ff-field {display:flex;flex-direction:column;gap:6px}
+.ff-field {display:flex;flex-direction:column;gap:6px;min-width:0}
 :where(.ff-kit) :is(.ff-field label,legend,.ff-label) {font-weight:bold;font-size:var(--ff-label)}
 .ff-required {color:var(--ff-red);font-size:var(--ff-xs);margin-left:6px}
 :where(.ff-kit) :is(fieldset) {border:0;padding:0}
@@ -225,10 +225,12 @@
 :where(.ff-kit) :is(label:has(input:is([type=checkbox],[type=radio]))) {display:inline-flex;gap:6px;align-items:center;min-height:32px}
 .ff-span2 {grid-column:1/-1}
 :where(.ff-kit) :is(textarea) {resize:vertical}
-.ff-err {color:var(--ff-red);font-size:var(--ff-label)}
-.ff-formfoot {display:flex;gap:10px;border-top:1px solid var(--ff-line);margin-top:var(--ff-space-5);padding-top:18px;justify-content:flex-end}
+.ff-err {display:block;color:var(--ff-red);font-size:var(--ff-label);white-space:normal;overflow-wrap:anywhere}
+.ff-err:empty {display:none}
+.ff-err.ff-warning {color:var(--ff-amber)}
+.ff-err .ff-ico {vertical-align:middle}
+.ff-formfoot {display:flex;flex-wrap:wrap;gap:10px;border-top:1px solid var(--ff-line);margin-top:var(--ff-space-5);padding-top:18px;justify-content:flex-end}
 .ff-formfoot .ff-danger {margin-right:auto}
-.ff-formfoot:has(.ff-danger) {flex-wrap:wrap}
 :where(.ff-kit) :is(#summaryError) {margin-bottom:var(--ff-space-4)}
 .ff-numberfield {display:flex;align-items:center;gap:10px}
 .ff-numberfield input {flex:auto;text-align:right;width:50%}
@@ -543,6 +545,29 @@
 @container (max-width:650px){#ff-files .ff-fgrid{grid-template-columns:minmax(0,1fr)}#ff-files .ff-fitem{grid-template-columns:80px minmax(0,1fr)}#ff-files .ff-fitem .ff-row{grid-column:1/-1}}
 
 :root{scroll-padding-block:calc(var(--ff-bar) + var(--ff-space-4)) var(--ff-space-5)}
+#forms .ff-fields {align-items:start}
+#forms .ff-surface + .ff-surface,#forms .ff-notice:not([hidden]) {margin-block-start:var(--ff-space-3)}
+#forms [role=alert] {margin-block-end:var(--ff-space-3)}
+#forms [role=alert] a {display:block}
+#forms :is(.ff-control,[role=alert]) {scroll-margin-block:var(--ff-space-5)}
+#forms:has(#positionGuide:checked) :is(.ff-fields,.ff-searchline,#draftForm tbody tr) {position:relative}
+#forms:has(#positionGuide:checked) :where(.ff-fields,.ff-searchline,#draftForm tbody tr)::before {
+  content:"";position:absolute;inset-inline:0;top:0;border-top:1px dashed var(--ff-blue);pointer-events:none;z-index:1;
+}
+#forms:has(#positionGuide:checked) .ff-fields::before {top:calc(1lh + 6px);font-size:var(--ff-label)}
+#forms:has(#positionGuide:checked) .ff-searchline::before {grid-row:2}
+@media(max-width:42rem){#forms:has(#positionGuide:checked) .ff-searchline::before {top:calc(1lh + var(--ff-space-2))}}
+#forms:has(#positionGuide:checked) #draftForm tbody tr::before {top:6px}
+.ff-searchline {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;align-items:start;gap:var(--ff-space-2)}
+.ff-searchline label {grid-row:1;align-self:end}
+.ff-searchline .ff-control {grid-row:2;min-width:0}
+.ff-searchline button {grid-area:2/3}
+@media(max-width:42rem){.ff-searchline {display:flex;flex-direction:column;align-items:stretch}.ff-searchline label {align-self:start}}
+#draftForm table {table-layout:fixed;min-width:30rem;white-space:normal}
+#draftForm th:first-child {width:5rem}
+#draftForm tbody :is(th,td) {vertical-align:top}
+#draftForm input {width:100%;min-width:0}
+#draftForm .ff-err:not(:empty) {margin-top:var(--ff-space-1)}
 .ff-kit .ff-identity .ff-mini{display:none}
 .ff-toolbar a{text-decoration:none}.ff-toolbar a:hover{text-decoration:underline}
 .ff-choice{font-family:inherit;color:var(--ff-ink);cursor:pointer;line-height:1.5}
@@ -723,15 +748,47 @@
 <div class="ff-row"><b class="ff-caption">確認ダイアログ</b><button class="ff-btn ff-danger" id="discard"><svg class="ff-ico" aria-hidden="true"><use href="#i-trash"/></svg>入力を破棄</button><small>下のフォームだけを空にします。登録済みの見本は残ります。</small></div></div></section>
 <section id="forms" tabindex="-1" aria-labelledby="h-forms"><div class="ff-sect"><h2 id="h-forms"><span class="ff-idx">06</span>フォーム</h2><p>見本用の台帳に架空の公園を追加できます。内容はブラウザを閉じるか再読み込みすると消えます。</p></div>
 <details class="ff-source"><summary>クラス・仕様</summary><code>.ff-field</code><code>.ff-control</code><code>.ff-err</code><code>.ff-formfoot</code><code>aria-invalid</code><code>aria-describedby</code></details>
+<div class="ff-between"><h3>横並びの入力欄</h3><label><input type="checkbox" id="positionGuide">位置ガイドを表示（開発用）</label></div>
+<p>通常は印を付けません。公園名を「みどり公園」にすると同名の注意、面積を「-1」にするとエラーを表示します。それぞれ入力して次の欄へ移り、訂正後の位置と比べてください。</p>
 <form id="parkForm" class="ff-surface ff-pad" novalidate autocomplete="off"><div id="summaryError" class="ff-notice ff-dangerState" tabindex="-1" role="alert" hidden></div><div class="ff-fields">
-<div class="ff-field"><label for="parkName">公園名<span class="ff-required">必須</span></label><input class="ff-control" id="parkName" name="park" maxlength="80" required placeholder="例：あおば南公園" aria-describedby="nameHint nameErr"><small id="nameHint">80 文字以内。架空の名称を入力してください。</small><span id="nameErr" class="ff-err"></span></div>
+<div class="ff-field"><label for="parkName">公園名<span class="ff-required">必須</span></label><input class="ff-control" id="parkName" name="park" maxlength="80" required placeholder="例：あおば南公園" aria-describedby="nameHint"><small id="nameHint">80 文字以内。架空の名称を入力してください。</small><span id="nameErr" class="ff-err"></span></div>
 <div class="ff-field"><label for="area">地域<span class="ff-required">必須</span></label><select class="ff-control" id="area" name="area" required><option>東部</option><option>西部</option><option>南部</option><option>北部</option></select></div>
-<div class="ff-field"><label for="size">面積（m²）</label><div class="ff-numberfield"><input class="ff-control" id="size" name="size" type="text" inputmode="decimal" placeholder="例：1,250.5" aria-describedby="sizeHint sizeErr"><span>m²</span></div><small id="sizeHint">空欄可。整数 12 桁、小数 2 桁まで。例：1,250.5</small><span id="sizeErr" class="ff-err"></span></div>
+<div class="ff-field"><label for="size">面積（m²）</label><div class="ff-numberfield"><input class="ff-control" id="size" name="size" type="text" inputmode="decimal" placeholder="例：1,250.5" aria-describedby="sizeHint"><span>m²</span></div><small id="sizeHint">空欄可。整数 12 桁、小数 2 桁まで。例：1,250.5</small><span id="sizeErr" class="ff-err"></span></div>
 <fieldset><legend>供用状態</legend><div class="ff-row"><label><input type="radio" name="status" value="供用中" checked>供用中</label><label><input type="radio" name="status" value="休止中">休止中</label></div></fieldset>
 <div class="ff-field ff-span2"><label for="memo">引き継ぎメモ</label><textarea class="ff-control" id="memo" name="memo" rows="2" maxlength="250" placeholder="例：東側のベンチを次回点検する"></textarea></div>
 <label class="ff-span2"><input type="checkbox" name="daily">日常管理の対象にする</label></div>
 <div class="ff-formfoot"><button id="leaveForm" class="ff-btn ff-small" type="button">台帳に戻る</button><button type="button" class="ff-btn ff-ghost" id="showError">エラー例を試す</button><button type="submit" class="ff-btn ff-main"><svg class="ff-ico" aria-hidden="true"><use href="#i-check"/></svg>入力内容を確認</button></div></form>
-<div class="ff-notice ff-success" role="status" id="done" tabindex="-1" style="margin-top:var(--ff-space-3)" hidden><svg class="ff-ico" aria-hidden="true"><use href="#i-ok"/></svg><div><b id="savedName"></b><a href="#ledger">登録した公園を台帳で見る</a></div></div></section>
+<div class="ff-notice ff-success" role="status" id="done" tabindex="-1" style="margin-top:var(--ff-space-3)" hidden><svg class="ff-ico" aria-hidden="true"><use href="#i-ok"/></svg><div><b id="savedName"></b><a href="#ledger">登録した公園を台帳で見る</a></div></div>
+<form id="sampleSearch" class="ff-surface ff-pad" autocomplete="off">
+  <h3>検索条件の下に出す通知帯</h3>
+  <p>見本の台帳で「みどり」を検索し、地域を「北部」に変えて再検索してください。</p>
+  <div class="ff-searchline">
+    <label for="sampleTerm">公園名</label><input class="ff-control" type="search" id="sampleTerm">
+    <label for="sampleRegion">地域</label><select class="ff-control" id="sampleRegion"><option value="">すべて</option><option>東部</option><option>西部</option><option>南部</option><option>北部</option></select>
+    <button class="ff-btn ff-main">件数を検索</button>
+  </div>
+  <div id="searchNotice" class="ff-notice" role="status" hidden></div>
+</form>
+<form id="draftForm" class="ff-surface ff-pad" novalidate autocomplete="off">
+  <h3>表の入力欄</h3>
+  <p>未保存 2 件。公園名を消すか、面積に「-1」を入力してください。確認だけで台帳には追加しません。</p>
+  <div id="draftSummary" class="ff-notice ff-dangerState" role="alert" tabindex="-1" hidden></div>
+  <div class="ff-tablewrap" tabindex="0" role="region" aria-label="公園の入力例">
+    <table class="ff-table">
+      <thead><tr><th scope="col">行番号</th><th scope="col">公園名<span class="ff-required">必須</span></th><th scope="col">面積（m²）</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">1</th>
+          <td><input class="ff-control" id="draftName1" aria-label="1 行目 公園名" required value="青葉南公園"><span class="ff-err" id="draftNameErr1"></span></td>
+          <td><input class="ff-control" id="draftSize1" aria-label="1 行目 面積（m²）" inputmode="decimal" value="820"><span class="ff-err" id="draftSizeErr1"></span></td></tr>
+        <tr><th scope="row">2</th>
+          <td><input class="ff-control" id="draftName2" aria-label="2 行目 公園名" required value="若葉西公園"><span class="ff-err" id="draftNameErr2"></span></td>
+          <td><input class="ff-control" id="draftSize2" aria-label="2 行目 面積（m²）" inputmode="decimal" value="1,250"><span class="ff-err" id="draftSizeErr2"></span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="ff-formfoot"><button class="ff-btn" type="button" id="draftFilter" disabled>エラー行だけ表示</button><button class="ff-btn ff-main">2 件を再確認</button></div>
+  <div id="draftStatus" role="status"></div>
+</form></section>
 <section id="states" tabindex="-1" aria-labelledby="h-states"><div class="ff-sect"><h2 id="h-states"><span class="ff-idx">07</span>状態と通知</h2><p>状態は色だけに頼らず、形と短い言葉で伝えます。対応が必要な通知は自動で消しません。</p></div>
 <details class="ff-source"><summary>クラス・仕様</summary><code>.ff-badge</code><code>.ff-notice</code><code>.ff-success</code><code>.ff-warning</code><code>.ff-dangerState</code><code>.ff-info</code><code>.ff-neutral</code></details>
 <div class="ff-surface ff-pad"><div class="ff-row" style="margin-bottom:var(--ff-space-5)"><span class="ff-badge ff-success"><svg class="ff-ico" aria-hidden="true"><use href="#i-ok"/></svg>供用中</span><span class="ff-badge ff-warning"><svg class="ff-ico" aria-hidden="true"><use href="#i-warn"/></svg>休止中</span><span class="ff-badge ff-dangerState"><svg class="ff-ico" aria-hidden="true"><use href="#i-error"/></svg>要修繕</span><span class="ff-badge ff-info"><svg class="ff-ico" aria-hidden="true"><use href="#i-info"/></svg>推定</span><span class="ff-badge ff-neutral"><svg class="ff-ico" aria-hidden="true"><use href="#i-idle"/></svg>未入力</span></div><div class="ff-boxrow"><div><div class="ff-notice ff-success"><svg class="ff-ico" aria-hidden="true"><use href="#i-ok"/></svg><div><b>8 件の点検を登録しました</b>未選択の 2 件は未点検のままです。</div></div><div class="ff-notice ff-info"><svg class="ff-ico" aria-hidden="true"><use href="#i-info"/></svg><div><b>検針日が未確認です</b>検針票の日付を確認してください。</div></div></div><div><div class="ff-notice ff-warning"><svg class="ff-ico" aria-hidden="true"><use href="#i-warn"/></svg><div><b>光熱費の執行率が 64% です</b>予算額 100 万円のうち、残りは 36 万円です。</div></div><div class="ff-notice ff-dangerState"><svg class="ff-ico" aria-hidden="true"><use href="#i-error"/></svg><div><b>他の職員が先に更新しました</b>入力内容を保持しています。変更箇所を確認してください。</div></div></div></div></div></section>
@@ -951,24 +1008,129 @@ list.onkeydown=ev=>{if(!['ArrowUp','ArrowDown'].includes(ev.key))return;const b=
 query.oninput=district.onchange=filterParks;
 function showList(visible){$('#choices').hidden=!visible;$('#listToggle').setAttribute('aria-expanded',String(visible));$('#listToggle span').textContent=visible?'一覧を隠す':'一覧を表示'}
 $('#listToggle').onclick=()=>showList($('#choices').hidden);
-function clearErrors(){summary.hidden=true;summary.replaceChildren();[nameField,sizeField].forEach(f=>f.removeAttribute('aria-invalid'));$('#nameErr').textContent=$('#sizeErr').textContent=''}
+const drafts=$('#draftForm'),draftFilter=$('#draftFilter'),draftStatus=$('#draftStatus');
+const draftRows=$$('#draftForm tbody tr');
+function showDrafts(errorsOnly){
+  for(const row of draftRows)row.hidden=errorsOnly&&!row.querySelector('[aria-invalid=true]');
+  draftFilter.textContent=errorsOnly?'全件を表示':'エラー行だけ表示';
+  draftStatus.textContent=errorsOnly?'確認時のエラー行を表示しています。非表示の入力も保持しています。':'';
+}
+draftFilter.onclick=()=>{
+  showDrafts(!draftRows.some(row=>row.hidden));
+  updateDraftFilter();
+};
+function updateDraftFilter(){
+  const count=draftRows.filter(row=>row.querySelector('[aria-invalid=true]')).length;
+  draftFilter.disabled=!draftRows.some(row=>row.hidden)&&(count===0||count===draftRows.length);
+}
+function describeNote(field,note){
+  const ids=(field.getAttribute('aria-describedby')||'').split(' ').filter(id=>id&&id!==note.id);
+  if(note.textContent)ids.push(note.id);
+  if(ids.length)field.setAttribute('aria-describedby',ids.join(' '));
+  else field.removeAttribute('aria-describedby');
+}
+function checkField(field){
+  const note=field.closest('.ff-field,td').querySelector('.ff-err');
+  const value=field.value.trim();
+  let error='',warning='';
+  if(field.inputMode==='decimal'){
+    if(Number.isNaN(parseArea(value)))error='面積は 0 以上、整数 12 桁・小数 2 桁まで。カンマは 3 桁ごとに入れてください。';
+  }else if(!value)error='公園名を入力してください。';
+  else {
+    const name=norm(value);
+    if(parks.some(p=>norm(p.name)===name))warning='同名の公園があります。台帳で登録先を確認してください。続行できます。';
+  }
+  if(error)field.setAttribute('aria-invalid','true');
+  else field.removeAttribute('aria-invalid');
+  note.classList.toggle('ff-warning',!!warning);
+  note.innerHTML=error?svg('error')+' エラー：'+error:warning?svg('warn')+' 注意：'+warning:'';
+  describeNote(field,note);
+}
+function showIssues(owner,submit){
+  const box=owner.querySelector('[role=alert]');
+  const errors=Array.from(owner.querySelectorAll('[aria-invalid=true]'));
+  if(owner===drafts)updateDraftFilter();
+  if(!submit&&box.hidden)return;
+  box.hidden=!errors.length;
+  if(box.hidden){box.replaceChildren();return true}
+  if(!box.children.length){
+    box.innerHTML=svg('error')+'<div><b></b></div>';
+    for(const field of owner.querySelectorAll('#parkName,#size,td input')){
+      const link=document.createElement('a');
+      link.href='#'+field.id;
+      link.textContent=field.getAttribute('aria-label')||(field===nameField?'公園名':'面積');
+      box.lastElementChild.append(link);
+    }
+  }
+  box.querySelector('b').textContent=`エラー ${errors.length} 件。入力を修正してください。`;
+  for(const link of box.querySelectorAll('a'))link.hidden=!errors.includes($(link.hash));
+  if(submit)jump(box);
+  return false;
+}
+function clearErrors(){
+  summary.hidden=true;summary.replaceChildren();
+  for(const field of [nameField,sizeField]){
+    field.removeAttribute('aria-invalid');
+    const note=field.closest('.ff-field').querySelector('.ff-err');
+    note.replaceChildren();note.classList.remove('ff-warning');
+    describeNote(field,note);
+  }
+}
 function clearForm(){form.reset();clearErrors();$('#done').hidden=true;$('#done a').onclick=null;$('#savedName').textContent=''}
 function jump(el){el.focus({preventScroll:true});el.scrollIntoView({block:'start'})}
 $('#addPark').onclick=$('#newEntry').onclick=()=>{jump($('#forms'));nameField.focus({preventScroll:true})};
 $('#discard').onclick=()=>ask('入力を破棄しますか？','フォームを初期状態に戻します。見本の台帳には影響しません。','破棄する',()=>{clearForm();notice('フォームを初期化しました')},true);
-function validate(focus=true){
-  clearErrors();const issues=[];
-  function flag(field,id,message){issues.push(`<a href="#${field.id}">${message}</a>`);field.setAttribute('aria-invalid','true');$(id).textContent=message}
-  if(!nameField.value.trim())flag(nameField,'#nameErr','公園名を入力してください。');
-  if(Number.isNaN(parseArea(sizeField.value)))flag(sizeField,'#sizeErr','面積は 0 以上、整数 12 桁・小数 2 桁まで。カンマは 3 桁ごとに入れてください。');
-  if(!issues.length)return true;
-  summary.innerHTML=svg('error')+`<div><b>${issues.length} か所の入力を確認してください</b>${issues.join('<br>')}</div>`;summary.hidden=false;if(focus)jump(summary);return false;
+function updateSearchNotice(){
+  const band=$('#searchNotice');
+  band.hidden=!band.textContent;
+  for(const field of [$('#sampleTerm'),$('#sampleRegion')])describeNote(field,band);
 }
-form.oninput=()=>{$('#done').hidden=true;if(!summary.hidden){validate(false)}};
+const edited=new WeakSet();
+let composing=false;
+for(const owner of [form,drafts,$('#sampleSearch')]){
+  owner.addEventListener('compositionstart',()=>{composing=true});
+  owner.addEventListener('compositionend',()=>{composing=false});
+  owner.oninput=ev=>{
+    if(owner===form)$('#done').hidden=true;
+    if(owner===drafts&&!draftRows.some(row=>row.hidden))draftStatus.textContent='';
+    if(owner===$('#sampleSearch')){$('#searchNotice').replaceChildren();updateSearchNotice();return}
+    if(ev.target.matches('#parkName,#size,td input'))edited.add(ev.target);
+  };
+  owner.addEventListener('focusout',ev=>{
+    if(composing||!edited.delete(ev.target))return;
+    checkField(ev.target);
+    showIssues(owner,false);
+  });
+  // クリック中に欄の説明が伸縮して送信ボタンがポインターから外れないよう、判定は submit に任せる。
+  owner.addEventListener('mousedown',ev=>{
+    if(ev.button===0&&document.activeElement.form===owner&&edited.has(document.activeElement)&&ev.target.closest('button')?.type==='submit')ev.preventDefault();
+  });
+}
+function validate(owner=form){
+  for(const field of owner.querySelectorAll('#parkName,#size,td input')){
+    edited.delete(field);
+    checkField(field);
+  }
+  return showIssues(owner,true);
+}
+drafts.onsubmit=ev=>{
+  ev.preventDefault();if(composing)return;
+  showDrafts(false);
+  if(validate(drafts))draftStatus.textContent='2 件を確認しました。未保存 2 件です。';
+};
+$('#sampleSearch').onsubmit=ev=>{
+  ev.preventDefault();if(composing)return;
+  const term=norm($('#sampleTerm').value),region=$('#sampleRegion').value;
+  const count=parks.filter(p=>(!region||p.area===region)&&norm(p.name).includes(term)).length;
+  const band=$('#searchNotice');
+  band.className='ff-notice '+(count?'ff-info':'ff-warning');
+  band.innerHTML=count?svg('info')+`該当する公園は ${count} 件です。`:svg('warn')+'注意：該当する公園はありません。公園名を短くするか、地域を「すべて」に戻してください。';
+  updateSearchNotice();
+};
 $('#showError').onclick=()=>{if(nameField.value||sizeField.value){ask('エラー例に切り替えますか？','公園名と面積だけをエラー例に置き換えます。','切り替える',errorExample)}else errorExample()};
 function errorExample(){nameField.value='';sizeField.value='-10';$('#done').hidden=true;validate()}
 form.onsubmit=ev=>{
-  ev.preventDefault();if(!validate())return;
+  ev.preventDefault();if(composing||!validate())return;
   const d=new FormData(form);const p={id:'P-'+String(301+parks.length-initialParks.length).padStart(4,'0'),name:d.get('park').trim(),area:d.get('area'),address:'未入力',status:d.get('status'),size:parseArea(d.get('size')),memo:d.get('memo').trim(),daily:d.has('daily'),equipment:[]};
   ask('見本の台帳に追加しますか？',`${p.name}（${p.area} ／ ${p.status}）\n面積：${p.size===null?'未入力':num(p.size)+' m²'}　日常管理：${p.daily?'対象':'対象外'}${p.memo?'\nメモ：'+p.memo:''}\n\nこのページを再読み込みすると追加内容は消えます。`,'追加する',()=>{
     parks.unshift(p);if(!dashboard.hidden)home();current=p;query.value=district.value='';showList(true);filterParks();clearForm();

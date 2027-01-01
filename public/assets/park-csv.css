@@ -19,7 +19,7 @@
   font-weight: bold;
 }
 .csv-grid { display: grid; gap: var(--ff-space-5); }
-.csv-grid > .fields { align-content: start; }
+.csv-grid > .fields { align-content: start; min-width: 0; }
 .csv-grid :is(label.field, summary) { font-weight: bold; }
 .csv-grid summary { cursor: pointer; color: var(--ff-accent); }
 .csv-grid details { padding: var(--ff-space-2); background: var(--ff-mist); }
@@ -60,9 +60,9 @@
 .csv-grid table { min-width: 30rem; }
 .csv-grid .csv-table th:first-child { width: 3rem; }
 .csv-grid .csv-table th:last-child { width: 59%; }
-.csv-grid .csv-table :is(th, td) { vertical-align: middle; padding-block: var(--ff-space-1); }
+.csv-grid .csv-table :is(th, td) { padding-block: var(--ff-space-1); }
 .csv-grid .csv-table select { width: 100%; }
-.csv-grid .csv-table tbody td strong { color: var(--ff-red); }
+.csv-grid .csv-table .invalid { display: block; }
 @media (width >= 60rem) {
   .csv-grid:has(#columns) { grid-template-columns: 2fr 3fr; }
   .csv-grid:not(:has(#columns)) { max-width: 56rem; }

@@ -23,7 +23,8 @@
 }
 .batch-table .choice { min-height: 2rem; cursor: pointer; color: inherit; }
 .batch-table tbody tr:has(:where(input[type=checkbox]):checked):where(:not(:focus-within)) th { background: var(--ff-tint); }
-.batch-table td[data-reading] { white-space: nowrap; }
+.batch-table [data-reading] { white-space: nowrap; }
+#notice a { overflow-wrap: anywhere; }
 .batch-table td:is(:nth-child(5), :nth-child(6)):not([colspan]) { min-width: 7rem; }
 .batch-table input[inputmode] { text-align: end; }
 #review:modal { width: min(52rem, 100% - 2 * var(--gutter)); }

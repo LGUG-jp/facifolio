@@ -151,6 +151,7 @@ function counts() {
   byId('all').disabled = !displayed
   const text = '表示 ' + displayed + '件 ／ 選択中 ' + shown + '件・非表示の選択 ' + hidden + '件'
     + ' ／ 入力あり ' + filled + '件（うち未選択 ' + unselected + '件）'
+    + (unselected ? '　注意：未選択の行は登録されません。' : '')
   if (byId('counts').textContent !== text) byId('counts').textContent = text
   byId('include-label').hidden = !hidden && !failed.length
   byId('include-text').textContent = failed.length
@@ -184,29 +185,76 @@ function showAll() {
   filter()
 }
 
-function message(text, field, success = false) {
-  for (const input of form.querySelectorAll('[aria-invalid]')) {
-    input.removeAttribute('aria-invalid')
-    input.removeAttribute('aria-describedby')
+const fieldNames = {
+  inspected_on: '点検日', type: '点検種別', person: '点検者', targets: '実施した対象', bulk: '一括設定',
+  select: '実施した対象', playground: '遊具種別', minutes: '時間（分）', result: '今回の結果', finding: '指摘', action: '対応',
+  unknown: '当時情報の根拠', department_name_at_event: '当時の所管名', type_name_at_event: '当時の設備種別名',
+  confirmation_reference: '原資料の参照番号',
+}
+const feedback = new Map()
+
+function clearField(input) {
+  const issue = feedback.get(input)
+  if (!issue) return
+  issue.detail.remove()
+  issue.link.remove()
+  input.removeAttribute('aria-invalid')
+  input.removeAttribute('aria-describedby')
+  feedback.delete(input)
+  if (!notice.hasChildNodes()) notice.hidden = true
+}
+
+function resetNotice() {
+  for (const input of feedback.keys()) clearField(input)
+  errorRows = []
+  byId('errors').hidden = true
+  notice.replaceChildren()
+  notice.hidden = true
+}
+
+function fieldIssue(input, text) {
+  const row = input.closest('tr')
+  if (row && !errorRows.includes(row)) {
+    errorRows.push(row)
+    byId('errors').hidden = false
   }
-  const errorRow = field?.closest('tr')
-  errorRows = errorRow ? [errorRow] : []
-  byId('errors').hidden = !errorRow
+  const link = document.createElement('a')
+  const key = input.id.split('-')[0]
+  const target = row ? `${row.sectionRowIndex + 1}行目 ${label(row)} ／ ` : ''
+  link.href = '#' + input.id
+  link.textContent = target + fieldNames[key] + '：' + text
+  link.onclick = event => {
+    event.preventDefault()
+    if (row?.hidden) showAll()
+    const details = input.closest('details')
+    if (details) details.open = true
+    input.focus({ preventScroll: true })
+    input.scrollIntoView({ block: 'center', inline: 'nearest' })
+  }
+  notice.append(link)
+  const detail = document.createElement('small')
+  detail.className = 'invalid'
+  detail.id = input.id + '-error'
+  detail.textContent = 'エラー：' + text
+  const anchor = input.type === 'checkbox' || input.type === 'radio' ? input.closest('label') : input
+  anchor.after(detail)
+  input.setAttribute('aria-invalid', 'true')
+  input.setAttribute('aria-describedby', detail.id)
+  feedback.set(input, { link, detail })
+}
+
+function prepareMessage(text, field, success = false) {
+  resetNotice()
   notice.hidden = false
   notice.className = success ? 'success' : 'alert'
   notice.setAttribute('role', success ? 'status' : 'alert')
-  notice.replaceChildren()
-  if (field) {
-    const link = document.createElement('a')
-    link.href = '#' + field.id
-    link.textContent = (errorRow ? label(errorRow) + '　' : '') + text
-    link.onclick = () => { if (errorRow?.hidden) showAll() }
-    notice.append(link)
-    field.setAttribute('aria-invalid', 'true')
-    field.setAttribute('aria-describedby', 'notice')
-  } else {
-    notice.textContent = text
-  }
+  if (field) fieldIssue(field, text)
+  else notice.textContent = text
+  notice.scrollTop = 0
+}
+
+function message(text, field, success = false) {
+  prepareMessage(text, field, success)
   notice.focus()
 }
 
@@ -231,7 +279,11 @@ async function changeResults() {
   const existing = list.filter(row => cell(row, 'result').value || cell(row, 'finding').value || cell(row, 'action').value)
   if (existing.length && !await confirmSelection('入力済みの結果を変更しますか？',
     '指摘と対応は残ります。\n' + names(existing), '結果を変更')) return
-  for (const row of list) cell(row, 'result').value = result
+  for (const row of list) {
+    cell(row, 'result').value = result
+    clearField(cell(row, 'result'))
+  }
+  clearField(byId('bulk'))
   if (list.length) {
     dirty = true
     counts()
@@ -273,7 +325,10 @@ async function paste(event) {
   if (!await confirmAction('貼り付け先の確認',
     range + '\n' + fields[first] + '～' + fields[last] + '、' + changes.length + 'セル（上書き ' + overwrite + 'セル）。実施した行は別途選択してください。',
     '貼り付ける')) return
-  for (const [input, value] of changes) input.value = value
+  for (const [input, value] of changes) {
+    input.value = value
+    clearField(input)
+  }
   counts()
   dirty = true
 }
@@ -377,30 +432,15 @@ function failedRequest(list, data, status) {
   const conflicts = errors.length ? errors.filter(e => e.conflict).length : status === 409 ? list.length : 0
   const affected = errors.length || list.length
   const prefix = [500, 503].includes(status) ? '障害識別子 ' + data.request + '　' : ''
-  message(prefix + (conflicts ? '全件取消。' : '') + '保存済み 0件 ／ 競合 ' + conflicts + '件 ／ エラー ' +
+  prepareMessage(prefix + (conflicts ? '全件取消。' : '') + '保存済み 0件 ／ 競合 ' + conflicts + '件 ／ エラー ' +
     (affected - conflicts) + '件 ／ その他の未保存 ' + (list.length - affected) + '件。' + data.message +
-    ' 入力を保持しています。修正後に全件を再確認してください。', errors.length ? null : byId(data.field))
+    ' 入力を保持しています。修正後に全件を再確認してください。')
+  if (!errors.length && byId(data.field)) fieldIssue(byId(data.field), data.message)
   for (const error of errors) {
     const row = byId('select-' + error.id).closest('tr')
-    errorRows.push(row)
-    byId('errors').hidden = false
-    const line = document.createElement('p')
-    line.textContent = label(row)
     for (const [key, text] of Object.entries(error.issues)) {
-      const input = byId(key) || cell(row, 'select')
-      input.setAttribute('aria-invalid', 'true')
-      input.setAttribute('aria-describedby', 'notice')
-      const link = document.createElement('a')
-      link.href = '#' + input.id
-      link.textContent = text
-      link.onclick = () => {
-        showAll()
-        const details = input.closest('details')
-        if (details) details.open = true
-      }
-      line.append(' ', link)
+      fieldIssue(byId(key) || cell(row, 'select'), text)
     }
-    notice.append(line)
     const latest = error.current
     if (!latest) continue
     noticeButton('最新の内容と比較して再編集', async button => {
@@ -408,12 +448,14 @@ function failedRequest(list, data, status) {
       row.dataset.revision = latest.revision
       row.dataset.label = latest.label
       const checkbox = cell(row, 'select')
+      clearField(checkbox)
       checkbox.setAttribute('aria-label', latest.label)
       checkbox.closest('label').title = latest.label
       row.querySelector('span').textContent = latest.name ?? latest.label
       updatePrevious(row, latest.previous)
       row.dataset.type = latest.type_name
       if (latest.playground_type_id && cell(row, 'playground')) {
+        clearField(cell(row, 'playground'))
         cell(row, 'playground').parentElement.textContent = latest.type_name
       } else if (row.querySelector('.target-kind')) {
         row.querySelector('.target-kind').textContent = latest.type_name
@@ -428,6 +470,7 @@ function failedRequest(list, data, status) {
     dirty = false
     location.reload()
   })
+  notice.focus()
 }
 
 function saved(list, data, again) {
@@ -568,6 +611,7 @@ async function request(list, body, save = false, again = false) {
   if (!response.ok) failedRequest(list, data, response.status)
   else if (save) saved(list, data, again)
   else {
+    resetNotice()
     opener.focus()
     preview(list, body, data)
   }
@@ -606,12 +650,23 @@ byId('all').onclick = () => {
 byId('apply').onclick = changeResults
 form.oninput = event => {
   const row = event.target.closest('tr')
-  if (event.target.name || row) dirty = true
-  if (row) counts()
-  if (row && event.target.type === 'radio') sourceLabel(row)
   if (row && event.target.type === 'radio' && cell(row, 'reference')) {
     cell(row, 'reference').hidden = !cell(row, 'confirmed').checked
   }
+  if (!event.isComposing && feedback.size) {
+    const input = event.target
+    if (input.type !== 'checkbox') clearField(input)
+    if (row && input.type === 'radio') clearField(cell(row, 'unknown'))
+    if (row && input.type === 'checkbox') clearField(byId('targets'))
+    if (input.id === 'inspected_on' || input.type === 'radio') {
+      for (const field of feedback.keys()) {
+        if (field.disabled || field.closest('fieldset[hidden], div[hidden]')) clearField(field)
+      }
+    }
+  }
+  if (event.target.name || row) dirty = true
+  if (row) counts()
+  if (row && event.target.type === 'radio') sourceLabel(row)
   if (event.target.type === 'checkbox' && row) {
     byId('include').checked = false
     keepVisible(event.target)
@@ -643,12 +698,13 @@ form.onclick = async event => {
     label(source) + '（' + (minutes ? minutes + '分' : '空欄') + '）から\n' + label(next) + '（現在 ' + input.value + '分）へコピーします。',
     minutes ? '上書きする' : '時間を消去する')) return
   input.value = minutes
+  clearField(input)
   counts()
   input.focus()
   dirty = true
 }
 form.onkeydown = event => {
-  if (event.key !== 'Enter' || event.isComposing || !event.target.matches('tbody input:not([type=checkbox],[type=radio])')) return
+  if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || !event.target.matches('tbody input:not([type=checkbox],[type=radio])')) return
   if (!columns.some(key => event.target.id.startsWith(key + '-'))) return
   event.preventDefault()
   const inputs = visible().flatMap(row => columns.map(key => cell(row, key)))
@@ -681,10 +737,18 @@ async function confirmationRows() {
   return previous
 }
 
+form.noValidate = true
 form.onsubmit = async event => {
   event.preventDefault()
   if (busy) return
   if (uncertain) return notice.focus()
+  const invalid = form.querySelectorAll('input:invalid, select:invalid')
+  if (invalid.length) {
+    prepareMessage('')
+    for (const input of invalid) fieldIssue(input, input.validationMessage)
+    notice.focus()
+    return
+  }
   const list = await confirmationRows()
   if (list.length) request(list, payload(list))
 }

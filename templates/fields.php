@@ -23,7 +23,7 @@ if ($equipment) $hidden['equipment_id'] = $row['id'];
 <?php endif ?>
 <?php foreach ($fieldForm['definitions'] as $id => $d): ?>
   <?php if ($d['is_required'] && !isset($fieldForm['values'][$id]) && ($d['target_type_id'] === null || $d['target_type_id'] === $row['type_master_id'])): ?>
-    <p class="alert">必須項目に未入力があります。確認できた項目から入力してください。</p>
+    <p class="field-warning">注意：必須項目に未入力があります。変更しない項目は空欄のまま保存できます。</p>
     <?php break ?>
   <?php endif ?>
 <?php endforeach ?>

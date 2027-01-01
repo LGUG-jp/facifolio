@@ -53,15 +53,14 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
     <?php endforeach ?>
     <?php foreach (['from' => '開始日', 'to' => '終了日'] as $key => $label): ?>
       <label class="field"><?= $label ?><input type="date" id="<?= $key ?>" name="<?= $key ?>" value="<?= html($input[$key] ?? '') ?>"
-        <?= $error?->field === $key ? 'aria-invalid="true" aria-describedby="period-error"' : '' ?>></label>
+        <?= $error?->field === $key ? 'aria-invalid="true" aria-describedby="period-error"' : '' ?>>
+        <?php if ($error?->field === $key): ?><small id="period-error" class="invalid">エラー：<?= html($error->getMessage()) ?></small><?php endif ?>
+      </label>
     <?php endforeach ?>
     <button class="find">検索</button>
     <a href="/?page=inspection-history&amp;<?= html(http_build_query($scope)) ?>">条件を解除</a>
   </form>
-  <?php if ($records === null): ?>
-    <strong id="period-error" class="invalid"><?= html($error->getMessage()) ?></strong>
-    <?php return; ?>
-  <?php endif ?>
+  <?php if ($records === null) return; ?>
   <?php $targets = $records['targets']; $latest = $records['latest']; ?>
   <h2>検索条件に合う最新結果と点検率</h2>
   <p class="inspection-context">
@@ -150,6 +149,7 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
     <?php foreach ($scope as $field => $value): ?>
       <input type="hidden" name="<?= $field ?>" value="<?= html($value) ?>">
     <?php endforeach ?>
+    <div id="notice" hidden role="alert" tabindex="-1" class="alert"></div>
     <div class="search defaults" role="group" aria-labelledby="common-title">
       <h2 id="common-title">選択行の共通項目</h2>
       <label class="field">点検日（必須）<input type="date" id="inspected_on" name="inspected_on" required></label>
@@ -183,7 +183,6 @@ foreach (($page === 'inspections' ? $catalog['candidates'] : $catalog['people'])
       </dialog>
       <a href="/?page=inspection-history&amp;<?= html(http_build_query($scope)) ?>" target="_blank" rel="noopener">別のタブで履歴を確認</a>
     </div>
-    <div id="notice" hidden role="alert" tabindex="-1" class="alert"></div>
     <p id="no-targets" class="empty" hidden>条件に合う対象はありません。「全行を表示」で絞り込みを解除できます。</p>
     <div id="targets" tabindex="0" role="region" aria-label="点検表" class="inspection-table"
          data-departments="<?= html(json_encode($catalog['departments'], JSON_THROW_ON_ERROR)) ?>">

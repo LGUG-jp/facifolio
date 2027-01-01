@@ -26,7 +26,9 @@
     let dirty = false
     let busy = false
 
-    function message(text) {
+    function message(text, status = false) {
+      notice.className = status ? 'info' : 'alert'
+      notice.setAttribute('role', status ? 'status' : 'alert')
       notice.textContent = text
       notice.hidden = false
       notice.focus()
@@ -40,53 +42,79 @@
       notice.append(control)
     }
 
-    function clear() {
-      notice.hidden = true
-      for (const row of body.rows) row.hidden = false
-      for (const cell of body.querySelectorAll('[aria-invalid]')) {
-        cell.removeAttribute('id')
-        cell.removeAttribute('aria-invalid')
-        cell.removeAttribute('aria-describedby')
-        cell.nextElementSibling.remove()
-      }
+    function clearCell(cell) {
+      cell.removeAttribute('id')
+      cell.removeAttribute('aria-invalid')
+      cell.removeAttribute('aria-describedby')
+      cell.nextElementSibling.remove()
     }
 
-    function error(cell, text) {
+    function clear() {
+      notice.hidden = true
+      notice.replaceChildren()
+      for (const row of body.rows) row.hidden = false
+      for (const cell of body.querySelectorAll('[aria-invalid]')) clearCell(cell)
+    }
+
+    function errorTitle(count) {
+      return body.rows.length === 1
+        ? '入力内容を確認してください（未保存）'
+        : `保存済み 0 件 ／ エラー ${count} 件 ／ その他の未保存 ${body.rows.length - count} 件`
+    }
+
+    function showErrors(problems) {
       const summary = document.createElement('div')
       summary.className = 'budget-problem'
       const heading = document.createElement('strong')
-      heading.textContent = body.rows.length === 1
-        ? '入力内容を確認してください（未保存）'
-        : `保存済み 0 件 ／ エラー 1 件 ／ その他の未保存 ${body.rows.length - 1} 件`
-      const link = document.createElement('a')
-      cell.id = 'budget-invalid'
-      link.href = `#${cell.id}`
-      link.textContent = `${cell.getAttribute('aria-label')}：${text}`
-      link.onclick = event => {
-        event.preventDefault()
-        cell.focus()
+      heading.textContent = errorTitle(problems.length)
+      summary.append(heading)
+      for (const { cell, text } of problems) {
+        const number = cell.closest('tr').sectionRowIndex + 1
+        const detail = document.createElement('span')
+        detail.className = 'invalid'
+        detail.id = `budget-error-${number}`
+        detail.textContent = text
+        cell.after(detail)
+        cell.id = `budget-invalid-${number}`
+        cell.setAttribute('aria-invalid', 'true')
+        cell.setAttribute('aria-describedby', detail.id)
+        const link = document.createElement('a')
+        link.href = `#${cell.id}`
+        link.textContent = `${cell.getAttribute('aria-label')}：${text}`
+        link.onclick = event => {
+          event.preventDefault()
+          cell.focus()
+        }
+        summary.append(link)
       }
-      summary.append(heading, link)
+      notice.className = 'alert'
+      notice.setAttribute('role', 'alert')
       notice.replaceChildren(summary)
-      if (body.rows.length > 1) button('エラー行だけを表示', event => {
+      if (body.rows.length > problems.length) button('エラー行だけを表示', event => {
         const filter = !body.querySelector('tr[hidden]')
-        for (const row of body.rows) row.hidden = filter && !row.contains(cell)
+        for (const row of body.rows) row.hidden = filter && !row.querySelector('[aria-invalid]')
         event.currentTarget.textContent = filter ? '全行を表示' : 'エラー行だけを表示'
       })
-      const detail = document.createElement('span')
-      detail.id = 'budget-error'
-      detail.textContent = text
-      cell.after(detail)
-      cell.setAttribute('aria-invalid', 'true')
-      cell.setAttribute('aria-describedby', detail.id)
       notice.hidden = false
       notice.focus()
     }
 
-    function changed() {
+    function changed(cell) {
       dirty = true
-      clear()
       saved.hidden = true
+      if (notice.hidden) return
+      const summary = notice.querySelector('.budget-problem')
+      if (!cell || !summary) return clear()
+      const invalid = cell.closest('tr').querySelector('[aria-invalid]')
+      if (!invalid || (cell !== invalid && !['action', 'item', 'type'].includes(cell.dataset.field))) return
+      const top = cell.getBoundingClientRect().top
+      summary.querySelector(`a[href="#${invalid.id}"]`).remove()
+      clearCell(invalid)
+      const count = summary.querySelectorAll('a').length
+      if (count) summary.querySelector('strong').textContent = errorTitle(count)
+      else clear()
+      // 絞り込み解除で手前の行が戻っても、訂正中の欄を画面内に保つ。
+      if (cell === document.activeElement) window.scrollBy(0, cell.getBoundingClientRect().top - top)
     }
 
     function numberRows() {
@@ -150,16 +178,20 @@
     body.append(makeRow())
     numberRows()
     byId('check').disabled = false
-    body.oninput = changed
+    body.oninput = event => {
+      dirty = true
+      if (!event.isComposing) changed(event.target)
+    }
+    body.oncompositionend = event => changed(event.target)
     body.onchange = event => {
       const cell = event.target
       if (['action', 'item'].includes(cell.dataset.field)) update(cell.closest('tr'))
-      changed()
+      changed(cell)
     }
     body.onkeydown = event => {
       if (event.key !== 'Enter' || event.isComposing || !event.target.dataset.field) return
       event.preventDefault()
-      const editable = cells(body).filter(cell => !cell.disabled)
+      const editable = cells(body).filter(cell => !cell.disabled && !cell.closest('tr').hidden)
       const next = editable.indexOf(event.target) + (event.shiftKey ? -1 : 1)
       const destination = editable[Math.max(0, next)] || byId('check')
       destination.focus()
@@ -267,7 +299,10 @@
       const targets = new Set()
       const list = dialog.querySelector('ol')
       list.replaceChildren()
-      for (const row of body.rows) {
+      // 依存する欄を重ねて指摘せず、各行で最初に直す欄を一度に案内する。
+      const problems = []
+      const error = (cell, text) => problems.push({ cell, text })
+      function checkRow(row) {
         const f = fields(row)
         const entry = {}
         for (const [name, cell] of Object.entries(f)) {
@@ -302,6 +337,8 @@
         rows.push(entry)
         list.append(li)
       }
+      for (const row of body.rows) checkRow(row)
+      if (problems.length) return showErrors(problems)
       const payload = new FormData(form)
       payload.set('rows', JSON.stringify(rows))
       byId('title').textContent = `${rows.length}行の保存内容を確認`
@@ -326,7 +363,7 @@
     async function compare(pending) {
       if (busy) return
       busy = form.inert = true
-      message('最新の権限と登録内容を確認中です。')
+      message('最新の権限と登録内容を確認中です。', true)
       try {
         const response = await fetch(form.dataset.latest, { mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(15000) })
         if (!response.ok) throw Error()
@@ -399,7 +436,7 @@
     async function save(payload, retry = false) {
       if (busy) return
       busy = form.inert = true
-      message(`${body.rows.length}行を保存中です。`)
+      message(`${body.rows.length}行を保存中です。`, true)
       let response, data
       try {
         response = await fetch(form.action, { method: 'POST', body: payload, mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(30000) })
@@ -432,7 +469,7 @@
       const cell = match && body.rows[match[1]] && fields(body.rows[match[1]])[match[2]]
       if (cell && !cell.disabled) {
         form.inert = false
-        return error(cell, data.message.replace(/^\d+行目：/, ''))
+        return showErrors([{ cell, text: data.message.replace(/^\d+行目：/, '') }])
       }
       message(`${data.message} 保存済み 0 件。未保存の ${body.rows.length} 行を保持しています。`)
       if (denied) return resume(null)

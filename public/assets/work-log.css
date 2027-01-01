@@ -11,9 +11,10 @@
 .work-tools, .work-reason {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--ff-space-2) var(--ff-space-4);
 }
+.work-tools { align-items: center; }
 .work-tools .filters[open] { flex-basis: 100%; }
 .work-reason .field { flex: 1 1 24rem; }
 .work-reason p { color: var(--ff-red); }
@@ -32,6 +33,7 @@
   border: var(--line);
   border-radius: var(--ff-radius);
 }
+#workers .invalid, .work-common .field .invalid, .work-reason .invalid { contain: inline-size; width: 100%; }
 #workers .search { max-height: 8rem; overflow: auto; }
 #workers label { padding: var(--ff-space-1) var(--ff-space-2); cursor: pointer; }
 #workers label:has(:checked) { background: var(--ff-tint); color: var(--ff-accent); }

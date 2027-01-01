@@ -12,7 +12,7 @@ $money = static fn(string|int|null $amount): string => $amount === null ? '—' 
 $latest = '/?' . http_build_query($budget['base'] + ['year' => $year]);
 ?>
 <div class="budget">
-  <form method="get" action="/" class="search">
+  <form method="get" action="/" class="search" role="search">
     <?php foreach ($budget['base'] as $name => $value): ?>
       <?php if ($config && $name === 'department_id'): ?>
         <label class="field">部署<select name="department_id" required>

@@ -114,6 +114,47 @@ async function keepUnknownSave(response, form, button, inlineSave) {
   return true
 }
 
+function attachmentError(field, message) {
+  const form = field.form
+  const alert = form.querySelector('.alert')
+  const detail = document.createElement('small')
+  detail.className = 'invalid'
+  detail.id = `error-${field.id}`
+  detail.textContent = message
+  field.after(detail)
+  field.setAttribute('aria-invalid', 'true')
+  field.setAttribute('aria-describedby', detail.id)
+  const link = document.createElement('a')
+  link.href = '#' + field.id
+  const id = form.elements.attachment_id?.value
+  link.textContent = (id ? `添付 ID ${id}・` : '') + field.labels[0].firstChild.textContent.split('（')[0]
+  alert.replaceChildren('入力エラー：', link, ' ', message)
+  alert.hidden = false
+  alert.focus()
+}
+
+function clearAttachmentError(form) {
+  const detail = form.querySelector('.field .invalid')
+  if (!detail) return
+  const field = detail.previousElementSibling
+  detail.remove()
+  field.removeAttribute('aria-invalid')
+  field.removeAttribute('aria-describedby')
+  form.querySelector('.alert').hidden = true
+}
+
+document.addEventListener('invalid', event => {
+  const field = event.target
+  if (!field.form?.hasAttribute('data-attachment')) return
+  event.preventDefault()
+  clearAttachmentError(field.form)
+  attachmentError(field, field.validationMessage)
+}, true)
+document.addEventListener('input', event => {
+  const form = event.target.form
+  if (form?.hasAttribute('data-attachment')) clearAttachmentError(form)
+})
+
 document.addEventListener('submit', async event => {
   const form = event.target
   const csv = form.matches('form[action="/?page=park-csv"], form[action="/?page=facility-csv"], form[action^="/?page=history-import&"]')
@@ -136,6 +177,7 @@ document.addEventListener('submit', async event => {
     }
   }
   const retryAttachment = attachment && pendingSaves.has(form)
+  if (attachment && !retryAttachment) clearAttachmentError(form)
   if (attachment && ['delete', 'restore'].includes(form.elements.action.value) && !retryAttachment) {
     const dialog = document.querySelector('#media-confirm')
     const reason = form.elements.reason?.value
@@ -162,13 +204,7 @@ document.addEventListener('submit', async event => {
     const field = form.elements.file
     const limit = Number((form.elements.attachment_kind?.selectedOptions[0] ?? field).dataset.limit)
     if (body.get('file').size > limit) {
-      const alert = form.querySelector('.alert')
-      alert.id = `error-${field.id}`
-      alert.hidden = false
-      alert.textContent = `ファイルは ${limit.toLocaleString()} バイト以下にしてください。`
-      field.setAttribute('aria-invalid', 'true')
-      field.setAttribute('aria-describedby', alert.id)
-      field.focus()
+      attachmentError(field, `ファイルは ${limit.toLocaleString()} バイト以下にしてください。`)
       return
     }
   }
@@ -318,6 +354,10 @@ document.addEventListener('submit', async event => {
       if (response.status === 500) alert.append(` 識別子：${failure.request}`)
       const field = form.elements.namedItem(failure.field)
       if (field?.id) {
+        if (attachment && (rejected || response.status === 422)) {
+          attachmentError(field, failure.message)
+          return
+        }
         field.setAttribute('aria-invalid', 'true')
         field.setAttribute('aria-describedby', alert.id)
         const link = document.createElement('a')
