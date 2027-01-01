@@ -148,6 +148,24 @@ async function scenario(choice) {
         && sql("SELECT count(*) FROM template_applications") === '3'
         && sql("SELECT name FROM master_items WHERE template_key='common.mgmt.direct' AND active=0") === '独自の名称'
         && sql('SELECT count(*) FROM user_department_roles') === '1', '両順序で標準更新後も独自設定と権限を維持')
+      const page = 'maintenance-settings'
+      check((await admin(page)).status === 403, '維持管理は初期無効で追加許可を設定できない')
+      await change(feature(choice, 'maintenance', 1, 0))
+      const action = `${choice}-maintenance-grant`
+      const scope = `FROM maintenance_change_grants WHERE user_id=2 AND department_id=1 AND domain='${choice}'`
+      for (const cause of ['降格', '所属解除']) {
+        const settings = await admin(page)
+        const section = settings.body.split(`value="${action}"`)[1].split('</form>')[0]
+        const grant = { csrf: csrf(settings), action, user_id: 2, department_id: 1, allow: 1,
+          revision: hidden(section, 'revision'), reason: '契約担当', end_condition: '異動時', confirm: 1 }
+        check((await admin(page, grant)).status === 303 && sql(`SELECT allowed ${scope}`) === '1', '維持管理の訂正・取消を許可')
+        if (cause === '降格') await change(role(choice, 'viewer'))
+        else sql('UPDATE memberships SET active=0 WHERE user_id=2 AND department_id=1')
+        check(sql(`SELECT count(*) ${scope}`) === '0', `${cause}で維持管理の許可が失効`)
+        await change(role(choice, 'staff'))
+        check((await admin(page, grant)).status === 409 && sql(`SELECT allowed ${scope}`) === '0',
+          `${cause}後に職員に戻っても許可は復活せず、古い画面からの再付与を拒否`)
+      }
       return
     }
 

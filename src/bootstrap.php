@@ -25,6 +25,8 @@ require_once __DIR__ . '/utility-records.php';
 require_once __DIR__ . '/utility-batch.php';
 require_once __DIR__ . '/utility-summary.php';
 require_once __DIR__ . '/budget.php';
+require_once __DIR__ . '/contracts.php';
+require_once __DIR__ . '/maintenance.php';
 require_once __DIR__ . '/budget-summary.php';
 require_once __DIR__ . '/budget-csv.php';
 require_once __DIR__ . '/dashboard.php';

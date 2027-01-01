@@ -45,7 +45,7 @@ function sendJsonError(string $requestPage, bool $post, HttpError $error, string
     sendJson(['message' => $error->getMessage(), 'reason' => $reason]);
   }
   if ($post && in_array($requestPage, ['inspections', 'equipment-batch', 'work-log', 'repairs', 'utility',
-      'utility-batch', 'budget', 'budget-config', 'attachments'], true)) {
+      'utility-batch', 'budget', 'budget-config', 'maintenance', 'attachments'], true)) {
     sendJson([
       'message' => $error->getMessage(), 'field' => $error->field, 'reason' => $reason,
       'latest' => $error->latest, 'key' => newKey(), 'request' => requestId(),

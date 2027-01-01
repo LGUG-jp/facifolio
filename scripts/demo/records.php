@@ -58,7 +58,32 @@ function demoRecords(PDO $db, int $scale): void
       'status'=>'done', 'content'=>'広場の清掃（時間を確認中）', 'duration_minutes'=>'']], JSON_THROW_ON_ERROR)];
   writeWorkDraft($db, [$user, $unit, 1], $input, newKey(), hash('sha256', serialize($input)));
   demoBudgets($db, $unit, $user, $scale);
+  if ($scale === 1) demoMaintenance($db, $unit);
   if ($db->query('PRAGMA foreign_key_check')->fetch()) throw new RuntimeException();
+}
+
+function demoMaintenance(PDO $db, int $unit): void
+{
+  $db->exec("DELETE FROM feature_limits WHERE feature='maintenance' AND domain='park' AND department_id IS NULL");
+  $db->exec("INSERT INTO vendors(name) VALUES ('青空造園（架空）')");
+  $vendor = $db->lastInsertId();
+  $staff = $db->query("SELECT * FROM users WHERE login='demo-staff'")->fetch();
+  $write = fn(array $input) => contractWrite($db, maintenanceState($db, $staff, 'park', $unit), $input);
+  $id = $write([
+    'action' => 'create', 'service' => '園路の除草', 'targets' => '[{"facility_id":"1","equipment_id":""}]',
+    'from' => '2025-04-01', 'until' => '', 'method' => 'direct', 'provider' => '青空市公園班',
+    'vendor_id' => '', 'frequency' => '月1回', 'note' => '', 'years' => '[]', 'ordered_on' => '',
+  ]);
+  $contract = ['contract_id' => (string) $id];
+  $write($contract + [
+    'action' => 'term', 'from' => '2026-04-01', 'until' => '2027-04-01', 'method' => 'outsourced',
+    'provider' => '', 'vendor_id' => $vendor, 'frequency' => '月2回', 'note' => '',
+  ]);
+  $write($contract + [
+    'action' => 'order', 'vendor_id' => $vendor, 'ordered_on' => '2026-04-01',
+    'years' => '[{"year":"2026","amount":"1000000","item":""}]',
+  ]);
+  $write($contract + ['action' => 'pay', 'year' => '2026', 'date' => '2026-08-31', 'amount' => '400000']);
 }
 
 // 新しいデモ専用領域の公園1に、同名の遊具を2台置く。

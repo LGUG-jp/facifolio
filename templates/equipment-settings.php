@@ -11,6 +11,7 @@ $settings = $v['settings'];
     'csv-settings' => '台帳のCSV新規登録・更新・出力権限',
     'utility-settings' => '光熱費の一括新規登録権限',
     'budget-settings' => '予算の権限',
+    'maintenance-settings' => '維持管理の訂正・取消権限',
     default => '設備設定',
   } ?>を保存しました。</p>
 <?php endif ?>
@@ -93,6 +94,8 @@ $settings = $v['settings'];
 <p>閲覧者に、表示した部署の<?= html(DOMAIN_NAMES[EQUIPMENT_GRANTS[$action]['domain'] ?? 'park']) ?>台帳からの帳票用CSV出力を許可します。編集できる職員は追加の許可なしで出力できます。</p>
 <?php elseif (EQUIPMENT_GRANTS[$action]['feature'] === 'budget'): ?>
 <p>表示した部署で<?= str_ends_with($action, '-cancel') ? '予算の取消' : '複数行の一括登録' ?>を許可します。複数行をまとめて取り消すには、両方の権限が必要です。</p>
+<?php elseif (EQUIPMENT_GRANTS[$action]['feature'] === 'maintenance'): ?>
+<p>表示した部署で、維持管理の予定の中止、契約額の変更、契約の取消、支払の訂正・取消を許可します。操作ごとに理由の記入が必要です。</p>
 <?php elseif (EQUIPMENT_GRANTS[$action]['feature'] === 'utility'): ?>
 <p>表示した部署が所管する<?= html(DOMAIN_NAMES[EQUIPMENT_GRANTS[$action]['domain'] ?? 'park']) ?>の光熱費を月ごとに表から一括登録できます。個別入力の権限や原資料確認の資格は変わりません。</p>
 <?php elseif ($action === 'work-batch-grant'): ?>

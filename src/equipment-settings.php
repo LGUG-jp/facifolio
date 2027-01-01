@@ -22,6 +22,10 @@ const EQUIPMENT_GRANTS = [
     'label' => '公園の予算の取消権限', 'event' => 'budget.cancel_grant'],
   'facility-budget-cancel' => ['domain' => 'facility', 'feature' => 'budget', 'table' => 'budget_cancel_grants',
     'label' => '施設の予算の取消権限', 'event' => 'budget.cancel_grant'],
+  'park-maintenance-grant' => ['feature' => 'maintenance', 'table' => 'maintenance_change_grants',
+    'label' => '公園の維持管理の訂正・取消権限', 'event' => 'maintenance.change_grant'],
+  'facility-maintenance-grant' => ['domain' => 'facility', 'feature' => 'maintenance', 'table' => 'maintenance_change_grants',
+    'label' => '施設の維持管理の訂正・取消権限', 'event' => 'maintenance.change_grant'],
   'park-utility-grant' => ['feature' => 'utility', 'table' => 'utility_batch_grants',
     'label' => '公園の光熱費の一括新規登録権限', 'event' => 'utility.batch_grant'],
   'facility-utility-grant' => ['domain' => 'facility', 'feature' => 'utility', 'table' => 'utility_batch_grants',
@@ -65,6 +69,7 @@ function grantSettingsPage(string $feature, string $action): string
     'work_log' => 'work-settings',
     'utility' => 'utility-settings',
     'budget' => 'budget-settings',
+    'maintenance' => 'maintenance-settings',
     default => 'equipment-settings',
   };
 }
