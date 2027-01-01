@@ -126,6 +126,9 @@ try {
   $db->exec('DROP TRIGGER stop_targets');
   migrate($db);
   migrate($db);
+  $limits[] = ['park','budget',null];
+  $limits[] = ['facility','budget',null];
+  sort($limits);
   attachmentMigrationCheck($db->query($scopes)->fetchAll(PDO::FETCH_NUM) === $limits);
   attachmentMigrationCheck($db->query('SELECT domain FROM attachment_delete_grants')->fetchAll(PDO::FETCH_COLUMN) === ['park']);
   attachmentMigrationCheck($db->query('SELECT target_type,target_id FROM attachments')->fetch(PDO::FETCH_NUM) === ['ledger',null]);
