@@ -204,6 +204,7 @@ try {
   // 一時 DB で生成後、書込開始の直前に所管・権限を変える。短い書き込みも別の PHP プロセスで注入する。
   const simulate = mode => app.php('-d', 'disable_functions=fwrite', '-r', `
     require 'src/bootstrap.php';
+    require 'src/http/handlers.php';
     function fwrite($file, $bytes) {
       return $GLOBALS['mode'] === 'short' ? 1 : fputs($file, $bytes);
     }

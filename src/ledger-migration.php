@@ -191,7 +191,7 @@ function applyMigration(PDO $db, int $actor, string $domain, int $unit, array $p
   }
 }
 
-function ledgerMigrationPage(PDO $db, bool $post, array $actor, array &$view): void
+function processLedgerMigration(PDO $db, bool $post, array $actor, array &$view): mixed
 {
   $scopes = migrationScopes($db, $actor);
   if (!$scopes) throw new HttpError(403, '台帳のCSV更新権限が必要です。');
@@ -200,7 +200,7 @@ function ledgerMigrationPage(PDO $db, bool $post, array $actor, array &$view): v
   if (!$post) {
     $view['migrationSaved'] = !empty($_SESSION['migrationSaved']);
     unset($_SESSION['migrationSaved']);
-    return;
+    return null;
   }
   $selection = $_POST['scope'] ?? '';
   if (!is_string($selection) || !isset($scopes[$selection])) throw new HttpError(403, 'この所管では利用できません。');
@@ -259,16 +259,9 @@ function ledgerMigrationPage(PDO $db, bool $post, array $actor, array &$view): v
     return null;
   });
   if ($result instanceof HttpError) throw $result;
-  if (is_resource($result)) {
-    header('Content-Type: text/csv; charset=UTF-8');
-    header('Content-Disposition: attachment; filename="ledger-' . $action . '.csv"');
-    fpassthru($result);
-    fclose($result);
-    exit;
-  }
   if ($action === 'apply') {
     unset($_SESSION['migrationPreview']);
     $_SESSION['migrationSaved'] = true;
-    redirectTo('master-settings&migration=1');
   }
+  return $result;
 }

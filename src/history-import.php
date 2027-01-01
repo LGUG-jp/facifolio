@@ -173,7 +173,7 @@ function historyBatch(PDO $db, array $scope, array $columns, string $csv, ?strin
   return $result;
 }
 
-function historyImportPage(PDO $db, array $actor, bool $post, array &$view, string $domain): void
+function processHistoryImport(PDO $db, array $actor, bool $post, array &$view, string $domain): void
 {
   $kind = $_GET['kind'] ?? '';
   $unit = positiveId($_GET['department_id'] ?? '');
@@ -194,7 +194,7 @@ function historyImportPage(PDO $db, array $actor, bool $post, array &$view, stri
   if ($action !== 'preview') $key = saveKey($_POST);
   if ($action === 'cancel' || $action === 'edit') {
     unset($_SESSION['history_import'][$key]);
-    if ($action === 'cancel') redirectTo($view['detail']);
+    if ($action === 'cancel') return;
   }
   $csv = $_POST['csv'] ?? '';
   if (!mb_check_encoding($csv, 'UTF-8') || str_contains($csv, "\0")) throw new HttpError(422, 'UTF-8のCSVを指定してください。', 'csv');

@@ -502,12 +502,7 @@ function processInspection(PDO $db, array $input, bool $save): array
 function inspectionRequest(PDO $db, array $input): array
 {
   if (($input['action'] ?? '') === 'preview') {
-    $db->beginTransaction();
-    try {
-      return processInspection($db, $input, false);
-    } finally {
-      $db->rollBack();
-    }
+    return readSnapshot($db, fn() => processInspection($db, $input, false));
   }
   if (($input['action'] ?? '') !== 'save') {
     throw new HttpError(400, '操作を確認してください。');

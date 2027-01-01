@@ -71,9 +71,9 @@ function attachmentPage(PDO $db, array &$view, array $input): void
   unset($_SESSION['attachment_saved']);
 }
 
-function downloadAttachment(PDO $db, string $root, array $input): never
+function openAttachment(PDO $db, string $root, array $input): array
 {
-  [$stream, $type, $disposition, $hash] = transaction($db, function () use ($db, $root, $input) {
+  return transaction($db, function () use ($db, $root, $input) {
     $user = currentUser($db)['id'];
     $context = attachmentContext($db, $user, $input);
     $facility = $context['facility'];
@@ -113,19 +113,17 @@ function downloadAttachment(PDO $db, string $root, array $input): never
         'purpose' => $export ? '対象ID付き現行版の持出し' : '添付の原本確認', 'count' => 1,
       ]);
     }
-    return [$stream, $thumbnail ? 'image/png' : $row['mime_type'], $thumbnail ? 'inline' :
-      "attachment; filename*=UTF-8''" . rawurlencode($name), $thumbnail ? $row['thumbnail_sha256'] : $row['sha256']];
+    return [$stream, $thumbnail ? 'image/png' : $row['mime_type'], $thumbnail ? null : $name,
+      $thumbnail ? $row['thumbnail_sha256'] : $row['sha256']];
   });
-  session_write_close();
+}
+
+function verifyAttachmentStream($stream, string $hash): void
+{
   // 開いた実体を照合し、復元時のファイル取り違えを配信しない。大きい原本の読取りは書込ロック外。
   $digest = hash_init('sha256');
   hash_update_stream($digest, $stream);
   if (hash_final($digest) !== $hash || !rewind($stream)) throw new RuntimeException('添付の内容が一致しません。');
-  header('Content-Type: ' . $type);
-  header('Content-Disposition: ' . $disposition);
-  header('Content-Length: ' . fstat($stream)['size']);
-  fpassthru($stream);
-  exit;
 }
 
 function attachmentReceipt(PDO $db, array $scope, string $hash): ?int

@@ -164,6 +164,16 @@ function isBusy(Throwable $error): bool
   return $error instanceof PDOException && in_array(($error->errorInfo[1] ?? 0) & 255, [5, 6], true);
 }
 
+function readSnapshot(PDO $db, callable $read): mixed
+{
+  $db->beginTransaction();
+  try {
+    return $read();
+  } finally {
+    $db->rollBack();
+  }
+}
+
 function transaction(PDO $db, callable $action): mixed
 {
   try {

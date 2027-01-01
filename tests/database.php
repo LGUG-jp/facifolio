@@ -95,6 +95,36 @@ function testLedgerDisplayMigration(): void
   dbCheck(ledgerDisplay($db, 1, 'park', true) === ['version' => 1] + LEDGER_DISPLAY_DEFAULTS, '未知の旧値を含む表示設定は初期表示に戻す');
 }
 
+function testReadSnapshot(): void
+{
+  $db = new PDO('sqlite::memory:');
+  $db->exec('CREATE TABLE entries (id INTEGER PRIMARY KEY)');
+  $result = readSnapshot($db, function () use ($db): array {
+    $db->exec('INSERT INTO entries VALUES (1)');
+    return $db->query('SELECT id FROM entries')->fetchAll(PDO::FETCH_COLUMN);
+  });
+  dbCheck($result === [1] && !$db->inTransaction() && !$db->query('SELECT id FROM entries')->fetchColumn(),
+    '読取結果を返しても処理中の変更は確定しない');
+
+  $failure = new RuntimeException('読取中断');
+  $caught = null;
+  try {
+    readSnapshot($db, function () use ($db, $failure): void {
+      $db->exec('INSERT INTO entries VALUES (2)');
+      throw $failure;
+    });
+  } catch (RuntimeException $error) {
+    $caught = $error;
+  }
+  dbCheck($caught === $failure && !$db->inTransaction(), '読取中の例外をそのまま伝え、トランザクションを閉じる');
+  transaction($db, fn() => $db->exec('INSERT INTO entries VALUES (3)'));
+  $result = readSnapshot($db, function () use ($db): void {
+    dbCheck($db->query('SELECT id FROM entries')->fetchAll(PDO::FETCH_COLUMN) === [3],
+      '中断した変更は残らず、同じ接続で後続の書込と読取ができる');
+  });
+  dbCheck($result === null && !$db->inTransaction(), '戻り値のない読取もトランザクションを閉じる');
+}
+
 function testDatabase(string $root): void
 {
   // 旧版で初期設定を確定済みの配備と、新規の標準設定に同じ設備種別が揃うこと。
@@ -342,6 +372,7 @@ if (!mkdir($root, 0700)) {
   throw new RuntimeException('テスト領域を作成できません。');
 }
 try {
+  testReadSnapshot();
   testDatabase($root);
   testLedgerDisplayMigration();
 } finally {

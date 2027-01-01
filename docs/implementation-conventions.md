@@ -1,4 +1,4 @@
-# 実装規約・配布構成設計（PHP・SQLite・TypeScript／IIS・Docker）
+# 実装規約・配布構成設計（PHP・SQLite・JavaScript／IIS・Docker）
 
 状態：設計案（Issue #20 基本設計ドラフト）。本番コード未実装・実機未検証。技術方針の判断経緯は [ADR 0001](adr/0001-technology-stack.md)（提案）、アーキテクチャは [アーキテクチャ案](architecture.md)、閉域運用・長期保守は [閉域配備・長期保守方針](deployment-maintenance.md)、パラメータ・設定基盤は [パラメータ基本設計](parameter-design.md) を参照する。関連 Issue：[Issue #20](https://github.com/LGUG-jp/facifolio/issues/20)、[Issue #4](https://github.com/LGUG-jp/facifolio/issues/4)、[Issue #2](https://github.com/LGUG-jp/facifolio/issues/2)。
 
@@ -36,7 +36,8 @@
 ### 2.3 依存の最小化とビルド規約
 
 - 大規模 PHP フレームワーク、ORM、Composer の本番実行時依存、フロントエンド UI フレームワーク、外部 CDN・外部フォント・外部 API・テレメトリを原則採用しない。
-- Node.js / TypeScript は **開発・CI ビルド時のみ** 使用する。ビルド成果物（最小限の生成 JS・CSS）を `public/assets/` に格納して配布物へ同梱し、本番環境および閉域環境では `npm install`・`composer install`・トランスパイルを実行しない。
+- Node.js は開発・CI での検査、テスト、配布物作成にのみ使用する。本番環境および閉域環境では `npm install`・`composer install`・トランスパイルを実行しない。
+- PHP テンプレートで HTML を生成し、`public/assets/` の CSS と Vanilla JavaScript をビルドなしで直接配信する。TypeScript とフロントエンドのビルド工程は導入していない。`public/assets/` の各 JavaScript は `'use strict';` で始まる IIFE で全体を囲み、通信は `common.js` の `window.FaciFolio.fetchSameOrigin` に集約する。
 
 ---
 
@@ -50,12 +51,13 @@
 <app_root>/                    # 配布物（更新時に丸ごと差替可能・実行アカウントは原則読取専用）
 ├── public/                    # 唯一の公開ルート（IIS サイトルート / Apache DocumentRoot）
 │   ├── index.php              # HTTP フロントコントローラ入口
-│   ├── assets/                # ビルド済み JS・CSS・ローカルアイコン
+│   ├── assets/                # JS・CSS・ローカルアイコン（現行はビルドなし）
 │   └── web.config             # IIS 用ルーティング・非公開保護設定（IIS 配布物。Docker 側はコンテナ内 Apache 設定で DocumentRoot=public/・index.php ルーティングを固定）
-├── src/                       # PHP 業務・認可・永続化・HTTP 処理（非公開）
+├── src/                       # PHP 業務・認可・永続化処理（非公開）
+│   └── http/                  # HTTP 入口（ルーティング、ハンドラ、レスポンス、エラー変換）
 ├── templates/                 # PHP 画面テンプレート（非公開）
+├── bin/                       # 初期化・移行・保守用 CLI スクリプト（非公開）
 ├── migrations/                # SQLite スキーママイグレーション連番ファイル（非公開）
-├── config/                    # 設定ひな形（*.example のみ。実設定・秘密値は置かない）
 └── data-templates/            # 標準テンプレート宣言的データ（JSON 等）
 
 <data_root>/                   # 永続データ領域（配布物外・Docker は永続ボリューム/マウント）
@@ -77,10 +79,10 @@
 ### 3.2 画面・API 境界・入力検証・例外処理規約
 
 - **責務分離**：
-  - `UI（HTML / CSS / Vanilla TypeScript）`：画面状態、入力補助、キーボード操作、非同期通信。認可や業務不変条件の最終判定を UI 側に委ねない。
-  - `HTTP 入口（Controller / Middleware）`：ルーティング、認証・セッション保護、CSRF 検証、認可呼出し（#10）、入力パラメータ検証、統一レスポンス・例外変換。
-  - `業務層（Service）`：個別・連続・一括・CSV で共通の業務ルール・検証・監査ログ・競合検知（#19）を実行。
-  - `永続化層（Repository）`：PDO パラメータ化クエリ、トランザクション管理、楽観ロック照合。
+  - `UI（HTML / CSS / Vanilla JavaScript、ビルドなし）`：画面状態、入力補助、キーボード操作、非同期通信。認可や業務不変条件の最終判定を UI 側に委ねない。
+  - `HTTP 入口（public/index.php および src/http/）`：`public/index.php` を単一の入口とし、`src/http/` からルーティング、ハンドラ、レスポンス、エラー変換を読み込む。認証・セッション保護、CSRF 検証、認可呼出し（#10）、入力パラメータ検証、統一レスポンス、例外変換を業務処理から分離する。配布物には `src/http/` を含める。
+  - `業務層（src/ 配下の各モジュール）`：個別・連続・一括・CSV で共通の業務ルール・検証・監査ログ・競合検知（#19）を実行。
+  - `永続化層（PDO / src/database.php 等）`：パラメータ化クエリ、トランザクション管理、楽観ロック照合。読取専用の一貫した参照には `readSnapshot(PDO $db, callable $read): mixed` を使う。この関数は引数なしのコールバックを実行して戻り値を返し、例外発生時も含めて `finally` でロールバックする。
 - **入力検証・出力保護**：
   - すべての SQL はプリペアドステートメント（パラメータ化クエリ）を使用し、動的 SQL 結合を禁止する。
   - HTML 出力はコンテキストに応じたエスケープを必須とし、API 応答は適切な `Content-Type`（`application/json; charset=UTF-8`）と `X-Content-Type-Options: nosniff` を付与する。
@@ -138,6 +140,7 @@ IIS と Docker で設定キー体系と検証規則を統一する。配布物�
 - **カスタム項目未入力（`unentered`）の物理表現**：`custom_field_values` における未入力状態は **「行不在」** に統一し、`value_state` 列に格納する値は `entered` / `unknown` / `none` の 3 値のみとする（`unentered` 行は保存しない）。明示消去（`clear`）時は現在値テーブルの該当行を削除するが、削除対象は現在値に限定し、監査記録（`audit_events`）および過年度スナップショットは維持する。また、行不在（`unentered`）と `unknown` / `none` / `0` / `false` を明確に区別する。
 - **楽観ロック用 `version` 列**：編集対象テーブルに整数 `version`（初期値 `1`）を持たせる。施設・設備それぞれの台帳 `version` にその台帳のカスタム項目値更新を集約するが、施設と設備は独立した更新単位とし、点検・修繕等の独立した業務履歴まで一律に親 `version` へ集約しない（詳細は #19）。
 - **文字コード・日時・金額**：DB 文字コードは UTF-8、日時は JST 基準の ISO 8601 形式（日付 `YYYY-MM-DD`、日時は文字列ソート・範囲検索を保証するため常に `+09:00` 固定の `YYYY-MM-DDTHH:MM:SS+09:00` とし `Z` や他オフセットを混在させない）、金額は円単位の整数（`INTEGER`）とする。
+- **領域別の補助テーブル**：現行の移行（`0012`〜`0016`、`0025`）にある `park` と `facility` の同型テーブル（`park_csv_*` / `facility_csv_*`、`park_report_*` / `facility_report_*`、`park_import_*` / `facility_import_*`）は既存のまま維持する。これらを共通化する場合は、別の移行変更として手順と互換性を検証する。
 
 ### 5.3 マイグレーションと切り戻し
 
@@ -152,7 +155,7 @@ IIS と Docker で設定キー体系と検証規則を統一する。配布物�
 
 | 観点 | IIS 用 ZIP | Linux 用 Docker イメージ |
 |---|---|---|
-| **配布成果物** | ビルド済みアプリ ZIP ＋ `SHA-256` ＋ 構成/依存一覧（SBOM 相当） | イメージアーカイブ（`docker save` tar.gz 等）＋ `compose.yml` ひな形 ＋ `SHA-256` ＋ 構成一覧 |
+| **配布成果物** | アプリ本体 ZIP ＋ `SHA-256` ＋ 構成/依存一覧（SBOM 相当） | イメージアーカイブ（`docker save` tar.gz 等）＋ `compose.yml` ひな形 ＋ `SHA-256` ＋ 構成一覧 |
 | **版対応** | 同一 Git コミット・同一バージョンから両配布物を生成し版を一致させる | 同左（イメージタグとダイジェストを明記。レジストリ公開・本番配備は本設計の対象外） |
 | **ビルドと利用の区別** | 接続環境/CI でビルドし、閉域へ ZIP と必要ランタイム資材（PHP 公式 x64 NTS、VC ランタイム等）を搬入 | 開発・公開前検証は Compose ローカルビルドを使用。閉域本番想定では検証済み固定版イメージを `docker load` とハッシュ照合で搬入 |
 | **ランタイム更新** | IIS 上で PHP 配布物をアプリ本体と **独立して更新** し、必須拡張・PHP/SQLite 版・起動を確認 | ベースイメージ（PHP/Apache/OS）更新を含む **コンテナイメージの再ビルド・差し替え** で更新 |

@@ -4,15 +4,8 @@ declare(strict_types=1);
 const WORK_SOURCES = ['historical' => '履歴あり', 'unknown' => '当時情報不明', 'estimated' => '推定', 'confirmed' => '原資料確認済み'];
 const WORK_STATUSES = ['done' => '完了', 'ongoing' => '対応中', 'needed' => '要対応'];
 
-function workPage(PDO $db, array &$view, array $input, bool $post): void
+function loadWorkPage(PDO $db, array &$view, array $input, int $user): void
 {
-  $user = currentUser($db, $post)['id'];
-  if ($view['page'] === 'work-log' && $post) {
-    $response = workRequest($db, $input);
-    header('Content-Type: application/json; charset=UTF-8');
-    echo json_encode($response, JSON_THROW_ON_ERROR);
-    exit;
-  }
   $department = positiveId($input['department_id']);
   $id = $view['page'] === 'work-history' && array_key_exists('summary', $input) && ($input['id'] ?? '') === ''
     ? null : positiveId($input['id']);
@@ -25,8 +18,6 @@ function workPage(PDO $db, array &$view, array $input, bool $post): void
   if ($view['page'] === 'work-history') {
     if (isset($input['summary'])) $view['summaryFilters'] = workReturnFilters($input['summary']);
     $view['park'] = $id === null ? null : findPark($db, $department, $id);
-    $view['history'] = workHistory($db, $view['park'], $department, $input, $view['role']);
-    $view['error'] = $view['history']['error'] ?? null;
     return;
   }
   if (isset($input['history'])) $view['historyFilters'] = workReturnFilters($input['history']);
@@ -361,12 +352,7 @@ function workRequest(PDO $db, array $input): array
   $key = saveKey($input);
   if ($input['action'] === 'preview') {
     unset($_SESSION['work_previews'][$key]);
-    $db->beginTransaction();
-    try {
-      return processWork($db, $input, $key, false);
-    } finally {
-      $db->rollBack();
-    }
+    return readSnapshot($db, fn() => processWork($db, $input, $key, false));
   }
   $result = transaction($db, function () use ($db, $input, $key) {
     $db->exec('SAVEPOINT work_rows');
