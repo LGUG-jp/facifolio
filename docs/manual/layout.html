@@ -3,18 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>{{title}} ｜ FaciFolio 操作ガイド</title>
-<style>{{css}}</style>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' file:; script-src 'self' file:; base-uri 'none'; form-action 'none'">
+<title>{{title}} ｜ FaciFolio</title>
+<link rel="stylesheet" href="guide.css">
+<script defer src="guide.js"></script>
 </head>
-<body class="{{role}}">
-<a class="skip" href="#main">本文へ移動</a>
-<header><div class="bar">
-<a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 5h25v7H11v16H4zM14 15h12v6H14z"/></svg>FaciFolio</a>
-<span>操作ガイド</span>
-<nav aria-label="読者"><a href="index.html#user">利用者</a><a href="index.html#admin">管理者</a></nav>
-</div></header>
-<main id="main">{{body}}</main>
-<footer>FaciFolio　／　対象版 3f47508　・　原稿版</footer>
+<body>
+<a href="#content" class="skip">本文へ移動</a>
+<svg width="0" height="0" class="symbols" aria-hidden="true">{{symbols}}</svg>
+<dialog class="ff-nav" aria-label="操作ガイド" id="menu">
+<div class="brand"><a aria-label="操作ガイド目次" href="index.html">{{logo}}</a>
+<button aria-label="閉じる" class="close">{{close}}</button></div>
+<nav>{{nav}}</nav>
+<div class="status">{{ok}}閉域用　3f47508</div>
+</dialog>
+<div class="work">
+<header>
+<button class="toggle" aria-label="メニュー" aria-controls="menu">{{panel}}</button>
+<nav class="crumb" aria-label="現在地">{{crumb}}</nav>
+<button class="print">{{print}}印刷</button>
+</header>
+<main tabindex="-1" id="content">{{body}}</main>
+</div>
 </body>
 </html>
