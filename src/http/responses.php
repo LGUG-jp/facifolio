@@ -40,7 +40,7 @@ function sendSearchResult(string $screen, array $view): void
 // 認証や入力形式の検査で失敗した場合も、要求元が扱える形式で返す。
 function sendJsonError(string $requestPage, bool $post, HttpError $error, string $reason): void
 {
-  if ($requestPage === 'ledger-search'
+  if (($post && $requestPage === 'color-preferences') || $requestPage === 'ledger-search'
       || (in_array($requestPage, ['parks', 'facilities'], true) && ($_GET['suggest'] ?? '') === '1')) {
     sendJson(['message' => $error->getMessage(), 'reason' => $reason]);
   }

@@ -52,6 +52,7 @@
   --ff-control-height: 2.5rem;
 }
 :root, [data-theme] {
+  --ff-return-bg: #FFFFFF;
   --ff-nav-bg: linear-gradient(180deg, #143754, #0E273C);
   --ff-nav-text: #C4D7E8;
   --ff-nav-strong: #FFFFFF;
@@ -68,6 +69,7 @@
   --ff-nav-logo-light: none;
 }
 [data-theme="slate"] {
+  --ff-return-bg: #EAF0F5;
   --ff-nav-bg: linear-gradient(180deg, #EAF0F5, #E1E8F0);
   --ff-nav-text: #374151;
   --ff-nav-strong: #112F47;
@@ -82,6 +84,45 @@
   --ff-nav-selected: #FFFFFF;
   --ff-nav-logo-dark: none;
   --ff-nav-logo-light: block;
+}
+[data-theme="blue"] {
+  --ff-return-bg: #DCEEFF;
+  --ff-nav-bg: linear-gradient(180deg, #123F83, #092766);
+  --ff-nav-text: #D8EAFF;
+  --ff-nav-muted: #BBD6FF;
+  --ff-nav-border: #A4C5F3;
+  --ff-nav-active: #2156A3;
+  --ff-nav-bar: #81DDFF;
+  --ff-nav-focus: #81DDFF;
+  --ff-nav-halo: #092766;
+  --ff-nav-switch: #061E50;
+  --ff-nav-selected: #205498;
+}
+[data-theme="forest"] {
+  --ff-return-bg: #E0F2E3;
+  --ff-nav-bg: linear-gradient(180deg, #164630, #0D2E20);
+  --ff-nav-text: #DAF1E2;
+  --ff-nav-muted: #B6DCC4;
+  --ff-nav-border: #9CC5AD;
+  --ff-nav-active: #245C42;
+  --ff-nav-bar: #A5EF99;
+  --ff-nav-focus: #A5EF99;
+  --ff-nav-halo: #0D2E20;
+  --ff-nav-switch: #082417;
+  --ff-nav-selected: #205639;
+}
+[data-theme="warm"] {
+  --ff-return-bg: #FFEBD9;
+  --ff-nav-bg: linear-gradient(180deg, #593425, #371E19);
+  --ff-nav-text: #FFEADE;
+  --ff-nav-muted: #EAC6B6;
+  --ff-nav-border: #D2AF9D;
+  --ff-nav-active: #754630;
+  --ff-nav-bar: #FFD185;
+  --ff-nav-focus: #FFD185;
+  --ff-nav-halo: #371E19;
+  --ff-nav-switch: #2B1712;
+  --ff-nav-selected: #70412A;
 }
 </style>
 <style data-file="components.css">
@@ -168,7 +209,7 @@
 @media (forced-colors: active) {
   /* SVG 内の文字色は Canvas に追従しないため、ロゴにだけ対応する下地を敷く。 */
   .ff-nav .ff-logo-dark, .brand-home .brand img { forced-color-adjust: none; background: var(--ff-ink); }
-  .ff-nav .ff-logo-light, .entry-shell .brand-home .brand img { forced-color-adjust: none; background: var(--ff-paper); }
+  .ff-nav .ff-logo-light, .app-bar .ff-logo-light img, .entry-shell .brand-home .brand img { forced-color-adjust: none; background: var(--ff-paper); }
   :where(.ff-app) :is(button, .button).danger { border-style: double; border-width: 3px; }
 }
 .ff-nav .ff-nav-item {
@@ -176,7 +217,7 @@
   border-color: transparent;
   color: var(--ff-nav-text);
 }
-.ff-nav .ff-nav-item:hover:not(:disabled) {
+.ff-nav .ff-nav-item:hover:not(:disabled), .ff-nav .bar-trigger:has(+ :popover-open) {
   background: var(--ff-nav-hover);
   border-color: transparent;
   color: var(--ff-nav-strong);
@@ -734,7 +775,10 @@
 <label for="navTheme"><b>目次の配色を検証</b></label>
 <select class="ff-control" id="navTheme" autocomplete="off">
   <option value="navy">Navy（標準）</option>
-  <option value="slate">Slate（明色検証用）</option>
+  <option value="slate">Slate</option>
+  <option value="blue">Blue</option>
+  <option value="forest">Forest</option>
+  <option value="warm">Warm</option>
 </select>
 <p>目次のロゴと文字、現在の章の線、ポインターを重ねたときの背景、Tab キーで移動したときの輪郭を比較できます。狭い画面では「目次を開く」を押してください。選んだ配色は保存しません。</p>
 <details><summary>ナビの役割別トークンと現在値</summary><dl id="navTokens"></dl></details>
@@ -929,9 +973,9 @@ const tokens=getComputedStyle(document.documentElement);
 const hex=k=>tokens.getPropertyValue('--ff-'+k).trim();
 const navRoles={bg:'背景',text:'通常文字',strong:'強調文字',muted:'補足文字',border:'境界',hover:'ホバー面',active:'現在の章',bar:'選択線',focus:'フォーカスの輪郭',halo:'輪郭の下地',switch:'領域切替の面',selected:'現在の領域', 'logo-dark':'濃色面用ロゴ', 'logo-light':'明色面用ロゴ'};
 function setNavTheme(theme){
- if(theme==='slate')document.documentElement.dataset.theme=theme;
- else delete document.documentElement.dataset.theme;
  $('#navTheme').value=theme;
+ if(!$('#navTheme').value)$('#navTheme').value='navy';
+ document.documentElement.dataset.theme=$('#navTheme').value;
  $('#navTokens').innerHTML=Object.entries(navRoles).map(([role,label])=>{
    const key='nav-'+role;
    return `<dt>${label} <code>--ff-${key}</code></dt><dd><code>${text(hex(key))}</code></dd>`;

@@ -81,7 +81,7 @@
 @media (forced-colors: active) {
   /* SVG 内の文字色は Canvas に追従しないため、ロゴにだけ対応する下地を敷く。 */
   .ff-nav .ff-logo-dark, .brand-home .brand img { forced-color-adjust: none; background: var(--ff-ink); }
-  .ff-nav .ff-logo-light, .entry-shell .brand-home .brand img { forced-color-adjust: none; background: var(--ff-paper); }
+  .ff-nav .ff-logo-light, .app-bar .ff-logo-light img, .entry-shell .brand-home .brand img { forced-color-adjust: none; background: var(--ff-paper); }
   :where(.ff-app) :is(button, .button).danger { border-style: double; border-width: 3px; }
 }
 .ff-nav .ff-nav-item {
@@ -89,7 +89,7 @@
   border-color: transparent;
   color: var(--ff-nav-text);
 }
-.ff-nav .ff-nav-item:hover:not(:disabled) {
+.ff-nav .ff-nav-item:hover:not(:disabled), .ff-nav .bar-trigger:has(+ :popover-open) {
   background: var(--ff-nav-hover);
   border-color: transparent;
   color: var(--ff-nav-strong);

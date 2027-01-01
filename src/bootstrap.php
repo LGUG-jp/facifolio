@@ -7,6 +7,7 @@ require_once __DIR__ . '/credential-journal.php';
 require_once __DIR__ . '/staff-accounts.php';
 require_once __DIR__ . '/setup.php';
 require_once __DIR__ . '/domains.php';
+require_once __DIR__ . '/color-preferences.php';
 require_once __DIR__ . '/parks.php';
 require_once __DIR__ . '/park-csv.php';
 require_once __DIR__ . '/park-report.php';

@@ -68,6 +68,10 @@ function route(PDO $db, string $requestPage, bool $post, array &$view): string
   }
   $view['municipality'] = $settings;
   if ($post) {
+    if ($page === 'color-preferences') {
+      $saved = saveColorPreferences($db, $_POST);
+      sendJson(['version' => $saved['version']]);
+    }
     try {
       $screen = ledger($db, $page, true, $user, $view);
       if (in_array($screen, ['master-settings', 'staff-accounts'], true)) reloadPostMenu($db, $screen, $view);

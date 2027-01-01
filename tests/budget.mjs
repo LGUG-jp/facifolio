@@ -119,6 +119,12 @@ try {
       action: 'feature', feature: 'budget', domain, enabled: '1', department_id: '0', confirm: '1' })
     check(enabled.status === 303, `${domain} 予算有効化`)
   }
+  sql("INSERT INTO color_preferences(user_id,base,park,facility,version) VALUES (1,'warm','forest','blue',1)")
+  for (const domain of ['park', 'facility']) {
+    const settings = await open(admin, `budget-config&domain=${domain}`)
+    check(settings.status === 200 && /<html [^>]*data-theme="warm"/.test(settings.body),
+      `${domain} の予算方式は管理設定なので、以前の領域配色ではなく管理者本人の基本テーマを使う`)
+  }
   check((await staff('budget-settings')).status === 403, '職員は追加許可を管理できない')
   check((await open(staff, config)).status === 403, '職員は設定画面を開けない')
   check([403, 404].includes((await open(admin)).status), '管理専任者は業務画面を開けない')

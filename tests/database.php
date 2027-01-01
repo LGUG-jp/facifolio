@@ -71,7 +71,14 @@ function testLedgerDisplayMigration(): void
   dbCheck(!$db->query("SELECT 1 FROM sqlite_schema WHERE name='budgets'")->fetchColumn()
     && !$db->query("SELECT 1 FROM feature_limits WHERE feature='budget'")->fetchColumn(),
     '移行失敗時に予算テーブルと機能制限を残さない');
-  $db->exec('DROP TRIGGER stop_budget');
+  $db->exec("DROP TRIGGER stop_budget;
+    CREATE TRIGGER stop_colors BEFORE INSERT ON schema_migrations WHEN NEW.version='0027_color_preferences.sql'
+      BEGIN SELECT RAISE(ABORT,'stop'); END");
+  expectDbFailure(fn() => migrate($db), '配色の版記録失敗', PDOException::class);
+  dbCheck(!$db->query("SELECT 1 FROM sqlite_schema WHERE name='color_preferences'")->fetchColumn()
+    && colorPreferences($db, 1) === ['base' => 'navy', 'park' => '', 'facility' => '', 'version' => 0],
+    '移行失敗時は配色の表を残さず旧版でも初期配色で表示できる');
+  $db->exec('DROP TRIGGER stop_colors');
   migrate($db);
   dbCheck($db->query("SELECT count(*) FROM feature_limits WHERE feature='budget' AND department_id IS NULL")->fetchColumn() === 2
     && $db->query("SELECT 1 FROM feature_limits WHERE domain='park' AND feature='utility' AND department_id=1")->fetchColumn(),
@@ -93,6 +100,53 @@ function testLedgerDisplayMigration(): void
   $db->exec("PRAGMA ignore_check_constraints=ON; UPDATE ledger_display SET density='obsolete'");
   dbCheck($origin && $db->query('SELECT id FROM credential_origin')->fetchColumn() === $origin, '再移行で照合元を変えない');
   dbCheck(ledgerDisplay($db, 1, 'park', true) === ['version' => 1] + LEDGER_DISPLAY_DEFAULTS, '未知の旧値を含む表示設定は初期表示に戻す');
+  $db->exec('PRAGMA ignore_check_constraints=OFF');
+  testColorPreferences($db);
+}
+
+function testColorPreferences(PDO $db): void
+{
+  $db->exec("INSERT INTO app_settings VALUES (1,'架空市',1,1,'test');
+    INSERT INTO users(login,is_admin) VALUES ('another',0);
+    DELETE FROM feature_limits WHERE domain='park'");
+  $_SESSION['auth'] = newKey();
+  $db->prepare('INSERT INTO auth_sessions VALUES (?,1,unixepoch(),unixepoch())')->execute([hash('sha256', $_SESSION['auth'])]);
+  $input = ['base' => 'slate', 'park' => 'forest', 'version' => '0'];
+  $saved = saveColorPreferences($db, $input);
+  migrate($db);
+  dbCheck($saved === ['base' => 'slate', 'park' => 'forest', 'facility' => '', 'version' => 1]
+    && colorPreferences($db, 1) === $saved && colorPreferences($db, 2) === COLOR_DEFAULTS,
+    '閲覧者の配色を再移行後も本人だけに復元する');
+  $next = ['base' => 'warm', 'park' => '', 'version' => '1'];
+  foreach ([
+    [$input, 409], [['facility' => 'blue'] + $next, 403], [['base' => ''] + $next, 422],
+    [['park' => ['blue']] + $next, 422], [['base' => 'unknown'] + $next, 422],
+    [['base' => 'blue', 'version' => '1'], 422],
+  ] as [$invalid, $status]) {
+    try {
+      saveColorPreferences($db, $invalid);
+      throw new RuntimeException('不正な配色を受け付けました。');
+    } catch (HttpError $error) {
+      dbCheck($error->status === $status, '配色の競合・権限外・不正入力を区別して拒否する');
+    }
+  }
+  $db->exec("CREATE TRIGGER stop_color_audit BEFORE INSERT ON audit_events BEGIN SELECT RAISE(IGNORE); END");
+  expectDbFailure(fn() => saveColorPreferences($db, $next), '監査失敗で配色を取り消す');
+  dbCheck(colorPreferences($db, 1) === $saved
+    && $db->query("SELECT count(*) FROM audit_events WHERE user_id=1 AND action='color.preferences'")->fetchColumn() === 1,
+    '失敗した保存で配色と版を進めず監査も増やさない');
+  $db->exec('DROP TRIGGER stop_color_audit; UPDATE memberships SET active=0 WHERE user_id=1');
+  expectDbFailure(fn() => saveColorPreferences($db, $next), '所属失効後は領域の配色を変更できない', HttpError::class);
+  saveColorPreferences($db, ['base' => 'blue', 'version' => '1']);
+  $db->exec("UPDATE memberships SET active=1 WHERE user_id=1;
+    INSERT INTO user_department_roles VALUES (1,1,'park','viewer')");
+  dbCheck(colorPreferences($db, 1) === ['base' => 'blue', 'park' => 'forest', 'facility' => '', 'version' => 2],
+    '所属復帰時は基本配色の変更前に指定した領域別配色を保つ');
+  expectDbFailure(fn() => $db->exec("UPDATE color_preferences SET park='obsolete'"), '未知の配色を拒否', PDOException::class);
+  $db->exec("PRAGMA ignore_check_constraints=ON; UPDATE color_preferences SET base='old',facility='unknown'");
+  dbCheck(colorPreferences($db, 1) === ['base' => 'navy', 'park' => 'forest', 'facility' => '', 'version' => 2],
+    '不明な項目だけ初期配色に戻し有効な領域指定と版は維持する');
+  unset($_SESSION['auth']);
 }
 
 function testReadSnapshot(): void
