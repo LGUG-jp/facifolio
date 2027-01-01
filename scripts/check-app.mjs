@@ -30,7 +30,7 @@ const groups = [
   [process.execPath, 'tests/park-report.mjs', 'park-report', 65],
   ['php', 'tests/facility-report-migration.php', 'facility-report-migration', 11],
   [process.execPath, 'tests/facility-report.mjs', 'facility-report', 41],
-  [process.execPath, 'tests/ledger.mjs', 'ledger', 157],
+  [process.execPath, 'tests/ledger.mjs', 'ledger', 187],
   [process.execPath, 'tests/recent-records.mjs', 'recent-records', 11],
   [process.execPath, 'tests/registration.mjs', 'registration', 69],
   [process.execPath, 'tests/domains.mjs', 'domains', 110],

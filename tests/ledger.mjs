@@ -1,3 +1,4 @@
+import { verifyReselection } from './ledger-reselection.mjs'
 import { editFixture, hidden } from './fixture.mjs'
 
 const app = await editFixture(2, 298)
@@ -58,6 +59,7 @@ function returnsTo(body, expected) {
 }
 
 try {
+  await verifyReselection(check)
   sql(`INSERT INTO template_applications VALUES ('common',1,'2026-01-01','setup',3,'fixture'),
     ('park',1,'2026-01-01','setup',2,'fixture'), ('facility',1,'2026-01-01','setup',1,'fixture')`)
   sql(`INSERT INTO master_items(domain,template_key,category,name) VALUES
@@ -207,7 +209,13 @@ try {
       sql("UPDATE inspections SET record_status='void' WHERE equipment_id=1")
       await verifyEquipment()
       check(only(await matches(prohibited), twinId), '訂正・取消後の対象公園のみ残る')
+      const outside = await request(detail + '&judgement=prohibited')
+      check(outside.status === 200 && !/class="record-row"[^>]*aria-current/.test(outside.body)
+        && !outside.body.includes('id="park-' + id + '"') && outside.body.includes('id="park-' + twinId + '"')
+        && outside.body.includes('選択中の公園は検索条件に一致しません。')
+        && hidden(outside.body, 'id') === String(id), '判定の変更で一覧外になった選択を別の公園へ振り替えない')
       sql("UPDATE inspections SET record_status='active' WHERE equipment_id=1")
+      await verifyEquipment(1)
       const restored = await request(`history&domain=park&department_id=1&id=${id}&back_judgement=prohibited&layout=11-22-ledger-equipment-prohibited`)
       check(returnsTo(restored.body, { page, id, ...prohibited, layout: '11-22-ledger-equipment-prohibited' }),
         '履歴から判定と設備タブの使用禁止条件を復元')
