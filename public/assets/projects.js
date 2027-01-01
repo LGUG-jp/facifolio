@@ -100,21 +100,28 @@
           const equipment = option.dataset.repairEquipment
           if (option.matches('option') && (!equipment || equipmentIds.has(equipment))) input.add(option.cloneNode(true))
         }
-        if (input.options.length === 1) {
+        const old = previous.get(facility)
+        if (input.options.length === 1 && !old?.value && old?.selectedIndex !== -1) {
           const text = document.createElement('p')
           text.textContent = `${title}：関連付けできる修繕がありません。`
           links.append(text)
           return
         }
-        const old = previous.get(facility)
-        if (old?.selectedIndex === -1) {
+        input.value = old?.value || ''
+        if (old?.selectedIndex === -1 || input.selectedIndex === -1) {
           input.selectedIndex = -1
-          input.setCustomValidity(old.validationMessage)
+          const warning = document.createElement('span')
+          warning.className = 'alert'
+          warning.textContent = old.validationMessage || '対象設備が変わりました。既存修繕または「該当なし」を選び直してください。'
+          input.setCustomValidity(warning.textContent)
+          label.append(warning)
+          input.onchange = () => {
+            input.setCustomValidity('')
+            warning.remove()
+          }
         } else {
-          input.value = old?.value || ''
-          if (input.selectedIndex === -1) input.selectedIndex = 0
+          input.onchange = () => input.setCustomValidity('')
         }
-        input.onchange = () => input.setCustomValidity('')
         label.append(input)
         links.append(label)
       }

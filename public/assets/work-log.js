@@ -636,6 +636,16 @@
     }
   }
 
+  function removeDraftItem(button) {
+    const drafts = byId('draft-list')
+    button.closest('li').remove()
+    const count = drafts.querySelector('ul').childElementCount
+    drafts.querySelector('summary span').textContent = count
+    drafts.hidden = !count
+    if (count) drafts.querySelector('summary').focus()
+    else byId('work_on').focus()
+  }
+
   function failure(status, data, saving) {
     const { mode, body, list, action, discardButton } = pending
     const text = data.message + (status >= 500 && data.request ? ' 障害識別子 ' + data.request : '')
@@ -659,6 +669,12 @@
       link.textContent = '別のタブで再ログイン'
       notice.append(link)
       assist('同じ職員で権限を再確認', renew)
+      return
+    }
+    if (discardButton?.dataset.draftId && data.reason === 'DRAFT_NOT_FOUND') {
+      edit()
+      removeDraftItem(discardButton)
+      problem(text + ' 破棄の結果は確認できません。入力は保持しています。')
       return
     }
     if (data.reason === 'DB_BUSY_RETRYABLE' && !pending.uncertain) {
@@ -741,15 +757,9 @@
       }
       form.inert = false
       form.elements.key.value = data.key
-      const drafts = byId('draft-list')
-      discardButton.closest('li').remove()
-      const count = drafts.querySelector('ul').childElementCount
-      drafts.querySelector('summary span').textContent = count
-      drafts.hidden = !count
       byId('progress').textContent = '下書き ' + body.get('draft_id') + ' を破棄しました。'
       review.inert = false
-      if (count) drafts.querySelector('summary').focus()
-      else byId('work_on').focus()
+      removeDraftItem(discardButton)
       return
     }
     dirty = false

@@ -81,7 +81,7 @@ function findWorkDraft(PDO $db, array $scope, array $input, bool $withPayload): 
     WHERE user_id=? AND department_id=? AND facility_id=? AND id=? AND expires_at>unixepoch()');
   $query->execute([...$scope, positiveId($input['draft_id'])]);
   $item = $query->fetch();
-  if (!$item) throw new HttpError(404, '下書きが見つかりません。期限切れ、確定済みまたは破棄済みの可能性があります。');
+  if (!$item) throw new HttpError(404, '下書きが見つかりません。期限切れ、確定済みまたは破棄済みの可能性があります。', reason: 'DRAFT_NOT_FOUND');
   return $item;
 }
 
