@@ -135,7 +135,8 @@ document.addEventListener('submit', async event => {
       return
     }
   }
-  if (attachment && ['delete', 'restore'].includes(form.elements.action.value) && !pendingSaves.has(form)) {
+  const retryAttachment = attachment && pendingSaves.has(form)
+  if (attachment && ['delete', 'restore'].includes(form.elements.action.value) && !retryAttachment) {
     const dialog = document.querySelector('#media-confirm')
     const reason = form.elements.reason?.value
     dialog.querySelector('#media-target').textContent = [
@@ -157,7 +158,7 @@ document.addEventListener('submit', async event => {
   const destination = new URL(form.getAttribute('action'), document.baseURI)
   const page = destination.searchParams.get('page')
   const body = pendingSaves.get(form) ?? (attachment ? new FormData(form) : new URLSearchParams(new FormData(form, event.submitter)))
-  if (attachment && body.has('file') && !pendingSaves.has(form)) {
+  if (attachment && body.has('file') && !retryAttachment) {
     const field = form.elements.file
     const limit = Number((form.elements.attachment_kind?.selectedOptions[0] ?? field).dataset.limit)
     if (body.get('file').size > limit) {
@@ -205,6 +206,24 @@ document.addEventListener('submit', async event => {
     if (rejected || (inlineSave && response.headers.has('X-FaciFolio-Error'))) {
       const failure = rejected ? { field: 'file', message: 'サーバーの受信上限を超えました。小さいファイルに変更してください。' } : await response.json()
       form.removeAttribute('aria-busy')
+      const alert = form.querySelector('.alert')
+      // 再送の失敗では初回の成否は分からない。原本と受付番号を固定したまま一覧へ案内する。
+      if (retryAttachment) {
+        alert.replaceChildren(document.querySelector('#attachments-unknown').content.cloneNode(true))
+        if (response.status >= 500) {
+          button.disabled = false
+          button.textContent = caption
+          alert.append(' 再送に失敗しました。', failure.message)
+          if (response.status === 500) alert.append(` 識別子：${failure.request}`)
+        } else {
+          const reason = rejected || response.status === 422 ? '再送した内容を受け付けられませんでした。' : failure.message
+          alert.querySelector('[data-save-unknown]').replaceChildren(
+            '初回の保存結果がわかりません。再送できません。', reason, ' ', alert.querySelector('a'))
+          button.textContent = '再送できません'
+        }
+        alert.focus()
+        return
+      }
       pendingSaves.delete(form)
       for (const control of form.elements) {
         control.disabled = false
@@ -213,7 +232,6 @@ document.addEventListener('submit', async event => {
         control.removeAttribute('aria-describedby')
       }
       button.textContent = caption
-      const alert = form.querySelector('.alert')
       alert.hidden = false
       alert.id = `error-${body.get('action')}-${body.get('contract_key') || body.get('attachment_id') || 'new'}`
       alert.textContent = failure.message
