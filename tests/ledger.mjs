@@ -1,4 +1,5 @@
 import { editFixture, hidden } from './fixture.mjs'
+import { verifyFavorite } from './ledger-favorite.mjs'
 
 const app = await editFixture(2, 298)
 const { sql, actors: [{ request }, { request: other }] } = app
@@ -309,6 +310,10 @@ try {
       `${domain} 初期化で別職員の設定・お気に入り・最近使用を変更しない`)
     check((await prefer('unfavorite')).status === 204 && only(await personal('favorite')) && only(await personal('recent'), twinId),
       `${domain} お気に入り解除は最近使用に影響しない`)
+    const favoriteEmpty = await other(`${page}&department_id=1&show=favorite&q=${encodeURIComponent(name)}`)
+    check(favoriteEmpty.status === 200 && favoriteEmpty.body.includes('一覧（0件）') && favoriteEmpty.body.includes('id="search-address"')
+      && favoriteEmpty.body.includes('class="record-prompt"') && !favoriteEmpty.body.includes('id="preference"'),
+      `${domain} 解除後の一覧には空の案内と横断検索を出し、詳細は残さない`)
     sql(`INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at)
       VALUES ('${domain}',2,'他部署限定名','他部署限定名',1,'2026-01-01')`)
     const outside = sql(`SELECT id FROM facilities WHERE department_id=2 AND domain='${domain}'`)
@@ -389,6 +394,7 @@ try {
   const inactive = await search(other, '公園')
   check(inactive.count === 0 && only(inactive.parks) && (await other(destination('facility', 2, moved))).status === 404,
     '役割が残っていても所属失効後は件数・候補・移動先を非開示')
+  await verifyFavorite(check)
   sql('ALTER TABLE ledger_display RENAME TO unavailable_display')
   const unavailable = await request('parks&department_id=1')
   check(unavailable.status === 200 && displays(unavailable)

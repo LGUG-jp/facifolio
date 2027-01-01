@@ -3,7 +3,7 @@ const nav = document.querySelector('#ledger-menu')
 const menuButton = document.querySelector('#menu-toggle')
 const compact = matchMedia('(max-width: 68rem)')
 const results = document.querySelector('.results')
-const list = results.querySelector('.result-list')
+const list = results.querySelector('.result-list, div.empty')
 let groups = results.querySelectorAll('[data-group]')
 let params = new URLSearchParams(location.search)
 // 戻り条件は移動先が開けなかった時だけサーバーが使う。正常な詳細の URL に残さない。
@@ -354,7 +354,7 @@ peek.addEventListener('close', () => {
   const url = withLayout(new URL(location.href))
   url.hash = 'results'
   history.replaceState(history.state, '', url)
-  focusSelection()
+  if (!input.form.contains(document.activeElement)) focusSelection()
 })
 
 summary.addEventListener('click', event => {
@@ -504,7 +504,7 @@ document.addEventListener('click', event => {
 if (list) {
   // 開閉中の再レイアウトで発生する scroll は、利用者の最後の位置を上書きしない。
   let tracking = results.open
-  if (layout) {
+  if (layout && list.classList.contains('result-list')) {
     list.classList.add('restore-position')
     if (tracking) list.scrollTop = position
   }
@@ -588,9 +588,11 @@ const recordStatus = document.querySelector('#record-status')
 const retryDialog = document.querySelector('#record-retry')
 retryDialog.querySelector('button').onclick = () => {
   cancelRecord()
-  switchRecord(new URL(location.href), true)
+  switchRecord(new URL(location.href), 'history')
 }
 let pendingRecord
+let savingRemoval
+let loadingFavorites = false
 let lockedDialogs
 function lockRecord() {
   // showModal() は祖先の inert を継承しない。右詳細に重ねた設備・写真も個別に止める。
@@ -606,6 +608,7 @@ document.addEventListener('cancel', event => {
 function cancelRecord() {
   pendingRecord?.abort()
   pendingRecord = null
+  loadingFavorites = false
   if (retryDialog.open) retryDialog.close()
   if (lockedDialogs) {
     for (const dialog of lockedDialogs) dialog.inert = false
@@ -623,26 +626,35 @@ function loadRecordPage(url) {
   else location.replace(url)
 }
 peek.addEventListener('close', () => {
-  if (!peek.open && !document.body.inert) cancelRecord()
+  // 詳細を閉じて検索を始めても、解除後の一覧更新は続ける。
+  if (!peek.open && !document.body.inert && pendingRecord && !loadingFavorites) cancelRecord()
 })
 // 履歴に HTML は保存しない。戻る・進むでも同じ所管と台帳 ID をサーバーで再認可する。
 window.addEventListener('popstate', event => {
   cancelRecord()
   const target = new URL(location.href)
-  if (event.state?.ledgerRecord || target.searchParams.get('id') !== params.get('id')) switchRecord(target, true)
+  if (event.state?.ledgerRecord || target.searchParams.get('id') !== params.get('id')) switchRecord(target, 'history')
 })
-async function switchRecord(url, restoring = false) {
+async function switchRecord(url, mode = 'select') {
+  const restoring = mode !== 'select'
+  const removed = mode === 'unfavorite'
   pendingRecord?.abort()
   pendingRecord = new AbortController()
+  loadingFavorites = removed
   const { signal } = pendingRecord
   const id = url.searchParams.get('id')
   const control = document.activeElement.closest('#peek-prev, #peek-next')?.id
   // 履歴移動だけは URL が先に変わる。旧詳細からの登録操作を許さない。
-  if (restoring) lockRecord()
+  if (mode === 'history') lockRecord()
   if (peek.open) detail.querySelector('.detail-bar').append(recordStatus)
   else panes.before(recordStatus)
   recordStatus.hidden = false
   recordStatus.textContent = id ? `台帳ID ${id} の詳細を読み込んでいます。` : '一覧を読み込んでいます。'
+  // 解除より先に次の一覧が確定すると、外した行が残る。保存の成否にかかわらず最新の選択だけを照会する。
+  if (savingRemoval) {
+    await savingRemoval.catch(() => {})
+    if (signal.aborted) return
+  }
   let page
   try {
     const response = await fetch(url, {
@@ -659,6 +671,10 @@ async function switchRecord(url, restoring = false) {
     page = new DOMParser().parseFromString(html, 'text/html')
   } catch {
     if (signal.aborted) return
+    if (removed) {
+      cancelRecord()
+      throw new Error()
+    }
     if (restoring) {
       // 移動先の履歴を残す。再試行か次の履歴移動まで旧詳細の操作は再開しない。
       recordStatus.hidden = true
@@ -675,7 +691,7 @@ async function switchRecord(url, restoring = false) {
   }
   const next = page.querySelector('#detail')
   const search = page.querySelector('.ledger-search')
-  const nextList = page.querySelector('.result-list')
+  const nextList = page.querySelector('.result-list') || page.querySelector('#ledger-list > div.empty')
   const nextMenu = page.querySelector('#ledger-menu')
   const register = document.querySelector('.heading [data-register]')
   const nextRegister = page.querySelector('.heading [data-register]')
@@ -694,6 +710,8 @@ async function switchRecord(url, restoring = false) {
     history.replaceState({ ledgerRecord: true }, '', withLayout(new URL(location.href)))
     history.pushState({ ledgerRecord: true }, '', url)
   }
+  const focus = document.activeElement
+  if (removed) history.replaceState(history.state, '', url)
   params = url.searchParams
   layout = readLayout(params)
   document.title = page.title
@@ -707,6 +725,10 @@ async function switchRecord(url, restoring = false) {
   missing?.remove()
   if (register) register.href = nextRegister.getAttribute('href')
   list.replaceChildren(...nextList.childNodes)
+  if (nextList.className === 'empty' || list.className === 'empty') {
+    list.className = nextList.className
+    setupSearchAddress()
+  }
   summary.firstElementChild.textContent = page.querySelector('#results > span').textContent
   groups = list.querySelectorAll('[data-group]')
   restoreOrder()
@@ -725,6 +747,17 @@ async function switchRecord(url, restoring = false) {
   peek.scrollTop = 0
   if (!location.hash && id) showDetail()
   else openTarget()
+  if (removed) {
+    // 入力中の IME や未適用の状態欄には触れない。消えた操作元だけを補う。
+    if (!focus.isConnected || focus === document.body) {
+      const row = focus.matches('a.record-row') && document.getElementById(focus.id)
+      if (row) row.focus()
+      else input.focus()
+    }
+    recordStatus.hidden = false
+    recordStatus.textContent = 'お気に入りから削除しました。'
+    return
+  }
   if (!id || (two && !peek.open)) focusSelection()
   else {
     if (!detail.querySelector('dialog[open]') && !/-(entry(?:-basic)?|history)$/.test(location.hash)) {
@@ -855,8 +888,10 @@ const openJump = document.querySelector('#jump-open')
 const jumpInput = document.querySelector('#jump-q')
 openJump.hidden = false
 openJump.onclick = () => jump.showModal()
-const searchAddress = document.querySelector('#search-address')
-if (searchAddress) {
+setupSearchAddress()
+function setupSearchAddress() {
+  const searchAddress = document.querySelector('#search-address')
+  if (!searchAddress) return
   searchAddress.hidden = false
   searchAddress.onclick = () => {
     jumpInput.value = input.defaultValue
@@ -1110,7 +1145,14 @@ function setupPreference() {
     preference.querySelector('[role=status]').textContent = ''
     try {
       const action = preference.elements.namedItem('action')
-      await save(action.value)
+      const removal = params.get('show') === 'favorite' && action.value === 'unfavorite'
+      const saving = save(action.value)
+      if (removal) savingRemoval = saving
+      try {
+        await saving
+      } finally {
+        if (savingRemoval === saving) savingRemoval = null
+      }
       if (!preference.isConnected) return
       if (params.get('show') !== 'favorite') {
         const added = action.value === 'favorite'
@@ -1120,13 +1162,25 @@ function setupPreference() {
         button.removeAttribute('aria-disabled')
         return
       }
-      if (lockedDialogs) return
+      // 次の選択や履歴移動が始まっていたら、その要求を取り消さない。
+      if (lockedDialogs || pendingRecord) {
+        button.removeAttribute('aria-disabled')
+        return
+      }
       const url = new URL(location.href)
       if (action.value === 'unfavorite') {
+        // 未適用の検索フォームではなく、現在の URL の条件で選択を外す。
         openList()
         url.searchParams.delete('id')
-        url.hash = 'q'
-      } else url.hash = 'favorite'
+        url.hash = 'results'
+        try {
+          await switchRecord(withLayout(url, false), 'unfavorite')
+        } finally {
+          if (preference.isConnected) button.removeAttribute('aria-disabled')
+        }
+        return
+      }
+      url.hash = 'favorite'
       history.replaceState(history.state, '', withLayout(url))
       location.reload()
     } catch {
