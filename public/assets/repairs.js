@@ -514,9 +514,10 @@ function initRepairs() {
   }
 
   // 成否不明のときは入力を凍結し、確認時と同じ本文・同じキーでのみ再送する。
+  const unknownSave = '保存結果が未確定です。入力を保持しています。別のタブで修繕履歴を確認してください。24時間を過ぎた場合は再送しないでください。'
   function retry(body, again, uncertain) {
     byId('retry').hidden = false
-    byId('retry').onclick = () => request(body, again)
+    byId('retry').onclick = () => request(body, again, uncertain)
     if (uncertain) {
       byId('inputs').disabled = true
       byId('change_reason').disabled = true
@@ -524,7 +525,7 @@ function initRepairs() {
     }
   }
 
-  async function request(body, again = false) {
+  async function request(body, again = false, uncertain = false) {
     if (busy) return
     busy = true
     dirty = true
@@ -540,8 +541,7 @@ function initRepairs() {
       if (response.ok && (!data.record || (saving && !data.key))) throw new Error()
     } catch {
       form.inert = false
-      errorMessage(saving ? '保存結果が未確定です。入力を保持しています。24時間を過ぎた場合は再送せず、履歴を確認してください。'
-        : '通信できませんでした。入力を保持しています。')
+      errorMessage(saving ? unknownSave : '通信できませんでした。入力を保持しています。')
       retry(body, again, saving)
       return
     } finally {
@@ -551,14 +551,27 @@ function initRepairs() {
       busy = false
     }
     if (!response.ok) {
-      if ([409, 422].includes(response.status)) form.elements.key.value = data.key
-      errorMessage(response.status === 500 ? '保存結果を確認してください。障害識別子 ' + data.request : data.message, byId(data.field))
       if ([401, 403, 404].includes(response.status)) {
         refreshOnReturn = true
       }
+      // 修繕の版・取消競合は受付済みの照合後に判定される。再送自体の失敗では初回の成否は分からない。
+      const conflict = response.status === 409 && ['VERSION_CONFLICT', 'DELETED_CONFLICT'].includes(data.reason)
+      if (uncertain && !conflict) {
+        const reason = response.status === 503 ? '他の処理が続いているため再送できませんでした。'
+          : response.status === 500 ? '再送できませんでした。障害識別子 ' + data.request + '。' : data.message
+        errorMessage(reason + unknownSave)
+      } else {
+        if (uncertain) {
+          byId('inputs').disabled = operation === 'cancel'
+          byId('change_reason').disabled = creating()
+          byId('preview').disabled = false
+        }
+        if ([409, 422].includes(response.status)) form.elements.key.value = data.key
+        errorMessage(response.status === 500 ? '保存結果を確認してください。障害識別子 ' + data.request : data.message, byId(data.field))
+        if (response.status === 409 && data.latest?.id === original.id && data.latest?.id) compare(data.latest, body)
+      }
       if (response.status === 401) append(byId('errors'), 'a', ' ログインへ').href = '/?page=login'
-      if (response.status === 503 || response.status === 500) retry(body, again, false)
-      if (response.status === 409 && data.latest?.id === original.id && data.latest?.id) compare(data.latest, body)
+      if (response.status === 503 || response.status === 500) retry(body, again, uncertain)
       return
     }
     if (saving) {
@@ -603,7 +616,7 @@ function initRepairs() {
     }
     byId('revise').onclick = () => byId('review').close()
     byId('close').onclick = async () => {
-      if (dirty && !await confirmAction('修繕入力の破棄', '未保存の入力を破棄して戻りますか？', '破棄して戻る')) return
+      if (dirty && !await confirmAction('修繕入力の破棄', '入力内容を破棄して戻りますか？', '破棄して戻る')) return
       dirty = false
       if (!opener) location.assign(byId('back').href)
       else if (!byId('retry').hidden) location.reload()

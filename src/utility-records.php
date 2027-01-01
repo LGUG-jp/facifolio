@@ -36,7 +36,7 @@ function requireUtilityConfirmation(PDO $db, array $facility, string $date, arra
   $grant = utilityGrant($db, $facility, $date, $user);
   if (!$grant) throw new HttpError(403, '光熱費の原資料確認資格が必要です。');
   if (($input['grant_revision'] ?? '') !== $grant) {
-    throw new HttpError(409, '原資料確認資格が変わりました。入力を控えて確認し直してください。', reason: 'VERSION_CONFLICT');
+    throw new HttpError(409, '原資料確認資格が変わりました。入力を控えて確認し直してください。', 'grant_revision', 'VERSION_CONFLICT');
   }
 }
 

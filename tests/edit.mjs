@@ -1,3 +1,4 @@
+import { verifySaveRetry } from './save-retry.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { client, editFixture, hidden } from './fixture.mjs'
 
@@ -6,6 +7,8 @@ function check(value, reason) {
   if (!value) throw Error(reason)
   checks++
 }
+
+await verifySaveRetry(check)
 
 const edit = id => `edit&department_id=1&id=${id}`
 const detail = id => `parks&department_id=1&id=${id}`

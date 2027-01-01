@@ -126,9 +126,19 @@ check(byId('summary').children.some(cell => cell.textContent.includes('台帳ID 
 responses.push([0])
 await Promise.all([byId('again').onclick(), byId('again').onclick()])
 check(sends.length === 3 && byId('inputs').disabled && !byId('retry').hidden, '二重送信を防ぎ、通信断時は同一内容を再試行')
+const busy = { reason: 'DB_BUSY_RETRYABLE', message: '他の処理が続いています。', key: 'unused' }
+for (const [status, data] of [[503, busy], [500, { request: 'error-id' }], [503, busy]]) {
+  responses.push([status, data])
+  await byId('retry').onclick()
+  const message = byId('errors').children.at(-1).textContent
+  check(focused === byId('errors') && message.includes('未確定') && message.includes('履歴') && message.includes('24時間')
+    && !message.includes('未保存') && message.includes(status === 503 ? '他の処理' : 'error-id'), `再送時の${status}と初回の結果不明を区別`)
+  check(blocksExit() && byId('inputs').disabled && byId('preview').disabled && !byId('retry').hidden
+    && byId('amount_yen').value === '8000' && form.elements.key.value === 'corrected', '当初の入力と受付キーを保持して再試行可能')
+}
 responses.push([200, { record: saved, key: 'next' }])
 await byId('retry').onclick()
-check(sends[2] === sends[3], '同一キーと本文で再送')
+check(sends.length === 7 && sends.slice(3).every(body => body === sends[2]), '復旧まで同一キーと本文で再送')
 check(byId('repaired_on').value === saved.repaired_on && Number(byId('facility_id').value) === 2, '修繕日と公園を継承')
 check(['amount_yen', 'target_name', 'equipment_id', 'vendor_id', 'content', 'reason'].every(id => !byId(id).value), '明細は一切継承しない')
 check(!blocksExit() && !byId('inputs').disabled, '保存完了後に新規入力可能')
@@ -150,6 +160,24 @@ byId('records').querySelector = () => null
 correct.onclick()
 await byId('close').onclick()
 check(focused === correct && !byId('history').hidden, '入力をやめたときは元の訂正操作に復帰')
+correct.onclick()
+byId('change_reason').value = '金額の訂正'
+responses.push([200, { record: saved }], [503, busy])
+await submit()
+await byId('save').onclick()
+check(byId('errors').children.at(-1).textContent === busy.message && !byId('retry').hidden
+  && !byId('inputs').disabled && !byId('change_reason').disabled && !byId('preview').disabled, '初回の503は編集・再試行が可能')
+form.oninput()
+check(byId('retry').hidden, '入力変更後は旧内容で再試行させない')
+responses.push([200, { record: saved }], [0], [409, { reason: 'VERSION_CONFLICT', message: '再確認してください。', key: 'recheck' }])
+await submit()
+await byId('save').onclick()
+await byId('retry').onclick()
+check(form.elements.key.value === 'recheck' && byId('retry').hidden && !byId('inputs').disabled && !byId('preview').disabled
+  && !byId('change_reason').disabled && byId('change_reason').value === '金額の訂正', '再送で版競合が確定したら訂正内容を再確認可能')
+context.confirmAction = () => true
+await byId('close').onclick()
+context.confirmAction = () => false
 filters.from.value = '2026-04-02'
 filters.to.value = '2026-04-01'
 byId('filters').onsubmit({ preventDefault() {} })
@@ -197,6 +225,20 @@ for (const status of [401, 403, 404]) {
     await byId('close').onclick()
   }
   check(reloaded && byId('history').hidden, `${status} 後は保存・破棄から旧権限の履歴を表示せず再取得`)
+}
+for (const [status, reason] of [[401, 'UNAUTHENTICATED'], [409, 'IDEMPOTENCY_CONFLICT']]) {
+  context.initRepairs()
+  byId('records').children[0].children[0].children.at(-1).children[0].onclick()
+  byId('change_reason').value = '対象の訂正'
+  const key = form.elements.key.value
+  responses.push([200, { record: saved }], [0], [status, { reason, message: '履歴を確認してください。', key: 'unused' }])
+  await submit()
+  await byId('save').onclick()
+  await byId('retry').onclick()
+  const messages = byId('errors').children
+  check(messages.at(status === 401 ? -2 : -1).textContent.includes('未確定') && byId('retry').hidden
+    && byId('change_reason').disabled && form.elements.key.value === key, `${reason} で結果不明のまま受付キーを取り替えない`)
+  if (status === 401) check(messages.at(-1).href === '/?page=login', '再送時のセッション失効でも再ログインを案内')
 }
 // 同日・同名・同額の6件から選択したIDを、ブラウザ履歴と明細の両方に残す。
 const recent = { mode: 'summary', from: '2026-04-01', to: '2026-04-30' }
