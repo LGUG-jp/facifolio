@@ -59,7 +59,6 @@ function initRepairs() {
   const byId = id => document.getElementById(id)
   const params = new URLSearchParams(location.search)
   const { recent, facilities, records, vendors: departmentVendors } = JSON.parse(byId('history').dataset.repairs)
-  const facility = id => facilities.find(item => String(item.id) === String(id))
   const facilityLabel = item => [
     item.name, '台帳ID ' + item.id, item.department_name, item.management_no || '管理番号未設定',
     item.address || '所在地未設定', { active: '供用中', suspended: '休止', retired: '廃止' }[item.status],
@@ -92,6 +91,9 @@ function initRepairs() {
     field('from').value = recent.from
     field('to').value = recent.to
   }
+
+  const facilityById = new Map(facilities.map(item => [String(item.id), item]))
+  const facility = id => facilityById.get(String(id))
 
   function showRecent() {
     const { rows, total } = repairSummary(records)
@@ -165,6 +167,27 @@ function initRepairs() {
     return [...values, source[record.snapshot_source], record.confirmation_reference].filter(Boolean).join(' ／ ')
   }
 
+  function attachmentLinks(parent, record) {
+    const item = facility(record.facility_id)
+    if (!item.attachments) return
+    const department = item.department_id
+    const query = new URLSearchParams({
+      page: 'attachments', id: record.facility_id, department_id: department,
+      domain: params.get('domain') || 'park', target_id: record.id,
+    })
+    if (params.get('department_id') === String(department)) {
+      for (const [key, value] of params) {
+        if (key === 'q' || key === 'layout' || key.startsWith('back_')) query.append(key, value)
+      }
+    }
+    for (const [type, label] of [['repair_before', '修繕前'], ['repair_after', '修繕後']]) {
+      query.set('target_type', type)
+      const link = append(append(parent, 'div'), 'a', label + 'の写真・図面')
+      link.href = '/?' + query
+      link.setAttribute('aria-label', link.textContent + '（修繕ID ' + record.id + '）')
+    }
+  }
+
   function resultRow(body, record) {
     const row = append(body, 'tr')
     row.dataset.id = record.id
@@ -193,6 +216,7 @@ function initRepairs() {
       button.onclick = () => edit(mode, record, button)
     }
     append(actions, 'small', '修繕ID ' + record.id + ' ／ 第' + record.version + '版')
+    attachmentLinks(actions, record)
   }
 
   let applied, appliedOptions
@@ -214,8 +238,9 @@ function initRepairs() {
     const list = byId('cancelled').querySelector('ul')
     list.replaceChildren()
     for (const record of cancelled) {
-      append(list, 'li', [record.repaired_on, record.facility_name + '（台帳ID ' + record.facility_id + '）',
+      const entry = append(list, 'li', [record.repaired_on, record.facility_name + '（台帳ID ' + record.facility_id + '）',
         record.equipment_name || '設備指定なし', record.target_name, record.content, yen(record.amount_yen) + '円', '修繕ID ' + record.id].join(' ／ '))
+      attachmentLinks(entry, record)
     }
   }
 

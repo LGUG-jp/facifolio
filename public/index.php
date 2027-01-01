@@ -114,7 +114,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   $facilityPages = ['facilities' => 'parks', 'facility-new' => 'new', 'facility-edit' => 'edit',
     'facility-report' => 'park-report', 'facility-csv' => 'park-csv'];
   $view['domain'] = isset($facilityPages[$page]) ? 'facility' : 'park';
-  if (in_array($page, ['history', 'repairs', 'utility', 'utility-batch', 'utility-summary'], true) && ($_GET['domain'] ?? '') === 'facility') {
+  if (in_array($page, ['history', 'repairs', 'utility', 'utility-batch', 'utility-summary', 'attachments'], true) && ($_GET['domain'] ?? '') === 'facility') {
     $view['domain'] = 'facility';
   }
   $page = $facilityPages[$page] ?? $page;
@@ -405,8 +405,10 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
   }
   if ($page === 'attachments') {
     if ($post) {
+      if (($_POST['domain'] ?? 'park') !== $domain) throw new HttpError(404, '対象が見つかりません。');
       [$id, $target] = saveAttachment($db, $GLOBALS['config']['storage_path'], $_POST, $_FILES['file'] ?? []);
-      $_SESSION['attachment_saved'] = ['id' => $id, 'park' => (int) $_POST['id'], 'action' => $_POST['action']];
+      $_SESSION['attachment_saved'] = ['id' => $id, 'facility' => (int) $_POST['id'], 'action' => $_POST['action'],
+        'type' => $_POST['target_type'] ?? 'ledger', 'target' => isset($_POST['target_id']) ? (int) $_POST['target_id'] : null];
       if (($_SERVER['HTTP_X_FACIFOLIO_SAVE'] ?? '') === $page) {
         header('X-FaciFolio-Detail: /?page=' . $target, true, 204);
         exit;
@@ -581,6 +583,9 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $q = textField($input, 'q', '検索語', 100, false);
     $view['q'] = $q;
     $view['layout'] = ledgerLayout($input);
+    if (in_array($page, ['work-history', 'inspection-history'], true)) {
+      $view['canViewAttachments'] = featureEnabled($db, $department, $domain, 'attachment');
+    }
     $workTab = (explode('-', $view['layout'])[3] ?? '') === 'work';
     if ($page === 'inspections') {
       $view['historyAnchor'] = $workTab ? 'inspection-entry' : 'inspection-entry-basic';
@@ -637,7 +642,7 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
       }
       if ($page === 'inspection-history') {
         $view['input'] = $input;
-        $view['records'] = inspectionHistory($db, $park, $view['catalog'], $input);
+        $view['records'] = inspectionHistory($db, $park, $view['catalog'], $input, $view['canViewAttachments']);
       }
       return $page;
     }
@@ -823,7 +828,8 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     }
     $view['selected'] = findPark($db, $department, positiveId($_GET['id']), $domain);
     $view['scene'] = ledgerScene($db, $domain, $view['selected']['type_master_id']);
-    if ($domain === 'park' && featureEnabled($db, $department, $domain, 'attachment')) {
+    $view['canViewAttachments'] = featureEnabled($db, $department, $domain, 'attachment');
+    if ($view['canViewAttachments']) {
       $view['attachmentRows'] = attachmentRows($db, $view['selected']['id'], false);
     }
     $view['favorite'] = ledgerFavorite($db, $user['id'], $department, $view['selected']['id']);
@@ -990,7 +996,7 @@ try {
     $page = 'error';
     if (in_array($_GET['page'] ?? '', ['attachment-settings', 'repair-grants'], true) && isset($_SESSION['csrf'], $_POST['csrf'])
         && is_string($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
-      $labels = ['photo_bytes' => '写真（バイト）', 'drawing_bytes' => '図面（バイト）', 'target' => '職員ID-部署ID',
+      $labels = ['photo_bytes' => '写真（バイト）', 'drawing_bytes' => '図面（バイト）', 'target' => '職員ID-部署ID-領域',
         'reason' => '変更理由', 'end_condition' => '終了条件'];
       if ($_GET['page'] === 'repair-grants') {
         $labels = ['target' => '職員ID-部署ID-領域', 'facility_id' => '台帳ID', 'fiscal_year' => '年度',

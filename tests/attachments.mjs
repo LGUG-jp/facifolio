@@ -19,7 +19,7 @@ async function post(status, fields, file, actor = request) {
   const data = new FormData()
   for (const [name, value] of Object.entries(fields)) data.set(name, value)
   if (file) data.set('file', new Blob([file.bytes], { type: file.type }), file.name)
-  const response = await actor('attachments', data)
+  const response = await actor(fields.domain === 'facility' ? 'attachments&domain=facility' : 'attachments', data)
   assert.equal(response.status, status, `${fields.action} ${file?.name ?? ''} ${file?.bytes.length ?? ''} ${response.error ?? ''}`)
   checks++
 }
@@ -137,7 +137,7 @@ try {
   check((await request(original)).status === 404 && (await request(thumbnail)).status === 404, '移管後は登録者にも非開示')
   await post(404, first, png)
   sql('UPDATE facilities SET department_id=1 WHERE id=1')
-  sql("INSERT INTO attachment_delete_grants VALUES (1,1,2,'2026-01-01')")
+  sql("INSERT INTO attachment_delete_grants(user_id,department_id,granted_by,granted_at) VALUES (1,1,2,'2026-01-01')")
   await post(422, { ...remove, reason: '' })
   for (const table of ['attachment_versions', 'audit_events']) {
     const condition = table === 'audit_events' ? "WHEN NEW.action LIKE 'attachment.%'" : ''
@@ -178,7 +178,7 @@ try {
   check(state() === '3:2:1:1:2:3:3', '削除済みを参照できない職員の再送・差替えで成功や最新版を返さず状態を保持')
   await post(403, restore)
   check(!(await request(`${page}&deleted=1`)).body.includes(jpg.name), '追加許可失効後は削除済みを非開示')
-  sql("INSERT INTO attachment_delete_grants VALUES (1,1,2,'2026-01-01')")
+  sql("INSERT INTO attachment_delete_grants(user_id,department_id,granted_by,granted_at) VALUES (1,1,2,'2026-01-01')")
   await post(303, restore)
   await post(303, restore)
   check(state() === '4:2:0:1:2:4:4' && (await request(original)).body.equals(jpg.bytes)
@@ -213,6 +213,36 @@ try {
   await post(303, change('restore', 5))
   check(read(old).equals(png.bytes) && (await request(original)).body.equals(jpg.bytes)
     && (await request(`${page}&attachment_id=${planId}&file=original`)).body.equals(pdf.bytes), '引下げ後も旧版と現行版を保持し復元可能')
+  sql('UPDATE attachment_limits SET photo_bytes=10000000,drawing_bytes=30000000,version=version+1')
+  sql("INSERT INTO template_applications VALUES ('facility',1,'2026-01-01','setup',1,'fixture')")
+  sql("INSERT INTO user_department_roles VALUES (1,1,'facility','staff')")
+  sql(`INSERT INTO facilities(domain,department_id,name,search_name,created_by,created_at)
+    VALUES ('facility',1,'公園1','公園1',1,'2026-01-01'),('facility',2,'公園1','公園1',1,'2026-01-01')`)
+  const facility = { ...create('photo'), domain: 'facility', id: 4 }
+  const galleryPage = 'attachments&domain=facility&id=4&department_id=1'
+  await post(404, { ...facility, id: 5 }, png)
+  await post(303, facility, png)
+  const fid = sql(`SELECT attachment_id FROM attachment_receipts WHERE request_key='${facility.key}'`)
+  const facilityFile = `${galleryPage}&attachment_id=${fid}`
+  const edit = { ...change('replace', 1), id: 4, attachment_id: fid, domain: 'facility' }
+  check((await request('facilities&department_id=1&id=4')).body.includes(`attachment_id=${fid}&amp;revision=1`)
+    && (await request(facilityFile + '&file=thumbnail')).status === 200
+    && (await request(page + `&attachment_id=${fid}&file=original`)).status === 404, '同名公園と施設を分離')
+  await post(303, edit, jpg)
+  await post(409, { ...edit, key: key() }, png)
+  const prior = facilityFile + '&file=previous&revision=1'
+  check((await request(prior)).body.equals(png.bytes) && (await request(facilityFile + '&file=original')).body.equals(jpg.bytes), '施設の旧版・現行版を区別')
+  const del = { ...edit, action: 'delete', key: key(), version: 2, reason: '誤り' }
+  await post(403, del)
+  sql("INSERT INTO attachment_delete_grants VALUES (1,1,'facility',2,'2026-01-01')")
+  await post(303, del)
+  check((await request(prior)).status === 404 && (await request(facilityFile + '&file=thumbnail')).status === 404, '施設削除済みの旧版と縮小画像を非開示')
+  await post(303, { ...del, key: key(), action: 'restore', version: 3 })
+  sql("DELETE FROM user_department_roles WHERE domain='facility'")
+  for (const url of [prior, facilityFile + '&file=original', facilityFile + '&file=thumbnail']) {
+    check((await request(url)).status === 404, '施設の閲覧失効時は再認可で拒否')
+  }
+  await post(404, facility, png)
   console.log(`attachments: ${checks} 件検証`)
 } finally {
   await app.dispose()

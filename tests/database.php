@@ -214,6 +214,24 @@ function testDatabase(string $root): void
     'お気に入りに真偽値以外を登録できない', PDOException::class);
   expectDbFailure(fn() => $old->exec('INSERT INTO ledger_preferences VALUES (1,1,999,1,NULL)'),
     '存在しない台帳の個人設定を拒否', PDOException::class);
+  $old->exec("INSERT INTO memberships VALUES (1,1,1),(1,2,1);
+    INSERT INTO user_department_roles VALUES (1,1,'park','staff'),(1,2,'park','viewer');
+    BEGIN;
+    INSERT INTO attachments(facility_id,attachment_kind,created_by,created_at,target_type,target_id)
+      VALUES (13,'drawing',1,'2026-03-01','equipment',23);
+    INSERT INTO attachment_versions VALUES (1,1,lower(hex(randomblob(16))),'配置.pdf','application/pdf',100,
+      lower(hex(randomblob(32))),NULL,1,'2026-03-01');
+    COMMIT;
+    UPDATE equipments SET status='retired' WHERE id=23;
+    INSERT INTO facilities(id,domain,department_id,name,search_name,created_by,created_at)
+      VALUES (15,'park',2,'移設先','移設先',1,'2026-04-01');
+    INSERT INTO equipments(id,facility_id,name,type_master_id,quantity,registration_kind,transferred_from_equipment_id,created_by,created_at)
+      VALUES (24,15,'設備',41,1,'transfer',23,1,'2026-04-01')");
+  $impact = featureImpact($old, 1)['park'];
+  dbCheck($impact[1]['attachment']['添付'] === 0 && $impact[2]['attachment']['添付'] === 1,
+    '設備添付の影響件数は移設元でなく移設先の現所管に表示');
+  $old->exec("INSERT INTO feature_limits VALUES ('park','equipment',2)");
+  dbCheck(featureImpact($old, 1)['park'][2]['attachment']['添付'] === 0, '設備停止中は添付件数も非開示');
   dbCheck(!$old->query('PRAGMA foreign_key_check')->fetchAll(), '移行後の参照整合性');
 
   $path = createConfig($root . '/data', true);

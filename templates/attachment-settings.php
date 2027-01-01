@@ -22,14 +22,14 @@ $state = $v['attachmentSettings'];
   <?php $confirmation('confirm-limits', '写真と図面の現在の上限と変更内容を確認しました') ?>
   <div class="actions"><button>上限を保存</button></div>
 </form>
-<h2>職員ごとの公園の添付の削除・復元</h2>
-<p>所管部署の公園で削除と復元を許可します。自分には設定できません。</p>
+<h2>職員ごとの添付の削除・復元</h2>
+<p>所管部署ごとに、公園と施設を分けて許可します。自分には設定できません。</p>
 <?php if (!$state['targets']): ?><p class="empty">対象の職員がいません。</p><?php endif ?>
 <?php foreach ($state['targets'] as $key => $row):
   $retry = ($input['action'] ?? '') === 'grant' && ($input['target'] ?? '') === $key;
   $operation = $row['allowed'] ? '解除' : '許可'; ?>
   <details class="defaults"<?= $retry ? ' open id="grant-review" tabindex="-1"' : '' ?>>
-    <?php $grantSummary($row, '公園の添付の削除・復元', (bool) $row['allowed']) ?>
+    <?php $grantSummary($row, DOMAIN_NAMES[$row['domain']] . 'の添付の削除・復元', (bool) $row['allowed']) ?>
     <form class="fields" method="post" action="/?page=attachment-settings">
       <?php csrfInput() ?>
       <input type="hidden" name="revision" value="<?= html($state['revision']) ?>">
@@ -41,8 +41,8 @@ $state = $v['attachmentSettings'];
         <?php if ($row['allowed'] && isset($input['end_condition'])): ?><p>送信時の終了条件：<?= html($input['end_condition']) ?></p><?php endif ?>
       <?php endif ?>
       <?php $grantReasons($key, $retry, true, !$row['allowed']) ?>
-      <?php $confirmation("confirm-$key", "所管・職員と{$operation}内容を確認しました") ?>
-      <div class="actions"><button<?= $row['allowed'] ? ' class="revoke"' : '' ?>>部署ID <?= html($row['department_id']) ?> ／ <?= html($row['login']) ?>の削除・復元の権限を<?= html($operation) ?></button></div>
+      <?php $confirmation("confirm-$key", "領域・所管・職員と{$operation}内容を確認しました") ?>
+      <div class="actions"><button<?= $row['allowed'] ? ' class="revoke"' : '' ?>><?= html(DOMAIN_NAMES[$row['domain']]) ?> ／ 部署ID <?= html($row['department_id']) ?> ／ <?= html($row['login']) ?>の削除・復元の権限を<?= html($operation) ?></button></div>
     </form>
   </details>
 <?php endforeach ?>

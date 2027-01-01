@@ -8,6 +8,7 @@ $report = $v['history'];
 $filters = $report['filters'];
 $fromSummary = array_key_exists('summary', $input);
 $scope = ['department_id' => $departmentId, 'q' => $v['q'], 'layout' => $v['layout']] + ($park ? ['id' => $park['id']] : []) + $v['backFilters'];
+$attachmentScope = ['domain' => 'park', 'target_type' => 'work_log'] + $scope;
 if ($fromSummary) $scope = workReturnParams($scope, 'q');
 $summaryParam = $fromSummary ? ['summary' => $input['summary']] : [];
 $history = workReturnQuery(['origin_id' => $park['id'] ?? ''] + array_filter($filters, fn($value) => $value !== '') + $summaryParam);
@@ -92,6 +93,9 @@ $detailLink = static fn(array $override) => '/?' . http_build_query($base + work
                       <?= html($old['reason']) ?></p>
                   <?php endforeach ?>
                 </details>
+              <?php endif ?>
+              <?php if ($v['canViewAttachments']): ?>
+                <div><a href="/?page=attachments<?= html(ledgerSuffix(['id' => $row['facility_id'], 'target_id' => $row['id']] + $attachmentScope)) ?>">日誌ID <?= html($row['id']) ?>の写真・図面</a></div>
               <?php endif ?>
               <?php if (!empty($row['correct'])): ?>
                 <a data-work-entry href="/?page=work-log<?= html(ledgerSuffix(['id' => $row['facility_id']] + $scope + ['log_id' => $row['id'], 'history' => $history])) ?>">訂正・取消</a>

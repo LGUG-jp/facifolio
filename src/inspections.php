@@ -151,7 +151,7 @@ function inspectionCatalog(PDO $db, array $park, ?int $editor = null): array
     'departments', 'confirmation', 'editor', 'equipmentEnabled');
 }
 
-function inspectionHistory(PDO $db, array $park, array $catalog, array $input): array
+function inspectionHistory(PDO $db, array $park, array $catalog, array $input, bool $canViewAttachments): array
 {
   $targets = $catalog['targets'];
   $group = $input['group'] ?? 'all';
@@ -180,8 +180,12 @@ function inspectionHistory(PDO $db, array $park, array $catalog, array $input): 
       unset($targets[$id]);
     }
   }
-  $sql = "SELECT i.* FROM inspections i
-    WHERE i.facility_id=? AND i.record_status='active'";
+  $status = "i.record_status='active'";
+  if ($canViewAttachments) {
+    $status .= " OR EXISTS (SELECT 1 FROM attachments a WHERE a.target_type='inspection'
+      AND a.target_id=i.id AND a.facility_id=i.facility_id AND a.deleted_at IS NULL)";
+  }
+  $sql = "SELECT i.* FROM inspections i WHERE i.facility_id=? AND ($status)";
   if (!$catalog['equipmentEnabled'] || array_keys($targets) === [0]) {
     $sql .= ' AND i.equipment_id IS NULL';
   }
@@ -201,15 +205,19 @@ function inspectionHistory(PDO $db, array $park, array $catalog, array $input): 
   }
   $query = $db->prepare($sql . ' ORDER BY i.inspected_on DESC, i.id DESC');
   $query->execute($params);
-  $latest = $history = [];
+  $latest = $history = $cancelled = [];
   foreach ($query as $record) {
     $id = $record['equipment_id'] ?? 0;
     if (isset($targets[$id])) {
+      if ($record['record_status'] !== 'active') {
+        $cancelled[] = $record;
+        continue;
+      }
       $latest[$id] ??= $record;
       $history[] = $record;
     }
   }
-  return compact('targets', 'history', 'latest');
+  return compact('targets', 'history', 'latest', 'cancelled');
 }
 
 function inspectionRows(array $input, array $targets): array

@@ -73,6 +73,23 @@ function maintainAttachments(PDO $db, array $config, ?string $confirmation): boo
 function verifyAttachmentVersions(PDO $db, string $dir): bool
 {
   $valid = true;
+  // 登録時の台帳と対象を照合する。移設・撤去や履歴の取消は参照切れではない。
+  $unlinked = $db->query("SELECT a.id FROM attachments a WHERE NOT EXISTS (
+    SELECT 1 FROM facilities f WHERE f.id=a.facility_id AND CASE a.target_type
+      WHEN 'ledger' THEN a.target_id IS NULL
+      WHEN 'equipment' THEN f.domain='park' AND EXISTS (
+        SELECT 1 FROM equipments WHERE id=a.target_id AND facility_id=f.id)
+      WHEN 'inspection' THEN f.domain='park' AND EXISTS (
+        SELECT 1 FROM inspections WHERE id=a.target_id AND facility_id=f.id)
+      WHEN 'work_log' THEN f.domain='park' AND EXISTS (
+        SELECT 1 FROM work_logs WHERE id=a.target_id AND facility_id=f.id)
+      WHEN 'repair_before' THEN EXISTS (SELECT 1 FROM repairs WHERE id=a.target_id AND facility_id=f.id)
+      WHEN 'repair_after' THEN EXISTS (SELECT 1 FROM repairs WHERE id=a.target_id AND facility_id=f.id)
+    END)");
+  foreach ($unlinked as $row) {
+    fwrite(STDERR, "添付 ID {$row['id']}: 台帳と添付対象の対応が不正です。\n");
+    $valid = false;
+  }
   $missing = $db->query('SELECT a.id FROM attachments a LEFT JOIN attachment_versions v ON v.attachment_id = a.id
     GROUP BY a.id HAVING count(v.revision) <> a.current_revision OR max(v.revision) <> a.current_revision');
   foreach ($missing as $row) {

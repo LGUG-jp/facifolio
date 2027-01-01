@@ -168,7 +168,21 @@ document.addEventListener('submit', async event => {
       if (response.status === 422 || response.status === 409) form.elements.key.value = failure.key
       if (attachment && failure.reason === 'VERSION_CONFLICT') {
         button.disabled = true
-        if (failure.latest) {
+        if (failure.latest?.target_version) {
+          const { target_version: version, label } = failure.latest
+          alert.append(` 最新：${label}（第${version}版）／ 入力時：第${body.get('target_version')}版。`)
+          const revise = document.createElement('button')
+          revise.type = 'button'
+          revise.textContent = '最新の添付先を確認して再編集'
+          revise.onclick = () => {
+            document.querySelector('#media-subject').textContent = label
+            form.elements.target_version.value = version
+            button.disabled = false
+            revise.remove()
+            ;(form.elements.file ?? form.elements.reason ?? button).focus()
+          }
+          alert.append(revise)
+        } else if (failure.latest) {
           const { version, deleted, filename } = failure.latest
           alert.append(` 最新：${filename}（操作版 ${version}、${deleted ? '削除済み' : '登録済み'}）／ 入力時：操作版 ${body.get('version')}。`)
           if (!deleted && body.get('action') === 'replace') {
