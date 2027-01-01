@@ -81,6 +81,13 @@ function init() {
     FACIFOLIO_UID: String(process.getuid()), FACIFOLIO_GID: String(process.getgid()),
   })
   assert.ok(compose('config', '--images') === tag, 'Compose の版が一致しません')
+  run('docker', 'run', '--rm', '--pull=never', '--network', 'none', tag, 'php', '-r', `
+    if (ini_get('log_errors') || ini_get('open_basedir') !== '/app:/state:/tmp:/db'
+        || @file_get_contents('/etc/passwd') !== false) exit(1);
+    foreach (['exec','passthru','shell_exec','system','proc_open','popen','pcntl_exec'] as $fn) {
+      if (function_exists($fn)) exit(1);
+    }
+  `)
   return run('docker', 'run', '--rm', '--pull=never', '--network', 'none', '--log-driver=none',
     '--user', `${env.FACIFOLIO_UID}:${env.FACIFOLIO_GID}`, '-v', `${dir}:/state`, tag,
     'php', '/app/bin/console.php', 'init', '/state/data')
@@ -212,6 +219,12 @@ async function checkAssets(host) {
   for (const file of files) {
     const asset = await fetch(`${host}/assets/${file}`, { redirect: 'manual', signal: AbortSignal.timeout(8000) })
     assert.equal(asset.status, 200, `${file} の配信`)
+    // ZIP の PHP 組み込みサーバーでは Apache / IIS の設定が適用されない。
+    if (docker || iis || local) {
+      assert.equal(asset.headers.get('x-content-type-options'), 'nosniff', file)
+      assert.equal(asset.headers.get('x-frame-options'), 'DENY', file)
+      assert.equal(asset.headers.get('referrer-policy'), 'no-referrer', file)
+    }
     const type = asset.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
     assert.equal(type, file.endsWith('.css') ? 'text/css' : 'image/svg+xml', `${file} の応答形式`)
     const expected = readFileSync(new URL(`../public/assets/${file}`, import.meta.url), 'utf8')
