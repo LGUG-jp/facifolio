@@ -41,8 +41,10 @@ narrow.addEventListener = (name, handler) => { narrow[name] = handler }
 field('filter', 'play')
 field('targets').dataset = { departments: JSON.stringify([{ effective_from: '2026-03-01', name: '旧公園課' }]) }
 field('inspected_on', '2026-03-31')
-form.elements = { key: field('key') }
-form.querySelectorAll = query => query === 'tr[data-target]' ? rows : []
+form.dataset = { actor: '1' }
+form.elements = { key: field('key'), csrf: field('csrf', 'before'), id: field('id', '2'), department_id: field('department_id', '3') }
+form.querySelectorAll = query => query === 'tr[data-target]' ? rows
+  : query.includes('#targets input') ? [byId('minutes-1'), byId('preview')] : []
 let checks = 0
 function check(value) {
   assert.ok(value)
@@ -57,7 +59,7 @@ const context = {
   document: { getElementById: byId, createElement: tag => field(tag) },
   async confirmAction(title, text) { confirmations.push(title + text); return accept },
   FormData: class extends URLSearchParams {
-    constructor(source) { super({ key: source.elements.key.value }) }
+    constructor(source) { super(Object.fromEntries(Object.entries(source.elements).map(([name, input]) => [name, input.value]))) }
   },
   URLSearchParams, AbortSignal,
 }
@@ -184,6 +186,18 @@ check(!(await context.confirmationRows()).length && !byId('include').checked)
 byId('include').checked = true
 check((await context.confirmationRows()).map(row => row.dataset.target).join() === '1,2,3,4,5,6,7,8,9,10')
 check(byId('select-4').checked && byId('result-4').value === 'normal')
+const notice = byId('notice')
+const rejected = (status, reason) => ({ ok: false, status, json: async () => ({
+  reason, request: 'test-id', message: '要求に失敗', key: 'different', latest: { name: '権限外の名称' },
+}) })
+check(notice.textContent.includes('保存済み 0件') && !notice.textContent.includes('全件取消'))
+context.fetch = async () => rejected(409, 'VERSION_CONFLICT')
+await context.request(list, context.payload(list), true)
+check(notice.textContent.includes('全件取消') && notice.textContent.includes('競合 3件') && form.elements.key.value === 'different')
+form.elements.key.value = 'retry'
+context.fetch = async () => rejected(503, 'DB_BUSY_RETRYABLE')
+await context.request(list, context.payload(list), true)
+check(notice.textContent.includes('保存済み 0件') && !notice.textContent.includes('保存結果が不明'))
 let release
 context.fetch = () => {
   sends++
@@ -197,26 +211,71 @@ check(sends === 1)
 release(Error('通信断'))
 await saving
 check(!form.inert && !byId('progress').textContent && byId('notice').textContent.includes('保存結果が不明'))
-byId('minutes-1').value = '5'
-byId('notice').children.at(-1).onclick()
-check(sends === 1)
-check(byId('minutes-1').value === '5')
-byId('person').value = '1'
-const retryBody = context.payload(list)
-const retryRows = retryBody.get('rows')
-context.fetch = async () => { throw Error('通信断') }
-await context.request(list, retryBody, true, true)
+const retry = () => notice.children.find(button => button.textContent === '同じ内容を再送')
+check(byId('minutes-1').inert && byId('preview').inert)
+const original = firstAttempt.toString()
 const sent = []
+for (const status of [503, 0, 500, 401, 403]) {
+  context.fetch = async (url, options) => {
+    sent.push(options.body.toString())
+    if (!status) throw Error('通信断')
+    return rejected(status, status === 503 ? 'DB_BUSY_RETRYABLE' : 'ERROR')
+  }
+  const before = sent.length
+  const button = retry()
+  const sending = button.onclick()
+  button.onclick()
+  await sending
+  check(sent.length === before + 1 && sent.at(-1) === original)
+  check(notice.textContent.includes('保存結果が不明') && notice.textContent.includes('履歴')
+    && !/保存済み|全件取消|未保存|登録しました|権限外の名称/.test(notice.textContent))
+  check(retry() && form.elements.key.value === 'retry' && byId('finding-1').value === '塗装の剥がれ')
+  if (status >= 500) check(notice.textContent.includes('test-id'))
+  await form.onsubmit({ preventDefault() {} })
+  check(sent.length === before + 1)
+}
+byId('minutes-1').value = '5'
+retry().onclick()
+check(sent.length === 5 && byId('minutes-1').value === '5')
+byId('minutes-1').value = ''
+byId('select-1').checked = false
+retry().onclick()
+check(sent.length === 5 && firstAttempt.toString() === original)
+byId('select-1').checked = true
+const renew = () => notice.children.find(button => button.textContent === '同じ職員で権限を再確認')
+const fresh = { dataset: { actor: '2' }, elements: { ...form.elements, csrf: { value: 'after' }, key: { value: 'different' } } }
+context.location = { href: 'https://example.test/' }
+context.DOMParser = class { parseFromString() { return { getElementById: () => fresh } } }
 context.fetch = async (url, options) => {
-  sent.push(options.body)
+  check(!options.body)
+  return { ok: true, text: async () => '' }
+}
+check(notice.children.some(link => link.href === '/?page=login' && link.target === '_blank'))
+await renew().onclick()
+check(form.elements.csrf.value === 'before' && firstAttempt.toString() === original)
+fresh.dataset.actor = '1'
+fresh.elements.id = { value: '9' }
+await renew().onclick()
+check(form.elements.csrf.value === 'before' && firstAttempt.toString() === original)
+fresh.elements.id = form.elements.id
+fresh.elements.department_id = { value: '4' }
+await renew().onclick()
+check(form.elements.csrf.value === 'before' && firstAttempt.toString() === original)
+fresh.elements.department_id = form.elements.department_id
+await renew().onclick()
+check(form.elements.csrf.value === 'after' && form.elements.key.value === 'retry' && sent.length === 5)
+context.fetch = async (url, options) => {
+  sent.push(options.body.toString())
   return { ok: true, json: async () => ({
     key: 'next', saved: 3, person: '1', previous: { 1: { result: '異常なし', result_code: 'normal' } }, revisions: { 1: '1-1-1', 2: '1-1-2', 3: '1-1-3' },
   }) }
 }
-const notified = new Promise(resolve => { byId('notice').focus = resolve })
-byId('notice').children.at(-1).onclick()
-await notified
-check(sent.length === 1 && sent[0].get('key') === 'retry' && sent[0].get('rows') === retryRows)
+let focused = false
+notice.focus = () => { focused = true }
+await retry().onclick()
+check(!byId('minutes-1').inert && !byId('preview').inert)
+check(focused && sent.length === 6 && sent.at(-1) === original.replace('csrf=before', 'csrf=after'))
+check(!retry() && form.elements.key.value === 'next' && notice.textContent.includes('3件を登録しました'))
 check(rows.filter(row => byId('select-' + row.dataset.target).checked).length === 7)
 check(byId('finding-1').value === '')
 check(byId('previous-1').textContent === '異常なし' && byId('previous-1').dataset.result === 'normal')
@@ -225,4 +284,13 @@ check(byId('counts').textContent.includes('入力あり 7件（うち未選択 0
 check(!byId('confirmed-1').checked && !byId('confirmation_reference-1').value && byId('unknown-4').checked)
 check(byId('result-4').value === 'normal')
 check(rows.some(row => row.hidden) === false)
+// 未確定のまま確認情報が失効した場合は、受付照合後の版競合から元の選択へ戻る。
+const remaining = rows.slice(3)
+context.fetch = async () => rejected(500, 'INTERNAL_ERROR')
+await context.request(remaining, context.payload(remaining), true, true)
+check(notice.textContent.includes('保存結果が不明') && retry())
+context.fetch = async () => rejected(409, 'VERSION_CONFLICT')
+await retry().onclick()
+check(notice.textContent.includes('全件取消') && !retry() && !byId('preview').inert)
+check((await context.confirmationRows()).length === remaining.length && byId('result-4').value === 'normal')
 console.log('inspection-table: ' + checks + ' 件検証')

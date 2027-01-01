@@ -16,6 +16,7 @@ const visible = () => rows.filter(row => !row.hidden)
 const names = list => list.map(label).join('、')
 let dirty = false
 let busy = false
+let uncertain = false
 let failed = []
 let errorRows = []
 let previousFilter = [byId('filter').value, '']
@@ -468,6 +469,60 @@ function saved(list, data, again) {
   message(data.saved + '件を登録しました。未保存 ' + remaining.length + '件。全行を表示しています。', null, true)
 }
 
+function holdInput(hold) {
+  uncertain = hold
+  // 履歴リンクと通知内の手動操作は利用できるようにする。inert は送信値を変えない。
+  for (const part of form.querySelectorAll('.defaults, #targets input, #targets select, #targets button, .ff-selection-bar, #all')) {
+    part.inert = hold
+  }
+}
+
+async function renew(list, body, again) {
+  if (busy || !uncertain) return
+  busy = true
+  try {
+    const response = await fetch(location.href, { mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(15000) })
+    if (!response.ok) throw Error()
+    const fresh = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('inspection')
+    if (!fresh?.dataset.actor || fresh.dataset.actor !== form.dataset.actor ||
+        ['department_id', 'id'].some(key => fresh.elements[key].value !== body.get(key))) throw Error()
+    // 再ログイン後も操作キーと確認済みの版を引き継ぐ。自動では送らない。
+    const token = fresh.elements.csrf.value
+    if (!token) throw Error()
+    form.elements.csrf.value = token
+    if (byId('account-options')) byId('account-options').elements.csrf.value = token
+    body.set('csrf', token)
+    unknownSave(list, body, again, '同じ職員と登録先の権限を確認しました。')
+  } catch {
+    unknownSave(list, body, again, '元の職員と登録先の権限を確認できません。', true)
+  } finally {
+    busy = false
+  }
+}
+
+function unknownSave(list, body, again, reason, denied = false) {
+  holdInput(true)
+  message(reason + '保存結果が不明です。入力を保持しています。別のタブで点検履歴を確認し、未反映なら同じ内容を再送してください。')
+  if (denied) {
+    const login = document.createElement('a')
+    login.href = '/?page=login'
+    login.target = '_blank'
+    login.rel = 'noopener'
+    login.textContent = '別のタブで再ログイン'
+    notice.append(' ', login)
+    noticeButton('同じ職員で権限を再確認', () => renew(list, body, again))
+  }
+  noticeButton('同じ内容を再送', () => {
+    if (busy || !uncertain) return
+    const current = payload(list)
+    current.set('action', 'save')
+    if (list.some(row => !selected(row)) || current.toString() !== body.toString()) {
+      return unknownSave(list, body, again, '入力が変わったため再送できません。', denied)
+    }
+    return request(list, body, true, again)
+  })
+}
+
 async function request(list, body, save = false, again = false) {
   if (busy) return
   // inert でフォーカスが外れる前に、Enter で送信した入力欄も控える。
@@ -481,26 +536,34 @@ async function request(list, body, save = false, again = false) {
   try {
     response = await fetch(form.action, { method: 'POST', body, signal: AbortSignal.timeout(30000) })
     data = await response.json()
-    if (response.ok && (save ? data.saved : data.checked) !== list.length) throw Error()
+    if (response.ok ? data[save ? 'saved' : 'checked'] !== list.length : !data.message) throw Error()
+    if (response.ok && save && (!data.key || !data.previous || list.some(row => !data.revisions?.[row.dataset.target]))) throw Error()
   } catch {
     form.inert = false
-    message(save ? '保存結果が不明です。履歴で確認してから同じ内容を再送してください。' : '確認できませんでした。入力は残っています。')
-    if (save) {
-      noticeButton('同じ内容を再送', () => {
-        const current = payload(list)
-        current.set('action', 'save')
-        if (list.some(row => !selected(row)) || current.toString() !== body.toString()) {
-          return message('入力が変わりました。履歴を確認してから登録内容の確認に戻ってください。')
-        }
-        request(list, body, true, again)
-      })
-    }
+    if (save) unknownSave(list, body, again, uncertain ? '再送の応答を確認できません。' : '')
+    else message('確認できませんでした。入力は残っています。')
     return
   } finally {
     form.inert = false
     form.removeAttribute('aria-busy')
     byId('progress').textContent = ''
     busy = false
+  }
+  if (save && !response.ok && response.status >= 500 && !uncertain && data.reason !== 'DB_BUSY_RETRYABLE') {
+    return unknownSave(list, body, again, data.request ? '障害識別子 ' + data.request + '。' : '')
+  }
+  if (uncertain) {
+    // processInspection は受付済みの照合後に対象の版・状態と入力を検査する。
+    const unsaved = (response.status === 409 && ['VERSION_CONFLICT', 'DELETED_CONFLICT'].includes(data.reason))
+      || (response.status === 422 && data.reason === 'VALIDATION_ERROR' && (data.latest?.errors || data.field === 'type'))
+    if (!response.ok && !unsaved) {
+      const denied = [401, 403].includes(response.status)
+      const reason = denied ? '再送できません。元の職員でログインし、権限を再確認してください。'
+        : data.reason === 'DB_BUSY_RETRYABLE' ? '他の処理が続いているため再送できませんでした。' : '再送できませんでした。'
+      const id = response.status >= 500 && data.request ? '障害識別子 ' + data.request + '。' : ''
+      return unknownSave(list, body, again, reason + id, denied)
+    }
+    holdInput(false)
   }
   if (!response.ok) failedRequest(list, data, response.status)
   else if (save) saved(list, data, again)
@@ -621,6 +684,7 @@ async function confirmationRows() {
 form.onsubmit = async event => {
   event.preventDefault()
   if (busy) return
+  if (uncertain) return notice.focus()
   const list = await confirmationRows()
   if (list.length) request(list, payload(list))
 }
