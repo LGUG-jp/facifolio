@@ -8,8 +8,33 @@ $multiple = !$config && $budget['batch'];
 $context = $year . '年度 ／ ' . ($budget['domain'] === 'park' ? '公園' : '施設') . ' ／ ' . $budget['department'];
 $modes = ['' => '方式未設定'] + BUDGET_MODES;
 $actions = ['initial' => '当初', 'adjust' => '増減', 'cancel' => '取消', 'mode' => '方式変更', 'item' => '費目設定'];
-$money = static fn(string|int|null $amount): string => $amount === null ? '—' : html(preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', (string)$amount));
-$latest = '/?' . http_build_query($budget['base'] + ['year' => $year]);
+$money = static fn(string|int|null $amount): string => $amount === null ? '—' : html(groupDigits($amount));
+$base = $budget['base'] + ['year' => $year];
+$selection = [];
+$selectedRow = null;
+$alerts = ['' => 'すべて', 'over' => '超過', 'watch' => '注意', 'unset' => '予算未設定', 'zero' => '0円予算'];
+$alert = $_GET['alert'] ?? '';
+if ($config || !is_string($alert) || !isset($alerts[$alert])) $alert = '';
+if (!$config) {
+  $counts = array_fill_keys(array_keys($alerts), [0, 0]);
+  $visible = [];
+  foreach ($budget['summary'] as $code => $summary) {
+    $mode = $budget['items'][$code]['mode'];
+    foreach ($summary['rows'] as $row) {
+      foreach ($alerts as $key => $label) {
+        if (!budgetAlertMatches($row, $key, $mode)) continue;
+        ++$counts[$key][(int) ($row['type'] !== 0)];
+        if ($key === $alert) $visible[$code][] = $row;
+      }
+      if ($summary['available'] && ($_GET['item'] ?? null) === $code && ($_GET['target'] ?? null) === (string) $row['type']) {
+        $selection = ['item' => $code, 'target' => $row['type']];
+        $selectedRow = $row;
+      }
+    }
+  }
+}
+$query = $alert === '' ? $base : $base + ['alert' => $alert];
+$latest = '/?' . http_build_query($query + $selection);
 ?>
 <div class="budget">
   <form method="get" action="/" class="search" role="search">
@@ -24,6 +49,7 @@ $latest = '/?' . http_build_query($budget['base'] + ['year' => $year]);
         <input type="hidden" name="<?= html($name) ?>" value="<?= html($value) ?>">
       <?php endif ?>
     <?php endforeach ?>
+    <?php if ($alert !== ''): ?><input type="hidden" name="alert" value="<?= html($alert) ?>"><?php endif ?>
     <label class="field">対象年度（必須）<input type="number" name="year" min="1000" max="9998" value="<?= $year ?>" required></label>
     <button class="secondary">表示</button>
     <a href="<?= html('/?page=' . $budget['detail']) ?>"><?= $config ? '管理設定に戻る' : '台帳に戻る・所管を変更' ?></a>
@@ -44,52 +70,95 @@ $latest = '/?' . http_build_query($budget['base'] + ['year' => $year]);
       </tbody></table>
     </div>
   <?php else: ?>
-    <p>実績残 ＝ 変更後予算額 − 閲覧できる有効明細の実績額（単位：円）。「—」は算出対象外です。</p>
+    <nav class="budget-alerts" aria-label="執行状況の絞り込み">
+      <?php foreach ($alerts as $key => $label): ?>
+        <a href="<?= html('/?' . http_build_query($key === '' ? $base : $base + ['alert' => $key])) ?>"<?= $key === $alert ? ' aria-current="page"' : '' ?>>
+          <strong><?= html($label) ?></strong>
+          <span>全体 <?= groupDigits($counts[$key][0]) ?>件 ／ 内訳 <?= groupDigits($counts[$key][1]) ?>件</span>
+        </a>
+      <?php endforeach ?>
+    </nav>
+    <?php if (!$visible): ?>
+      <p>該当する予算はありません。<a href="<?= html('/?' . http_build_query($base)) ?>">すべて表示</a></p>
+    <?php else: ?>
     <div class="inspection-table" role="region" aria-label="費目別の執行状況" tabindex="0">
       <table class="budget-totals">
-        <thead><tr><th>費目・対象</th><th>変更後予算額</th><th>実績額</th><th>実績残</th><th>執行率</th><th>警告</th><th>金額未入力</th></tr></thead>
-        <?php foreach ($budget['summary'] as $code => $summary): $item = $budget['items'][$code]; ?>
+        <thead><tr><th scope="col">費目・対象</th><th scope="col">変更後予算額（円）</th><th scope="col">実績額（円）</th><th scope="col">実績残（円）</th><th scope="col">執行率</th><th scope="col">警告</th><th scope="col">金額未入力</th><th scope="col">実績明細</th></tr></thead>
+        <?php foreach ($visible as $code => $rows): $item = $budget['items'][$code]; $summary = $budget['summary'][$code]; ?>
           <tbody data-budget-item="<?= html($code) ?>">
-          <?php foreach ($summary['rows'] as $row): ?>
-            <tr data-budget-row="<?= html($code . ':' . $row['type']) ?>">
+          <?php foreach ($rows as $row): $whole = $row['type'] === 0; ?>
+            <tr data-budget-row="<?= html($code . ':' . $row['type']) ?>" class="<?= $whole ? 'budget-whole' : 'budget-part' ?>">
               <th scope="row">
-                <?php if ($row['type'] === 0): ?>
+                <?php if ($whole || $alert !== ''): ?>
                   <?= html($item['name']) ?><?= $item['active'] ? '' : '（無効）' ?>
+                <?php endif ?>
+                <?php if ($whole): ?>
                   <small><?= $modes[$item['mode']] ?><?= $item['mode'] === 'by_type' ? '・全体' : '' ?></small>
                 <?php else: ?>
                   <?= html($row['label']) ?>
                 <?php endif ?>
               </th>
-              <td><?= $row['budget'] === null ? '未設定' : $money($row['budget']) ?></td>
+              <td><?= $row['budget'] !== null ? $money($row['budget']) : ($whole || $item['mode'] === 'by_type' ? '未設定' : '—') ?></td>
               <td><?= $money($row['actual']) ?></td><td><?= $money($row['balance']) ?></td>
-              <td><?= $row['rate'] === null ? '—' : html($row['rate']) . '%' ?></td>
+              <td><?php if ($row['rate'] === null): ?>—<?php else: ?>
+                <?= html(groupDigits($row['rate'])) ?>%
+                <meter aria-hidden="true" max="100" value="<?= min(100, (float) $row['rate']) ?>"></meter>
+              <?php endif ?></td>
               <td><?php if ($row['warning'] !== ''): ?><strong class="<?= $row['warning'] === '注意' ? 'caution' : 'over' ?>"><?= html($row['warning']) ?></strong><?php endif ?></td>
-              <td><?= $row['actual'] === null && !$row['missing'] ? '—' : html($row['missing']) . '件' ?></td>
+              <td><?= $row['actual'] === null && !$row['missing'] ? '—' : html(groupDigits($row['missing'])) . '件' ?></td>
+              <td><?php if ($summary['available']): ?>
+                <a href="<?= html('/?' . http_build_query($query + ['item' => $code, 'target' => $row['type']])) ?>#budget-actuals"
+                   aria-label="<?= html($item['name'] . '・' . $row['label']) ?>の明細">明細</a>
+              <?php else: ?>—<?php endif ?></td>
             </tr>
           <?php endforeach ?>
           </tbody>
         <?php endforeach ?>
       </table>
     </div>
-    <?php foreach ($budget['summary'] as $code => $summary): $item = $budget['items'][$code]; ?>
-      <?php if ($summary['note'] !== ''): ?><p><?= html($item['name']) ?>：<?= html($summary['note']) ?></p><?php endif ?>
+    <?php endif ?>
+    <?php foreach ($visible as $code => $rows): $note = $budget['summary'][$code]['note']; ?>
+      <?php if ($note !== ''): ?><p><?= html($budget['items'][$code]['name']) ?>：<?= html($note) ?></p><?php endif ?>
     <?php endforeach ?>
-    <p>丸め前の執行率で光熱費は 60% 超で注意、全費目は 100% 超で超過です。0 円予算では率を出さず、実績が正なら超過です。</p>
-    <?php foreach ($budget['summary'] as $code => $summary): $item = $budget['items'][$code]; ?>
-        <?php if ($summary['details']): ?>
-          <details><summary><?= html($item['name']) ?>の実績明細（<?= count($summary['details']) ?>件）</summary>
-            <div class="inspection-table" role="region" aria-label="実績明細" tabindex="0">
-              <table><thead><tr><th>対象日・月</th><th>台帳</th><th>当時の種別</th><th>実績額（円）</th><th>備考</th></tr></thead><tbody>
-                <?php foreach ($summary['details'] as $line): ?>
-                  <tr><td><?= html($line['date']) ?></td><td><?= html($line['name']) ?></td><td><?= html($line['type_name']) ?></td>
-                    <td class="budget-number"><?= $money($line['amount']) ?></td><td><?= html($line['note']) ?></td></tr>
+    <?php if ($selectedRow):
+      $code = $selection['item'];
+      $summary = $budget['summary'][$code];
+      $groups = [[], []];
+      foreach ($summary['details'] as $line) {
+        if (!$selection['target'] || $selection['target'] === $line['type']) $groups[(int) $line['excluded']][] = $line;
+      }
+    ?>
+      <section id="budget-actuals" tabindex="-1" aria-labelledby="budget-actuals-title">
+        <h3 id="budget-actuals-title"><?= html($context . ' ／ ' . $budget['items'][$code]['name'] . '・' . $selectedRow['label']) ?>の実績明細</h3>
+        <p>実績額 <?= $money($selectedRow['actual']) ?>円 ／ 実績残 <?= $money($selectedRow['balance']) ?>円 ／ 執行率 <?= $selectedRow['rate'] === null ? '—' : html(groupDigits($selectedRow['rate'])) . '%' ?>
+          <strong><?= html($selectedRow['warning']) ?></strong>
+          <?php if (!budgetAlertMatches($selectedRow, $alert, $budget['items'][$code]['mode'])): ?>現在は絞り込み条件に該当しません。<?php endif ?>
+          <a href="<?= html('/?' . http_build_query($query)) ?>#budget-overview">明細を閉じる</a>
+        </p>
+        <?php if (!isset($visible[$code]) && $summary['note'] !== ''): ?><p><?= html($summary['note']) ?></p><?php endif ?>
+        <?php foreach ($groups as $excluded => $lines): if ($excluded && !$lines) continue; ?>
+          <h4><?= $excluded ? '計上外（当時所管不明）' : '対象明細' ?> <?= groupDigits(count($lines)) ?>件</h4>
+          <?php if (!$lines): ?><p>該当する明細はありません。</p><?php else: ?>
+            <div class="inspection-table" role="region" aria-label="<?= $excluded ? '計上外' : '対象明細' ?>" tabindex="0">
+              <table><thead><tr><th scope="col">対象日・月</th><th scope="col">台帳</th><th scope="col">当時の種別</th><th scope="col" class="budget-number">実績額（円）</th><th scope="col">備考</th><th scope="col"><?= $code === 'repair' ? '訂正・取消' : '登録内容の確認' ?></th></tr></thead><tbody>
+                <?php foreach ($lines as $line): ?>
+                  <tr><th scope="row"><?= html($line['date']) ?></th><td><?= html($line['name']) ?></td><td><?= html($line['type_name']) ?></td>
+                    <td class="budget-number"><?= $money($line['amount']) ?></td><td><?= html($line['note']) ?></td>
+                    <td><?php if ($line['link']): ?><a href="<?= html($line['link']) ?>" target="_blank" rel="noopener"><?= $code === 'repair' ? '修繕' : '光熱費' ?>（別タブ）</a><?php else: ?>—<?php endif ?></td></tr>
                 <?php endforeach ?>
               </tbody></table>
             </div>
-          </details>
-        <?php endif ?>
-    <?php endforeach ?>
-    <details><summary>予算の変更履歴（<?= count($budget['history']) ?>件）</summary>
+          <?php endif ?>
+        <?php endforeach ?>
+      </section>
+    <?php elseif (isset($_GET['item']) || isset($_GET['target'])): ?>
+      <p id="budget-actuals" tabindex="-1">指定の実績明細は表示できません。年度・費目・対象と利用権限を確認してください。</p>
+    <?php endif ?>
+    <details><summary>実績残と警告の見方</summary>
+      <p>実績残 ＝ 変更後予算額 − 閲覧できる有効明細の実績額。「—」は算出対象外です。内訳は全体に含まれます。</p>
+      <p>丸め前の執行率で光熱費は 60% 超で注意、全費目は 100% 超で超過です。0 円予算では率を出さず、実績が正なら超過にも数えます。</p>
+    </details>
+    <details><summary>予算の変更履歴（<?= groupDigits(count($budget['history'])) ?>件）</summary>
       <div class="inspection-table" role="region" aria-label="予算の変更履歴" tabindex="0">
         <table><thead><tr><th>適用日</th><th>費目</th><th>対象</th><th>操作</th><th>金額（円）</th><th>理由</th><th>登録者</th></tr></thead><tbody>
           <?php foreach ($budget['history'] as $entry): ?>
@@ -108,8 +177,12 @@ $latest = '/?' . http_build_query($budget['base'] + ['year' => $year]);
     <?php if ($config): ?>
       <p>新しい費目は「費目設定」で追加し、保存後に管理方式を選びます。方式変更には登録済み予算の全取消が必要です。入力できる欄はすべて必須です。</p>
     <?php else: ?>
-      <p>管理方式の設定後に入力できます。当初は年度初日付、増減額は増額なら正、減額なら負の整数です。増減<?= $budget['cancel'] ? '・取消' : '' ?>には年度内の適用日と理由が必要です。入力できる欄はすべて必須です。</p>
-      <p>Tab・Shift+Tab で前後、Enter で次の欄へ移動します。表の列順でタブ区切りの値を貼り付けられます。選択欄には表示名、日付には YYYY-MM-DD を使います。<?= $multiple ? '改行で次の行に進み、全行をまとめて保存します。' : '一度に保存できるのは 1 行です。' ?></p>
+      <p>入力可能な欄はすべて必須です。減額はマイナスで入力してください。</p>
+      <details><summary>適用日・貼り付け・キー操作</summary>
+        <p>当初額は年度初日付。増減<?= $budget['cancel'] ? '・取消' : '' ?>には年度内の適用日と理由が必要です。</p>
+        <p>列順にタブ区切りで貼り付けます。選択欄は表示名、日付は YYYY-MM-DD。<?= $multiple ? '改行で次の行に進み、全行をまとめて保存します。' : '1行ずつ保存します。' ?></p>
+        <p>次の欄：Enter または Tab ／ 前の欄：Shift+Tab</p>
+      </details>
     <?php endif ?>
     <noscript>入力には JavaScript が必要です。</noscript>
     <div id="budget-notice" class="alert" role="alert" tabindex="-1" hidden></div>

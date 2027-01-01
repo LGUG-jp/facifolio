@@ -9,8 +9,8 @@ function setupReport(report) {
   function showScope() {
     const selected = rows.filter(row => row.checked).length
     const all = report.elements.scope.value === 'all'
-    count.textContent = all && selected ? '選択中 ' + selected + '件。全件出力するには選択を解除してください。'
-      : '出力対象 ' + (all ? rows.length : selected) + '件 ／ 選択中 ' + selected + '件'
+    count.textContent = all && selected ? '選択中 ' + selected.toLocaleString('ja-JP') + '件。全件出力するには選択を解除してください。'
+      : '出力対象 ' + (all ? rows.length : selected).toLocaleString('ja-JP') + '件'
   }
   scope.addEventListener('input', event => {
     if (event.target.type === 'checkbox' && event.target.checked) report.elements.scope.value = 'selected'

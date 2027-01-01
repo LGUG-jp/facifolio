@@ -15,8 +15,8 @@ $path = '/?page=utility&domain=' . $domain;
 $search = $path . ledgerSuffix($params);
 $record = static function (array $row) use ($describe, $sources, $unit): void { ?>
   <p class="recorded">登録済み：<?= html(UTILITY_STATES[$row['usage_state']]) ?>
-    <?php if ($row['usage_amount'] !== null): ?><?= html($row['usage_amount'] . ' ' . $unit) ?><?php endif ?>
-    <?php if ($row['usage_state'] !== 'no_bill'): ?> ／ 料金：<?= $row['amount_yen'] === null ? '未入力' : html($row['amount_yen']) . ' 円' ?><?php endif ?>
+    <?php if ($row['usage_amount'] !== null): ?><?= html(groupDigits($row['usage_amount']) . ' ' . $unit) ?><?php endif ?>
+    <?php if ($row['usage_state'] !== 'no_bill'): ?> ／ 料金：<?= $row['amount_yen'] === null ? '未入力' : html(groupDigits($row['amount_yen'])) . ' 円' ?><?php endif ?>
   </p>
   <p>検針日当時：<?= html($describe($row)) ?>（<?= html($sources[$row['snapshot_source']]) ?>）</p>
 <?php };
@@ -40,7 +40,7 @@ $hidden = static function (array $fields): void {
 </form>
 <div class="utility-layout">
 <div class="contract-list">
-<h2><?= html($month) ?> の<?= html($type) ?>契約（<?= count($utility['contracts']) ?>件）</h2>
+<h2><?= html($month) ?> の<?= html($type) ?>契約（<?= groupDigits(count($utility['contracts'])) ?>件）</h2>
 <?php if (!$write): ?><p>閲覧のみ。登録と検針日の変更はできません。</p><?php endif ?>
 <?php if (!$utility['eligible']): ?><p class="empty">選択できる契約はありません。</p><?php endif ?>
 <template id="utility-unknown">

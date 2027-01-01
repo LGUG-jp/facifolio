@@ -68,22 +68,25 @@ function setupBatch() {
     return node
   }
 
+  const digits = value => value.toLocaleString('ja-JP')
+  const group = value => String(value).replace(/^\d+/, integer => integer.replace(/\B(?=(\d{3})+$)/g, ','))
   function counts() {
     const picks = rows.filter(selected)
     const shown = picks.filter(visible).length
-    byId('selection-summary').textContent = `選択 ${picks.length}件（表示中 ${shown}件・非表示 ${picks.length - shown}件）`
-    byId('counts').textContent = `表示 ${rows.filter(visible).length} / ${rows.length}件　選択 ${picks.length}件（表示中 ${shown}件・非表示 ${picks.length - shown}件）`
+    const selection = `選択 ${digits(picks.length)}件（表示中 ${digits(shown)}件・非表示 ${digits(picks.length - shown)}件）`
+    byId('selection-summary').textContent = selection
+    byId('counts').textContent = `表示 ${digits(rows.filter(visible).length)} / ${digits(rows.length)}件　${selection}`
     include.disabled = shown === picks.length || !!retry
     if (include.disabled) include.checked = false
-    byId('include-label').textContent = `非表示の選択 ${picks.length - shown}件も含める`
+    byId('include-label').textContent = `非表示の選択 ${digits(picks.length - shown)}件も含める`
     const target = include.checked ? picks.length : shown
-    byId('preview').textContent = retry ? `元の対象 ${retry.length}件を再確認` : `登録内容を確認（${target}件）`
+    byId('preview').textContent = retry ? `元の対象 ${digits(retry.length)}件を再確認` : `登録内容を確認（${digits(target)}件）`
   }
   include.onchange = counts
 
   async function display(matches, text = '') {
     const hiding = rows.filter(row => visible(row) && dirty(row) && !matches(row))
-    if (hiding.length && !await confirmAction('絞り込みの確認', `選択または入力中の ${hiding.length}件が非表示になります。入力を残して絞り込みますか？`, '絞り込む')) {
+    if (hiding.length && !await confirmAction('絞り込みの確認', `選択または入力中の ${digits(hiding.length)}件が非表示になります。入力を残して絞り込みますか？`, '絞り込む')) {
       narrow.value = filter
       return
     }
@@ -147,7 +150,7 @@ function setupBatch() {
     if (!list.length) return operationError('対象の入力可能な行を選択してください。')
     const hidden = list.filter(row => !visible(row))
     if (!hidden.length) return run(list)
-    dialog(`非表示の選択 ${hidden.length}件も含める`, `${action}の対象は合計 ${list.length}件です。`,
+    dialog(`非表示の選択 ${digits(hidden.length)}件も含める`, `${action}の対象は合計 ${digits(list.length)}件です。`,
       list.map(row => (visible(row) ? '表示中：' : '非表示：') + row.title), `含めて${action}`, () => run(list))
   }
 
@@ -172,9 +175,9 @@ function setupBatch() {
       list.find(visible)?.fields[columns[start]].focus()
     }
     if (!count && operation === '適用') return apply()
-    dialog(`${operation}先を確認`, `${list.length}件のうち既入力の上書き ${count}件。空欄は消去します。`,
+    dialog(`${operation}先を確認`, `${digits(list.length)}件のうち既入力の上書き ${digits(count)}件。空欄は消去します。`,
       list.map((row, i) => row.title + '：' + values[i].map((value, j) =>
-        labels[start + j] + ' ' + (!value ? '空欄' : start + j === 0 ? states.get(value) : value)).join(' ／ ')),
+        labels[start + j] + ' ' + (!value ? '空欄' : start + j === 0 ? states.get(value) : group(value))).join(' ／ ')),
       count ? `上書きして${operation}` : operation, apply)
   }
   byId('apply').onclick = () => {
@@ -260,8 +263,9 @@ function setupBatch() {
   }
 
   function amounts(item) {
-    return [states.get(item.usage_state), item.usage_amount ? item.usage_amount + ' ' + form.dataset.unit : '—',
-      item.amount_yen ? item.amount_yen + ' 円' : item.usage_state === 'no_bill' ? '—' : '未入力']
+    const { usage_amount: usage, amount_yen: charge } = item
+    return [states.get(item.usage_state), usage == null || usage === '' ? '—' : group(usage) + ' ' + form.dataset.unit,
+      charge == null || charge === '' ? (item.usage_state === 'no_bill' ? '—' : '未入力') : group(charge) + ' 円']
   }
 
   function preview(list, body) {
@@ -271,8 +275,8 @@ function setupBatch() {
     const records = list.map(record)
     const results = [...states].filter(([key]) => key).map(([key, label]) =>
       `${label} ${records.filter(item => item.usage_state === key).length}件`)
-    const detail = `選択：表示中 ${selectedShown}件・非表示 ${picks.length - selectedShown}件。保存：表示中 ${shown}件・非表示 ${list.length - shown}件。` +
-      `対象外の入力・選択 ${rows.filter(dirty).length - list.length}件。未入力 ${rows.filter(row => editable(row) && !entered(row)).length}件。` +
+    const detail = `選択：表示中 ${digits(selectedShown)}件・非表示 ${digits(picks.length - selectedShown)}件。保存：表示中 ${shown}件・非表示 ${list.length - shown}件。` +
+      `対象外の入力・選択 ${digits(rows.filter(dirty).length - list.length)}件。未入力 ${digits(rows.filter(row => editable(row) && !entered(row)).length)}件。` +
       `入力の上書き ${list.filter(row => row.overwritten).length}件。${results.join(' ／ ')}。登録後は検針日と明細を変更できません。`
     byId('preview').focus({ preventScroll: true })
     dialog(`登録対象 ${list.length}件`, detail, list.map((row, i) => [visible(row) ? '表示中' : '非表示', row.title,
@@ -489,7 +493,7 @@ function setupBatch() {
     }
     recovery([])
     const remaining = rows.filter(dirty)
-    message(`保存済み ${data.saved}件。未保存の入力・選択 ${remaining.length}件。`, 'success')
+    message(`保存済み ${data.saved}件。未保存の入力・選択 ${digits(remaining.length)}件。`, 'success')
     if (remaining.length) button(notice, '残りを再表示', () => display(dirty))
   }
 

@@ -49,7 +49,7 @@ $fields = static function (string $action, ?array $row = null) use ($state): voi
   </section>
 <?php endif ?>
 <div class="media-bar">
-<h2 id="attachments" tabindex="-1"><?= $deleted ? '削除済みの添付' : '登録済みの添付' ?>（<?= count($state['rows']) ?>件）</h2>
+<h2 id="attachments" tabindex="-1"><?= $deleted ? '削除済みの添付' : '登録済みの添付' ?>（<?= html(groupDigits(count($state['rows']))) ?>件）</h2>
 <?php if ($state['remove']): ?>
   <a href="<?= html($url . ($deleted ? '' : '&deleted=1')) ?>"><?= $deleted ? '通常の一覧に戻る' : '削除済みの添付を確認・復元' ?></a>
 <?php endif ?>

@@ -1,6 +1,6 @@
 function updateShareCount(form) {
   const count = form.querySelectorAll('input[type="checkbox"]:checked').length
-  form.querySelector('output').value = `選択中 ${count} 件`
+  form.querySelector('output').value = `選択中 ${count.toLocaleString('ja-JP')} 件`
   form.querySelector('button:not(.secondary)').disabled = count === 0 || !!form.querySelector('#unknown:not([hidden])')
 }
 

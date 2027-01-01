@@ -52,9 +52,9 @@ function historyUtility(PDO $db, array $context, array $row): array
   if (!$id) throw new RuntimeException('光熱費の登録結果を確認できませんでした。');
 
   $usage = UTILITY_STATES[$values['usage_state']];
-  if ($values['usage_amount'] !== null) $usage .= ' ' . $values['usage_amount'] . ($period['utility_type'] === 'water' ? ' m³' : ' kWh');
+  if ($values['usage_amount'] !== null) $usage .= ' ' . groupDigits($values['usage_amount']) . ($period['utility_type'] === 'water' ? ' m³' : ' kWh');
   $source = ['historical' => '当時の履歴', 'confirmed' => '原資料確認', 'estimated' => '最古の履歴から推定', 'unknown' => '不明'];
-  $charge = $values['amount_yen'] === null ? '料金未入力' : $values['amount_yen'] . ' 円';
+  $charge = $values['amount_yen'] === null ? '料金未入力' : groupDigits($values['amount_yen']) . ' 円';
   $summary = implode(' ／ ', [$date, UTILITY_TYPES[$period['utility_type']], "契約ID {$contract}（{$current['manager']}）", $usage,
     $values['usage_state'] === 'no_bill' ? '料金対象外' : $charge,
     $source[$values['snapshot_source']], $values['department_name_at_event'] ?? '所管不明',

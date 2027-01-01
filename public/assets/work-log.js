@@ -10,6 +10,7 @@ const columns = headings.map(th => th.dataset.key)
 const labels = Object.fromEntries(headings.map(th => [th.dataset.key, th.firstChild.textContent]))
 const field = (row, key) => row.querySelector('[data-key="' + key + '"]')
 const limit = byId('add') ? 50 : 1
+const minutesText = value => /^\d{4}$/.test(value) ? Number(value).toLocaleString('ja-JP') : value
 const parkInfo = p => '台帳ID ' + p.id + ' ／ ' + p.department + ' ／ 管理番号 ' + (p.management_no || '未設定') + ' ／ ' + (p.address || p.area_name || '所在地未設定')
 const equipmentList = id => Object.values(equipment).filter(e => String(e.facility_id) === String(id))
 let dirty = false
@@ -72,7 +73,7 @@ function valuesOf(row) {
 
 function updateCount() {
   const count = byId('workers').querySelectorAll(':checked').length
-  byId('work-count').textContent = '作業員 ' + count + '人 ／ 作業 ' + rows.rows.length + '件'
+  byId('work-count').textContent = '作業員 ' + count.toLocaleString('ja-JP') + '人 ／ 作業 ' + rows.rows.length + '件'
 }
 
 function renumber() {
@@ -177,7 +178,7 @@ function suggest(input) {
     items.append(li)
   }
   options.append(items)
-  picker.querySelector('p').textContent = matches.length ? '候補 ' + matches.length + '件' : '候補がありません。絞り込みや検索語を確認してください。'
+  picker.querySelector('p').textContent = matches.length ? '候補 ' + matches.length.toLocaleString('ja-JP') + '件' : '候補がありません。絞り込みや検索語を確認してください。'
   picker.hidden = false
   picker.scrollTop = 0
   input.setAttribute('aria-expanded', 'true')
@@ -422,7 +423,7 @@ rows.addEventListener('paste', async event => {
   dirty = true
   renumber()
   if (invalidTime !== undefined) {
-    const detail = '0～1440の整数か空欄にしてください。'
+    const detail = '0～1,440の整数か空欄にしてください。'
     return problem('貼り付けました。' + (start + invalidTime + 1) + '行目の時間は' + detail,
       field(planned[invalidTime], 'duration_minutes'), detail)
   }
@@ -435,7 +436,7 @@ const personLabel = (name, id) => name + '（人物ID ' + id + '）'
 function showReview(data) {
   const { mode, body, list, workers } = pending
   const cancel = mode === 'cancel'
-  byId('summary').textContent = operation[mode] + ' ' + data.checked + '件 ／ 延べ ' + data.minutes +
+  byId('summary').textContent = operation[mode] + ' ' + data.checked + '件 ／ 延べ ' + data.minutes.toLocaleString('ja-JP') +
     '人・分 ／ 時間未入力 ' + data.missing + '件 ／ エラー 0件'
   byId('participants').textContent = (cancel ? log.work_on : body.get('work_on')) + ' ／ ' +
     workers.map((id, i) => personLabel(data.people[i], id)).join('、') +
@@ -461,7 +462,8 @@ function showReview(data) {
       equipment_id: values.equipment_id ? target.equipment_name + '（ID ' + values.equipment_id + '）' : '指定なし',
       work_type_id: target.work_type_name + '（ID ' + values.work_type_id + '）',
       duration_minutes: values.duration_minutes == null || values.duration_minutes === '' ? '未入力'
-        : values.duration_minutes + '分 × ' + workers.length + '人 ＝ ' + values.duration_minutes * workers.length + '人・分',
+        : minutesText(values.duration_minutes) + '分 × ' + workers.length.toLocaleString('ja-JP') + '人 ＝ ' +
+          (values.duration_minutes * workers.length).toLocaleString('ja-JP') + '人・分',
       content: values.content.trim(), status: statusName(values.status),
     }
     const row = tbody.insertRow()
@@ -503,7 +505,7 @@ function compare(latest, body, values) {
     ['作業員', workers, Object.entries(latest.workers).map(([id, name]) => personLabel(name, id)).join('、')],
     ['設備', field(rows.rows[0], 'equipment_id')?.selectedOptions[0]?.textContent, latest.equipment_name],
     ['種別', field(rows.rows[0], 'work_type_id').selectedOptions[0].textContent, latest.work_type_name],
-    ['分／人', values.duration_minutes, latest.duration_minutes],
+    ['分／人', minutesText(values.duration_minutes), minutesText(latest.duration_minutes)],
     ['内容', values.content, latest.content],
     ['状態', statusName(values.status), statusName(latest.status)],
     ['根拠', sources[values.source] || '変更なし', sources[latest.snapshot_source]],

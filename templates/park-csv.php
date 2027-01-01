@@ -15,7 +15,8 @@ $display = static function (?array $value, array $definition): string {
     'none' => 'なし（状態）',
     'entered' => $value['option_id'] !== null
       ? $definition['options'][$value['option_id']]['label'] . '（選択肢ID ' . $value['option_id'] . '）'
-      : '「' . $value['value_raw'] . '」' . $definition['unit'],
+      : '「' . (in_array($definition['data_type'], ['integer', 'number'], true)
+        ? groupDigits($value['value_raw']) : $value['value_raw']) . '」' . $definition['unit'],
   };
 };
 ?>
@@ -28,7 +29,7 @@ $display = static function (?array $value, array $definition): string {
   <a href="/?page=<?= html($v['detail']) ?>"><?= html($unit['name']) ?>の<?= html($labelDomain) ?>台帳に戻る</a>
 </div>
 <?php if (isset($v['csvSaved'])): ?>
-  <p class="success" role="status" id="csv-saved" tabindex="-1"><?= html($v['csvSaved']) ?>件の<?= $operation ?>を受け付けました。</p>
+  <p class="success" role="status" id="csv-saved" tabindex="-1"><?= html(groupDigits($v['csvSaved'])) ?>件の<?= $operation ?>を受け付けました。</p>
   <?php if ($create): ?>
     <a href="/?page=<?= $listPage ?>&amp;department_id=<?= html($unit['id']) ?>#results">この部署の<?= html($labelDomain) ?>を絞り込みなしで確認</a>
   <?php endif ?>
@@ -44,9 +45,9 @@ $display = static function (?array $value, array $definition): string {
       <input type="hidden" name="import_type" value="<?= html($v['importType'] ?? '') ?>">
     <?php endif ?>
     <?php if ($create): ?>
-      <p><?= html($unit['name']) ?>に<?= html($labelDomain) ?>を<?= count($v['plan']) ?>件新規登録します。<span class="csv-pending">まだ保存していません。</span></p>
+      <p><?= html($unit['name']) ?>に<?= html($labelDomain) ?>を<?= html(groupDigits(count($v['plan']))) ?>件新規登録します。<span class="csv-pending">まだ保存していません。</span></p>
     <?php else: ?>
-      <p><?= html($unit['name']) ?>の既存の<?= html($labelDomain) ?><?= count($v['plan']) ?>件のうち、<?= count(array_filter(array_column($v['plan'], 'changes'))) ?>件を更新します。<span class="csv-pending">まだ保存していません。</span></p>
+      <p><?= html($unit['name']) ?>の既存の<?= html($labelDomain) ?><?= html(groupDigits(count($v['plan']))) ?>件のうち、<?= html(groupDigits(count(array_filter(array_column($v['plan'], 'changes'))))) ?>件を更新します。<span class="csv-pending">まだ保存していません。</span></p>
     <?php endif ?>
     <div class="csv-table" role="region" tabindex="0" aria-label="<?= $operation ?>内容の確認">
       <table>
@@ -68,6 +69,7 @@ $display = static function (?array $value, array $definition): string {
               $rows[] = [$fixed[$key], null, match ($key) {
                 'status' => LEDGER_STATUSES[$value],
                 'daily' => $value ? '対象' : '対象外',
+                'area_sqm' => $value === '' ? '未入力' : groupDigits($value),
                 default => $value === '' ? '未入力' : $value,
               }];
             }
@@ -168,11 +170,11 @@ $display = static function (?array $value, array $definition): string {
           $options["field_$id"] = $d['label'] . '（項目ID ' . $id . '・' . MASTER_FIELD_TYPES[$d['data_type']] . '）';
         } ?>
         <div class="fields">
-        <h2 id="columns" tabindex="-1"<?= !$error ? ' autofocus' : '' ?>>列の対応（<?= count($v['mapping']) ?>列）</h2>
+        <h2 id="columns" tabindex="-1"<?= !$error ? ' autofocus' : '' ?>>列の対応（<?= html(groupDigits(count($v['mapping']))) ?>列）</h2>
         <?php if (!empty($v['mappingReloaded'])): ?>
           <p role="status">最新の列対応を読み込みました。取込先を確認し、上書きする場合は保存を選び直してください。</p>
         <?php endif ?>
-        <p>見出しごとに取込先を選びます。見出しを変更したときは読み直してください。</p>
+        <p>見出しを変更したときは読み直してください。</p>
         <input type="hidden" name="revision" value="<?= html($v['revision']) ?>">
         <div class="csv-table" role="region" aria-labelledby="columns" tabindex="0">
           <table>

@@ -46,7 +46,7 @@ function changeAttachmentSettings(PDO $db, array $input): void
         $field = $kind . '_bytes';
         $bytes = $input[$field] ?? '';
         if (!preg_match('/\A[1-9][0-9]*\z/', $bytes) || (int) $bytes > $max) {
-          throw new HttpError(422, "{$label}の上限は 1 から {$max} バイトの整数で指定してください。", $field);
+          throw new HttpError(422, "{$label}の上限は 1 から " . groupDigits($max) . ' バイトの整数で指定してください。', $field);
         }
         $after[$field] = (int) $bytes;
       }

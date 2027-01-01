@@ -79,7 +79,7 @@ if ($move) {
         <dt>設備名</dt><dd><?= html($source['name']) ?>（設備ID <?= html($source['id']) ?>）</dd>
         <dt>管理番号</dt><dd><?= html($source['management_no'] ?? '未登録') ?></dd>
         <dt>設備種別</dt><dd><?= html($source['type_name']) ?></dd>
-        <dt>数量</dt><dd><?= html($source['quantity']) ?></dd>
+        <dt>数量</dt><dd><?= html(groupDigits($source['quantity'])) ?></dd>
         <dt>当初設置日</dt><dd><?= html($source['installed_on'] ?? '不明') ?></dd>
         <?php if ($error?->status === 409): ?>
           <dt>設備の版</dt><dd>送信時 <?= html($hidden['expected_version']) ?> ／ 現在 <?= html($source['version']) ?></dd>
@@ -94,7 +94,7 @@ if ($move) {
     <?php elseif ($incoming): ?>
       <p>移設元を記録せずに登録します。過去の設備はたどれません。登録済みの設備を移す場合は、移設元の公園詳細から移設してください。</p>
     <?php else: ?>
-      <p>新しい設備を1件ずつ登録します。「保存して続ける」で同じ公園の次の設備を入力できます。設備名や管理番号は引き継ぎません。</p>
+      <p>「保存して続ける」で同じ公園の次の設備を入力できます。設備名や管理番号は引き継ぎません。</p>
     <?php endif ?>
   </aside>
   <div class="equipment-input">

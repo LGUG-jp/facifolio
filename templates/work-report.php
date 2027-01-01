@@ -48,9 +48,9 @@ $active = array_filter($filters, static fn($value) => $value !== '');
     <?php endforeach ?>
   </div>
   <div class="work-metrics">
-    <strong>作業<?= count($report['rows']) ?>件</strong>
-    <strong>延べ<?= $report['minutes'] ?>分</strong>
-    <strong>時間未入力<?= $report['missing'] ?>件</strong>
+    <strong>作業<?= html(groupDigits(count($report['rows']))) ?>件</strong>
+    <strong>延べ<?= html(groupDigits($report['minutes'])) ?>分</strong>
+    <strong>時間未入力<?= html(groupDigits($report['missing'])) ?>件</strong>
     <?php if ($isSummary): ?>
       <a id="open-detail" class="button" href="<?= html($detailLink()) ?>#work-totals">同じ条件で明細を開く</a>
     <?php elseif ($report['rows']): ?>
@@ -67,12 +67,13 @@ $active = array_filter($filters, static fn($value) => $value !== '');
       <thead><tr><th scope="col">作業種別（同じIDは直近の作業時の名称）</th><th scope="col">作業件数</th><th scope="col">延べ時間（人・分）</th><th scope="col">時間未入力件数</th></tr></thead>
       <tbody>
         <?php foreach ($report['groups'] as $id => $group):
+          $count = html(groupDigits($group['count']));
           $target = !$isSummary && $filters['work_type_id'] !== '' ? '#work-rows'
             : $detailLink(['work_type_id' => (string) $id]) . '#work-totals'; ?>
           <tr>
             <th scope="row"><?= html($group['name']) ?>（ID <?= $id ?>）</th>
-            <td><a id="work-type-<?= $id ?>" href="<?= html($target) ?>" aria-label="<?= html($group['name']) ?>（ID <?= $id ?>）の<?= $group['count'] ?>件の明細を開く"><?= $group['count'] ?>件の明細を開く</a></td>
-            <td><?= $group['minutes'] ?></td><td><?= $group['missing'] ?></td>
+            <td><a id="work-type-<?= $id ?>" href="<?= html($target) ?>" aria-label="<?= html($group['name']) ?>（ID <?= $id ?>）の<?= $count ?>件の明細を開く"><?= $count ?>件の明細を開く</a></td>
+            <td><?= html(groupDigits($group['minutes'])) ?></td><td><?= html(groupDigits($group['missing'])) ?></td>
           </tr>
         <?php endforeach ?>
       </tbody>

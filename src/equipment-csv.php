@@ -76,7 +76,8 @@ function equipmentCsvSummary(array $item, array $park, array $master, array $def
       'unknown' => '不明', 'none' => 'なし',
       default => $value['option_id'] !== null
         ? $definition['options'][$value['option_id']]['label'] . '（ID ' . $value['option_id'] . '）'
-        : '入力値「' . $value['value_raw'] . '」',
+        : '入力値「' . (in_array($definition['data_type'], ['integer', 'number'], true)
+          ? groupDigits($value['value_raw']) : $value['value_raw']) . '」',
     };
     $fields[] = $definition['label'] . "（field_{$id}）" . $text;
   }

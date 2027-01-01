@@ -79,7 +79,7 @@ try {
   check(sql('SELECT COUNT(*) FROM facilities') === '3' && sql('SELECT COUNT(*) FROM custom_field_values WHERE facility_id=3') === '7',
     '異常時は全件取消、正常時だけ保存')
   const current = await request(detail)
-  check(['南&lt;口&gt;', '123456789012345678.123㎡', '0基', '2024-02-29', '00:00', '広域', 'いいえ', '直営'].every(s => current.body.includes(s)),
+  check(['南&lt;口&gt;', '123,456,789,012,345,678.123㎡', '0基', '2024-02-29', '00:00', '広域', 'いいえ', '直営'].every(s => current.body.includes(s)),
     '台帳から7型と分類を再表示')
   sql("UPDATE master_items SET name='改名後',active=0 WHERE id=1")
   sql("UPDATE custom_field_options SET label='新名称',is_active=0 WHERE id=1")
@@ -126,7 +126,7 @@ try {
     '別種別へ変更、旧種別の読み込み済み項目は再保存しない')
   sql('UPDATE custom_field_definitions SET is_active=0 WHERE id=2')
   const changed = await request(detail)
-  check(changed.body.includes('123456789012345678.123㎡') && changed.body.includes('旧種別') && changed.body.includes('街区公園')
+  check(changed.body.includes('123,456,789,012,345,678.123㎡') && changed.body.includes('旧種別') && changed.body.includes('街区公園')
     && changed.body.includes('広域') && changed.body.includes('新名称') && !changed.body.includes('必須項目未入力'), '旧分類・旧値・履歴の保持')
   check((await post({ ...reclassify, key: hidden((await request(edit)).body, 'key'), expected_version: '6', field_2: '1', revision_2: '1' })).status === 422,
     '無効化した旧項目を更新不可')

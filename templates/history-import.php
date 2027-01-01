@@ -11,7 +11,7 @@ $route = '/?page=history-import' . ledgerSuffix(['domain' => $domain, 'kind' => 
   <a href="/?page=<?= html($v['detail']) ?>">台帳に戻る</a>
 </div>
 <?php if ($saved): ?>
-  <p class="success" id="csv-saved" tabindex="-1" role="status"><?= !empty($saved['replay']) ? '受付済みの結果です。' : '' ?>移行 <?= html($saved['inserted']) ?>件、移行済み <?= html($saved['skipped']) ?>件。移行済みの行は加算していません。</p>
+  <p class="success" id="csv-saved" tabindex="-1" role="status"><?= !empty($saved['replay']) ? '受付済みの結果です。' : '' ?>移行 <?= html(groupDigits($saved['inserted'])) ?>件、移行済み（加算なし） <?= html(groupDigits($saved['skipped'])) ?>件。</p>
   <a href="<?= html($route) ?>">別のCSVを取り込む</a>
 <?php else: ?>
 <form method="post" action="<?= html($route) ?>" class="fields csv-form">
@@ -30,7 +30,10 @@ $route = '/?page=history-import' . ledgerSuffix(['domain' => $domain, 'kind' => 
             <td><?= html($row['version']) ?> ／ <?= html($row['operation']) ?></td>
             <td><?= html($item['summary']) ?></td>
             <td><?php foreach (array_diff_key($row, HISTORY_BASE_COLUMNS) as $field => $value): ?>
-              <?php if ($value !== ''): ?><?= html($v['columns'][$field]) ?>：<?= html($value) ?><br><?php endif ?>
+              <?php if ($value !== ''): ?><?= html($v['columns'][$field]) ?>：<?= html(match ($field) {
+                'amount_yen', 'usage_amount', 'minutes', 'duration_minutes' => groupDigits($value),
+                default => $value,
+              }) ?><br><?php endif ?>
             <?php endforeach ?></td></tr>
         <?php endforeach ?>
         </tbody>

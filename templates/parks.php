@@ -33,10 +33,10 @@ if ($groupOptions) $choices['group'] = ['グループ表示', $groupOptions];
 $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
 ?>
 <?php if ($v['saved']): ?><p class="success" role="status"><?= html($labelDomain) ?>を登録しました。</p><?php endif ?>
-<?php if ($v['updated']): ?><p class="success" role="status">変更を受け付けました。現在の<?= html($labelDomain) ?>詳細を表示しています。</p><?php endif ?>
+<?php if ($v['updated']): ?><p class="success" role="status">変更を受け付けました。</p><?php endif ?>
 <?php if (!empty($v['missingFields'])): ?>
   <details class="missing-fields">
-    <summary>必須項目未入力（<?= count($v['missingFields']) ?>件）</summary>
+    <summary>必須項目未入力（<?= html(groupDigits(count($v['missingFields']))) ?>件）</summary>
     <?php foreach ($v['missingFields'] as $missing):
       $anchor = $missing['equipment_id'] === null ? '#detail' : '#equipment-' . $missing['equipment_id'];
       ?>
@@ -90,7 +90,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
     <h2 id="jump-title">台帳の横断検索</h2>
     <button type="button" class="secondary" id="jump-close">閉じる</button>
   </div>
-  <p id="jump-hint">閲覧できる公園・施設を探します。候補を選んで移動すると、現在の検索語と絞り込みを解除します。</p>
+  <p id="jump-hint">候補を選んで移動すると、現在の検索語と絞り込みを解除します。</p>
   <form class="picker" role="search" action="/" method="get">
     <input type="hidden" name="page" value="ledger-search">
     <label for="jump-q">名称・よみ・別名・管理番号・所在地（100文字以内）</label>
@@ -115,7 +115,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
   </button>
   <details class="results" id="ledger-list" open>
     <summary id="results">
-      <span><?= html($labelDomain) ?>一覧<?php if (!$error): ?>（<?= count($v['parks']) ?>件）<?php endif ?></span>
+      <span><?= html($labelDomain) ?>一覧<?php if (!$error): ?>（<?= html(groupDigits(count($v['parks']))) ?>件）<?php endif ?></span>
       <?php if (isset($v['progress'])): ?>
         <small class="progress-guide row-progress"><span>全期間の点検歴あり</span>／<span>稼働中の設備</span></small>
       <?php endif ?>
@@ -137,7 +137,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <button class="find" aria-label="検索" title="検索"><span>検索</span></button>
       <p id="search-limit" class="invalid" role="alert" hidden>検索条件が長すぎます。地域の選択数か検索語を減らしてください。</p>
       <?php if (isset($choices['area'])): ?>
-        <button type="button" class="secondary" id="area-toggle" popovertarget="area-options" aria-haspopup="dialog" hidden>地域<?= $areas ? ' ' . count($areas) : '' ?></button>
+        <button type="button" class="secondary" id="area-toggle" popovertarget="area-options" aria-haspopup="dialog" hidden>地域<?= $areas ? ' ' . html(groupDigits(count($areas))) : '' ?></button>
         <dialog id="area-options" class="ff-guide" popover closedby="any" aria-labelledby="area-title">
           <h2 id="area-title">地域（複数選択）</h2>
           <p>選んだ地域のいずれかに一致する対象を表示します。未選択なら全地域です。</p>
@@ -162,7 +162,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
               <select name="<?= $name ?>" id="filter-<?= $name ?>">
                 <option value=""><?= $name === 'group' ? 'グループなし' : 'すべて' ?></option>
                 <?php if ($name === 'area' && count($areas) > 1): ?>
-                  <option value="<?= html($filters['area']) ?>" selected>選択中の<?= count($areas) ?>地域</option>
+                  <option value="<?= html($filters['area']) ?>" selected>選択中の<?= html(groupDigits(count($areas))) ?>地域</option>
                 <?php endif ?>
                 <?php foreach ($options as $value => $text): ?>
                   <option value="<?= html($value) ?>"<?= (string) ($filters[$name] ?? '') === (string) $value ? ' selected' : '' ?>><?= html($text) ?></option>
@@ -238,7 +238,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <?php foreach ($groups as $groupId => $rows): ?>
         <?php if ($groupKey): ?>
           <details open data-group="<?= html($groupId) ?>">
-            <summary><?= html($v['options'][$filters['group']][$groupId] ?? $rows[0][$groupKey . '_name'] ?? '未設定') ?>（<?= count($rows) ?>件）</summary>
+            <summary><?= html($v['options'][$filters['group']][$groupId] ?? $rows[0][$groupKey . '_name'] ?? '未設定') ?>（<?= html(groupDigits(count($rows))) ?>件）</summary>
         <?php endif ?>
         <ul>
         <?php foreach ($rows as $park):
@@ -259,11 +259,12 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
                 ?>
                 <span class="row-progress"><?php
                   if ($counts && $counts['total']):
-                    $historyLabel = "全期間の点検歴あり {$counts['done']}件／稼働中の設備 {$counts['total']}件";
-                    ?><span role="img" aria-label="<?= html($historyLabel) ?>">点検歴 <?= html($counts['done'] . '/' . $counts['total']) ?></span><?php
+                    $done = groupDigits($counts['done']);
+                    $total = groupDigits($counts['total']);
+                    ?><span role="img" aria-label="<?= html("全期間の点検歴あり {$done}件／稼働中の設備 {$total}件") ?>">点検歴 <?= html("$done/$total") ?></span><?php
                   else: ?>点検歴 対象なし<?php endif;
-                  if (!empty($counts['prohibited'])): ?> <b data-result="prohibited">× 使用禁止 <?= html($counts['prohibited']) ?></b><?php endif;
-                  if (!empty($counts['repair_needed'])): ?> <b data-result="repair_needed">！要修繕 <?= html($counts['repair_needed']) ?></b><?php endif;
+                  if (!empty($counts['prohibited'])): ?> <b data-result="prohibited">× 使用禁止 <?= html(groupDigits($counts['prohibited'])) ?></b><?php endif;
+                  if (!empty($counts['repair_needed'])): ?> <b data-result="repair_needed">！要修繕 <?= html(groupDigits($counts['repair_needed'])) ?></b><?php endif;
                 ?></span>
               <?php endif ?>
             </a>
@@ -303,7 +304,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       $inspectionScope = '&department_id=' . $v['departmentId'] . '&id=' . $selected['id'] . '&q=' . rawurlencode($v['q']) . $v['filterSuffix'];
       $canInspect = $v['inspectionRole'] === 'staff' && $selected['status'] !== 'retired';
       $tabs = ['basic' => '基本情報'];
-      if (isset($v['equipmentRows'])) $tabs['equipment'] = '設備 ' . count($v['equipmentRows']);
+      if (isset($v['equipmentRows'])) $tabs['equipment'] = '設備 ' . groupDigits(count($v['equipmentRows']));
       if (!empty($v['inspectionRole']) || !empty($v['workRole'])) {
         $tabs['work'] = !empty($v['inspectionRole']) ? (!empty($v['workRole']) ? '点検・日誌' : '点検') : '日誌';
       }
@@ -368,8 +369,8 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           <?php foreach ($metrics as $key => $label): ?>
             <?php if ($key === 'prohibited' && !$counts[$key]) continue; ?>
             <button type="button" class="secondary" data-metric="<?= $key ?>" aria-controls="panel-equipment"
-              aria-label="<?= $label ?> <?= $counts[$key] ?>件を表示">
-              <span><?= $label ?></span><strong><?= $counts[$key] ?></strong>
+              aria-label="<?= $label ?> <?= html(groupDigits($counts[$key])) ?>件を表示">
+              <span><?= $label ?></span><strong><?= html(groupDigits($counts[$key])) ?></strong>
             </button>
           <?php endforeach ?>
           <?php if ($v['inspectionRole']): ?><small>稼働中の設備のみ · 全期間の最新点検結果</small><?php endif ?>
@@ -395,7 +396,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
         <?php foreach (['area_sqm', 'installed_on', 'reading', 'alias', 'note'] as $key): ?>
           <div>
             <dt><?= html(LEDGER_ATTRIBUTES[$key]) ?></dt>
-            <dd class="attribute"><?= html($selected[$key] === '' ? '未設定' : $selected[$key]) ?></dd>
+            <dd class="attribute"><?= html($selected[$key] === '' ? '未設定' : ($key === 'area_sqm' ? groupDigits($selected[$key]) : $selected[$key])) ?></dd>
           </div>
         <?php endforeach ?>
       </dl>
@@ -490,7 +491,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
       <?php if (isset($tabs['attachments'])): ?>
         <div id="panel-attachments">
           <div class="actions">
-            <h2>写真・図面（<?= count($v['attachmentRows']) ?>件）</h2>
+            <h2>写真・図面（<?= html(groupDigits(count($v['attachmentRows']))) ?>件）</h2>
             <?php $manage = $v['canCreate'] && $selected['status'] !== 'retired';
               $attachmentUrl = '/?page=attachments' . ($domain === 'facility' ? '&domain=facility' : ''); ?>
             <a class="button secondary" href="<?= html($attachmentUrl . $inspectionScope) ?>"><?= $manage ? '添付を登録・管理' : '添付の詳細一覧' ?></a>

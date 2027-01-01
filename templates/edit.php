@@ -33,6 +33,7 @@ $target = $v['original'] ?? $edit;
             <?php foreach ([$latest, $edit] as $record):
               $value = (string) ($record[$key] ?? '');
               if ($key === 'status') $value = LEDGER_STATUSES[$value] ?? $value;
+              if ($key === 'area_sqm') $value = groupDigits($value);
               if ($key === 'daily') $value = ['対象外', '対象'][$value] ?? $value;
               if (isset(PARK_CLASSIFICATIONS[$key]) && $value !== '') {
                 $value = ($v['fieldForm']['choices'][$key][$value] ?? '利用できません') . '（ID ' . $value . '）';

@@ -82,7 +82,7 @@ function setupDetail() {
     // 状態一覧は稼働中の全件。絞り込んだ行と混在させない。
     if (matrix) matrix.hidden = Boolean(term || equipmentScope)
     equipmentFilter.hidden = !term && !equipmentScope && !equipmentSearch
-    equipmentFilter.querySelector('output').textContent = visible + '件'
+    equipmentFilter.querySelector('output').textContent = visible.toLocaleString('ja-JP') + '件'
   }
   function filterEquipment(button, term = '', emptyProhibited = '') {
     equipmentScope = emptyProhibited ? 'prohibited' : button?.dataset.metric ?? ''
@@ -143,8 +143,8 @@ function setupDetail() {
       }
       const group = document.createElement('details')
       const summary = document.createElement('summary')
-      const labels = [...counts].map(([label, count]) => `${label} ${count}件`)
-      summary.textContent = `${start + 1}〜${start + rows.length}件目　${labels.join(' ／ ') || '全件異常なし'}`
+      const labels = [...counts].map(([label, count]) => `${label} ${count.toLocaleString('ja-JP')}件`)
+      summary.textContent = `${(start + 1).toLocaleString('ja-JP')}〜${(start + rows.length).toLocaleString('ja-JP')}件目　${labels.join(' ／ ') || '全件異常なし'}`
       group.append(summary, grid)
       matrix.append(group)
     }
@@ -982,7 +982,7 @@ function attachPicker(input, cross) {
   function describeCandidates(long = false) {
     const count = options.childElementCount
     const hint = long ? 'PageDown・PageUpで長い候補をスクロール。' : '上下キーで移動、Enterで選択。'
-    const text = count ? `候補 ${total}件${total > count ? `のうち先頭${count}件` : ''}。${hint}` : '候補がありません。'
+    const text = count ? `候補 ${total.toLocaleString('ja-JP')}件${total > count ? `のうち先頭${count.toLocaleString('ja-JP')}件` : ''}。${hint}` : '候補がありません。'
     if (message.textContent !== text) message.textContent = text
   }
   function move(index) {

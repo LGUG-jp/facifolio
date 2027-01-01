@@ -118,7 +118,7 @@ function route(PDO $db, string $page, bool $post, array &$view): string
   $facilityPages = ['facilities' => 'parks', 'facility-new' => 'new', 'facility-edit' => 'edit',
     'facility-report' => 'park-report', 'facility-csv' => 'park-csv'];
   $view['domain'] = isset($facilityPages[$page]) ? 'facility' : 'park';
-  if (in_array($page, ['history-import', 'history', 'repairs', 'utility', 'utility-batch', 'utility-summary', 'budget', 'budget-config', 'attachments'], true) && ($_GET['domain'] ?? '') === 'facility') {
+  if (in_array($page, ['dashboard', 'history-import', 'history', 'repairs', 'utility', 'utility-batch', 'utility-summary', 'budget', 'budget-config', 'attachments'], true) && ($_GET['domain'] ?? '') === 'facility') {
     $view['domain'] = 'facility';
   }
   $page = $facilityPages[$page] ?? $page;
@@ -340,7 +340,7 @@ function loadPageMenu(PDO $db, string $page, array &$view): void
 {
   $settings = in_array($page, ['staff-accounts', 'domain-settings', 'master-settings', 'equipment-settings', 'attachment-settings',
     'csv-settings', 'work-settings', 'repair-grants', 'utility-settings', 'budget-settings', 'budget-config'], true);
-  if (!$settings && !in_array($page, ['parks', 'domains', 'history', 'inspection-history', 'inspection-coverage',
+  if (!$settings && !in_array($page, ['parks', 'domains', 'dashboard', 'history', 'inspection-history', 'inspection-coverage',
     'work-history', 'work-summary', 'repairs', 'utility', 'utility-summary', 'budget', 'attachments', 'park-report', 'park-csv', 'history-import'], true)) return;
   $user = $view['user'];
   if (canManageDomains($user)) {
@@ -409,6 +409,10 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     }
     return $page;
   }
+  if ($page === 'dashboard' && !$post) {
+    dashboardPage($db, $view, $_GET);
+    return $page;
+  }
   if ($page === 'inspection-coverage' && !$post) {
     inspectionCoverage($db, $view, $_GET);
     return $page;
@@ -471,13 +475,15 @@ function ledger(PDO $db, string $page, bool $post, array $user, array &$view): s
     $view['budget'] = $state + [
       'departments' => $departments, 'base' => compact('page', 'domain') + $return['back'],
       'detail' => $return['detail'], 'key' => newKey(),
-      'summary' => $config ? [] : budgetSummary($db, $user['id'], $state),
+      'summary' => $config ? [] : budgetSummary($db, $user['id'], $state, isset($_GET['item'], $_GET['target'])),
     ];
+    if (!$config) dashboardOrigin($view, 'budget', $_GET);
     return $page;
   }
   if ($page === 'utility-summary') {
     if ($post || !isset(DOMAIN_NAMES[$_GET['domain'] ?? ''])) throw new HttpError(404, '対象が見つかりません。');
     utilitySummary($db, $view, $_GET);
+    dashboardOrigin($view, 'utilitySummary', $_GET);
     return $page;
   }
   if ($page === 'utility-batch') {

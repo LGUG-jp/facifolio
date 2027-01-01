@@ -25,6 +25,8 @@ require_once __DIR__ . '/utility-batch.php';
 require_once __DIR__ . '/utility-summary.php';
 require_once __DIR__ . '/budget.php';
 require_once __DIR__ . '/budget-summary.php';
+require_once __DIR__ . '/dashboard.php';
+require_once __DIR__ . '/dashboard-work.php';
 require_once __DIR__ . '/attachment-files.php';
 require_once __DIR__ . '/attachment-settings.php';
 require_once __DIR__ . '/attachment-targets.php';
@@ -55,6 +57,16 @@ final class HttpError extends RuntimeException
   ) {
     parent::__construct($message);
   }
+}
+
+// 表示専用。大きな金額や使用量の小数を浮動小数点に変換しない。
+function groupDigits(string|int $value): string
+{
+  $text = (string) $value;
+  if (strlen($text) < 4) return $text;
+  $parts = explode('.', $text, 2);
+  $parts[0] = preg_replace('/(?<=\d)(?=(?:\d{3})+(?!\d))/', ',', $parts[0]);
+  return implode('.', $parts);
 }
 
 function nowJst(): string
@@ -105,7 +117,7 @@ function textField(array $data, string $key, string $label, int $max = 100, bool
     throw new HttpError(422, "{$label}を入力してください。", $key);
   }
   if (mb_strlen($value) > $max) {
-    throw new HttpError(422, "{$label}は{$max}文字以内で入力してください。", $key);
+    throw new HttpError(422, $label . 'は' . groupDigits($max) . '文字以内で入力してください。', $key);
   }
   return $value;
 }

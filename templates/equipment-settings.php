@@ -50,7 +50,7 @@ $settings = $v['settings'];
         <p class="review">送信した設定：<?= html(EQUIPMENT_RULE_LABELS[$input['transfer_rule'] ?? ''] ?? '未選択') ?>。現在：<?= html(EQUIPMENT_RULE_LABELS[$type['transfer_rule']] ?? '未設定') ?></p>
       <?php endif ?>
       <?php if ($settings['usage'] !== null): ?>
-        <p>登録済み設備：<?= html($usage['total'] ?? 0) ?>件（うち移設元の記録がない移設：<?= html($usage['missing'] ?? 0) ?>件）</p>
+        <p>登録済み設備：<?= html(groupDigits($usage['total'] ?? 0)) ?>件（うち移設元の記録がない移設：<?= html(groupDigits($usage['missing'] ?? 0)) ?>件）</p>
       <?php endif ?>
       <div class="field">
         <label for="<?= html($field) ?>"><?= html($type['name']) ?>の移設元の記録<span class="required">必須</span></label>

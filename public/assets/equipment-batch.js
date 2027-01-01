@@ -290,6 +290,10 @@ function setupBatch() {
     return values
   }
 
+  function groupDigits(value) {
+    return value.replace(/^\s*[+-]?\d+/, integer => integer.replace(/\B(?=(\d{3})+$)/g, ','))
+  }
+
   function showCsv(table, summary) {
     table.replaceChildren()
     const header = table.createTHead().insertRow()
@@ -314,7 +318,9 @@ function setupBatch() {
       link.rel = 'noopener'
       link.textContent = values.park + '（別タブ）'
       row.insertCell().append(link)
-      for (const value of values.cells) row.insertCell().textContent = value || '未入力'
+      for (const [column, value] of values.cells.entries()) {
+        row.insertCell().textContent = column === 3 ? groupDigits(value) : value || '未入力'
+      }
     }
   }
 
@@ -333,7 +339,8 @@ function setupBatch() {
         const input = cell.firstElementChild
         const value = values[input.dataset.key]
         const option = input.options && [...input.options].find(item => item.value === value)
-        row.insertCell().textContent = value === undefined ? '対象外' : option?.textContent || value || '未入力'
+        const numeric = input.dataset.key === 'quantity' || ['integer', 'number'].includes(cell.querySelector('[data-key^="datatype_"]')?.value)
+        row.insertCell().textContent = value === undefined ? '対象外' : numeric && value ? groupDigits(value) : option?.textContent || value || '未入力'
       }
     }
   }

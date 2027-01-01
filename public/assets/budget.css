@@ -5,20 +5,54 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+#budget-overview meter {
+  display: block;
+  width: 4rem;
+  margin-inline-start: auto;
+  accent-color: var(--ff-teal);
+}
 .budget > h2 {
   padding: var(--ff-space-2) var(--ff-space-3);
   background: var(--ff-tint);
   border-inline-start: var(--ff-space-1) solid var(--ff-teal);
 }
 .budget-totals small { display: block; color: var(--ff-secondary); font-size: var(--ff-label); font-weight: normal; }
-.budget-totals tbody tr:not(:first-child) th { padding-inline-start: var(--ff-space-4); font-weight: normal; }
+.budget-part th { padding-inline-start: var(--ff-space-4); font-weight: normal; }
+.budget-alerts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ff-space-2);
+}
+.budget-alerts a {
+  display: grid;
+  flex: 1 1 max-content;
+  padding: var(--ff-space-1) var(--ff-space-3);
+  border: thin solid var(--ff-edge);
+  border-radius: var(--ff-radius);
+  color: var(--ff-accent);
+}
+.budget-alerts a[aria-current] {
+  background: var(--ff-tint);
+  border-block-end: var(--ff-space-1) solid var(--ff-teal);
+  text-decoration: none;
+}
+.budget-alerts span { font-size: var(--ff-label); font-variant-numeric: tabular-nums; }
+.budget .inspection-table a {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  white-space: nowrap;
+}
+#budget-actuals { display: grid; gap: var(--ff-space-2); grid-template-columns: minmax(0, 1fr); }
+#budget-actuals .inspection-table { max-height: 50dvh; }
 .budget summary { cursor: pointer; padding-block: var(--ff-space-2); }
 .budget .search select { max-width: 100%; }
 .budget .inspection-table :is(.budget-number, .budget-totals td, .budget-totals th:not(:first-child)) {
   text-align: right;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.budget-totals tbody tr:first-child { font-weight: bold; background: var(--ff-tint); }
+.budget-whole { font-weight: bold; background: var(--ff-tint); }
 .budget-totals strong { display: inline-block; padding: var(--ff-space-1) var(--ff-space-2); }
 .budget-totals .caution { color: var(--ff-amber); background: var(--ff-warning-bg); }
 .budget-totals .over { color: var(--ff-red); background: var(--ff-danger-bg); }

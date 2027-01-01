@@ -91,7 +91,7 @@ function settingsFields(array $state, string $action, string $domain = '', int $
       <?php settingsFields($state, 'template', $code) ?>
       <?php foreach (['common', $code] as $part): ?>
         <h3><?= $part === 'common' ? '共通' : html($name) ?> ／ 配布版 <?= html($state['templates'][$part]['version']) ?>
-          ／ 追加候補 <?= html(array_count_values(array_column($state['preview'][$part], 'state'))['追加'] ?? 0) ?>件</h3>
+          ／ 追加候補 <?= html(groupDigits(array_count_values(array_column($state['preview'][$part], 'state'))['追加'] ?? 0)) ?>件</h3>
         <ul class="settings-diff">
           <?php foreach ($state['preview'][$part] as $key => $item):
             $field = 'add_' . bin2hex($key);
@@ -125,7 +125,7 @@ function settingsFields(array $state, string $action, string $domain = '', int $
     <?php $enabled = $v['enabled'][$code][$unit] ?>
     <details class="settings-panel"<?= $reopen ? ' open' : '' ?>>
       <summary><?= $unit ? '部署：' : '' ?><?= html($unitName) ?> ／ <?= html($name) ?>の機能<?= $unit ? 'と職員の権限' : '' ?>
-        <span>有効 <?= count(array_filter($enabled)) ?> / <?= count($enabled) ?></span>
+        <span>有効 <?= html(groupDigits(count(array_filter($enabled)))) ?> / <?= html(groupDigits(count($enabled))) ?></span>
       </summary>
       <h3><?= html($name) ?>管理 ／ <?= html($unitName) ?>の機能</h3>
       <?php foreach (DOMAIN_FEATURES[$code] as $feature => $title):
@@ -166,7 +166,7 @@ function settingsFields(array $state, string $action, string $domain = '', int $
                 <?php $impact = $state['impact'][$code][$unit][$feature] ?? [] ?>
                 <p>影響件数（閲覧可能な範囲のみ）
                   <?php if (!$impact): ?>集計対象外または閲覧権限なし<?php endif ?>
-                  <?php foreach ($impact as $kind => $count): ?><?= html($kind) ?> <?= html($count) ?>件　<?php endforeach ?>
+                  <?php foreach ($impact as $kind => $count): ?><?= html($kind) ?> <?= html(groupDigits($count)) ?>件　<?php endforeach ?>
                 </p>
               <?php endif ?>
               <label><input type="checkbox" name="confirm" value="1" required> 変更対象と影響を確認しました（必須）</label>

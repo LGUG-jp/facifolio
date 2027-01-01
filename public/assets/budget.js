@@ -106,6 +106,7 @@
 
     function changed(cell) {
       dirty = true
+      form.setAttribute('data-edited', '')
       saved.hidden = true
       if (notice.hidden) return
       const summary = notice.querySelector('.budget-problem')
@@ -299,6 +300,7 @@
     function describe(row) {
       return cells(row).filter(cell => !cell.disabled).map(cell => {
         const value = cell.selectedOptions ? cell.selectedOptions[0]?.textContent : cell.value.trim()
+        if (cell.dataset.field === 'amount' && /^[+-]?\d{1,15}$/.test(value)) return `${label(cell)}：${money(value)}`
         return `${label(cell)}：${value || '未入力'}`
       }).join(' ／ ')
     }

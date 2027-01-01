@@ -19,6 +19,27 @@ function budgetDifference(string $a, string $b): string
   return ltrim($a, '0') ?: '0';
 }
 
+// 分母は正。商（0.1%単位）と余りで丸め前の閾値超過を判定する。
+function budgetRate(string $actual, string $budget, string $threshold): array
+{
+  $quotient = '';
+  $remainder = '0';
+  $digits = $actual . '000';
+  for ($i = 0, $length = strlen($digits); $i < $length; ++$i) {
+    $remainder = ltrim($remainder . $digits[$i], '0') ?: '0';
+    $digit = 0;
+    while (budgetCompare($remainder, $budget) >= 0) {
+      $remainder = budgetDifference($remainder, $budget);
+      ++$digit;
+    }
+    $quotient .= $digit;
+  }
+  $tenths = ltrim($quotient, '0') ?: '0';
+  $exceeds = budgetCompare($tenths, $threshold) > 0 || ($tenths === $threshold && $remainder !== '0');
+  if (budgetCompare(utilityAdd($remainder, $remainder), $budget) >= 0) $tenths = utilityAdd($tenths, '1');
+  return [(substr($tenths, 0, -1) ?: '0') . '.' . $tenths[-1], $exceeds];
+}
+
 function budgetSummaryRow(int $type, string $label, ?string $budget, ?string $actual, int $missing, bool $utility): array
 {
   $rate = $balance = null;
@@ -27,31 +48,26 @@ function budgetSummaryRow(int $type, string $label, ?string $budget, ?string $ac
     $balance = budgetDifference($budget, $actual);
     if ($balance[0] === '-') $warning = '超過';
     if ($budget !== '0') {
-      // 実績×1000÷予算の商（0.1%単位）と余りで、丸め前の60%超を判定する。
-      $quotient = '';
-      $remainder = '0';
-      $digits = $actual . '000';
-      for ($i = 0, $length = strlen($digits); $i < $length; ++$i) {
-        $remainder = ltrim($remainder . $digits[$i], '0') ?: '0';
-        $digit = 0;
-        while (budgetCompare($remainder, $budget) >= 0) {
-          $remainder = budgetDifference($remainder, $budget);
-          ++$digit;
-        }
-        $quotient .= $digit;
-      }
-      $tenths = ltrim($quotient, '0') ?: '0';
-      if ($utility && $warning === '' && (budgetCompare($tenths, '600') > 0 || ($tenths === '600' && $remainder !== '0'))) {
-        $warning = '注意';
-      }
-      if (budgetCompare(utilityAdd($remainder, $remainder), $budget) >= 0) $tenths = utilityAdd($tenths, '1');
-      $rate = (substr($tenths, 0, -1) ?: '0') . '.' . $tenths[-1];
+      [$rate, $exceeds] = budgetRate($actual, $budget, '600');
+      if ($utility && $warning === '' && $exceeds) $warning = '注意';
     }
   }
   return compact('type', 'label', 'budget', 'actual', 'balance', 'rate', 'warning', 'missing');
 }
 
-function budgetActuals(PDO $db, array $state, array $access, bool $utility): Generator
+function budgetAlertMatches(array $row, string $alert, string $mode): bool
+{
+  return match ($alert) {
+    '' => true,
+    'over' => $row['warning'] === '超過',
+    'watch' => $row['warning'] === '注意',
+    'unset' => $row['budget'] === null && ($row['type'] === 0 || $mode === 'by_type'),
+    'zero' => $row['budget'] === '0',
+    default => false,
+  };
+}
+
+function budgetActuals(PDO $db, array $state, array $access, bool $utility, bool $withDetails): Generator
 {
   $domain = $state['domain'];
   $unit = $state['unit'];
@@ -61,12 +77,12 @@ function budgetActuals(PDO $db, array $state, array $access, bool $utility): Gen
   if ($utility) {
     $source = 'utility_records';
     $date = 'billing_ym';
-    $fields = 'r.utility_type AS item,r.contract_id,r.usage_state';
+    $fields = 'r.utility_type AS item,r.usage_state' . ($withDetails ? ',r.contract_id,f.status' : '');
     $equipment = '';
   } else {
     $source = 'repairs';
     $date = 'repaired_on';
-    $fields = "'repair' AS item,r.target_name";
+    $fields = "'repair' AS item" . ($withDetails ? ',r.target_name' : '');
     $enabled = [];
     foreach ($access as $id => $department) {
       if (featureEnabled($db, $id, $domain, 'equipment')) $enabled[] = $id;
@@ -74,7 +90,8 @@ function budgetActuals(PDO $db, array $state, array $access, bool $utility): Gen
     $equipment = $enabled ? ' AND (r.equipment_id IS NULL OR f.department_id IN (' . implode(',', $enabled) . '))'
       : ' AND r.equipment_id IS NULL';
   }
-  $query = $db->prepare("SELECT r.id,r.facility_id,r.facility_name,r.$date AS date,$fields,
+  if ($withDetails) $fields .= ",r.id,r.facility_id,r.facility_name,r.$date AS date,f.department_id";
+  $query = $db->prepare("SELECT $fields,
       r.department_id_at_event,r.type_id_at_event,r.type_name_at_event,r.type_unset_at_event,
       CAST(r.amount_yen AS TEXT) AS amount
     FROM $source r JOIN facilities f ON f.id=r.facility_id
@@ -87,7 +104,7 @@ function budgetActuals(PDO $db, array $state, array $access, bool $utility): Gen
   yield from $query;
 }
 
-function budgetSummary(PDO $db, int $userId, array $state): array
+function budgetSummary(PDO $db, int $userId, array $state, bool $withDetails = true): array
 {
   if ($state['admin']) return [];
   $domain = $state['domain'];
@@ -97,20 +114,17 @@ function budgetSummary(PDO $db, int $userId, array $state): array
     $access = domainAccess($db, $userId, $domain, $feature);
     $enabled[$feature] = isset($access[$unit]);
     $utility = $feature === 'utility';
-    foreach (budgetActuals($db, $state, $access, $utility) as $record) {
+    $grants = [];
+    foreach (budgetActuals($db, $state, $access, $utility, $withDetails) as $record) {
       $code = $record['item'];
       $type = $record['type_id_at_event'] ?? -1;
       $type_name = $record['type_name_at_event'] ?? ($record['type_unset_at_event'] ? '種別未設定' : '当時種別不明');
       $type_name .= $type === -1 ? '（種別ID不明）' : "（ID {$type}）";
-      $date = $record['date'];
       $amount = $record['amount'];
-      $name = $record['facility_name'] . "（台帳ID {$record['facility_id']}・" . ($utility
-        ? "契約ID {$record['contract_id']}）" : "修繕ID {$record['id']}）{$record['target_name']}");
       $missingAmount = $amount === null && $record['usage_state'] !== 'no_bill';
-      $note = $amount !== null ? '' : ($missingAmount ? '料金未入力' : '請求なし');
-      if ($record['department_id_at_event'] === null) {
+      $excluded = $record['department_id_at_event'] === null;
+      if ($excluded) {
         $unknown[$code] = true;
-        $note = '当時所管不明（集計外）' . $note;
       } else {
         $sums[$code][$type] ??= ['label' => $type_name, 'amount' => null, 'missing' => 0];
         if ($amount !== null) {
@@ -119,7 +133,30 @@ function budgetSummary(PDO $db, int $userId, array $state): array
           ++$sums[$code][$type]['missing'];
         }
       }
-      $details[$code][] = compact('date', 'name', 'type_name', 'amount', 'note');
+      if (!$withDetails) continue;
+      $date = $record['date'];
+      $facility = $record['facility_id'];
+      $department = $record['department_id'];
+      $name = $record['facility_name'] . "（台帳ID {$facility}・" . ($utility
+        ? "契約ID {$record['contract_id']}）" : "修繕ID {$record['id']}）{$record['target_name']}");
+      $note = $amount !== null ? '' : ($missingAmount ? '料金未入力' : '請求なし');
+      if ($excluded) $note = '当時所管不明（集計外）' . $note;
+      $link = null;
+      if ($access[$department]['role'] === 'staff') {
+        $base = ['domain' => $domain, 'department_id' => $department];
+        if ($utility && $record['status'] !== 'retired') {
+          $link = '/?' . http_build_query(['page' => 'utility'] + $base + ['id' => $facility,
+            'billing_ym' => $date, 'utility_type' => $code, 'contract_key' => $record['contract_id']]) . '#billing';
+        } elseif (!$utility) {
+          $grants[$department] ??= repairGrants($db, $userId, $department);
+          $rights = $grants[$department][$facility][$state['year']] ?? [];
+          if (isset($rights['correct']) || isset($rights['cancel'])) {
+            $link = '/?' . http_build_query(['page' => 'repairs'] + $base + ['facility_id' => $facility,
+              'selected_repair' => $record['id']]) . '#results';
+          }
+        }
+      }
+      $details[$code][] = compact('date', 'name', 'type', 'type_name', 'amount', 'note', 'excluded', 'link');
     }
   }
 
@@ -155,7 +192,7 @@ function budgetSummary(PDO $db, int $userId, array $state): array
     if ($unallocated) $note .= '全体の予算は設定済みの合計です。実績には予算未設定の種別も含みます。';
     if ($missing) $note .= '料金未入力を除き、判明した金額だけで集計・判定しています。';
     if (isset($unknown[$code])) $note .= '当時所管不明の明細は集計外です。';
-    $summary[$code] = ['rows' => $rows, 'details' => $details[$code] ?? [], 'note' => $note];
+    $summary[$code] = ['rows' => $rows, 'details' => $details[$code] ?? [], 'note' => $note, 'available' => $available];
   }
   return $summary;
 }

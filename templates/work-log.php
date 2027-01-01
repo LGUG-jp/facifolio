@@ -68,7 +68,7 @@ $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人'
   <?php if (!$types): ?><p class="alert">作業種別を選べません。管理者に登録を依頼してください。</p><?php endif ?>
   <div class="heading work-detail">
     <h2><?= $log ? '訂正する内容' : ($batch ? '行ごとの作業' : '作業内容') ?></h2>
-    <p>時間は1人あたり0～1440分。不明なら空欄にします。</p>
+    <p>1人あたり0～1,440分。不明なら空欄。</p>
     <?php if ($batch): ?><button type="button" class="secondary add" id="add">行を追加</button><?php endif ?>
   </div>
   <?php if ($log): ?>
@@ -98,7 +98,7 @@ $columns += ['work_type_id' => '作業種別', 'duration_minutes' => '分／人'
     <p>Tab または Enter で次の欄へ、Shift を押しながらで前の欄へ移動します。内容欄は Ctrl＋Enter で改行できます。</p>
     <?php if ($batch): ?>
     <p>見出しを除いて左上の欄に貼り付けます。公園<?= $equipmentEnabled ? '・設備' : '' ?>・作業種別は名称または「#」に続けてID、作業状態は表示名を使います。同名の場合はIDを指定してください。セル内の改行・タブ・先頭の引用符は使えません。</p>
-    <p>最大50行です。複製時に作業状態は引き継ぎません。</p><?php endif ?>
+    <p>複製時に作業状態は引き継ぎません。</p><?php endif ?>
   </details>
   </div>
   <div class="inspection-table batch-table" tabindex="0" role="region" aria-label="作業の入力表">

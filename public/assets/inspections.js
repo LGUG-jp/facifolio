@@ -1,4 +1,6 @@
 const byId = id => document.getElementById(id)
+const digits = value => value.toLocaleString('ja-JP')
+const minutesText = value => /^\d+$/.test(value) ? digits(BigInt(value)) : value
 const form = byId('inspection')
 const review = byId('review')
 const notice = byId('notice')
@@ -120,7 +122,7 @@ function showPrevious(row) {
   record.replaceChildren()
   const items = last ? [
     ['点検日', last.inspected_on], ['結果', last.result], ['指摘', last.finding || 'なし'],
-    ['対応', last.action_taken || 'なし'], ['時間（分）', last.duration_minutes ?? '未入力'],
+    ['対応', last.action_taken || 'なし'], ['時間（分）', minutesText(last.duration_minutes) ?? '未入力'],
   ] : [['結果', '未点検']]
   for (const [key, value] of items) {
     const term = document.createElement('dt')
@@ -150,8 +152,8 @@ function counts() {
   }
   byId('no-targets').hidden = displayed > 0
   byId('all').disabled = !displayed
-  const text = '表示 ' + displayed + '件 ／ 選択中 ' + shown + '件・非表示の選択 ' + hidden + '件'
-    + ' ／ 入力あり ' + filled + '件（うち未選択 ' + unselected + '件）'
+  const text = '表示 ' + digits(displayed) + '件 ／ 選択中 ' + digits(shown) + '件・非表示の選択 ' + digits(hidden) + '件'
+    + ' ／ 入力あり ' + digits(filled) + '件（うち未選択 ' + digits(unselected) + '件）'
     + (unselected ? '　注意：未選択の行は登録されません。' : '')
   if (byId('counts').textContent !== text) byId('counts').textContent = text
   byId('include-label').hidden = !hidden && !failed.length
@@ -169,7 +171,7 @@ async function filter(errorsOnly = false) {
       : Boolean((group && row.dataset.group !== group) || !(label(row) + ' ' + type).includes(term))
   })
   const changed = hide.filter(row => !row.hidden && (selected(row) || entered(row)))
-  if (changed.length && !await confirmAction('絞り込みの確認', '選択・入力済みの ' + changed.length + '件が隠れます。入力を残して絞り込みますか？', '絞り込む')) {
+  if (changed.length && !await confirmAction('絞り込みの確認', '選択・入力済みの ' + digits(changed.length) + '件が隠れます。入力を残して絞り込みますか？', '絞り込む')) {
     byId('filter').value = previousFilter[0]
     narrow.value = previousFilter[1]
     return
@@ -269,7 +271,7 @@ async function operationRows() {
   const include = byId('include').checked
   byId('include').checked = false
   const hidden = rows.filter(row => row.hidden && selected(row))
-  if (include && hidden.length && !await confirmSelection('非表示の選択 ' + hidden.length + '件も含めますか？',
+  if (include && hidden.length && !await confirmSelection('非表示の選択 ' + digits(hidden.length) + '件も含めますか？',
     names(hidden), 'この操作に含める')) return []
   const list = rows.filter(row => selected(row) && (include || !row.hidden))
   if (!list.length) message('実施した対象を選択してください。', byId('targets'))
@@ -320,7 +322,7 @@ async function paste(event) {
         changes.push([input, option.value])
       } else {
         if (key === 'minutes' && value && !/^(0|[1-9]\d*)$/.test(value)) return message('時間は0以上の整数です。', input)
-        if (value.length > 1000) return message('1000文字以内にしてください。', input)
+        if (value.length > 1000) return message('1,000文字以内にしてください。', input)
         changes.push([input, value])
       }
     }
@@ -330,7 +332,7 @@ async function paste(event) {
   const fields = ['時間', '結果', '指摘', '対応']
   const last = first + Math.max(...grid.map(line => line.length)) - 1
   if (!await confirmAction('貼り付け先の確認',
-    range + '\n' + fields[first] + '～' + fields[last] + '、' + changes.length + 'セル（上書き ' + overwrite + 'セル）。実施した行は別途選択してください。',
+    range + '\n' + fields[first] + '～' + fields[last] + '、' + digits(changes.length) + 'セル（上書き ' + digits(overwrite) + 'セル）。実施した行は別途選択してください。',
     '貼り付ける')) return
   for (const [input, value] of changes) {
     input.value = value
@@ -355,21 +357,21 @@ function preview(list, body, data) {
   add(byId('counts').textContent)
   const included = new Set(list)
   const excluded = rows.filter(row => !included.has(row) && entered(row))
-  if (excluded.length) add(`入力済みで登録しない行 ${excluded.length}件（非表示 ${excluded.filter(row => row.hidden).length}件）を保持：` + names(excluded))
-  add('登録 ' + list.length + '件（表示中 ' + (list.length - hidden) + '件、非表示 ' + hidden + '件）／ 未登録 ' +
-    (rows.length - list.length) + '件（うち未入力 ' + rows.filter(row => !entered(row)).length + '件）／ 既存履歴の上書き 0件')
+  if (excluded.length) add(`入力済みで登録しない行 ${digits(excluded.length)}件（非表示 ${digits(excluded.filter(row => row.hidden).length)}件）を保持：` + names(excluded))
+  add('登録 ' + digits(list.length) + '件（表示中 ' + digits(list.length - hidden) + '件、非表示 ' + digits(hidden) + '件）／ 未登録 ' +
+    digits(rows.length - list.length) + '件（うち未入力 ' + digits(rows.filter(row => !entered(row)).length) + '件）／ 既存履歴の上書き 0件')
   const results = new Map()
   for (const row of list) {
     const result = cell(row, 'result').selectedOptions[0].textContent
     results.set(result, (results.get(result) || 0) + 1)
   }
-  add([...results].map(([name, count]) => name + ' ' + count + '件').join(' ／ '))
+  add([...results].map(([name, count]) => name + ' ' + digits(count) + '件').join(' ／ '))
   for (const row of list) {
     const target = data.targets[row.dataset.target]
     const minutes = cell(row, 'minutes').value
     add((row.hidden ? '【非表示】' : '') + target.label + ' ／ ' + target.type +
       (cell(row, 'playground')?.value ? '（設備台帳にも反映）' : '') + ' ／ 当時：' + snapshotText(target.snapshot) + ' ／ ' +
-      (minutes ? minutes + '分' : '時間未入力') + ' ／ ' + cell(row, 'result').selectedOptions[0].textContent +
+      (minutes ? minutesText(minutes) + '分' : '時間未入力') + ' ／ ' + cell(row, 'result').selectedOptions[0].textContent +
       ' ／ 指摘 ' + (cell(row, 'finding').value || 'なし') + ' ／ 対応 ' + (cell(row, 'action').value || 'なし'))
   }
   pending = { list, body }
@@ -394,7 +396,7 @@ function compare(row, latest) {
     ['点検日', byId('inspected_on').value, last?.inspected_on],
     ['点検種別', byId('type').selectedOptions[0].textContent, last?.inspection_type_name],
     ['点検者', byId('person').selectedOptions[0].textContent, last && `${last.inspector_name}（ID ${last.person}）`],
-    ['時間（分）', cell(row, 'minutes').value, last?.duration_minutes],
+    ['時間（分）', minutesText(cell(row, 'minutes').value), minutesText(last?.duration_minutes)],
     ['結果', cell(row, 'result').selectedOptions[0].textContent, last?.result],
     ['指摘', cell(row, 'finding').value, last?.finding],
     ['対応', cell(row, 'action').value, last?.action_taken],
@@ -439,8 +441,8 @@ function failedRequest(list, data, status) {
   const conflicts = errors.length ? errors.filter(e => e.conflict).length : status === 409 ? list.length : 0
   const affected = errors.length || list.length
   const prefix = [500, 503].includes(status) ? '障害識別子 ' + data.request + '　' : ''
-  prepareMessage(prefix + (conflicts ? '全件取消。' : '') + '保存済み 0件 ／ 競合 ' + conflicts + '件 ／ エラー ' +
-    (affected - conflicts) + '件 ／ その他の未保存 ' + (list.length - affected) + '件。' + data.message +
+  prepareMessage(prefix + (conflicts ? '全件取消。' : '') + '保存済み 0件 ／ 競合 ' + digits(conflicts) + '件 ／ エラー ' +
+    digits(affected - conflicts) + '件 ／ その他の未保存 ' + digits(list.length - affected) + '件。' + data.message +
     ' 入力を保持しています。修正後に全件を再確認してください。')
   if (!errors.length && byId(data.field)) fieldIssue(byId(data.field), data.message)
   for (const error of errors) {
@@ -516,7 +518,7 @@ function saved(list, data, again) {
   if (!dirty) byId('type').value = ''
   byId('bulk').value = ''
   showAll()
-  message(data.saved + '件を登録しました。未保存 ' + remaining.length + '件。全行を表示しています。', null, true)
+  message(digits(data.saved) + '件を登録しました。未保存 ' + digits(remaining.length) + '件。全行を表示しています。', null, true)
 }
 
 function holdInput(hold) {
@@ -580,7 +582,7 @@ async function request(list, body, save = false, again = false) {
   busy = true
   form.inert = true
   form.setAttribute('aria-busy', 'true')
-  byId('progress').textContent = list.length + '件の点検を' + (save ? '登録しています…' : '確認しています…')
+  byId('progress').textContent = digits(list.length) + '件の点検を' + (save ? '登録しています…' : '確認しています…')
   body.set('action', save ? 'save' : 'preview')
   let response, data
   try {
@@ -708,7 +710,7 @@ form.onclick = async event => {
   const input = cell(next, 'minutes')
   const minutes = cell(source, 'minutes').value
   if (input.value && !await confirmAction('時間の上書き',
-    label(source) + '（' + (minutes ? minutes + '分' : '空欄') + '）から\n' + label(next) + '（現在 ' + input.value + '分）へコピーします。',
+    label(source) + '（' + (minutes ? minutesText(minutes) + '分' : '空欄') + '）から\n' + label(next) + '（現在 ' + minutesText(input.value) + '分）へコピーします。',
     minutes ? '上書きする' : '時間を消去する')) return
   input.value = minutes
   clearField(input)
@@ -770,7 +772,8 @@ byId('revise').onclick = () => review.close()
 window.addEventListener('beforeprint', () => {
   byId('print-inspected-on').textContent = byId('inspected_on').value || '未入力'
   for (const input of form.querySelectorAll('#targets td > input, #targets td > select')) {
-    input.parentElement.dataset.print = input.selectedOptions?.[0]?.textContent ?? input.value
+    input.parentElement.dataset.print = input.id.startsWith('minutes-') ? minutesText(input.value)
+      : input.selectedOptions?.[0]?.textContent ?? input.value
   }
   for (const row of visible()) {
     const values = evidence(row)

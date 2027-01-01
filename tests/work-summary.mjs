@@ -143,7 +143,7 @@ try {
   }])
   // 他所管(部署2)にも作業を登録
   await saveWork(other, 2, 5, '2026-03-31', ['13'], [{
-    facility_id: '5', equipment_id: '', work_type_id: '3', duration_minutes: '90', content: '他所管の作業', status: 'done',
+    facility_id: '5', equipment_id: '', work_type_id: '3', duration_minutes: '1090', content: '他所管の作業', status: 'done',
   }])
 
   // 2025年度で集計 → 3件・延べ180分・時間未入力0件（期間外・他所管が混ざらない）
@@ -251,7 +251,7 @@ try {
   sql("INSERT INTO user_department_roles(user_id,domain,department_id,role) VALUES (1,'park',2,'viewer')")
   const multi = await request('work-summary&department_id=2&year=2025')
   check(multi.status === 200 && multi.body.includes('部署を切り替え') && multi.body.includes('作業1件')
-    && multi.body.includes('延べ90分') && !multi.body.includes('草刈り'),
+    && multi.body.includes('延べ1,090分') && multi.body.includes('<td>1,090</td>') && !multi.body.includes('草刈り'),
   '兼務部署の切替と部署別集計の分離')
   sql("DELETE FROM user_department_roles WHERE user_id=1 AND domain='park' AND department_id=2")
 

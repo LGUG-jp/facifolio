@@ -75,7 +75,7 @@ try {
     ['inspection-history&department_id=1&id=1', '手すりのぐらつき'],
     ['repairs&domain=park', '舗装のひび割れ'],
     ['work-history&department_id=1&id=1&year=2025', '園路の落ち葉清掃'],
-    ['utility-summary&domain=park&department_id=1&year=2025', 'data-ym="2025-08" data-metric="amount_yen">81000<'],
+    ['utility-summary&domain=park&department_id=1&year=2025', 'data-ym="2025-08" data-metric="amount_yen">81,000<'],
   ]) {
     const response = await actor(host, page)
     check(response.status === 200 && response.body.includes(label), page)
@@ -85,6 +85,53 @@ try {
   check(budget.status === 200 && budget.body.includes('夏季の追加配分') && row('electricity').includes('220,000')
     && row('electricity').includes('注意'), '電気料金の補正と注意')
   check(row('water').includes('超過') && row('repair').includes('未設定'), '水道のゼロ円超過と修繕の未設定を区別')
+  const dashboard = 'dashboard&domain=park&department_id=1&year=2025&id=1&q=みどり&layout=10-42&dash_type=water&dash_metric=usage_amount'
+  const overview = await actor(host, dashboard)
+  check(overview.status === 200 && overview.body.includes('予算超過') && overview.body.includes('光熱費予算の注意')
+    && overview.body.includes('遊具の未点検') && overview.body.includes('要修繕'), '所管全体の予算と年度内の未点検・最新の判定')
+  function destination(body, page, filters = {}, anchor = '') {
+    for (const [, href] of body.matchAll(/href="(\/\?[^"]+)"/g)) {
+      const url = new URL(href.replaceAll('&amp;', '&'), host)
+      if (url.searchParams.get('page') === page && (!anchor || url.hash === anchor)
+          && Object.entries(filters).every(([key, value]) => url.searchParams.get(key) === value)) {
+        return url.search.slice('?page='.length)
+      }
+    }
+    assert.fail(`遷移先なし：${page} ${anchor}`)
+  }
+  const scope = { year: '2025', domain: 'park', department_id: '1', id: '1', q: 'みどり', layout: '10-42' }
+  const over = await actor(host, destination(overview.body, 'budget', { ...scope, alert: 'over' }))
+  check(over.status === 200 && over.body.includes('data-budget-row="water:0"')
+    && !over.body.includes('data-budget-row="electricity:0"'), '超過と注意を混ぜない')
+  const actual = await actor(host, destination(over.body, 'budget', { ...scope, item: 'water', target: '0', alert: 'over' }, '#budget-actuals'))
+  check(actual.status === 200 && actual.body.includes('対象明細 33件') && actual.body.includes('契約ID'), '水道の年度明細は未入力月を除く')
+  const june = await actor(host, destination(overview.body, 'utility-summary', { ...scope, utility_type: 'water', month: '6' }, '#details'))
+  check(june.status === 200 && june.body.includes('2025年6月・明細未入力 3件')
+    && !june.body.split('id="details"')[1].includes('2024-06'), '未入力だけを当年から抽出')
+  check(overview.body.includes('66.7%（6 / 9）'), '点検率と実数の分母・分子を併記')
+  check(overview.body.includes('延べ1,440分') && overview.body.includes('-84,465'), '延べ時間と予算超過の符号付き残額を3桁区切りで表示')
+  check(/最近の修繕（\d{4}-\d{2}-\d{2} ～ \d{4}-\d{2}-\d{2}）/.test(overview.body), '修繕期間は年を区切らず開始日と終了日を表示')
+  const returnTo = destination(june.body, 'dashboard', { ...scope, dash_type: 'water', dash_metric: 'usage_amount' }, '#energy')
+  check((await actor(host, returnTo)).body.includes('data-type="water" data-metric="usage_amount"'), '台帳と比較条件を復元')
+  for (const target of ['inspection-coverage', 'work-summary', 'repairs']) {
+    const route = destination(overview.body, target, target === 'work-summary' ? { year: '2025' }
+      : target === 'repairs' ? { recent: 'summary' } : { group: 'play', show: 'missing', from: '2025-04-01', to: '2026-03-31' })
+    check((await actor(host, route)).status === 200, `同じ範囲の業務集計へ：${target}`)
+  }
+  const facilities = await actor(host, 'dashboard&domain=facility&department_id=1&year=2025')
+  check(facilities.status === 200 && facilities.body.includes('光熱費の推移')
+    && !/遊具の未点検|予算の執行状況|年度の作業日誌/.test(facilities.body), '施設で公園専用集計と停止中の予算を非表示')
+  check((await actor(host, 'dashboard&domain=park&department_id=999')).status === 404, '所管外の集計を拒否')
+  sql("UPDATE utility_records SET amount_yen=0 WHERE utility_type='water' AND billing_ym BETWEEN '2025-04' AND '2026-03'")
+  const corrected = await actor(host, returnTo)
+  check(corrected.status === 200 && !corrected.body.includes('予算超過') && corrected.body.includes('光熱費予算の注意'),
+    '訂正後は水道だけ超過が解消し、電気の注意を保つ')
+  sql("INSERT INTO feature_limits VALUES ('park','utility',1), ('park','budget',1)")
+  const limited = await actor(host, dashboard)
+  check(limited.status === 200 && !/光熱費の推移|予算の執行状況|明細未入力|光熱費予算の注意/.test(limited.body), '停止中は集計と警告を出さない')
+  sql("UPDATE memberships SET active=0 WHERE user_id=(SELECT id FROM users WHERE login='demo-staff')")
+  const expired = await actor(host, dashboard)
+  check(expired.status === 404 && !expired.body.includes('要修繕'), '復帰時に権限が失効した所管の情報を出さない')
   check((await actor(host, 'staff-accounts')).status === 403, '台帳担当者には職員管理を許可しない')
   const admin = client()
   const credentials = { login: 'demo-admin', password: randomBytes(18).toString('hex') }
