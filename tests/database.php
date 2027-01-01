@@ -85,7 +85,14 @@ function testLedgerDisplayMigration(): void
   dbCheck(!$db->query("SELECT 1 FROM sqlite_schema WHERE name='plan_markers'")->fetchColumn()
     && $db->query('SELECT max(version) FROM schema_migrations')->fetchColumn() === '0020_utility_batches.sql',
     '移行失敗時は図面位置の表と版を残さない');
-  $db->exec('DROP TRIGGER stop_markers');
+  $db->exec("DROP TRIGGER stop_markers;
+    CREATE TRIGGER stop_drafts BEFORE INSERT ON schema_migrations WHEN NEW.version='0029_work_drafts.sql'
+      BEGIN SELECT RAISE(ABORT,'stop'); END");
+  expectDbFailure(fn() => migrate($db), '日誌下書きの版記録失敗', PDOException::class);
+  dbCheck(!$db->query("SELECT 1 FROM sqlite_schema WHERE name IN ('work_drafts','work_draft_receipts')")->fetchColumn()
+    && $db->query('SELECT max(version) FROM schema_migrations')->fetchColumn() === '0020_utility_batches.sql',
+    '移行失敗時は日誌下書き・受付の表と版を残さない');
+  $db->exec('DROP TRIGGER stop_drafts');
   migrate($db);
   dbCheck($db->query("SELECT count(*) FROM feature_limits WHERE feature='budget' AND department_id IS NULL")->fetchColumn() === 2
     && $db->query("SELECT 1 FROM feature_limits WHERE domain='park' AND feature='utility' AND department_id=1")->fetchColumn(),

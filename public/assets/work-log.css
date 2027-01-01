@@ -75,7 +75,11 @@
 #review #confirmed td { white-space: pre-wrap; min-width: 6rem; max-width: 18rem; }
 #review #confirmed td:first-child { min-width: 2rem; }
 #notice .work-comparison { width: 100%; background: var(--ff-paper); color: var(--ff-ink); }
-#notice .work-comparison td { white-space: pre-wrap; border-bottom: var(--line); padding: var(--ff-space-1); }
+#notice .work-comparison td { white-space: pre-wrap; overflow-wrap: anywhere; border-bottom: var(--line); padding: var(--ff-space-1); }
 #work-log .evidence summary { font-size: var(--ff-xs); padding: var(--ff-space-1); }
 #work-log .evidence label { margin-top: var(--ff-space-1); }
 #work-log .evidence select { width: 100%; min-width: 0; }
+#draft-list ul { margin: var(--ff-space-2) 0; max-height: 10rem; overflow: auto; }
+#draft-list a { display: inline-block; padding: var(--ff-space-1); }
+body:has(> #work-lock:not([hidden])) > :not(#work-lock) { display: none !important; }
+#work-lock:not([hidden]) { display: grid; justify-items: start; gap: var(--ff-space-3); padding: var(--ff-space-4); }

@@ -28,6 +28,7 @@ function loadWorkPage(PDO $db, array &$view, array $input, int $user): void
     throw new HttpError(409, 'この日誌は取消済みです。', reason: 'DELETED_CONFLICT');
   }
   $view['catalog'] = workCatalog($db, $user, $department, $view['log']);
+  loadWorkDrafts($db, $view, $input, $user);
   $view['key'] = newKey();
 }
 
@@ -259,7 +260,7 @@ function processWork(PDO $db, array $input, string $key, bool $save): array
   $prior = $db->prepare('SELECT request_hash,log_ids,created_at FROM work_receipts WHERE created_by=? AND idempotency_key=?');
   $prior->execute([$user, $key]);
   if ($receipt = $prior->fetch()) {
-    if (!$save || $receipt['request_hash'] !== $hash) {
+    if ($input['action'] !== 'save' || $receipt['request_hash'] !== $hash) {
       throw new HttpError(409, '受付済みです。作業履歴を確認してください。', reason: 'IDEMPOTENCY_CONFLICT');
     }
     // 再送でも全公園と設備の現在の閲覧範囲を確認する。
@@ -287,7 +288,17 @@ function processWork(PDO $db, array $input, string $key, bool $save): array
   if ($old && ($old['record_status'] !== 'active' || (string) $old['version'] !== ($input['version'] ?? ''))) {
     throw new HttpError(409, '別の操作で日誌が更新されました。', reason: 'VERSION_CONFLICT', latest: ['log' => $old]);
   }
+  $scope = [$user, $department, $facility];
+  if (in_array($input['action'], ['draft','discard'], true)) {
+    return writeWorkDraft($db, $scope, $input, $key, hash('sha256', $input['action'].$hash));
+  }
+  $reserved = $db->prepare('SELECT 1 FROM work_draft_receipts WHERE user_id=? AND request_key=?');
+  $reserved->execute([$user, $key]);
+  if ($reserved->fetchColumn()) {
+    throw new HttpError(409, '下書きで受付済みです。入力を再確認してください。', reason: 'IDEMPOTENCY_CONFLICT');
+  }
   $catalog = workCatalog($db, $user, $department, $old);
+  $draft = isset($input['draft_id']) ? readWorkDraft($db, $scope, $input, $catalog) : null;
   [$items, $people, $versions] = workValidate($db, $input, $catalog, $old);
   if (in_array('confirmed', array_column($items, 'snapshot_source'), true)) {
     $versions['confirmation'] = $catalog['confirmation'];
@@ -337,16 +348,22 @@ function processWork(PDO $db, array $input, string $key, bool $save): array
       'version' => ($old['version'] ?? 0) + 1, 'workers' => count($people),
     ]);
   }
-  $db->prepare('INSERT INTO work_receipts VALUES (?,?,?,?,?)')
-    ->execute([$user, $key, $hash, json_encode($ids, JSON_THROW_ON_ERROR), nowJst()]);
+  if ($draft) removeWorkDraft($db, $scope, $draft, 'confirm');
+  $receipt = $db->prepare('INSERT INTO work_receipts VALUES (?,?,?,?,?)');
+  $receipt->execute([$user, $key, $hash, json_encode($ids, JSON_THROW_ON_ERROR), nowJst()]);
+  if ($receipt->rowCount() !== 1) throw new RuntimeException('日誌の受付を保存できませんでした。');
   return ['saved' => count($ids), 'key' => newKey()];
 }
 
 function workRequest(PDO $db, array $input): array
 {
-  $allowed = ['page','action','mode','key','csrf','department_id','id','q','layout','work_on','workers','rows','log_id','version','reason'];
-  if (array_diff(array_keys($input), $allowed) || !in_array($input['mode'] ?? '', ['create','edit','cancel'], true)
-    || !in_array($input['action'] ?? '', ['preview','save'], true)) {
+  $allowed = ['page','action','mode','key','csrf','department_id','id','q','layout','work_on','workers','rows','log_id','version','reason','draft_id','draft_version'];
+  if (array_filter($input, 'is_array') || array_diff(array_keys($input), $allowed) || !in_array($input['mode'] ?? '', ['create','edit','cancel'], true)
+    || !in_array($input['action'] ?? '', ['preview','save','draft','discard'], true)
+    || isset($input['draft_id']) !== isset($input['draft_version'])
+    || ($input['action'] === 'discard' && !isset($input['draft_id']))
+    || ((isset($input['draft_id']) || in_array($input['action'], ['draft','discard'], true))
+      && ($input['mode'] !== 'create' || ($input['log_id'] ?? '') !== '' || ($input['version'] ?? '') !== ''))) {
     throw new HttpError(422, '日誌の操作と入力項目を確認してください。');
   }
   $key = saveKey($input);

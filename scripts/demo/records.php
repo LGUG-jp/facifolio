@@ -52,6 +52,11 @@ function demoRecords(PDO $db, int $scale): void
     if ($facility['domain'] === 'park') demoParkHistory($db, $facility, $user, $worker, $masters);
     demoUtilities($db, $facility, $user);
   }
+  // 確定済みの日誌と件数を分けて確認できる、分数未入力の例。
+  $input = ['action'=>'draft', 'work_on'=>substr(nowJst(), 0, 10), 'workers'=>json_encode([(string)$worker]),
+    'rows'=>json_encode([['facility_id'=>'1', 'equipment_id'=>'', 'work_type_id'=>(string)$masters['common.work.cleaning'],
+      'status'=>'done', 'content'=>'広場の清掃（時間を確認中）', 'duration_minutes'=>'']], JSON_THROW_ON_ERROR)];
+  writeWorkDraft($db, [$user, $unit, 1], $input, newKey(), hash('sha256', serialize($input)));
   demoBudgets($db, $unit, $user, $scale);
   if ($db->query('PRAGMA foreign_key_check')->fetch()) throw new RuntimeException();
 }

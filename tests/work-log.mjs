@@ -160,10 +160,16 @@ async function parkPicker(html) {
   get('new-row').content = { querySelector: () => ({ cloneNode: newRow }) }
   const context = {
     confirmAction: () => true, window: node(), innerHeight: 768, innerWidth: 1366,
-    document: { ...node(), getElementById: get, createElement: node, createDocumentFragment: () => ({ ...node(), fragment: true }) },
+    document: { ...node(), body: { prepend(item) { controls.lock = item } }, getElementById: get, createElement: node, createDocumentFragment: () => ({ ...node(), fragment: true }) },
     Option: class { constructor(label, value) { this.value = String(value) } },
   }
   loadAsset('work-log.js')(context)
+  context.document.hidden = true
+  await context.document.visibilitychange()
+  check(controls.lock.id === 'work-lock' && !controls.lock.hidden, '日誌タブを離れた時点で入力を非表示')
+  context.document.hidden = false
+  await context.document.visibilitychange()
+  check(!controls.lock.hidden, '再認可の通信に失敗しても入力を表示しない')
   const { facility_id: input, equipment_id: select } = tbody.rows[0].fields
   check(String(input.dataset.id) === '1' && select.children.some(o => o.value === '9'), '起点公園の設備候補')
   select.value = '9'
