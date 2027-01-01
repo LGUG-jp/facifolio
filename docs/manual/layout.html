@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' file:; script-src 'self' file:; base-uri 'none'; form-action 'none'">
+<title>{{title}} ｜ FaciFolio</title>
+<link rel="stylesheet" href="guide.css">
+<script defer src="guide.js"></script>
+</head>
+<body>
+<a href="#content" class="skip">本文へ移動</a>
+<svg width="0" height="0" class="symbols" aria-hidden="true">{{symbols}}</svg>
+<dialog class="ff-nav" aria-label="操作ガイド" id="menu">
+<div class="brand"><a aria-label="操作ガイド目次" href="index.html">{{logo}}</a>
+<button aria-label="閉じる" class="close">{{close}}</button></div>
+<nav>{{nav}}</nav>
+<div class="status">{{ok}}オフライン対応</div>
+</dialog>
+<div class="work">
+<header>
+<button class="toggle" aria-label="メニュー" aria-controls="menu">{{panel}}</button>
+<nav class="crumb" aria-label="現在地">{{crumb}}</nav>
+<button class="print">{{print}}印刷</button>
+</header>
+<main tabindex="-1" id="content">{{body}}</main>
+</div>
+</body>
+</html>
