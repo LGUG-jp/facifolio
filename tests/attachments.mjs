@@ -1,3 +1,4 @@
+import { verifyAttachmentRetry } from './attachment-form.mjs'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -5,12 +6,14 @@ import { join } from 'node:path'
 import { sizedJpeg } from './attachment-image.mjs'
 import { editFixture, hidden } from './fixture.mjs'
 
+let checks = 0
+await verifyAttachmentRetry(check)
+
 const app = await editFixture(2, 3)
 const { sql, actors: [{ request, host }, { request: other }] } = app
 const page = 'attachments&department_id=1&id=1'
 const key = () => randomBytes(16).toString('hex')
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
-let checks = 0
 function check(value, label) {
   assert.ok(value, label)
   checks++
