@@ -574,13 +574,6 @@ document.addEventListener('click', event => {
   }
   if (!row) return
   event.preventDefault()
-  if (anchor === selectedRow) {
-    cancelRecord()
-    history.replaceState(history.state, '', link)
-    showDetail()
-    detail.focus()
-    return
-  }
   switchRecord(link)
 })
 
@@ -636,6 +629,7 @@ async function switchRecord(url, restoring = false) {
   pendingRecord = new AbortController()
   const { signal } = pendingRecord
   const id = url.searchParams.get('id')
+  const reselect = id && id === params.get('id')
   const control = document.activeElement.closest('#peek-prev, #peek-next')?.id
   // 履歴移動だけは URL が先に変わる。旧詳細からの登録操作を許さない。
   if (restoring) lockRecord()
@@ -670,7 +664,9 @@ async function switchRecord(url, restoring = false) {
     }
     cancelRecord()
     recordStatus.hidden = false
-    recordStatus.textContent = '詳細を読み込めません。選択を変更していません。もう一度選択してください。'
+    recordStatus.textContent = reselect
+      ? '最新の詳細を確認できませんでした。もう一度同じ行を選択してください。'
+      : '詳細を読み込めません。選択を変更していません。もう一度選択してください。'
     return
   }
   const next = page.querySelector('#detail')
@@ -691,8 +687,12 @@ async function switchRecord(url, restoring = false) {
   }
   cancelRecord()
   if (!restoring) {
-    history.replaceState({ ledgerRecord: true }, '', withLayout(new URL(location.href)))
-    history.pushState({ ledgerRecord: true }, '', url)
+    // 同じ行も再照会するが、戻る・進むのための履歴は増やさない。
+    if (reselect) history.replaceState({ ledgerRecord: true }, '', url)
+    else {
+      history.replaceState({ ledgerRecord: true }, '', withLayout(new URL(location.href)))
+      history.pushState({ ledgerRecord: true }, '', url)
+    }
   }
   params = url.searchParams
   layout = readLayout(params)
