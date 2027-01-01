@@ -4,3 +4,6 @@
 *.jpeg binary
 *.webp binary
 *.pdf binary
+
+# 帳票の行末 CRLF と引用セル内の LF をそのまま配布する。
+tests/report-samples/*.csv -text !eol whitespace=cr-at-eol

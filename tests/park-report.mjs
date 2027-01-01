@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { editFixture, hidden } from './fixture.mjs'
 
 const app = await editFixture(3, 0)
@@ -130,7 +131,9 @@ try {
   const empty = await post({ back_daily: '1' })
   check(empty.status === 422 && empty.body.includes('出力対象の公園がありません'), '絞込条件に合う公園がなければ出力不可')
   check((await post({ back_type: '2' })).body.includes('東口'), '現種別で絞り込んでも旧種別の保存値を出力')
+  const sample = readFileSync(new URL('./report-samples/park.csv', import.meta.url))
   const all = await post()
+  check(sample.equals(all.rawCsv), '公園の実機確認用CSVと応答がバイト単位で一致')
   const header = "番号,'@案内,台数\r\n"
   const first = '0012,"東口, ""緑""",0\r\n'
   check(all.status === 200 && all.body === header + first + "12,'=1+2,\r\n", '同名2件と引用符、ゼロ、空欄、式')
