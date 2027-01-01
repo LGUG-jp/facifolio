@@ -201,12 +201,28 @@ try {
   check(dashboard.body.includes('aria-label="遊具の点検済み 8 / 10件、全対象を表示"'), '読み上げでも点検済みと分母を区別')
   check(dashboard.body.includes('絞り込み中') && dashboard.body.includes('2026-03-31 ～ 2026-03-31')
     && dashboard.body.includes('公園全体の未点検 1件を表示" aria-current="true"'), '期間と明細の選択を明示')
-  const drill = dashboard.body.match(/href="([^"]+)" aria-label="遊具の未点検 2件を表示"/)[1]
+  const missingPlay = body => body.match(/href="([^"]+)" aria-label="遊具の未点検 2件を表示"/)[1]
     .replaceAll('&amp;', '&').split('#')[0].split('?page=')[1]
+  const drill = missingPlay(dashboard.body)
   const pending = (await viewer(drill)).body
-  const ledgerLink = pending.match(/href="\/\?page=(parks[^"]+)">公園台帳に戻る/)[1].replaceAll('&amp;', '&')
+  const coverageReturn = body => body.match(/href="\/\?page=(parks[^"]+)">公園台帳に戻る/)[1].replaceAll('&amp;', '&')
+  const ledgerLink = coverageReturn(pending)
   check(ledgerLink.includes('id=1&q=' + encodeURIComponent('公園')) && ledgerLink.includes('layout=11-123&status=active#detail')
     && !ledgerLink.includes('group=play') && (await viewer(ledgerLink.split('#')[0])).status === 200, '明細から台帳の選択・検索・位置だけを復元')
+  const workLayout = '&layout=11-0-work-work'
+  const fromDetail = detail.body.match(/href="\/\?page=(inspection-coverage[^"]+)">点検率と未点検一覧/)[1].replaceAll('&amp;', '&')
+  const fromMenu = detail.body.match(/href="\/\?page=(inspection-coverage[^"]+)">所管の点検率と未点検一覧/)[1].replaceAll('&amp;', '&')
+  const workDashboard = (await viewer(fromDetail + workLayout + period)).body
+  const workReturn = coverageReturn((await viewer(missingPlay(workDashboard))).body)
+  const returned = await viewer(workReturn.split('#')[0])
+  check(workDashboard.includes('name="from_detail" value="1"') && workReturn.endsWith(workLayout + '#inspection-coverage')
+    && /id="park-1"[^>]*aria-current="true"/.test(returned.body) && returned.body.includes('id="inspection-coverage"'),
+    '再集計と未点検件数のリンクに復帰元を引き継ぎ、元の公園の点検・日誌タブの呼出元に戻る')
+  check(coverageReturn((await viewer(fromMenu + workLayout)).body) === workReturn.split('#')[0] + '#detail',
+    '同じ公園と点検・日誌タブでも左ナビからは詳細全体に戻る')
+  check(coverageReturn((await viewer(fromDetail + '&layout=11-0-work')).body).endsWith('#detail')
+    && coverageReturn((await viewer(coverage + '&from_detail=1' + workLayout)).body).endsWith('#results'),
+    '該当タブを開いていないときや公園未選択時は詳細の呼出元を仮定しない')
   check(drill.includes(period) && pending.includes('遊具の未点検（2件）')
     && pending.includes('設備名9（') && pending.includes('設備名10（') && !pending.includes('設備名1（')
     && !pending.includes('設備名12'), '件数リンクで日付を引き継ぎ未点検の2件だけを表示')
@@ -416,6 +432,7 @@ try {
   check((await post(request, { ...fresh, person: 'm2' })).status === 422
     && (await request(history + '&type=4&playground=5')).body.includes('定期点検'), '点検種別・遊具種別の非表示と既存履歴を区別')
   sql('UPDATE facilities SET department_id=2 WHERE id=1')
+  check((await viewer(workReturn.split('#')[0])).status === 404, '未点検一覧から復帰する公園が他所管へ移った場合は別の公園を表示しない')
   check((await request(history)).status === 404 && (await save(batch)).status === 404
     && !(await request('inspection-history&department_id=1&id=2')).body.includes('点検員甲'), '所管変更後の履歴・再送・候補を拒否')
   check(!(await request(play)).body.includes('公園1（'), '他所管へ移った公園は集計対象外')
@@ -426,6 +443,10 @@ try {
   const secondPage = (await viewer(coverage + '&show=all&start=51')).body
   check(firstPage.includes('1～50件目') && firstPage.includes('start=51') && secondPage.includes('51～52件目')
     && secondPage.includes('start=1') && (secondPage.match(/の点検履歴/g) || []).length === 2, '同名公園も台帳ID順で50件ずつ照合')
+  const paged = (await viewer(coverage + '&show=all&id=2&from_detail=1' + workLayout)).body
+  const nextPage = paged.match(/href="\/\?page=([^"#]+)#targets">次へ/)[1].replaceAll('&amp;', '&')
+  check(coverageReturn((await viewer(nextPage)).body).endsWith('id=2' + workLayout + '#inspection-coverage'),
+    '明細の次ページからも元の公園の呼出元に戻る')
   console.log('inspections: ' + checks + ' 件検証')
 } finally {
   await app.dispose()

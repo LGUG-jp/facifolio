@@ -454,7 +454,7 @@ $groupKey = $classifications[$filters['group'] ?? ''][0] ?? null;
           <div class="department-totals">
             <strong><?= html($selected['department']) ?>の全公園</strong>
             <?php if ($v['inspectionRole']): ?>
-              <a data-register href="<?= html('/?page=inspection-coverage' . $inspectionScope) ?>">点検率と未点検一覧</a>
+              <a id="inspection-coverage" data-register href="<?= html('/?page=inspection-coverage' . $inspectionScope . '&from_detail=1') ?>">点検率と未点検一覧</a>
             <?php endif ?>
             <?php if ($v['workRole']): ?>
               <a data-register href="<?= html('/?page=work-summary' . $inspectionScope) ?>">作業日誌集計</a>
