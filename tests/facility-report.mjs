@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { editFixture, hidden } from './fixture.mjs'
 
 const app = await editFixture(3, 0)
@@ -69,8 +70,11 @@ try {
   check(unavailable.status === 200 && JSON.parse(unavailable.body).parks.length === 0
     && (await post({ back_area: '1.2' })).status === 422, '非表示の地域が混じった施設の候補と帳票は対象なし')
   sql('DELETE FROM master_hidden WHERE master_id=2')
+  const sample = readFileSync(new URL('./report-samples/facility.csv', import.meta.url))
   async function compare() {
-    check((await post()).body === all, '全件の順序・引用符・改行・式・先頭ゼロ')
+    const exported = await post()
+    check(sample.equals(exported.rawCsv), '施設の実機確認用CSVと応答がバイト単位で一致')
+    check(exported.body === all, '全件の順序・引用符・改行・式・先頭ゼロ')
     check((await post(selected)).body === first, '選択した管理番号0012だけを出力')
   }
   await compare()

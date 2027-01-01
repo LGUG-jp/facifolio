@@ -24,10 +24,16 @@ export function client() {
       assert.ok(/HttpOnly/i.test(next) && /SameSite=Strict/i.test(next))
       cookie = next.split(';')[0]
     }
+    // response.text() が取り除く UTF-8 BOM も含め、実機に渡す CSV とバイト単位で照合する。
+    const type = response.headers.get('content-type') ?? ''
+    const binary = response.headers.has('content-disposition') && /^(image\/|application\/pdf)/.test(type)
+    const rawCsv = type.startsWith('text/csv') ? Buffer.from(await response.arrayBuffer()) : undefined
+    const body = rawCsv ? new TextDecoder().decode(rawCsv)
+      : binary ? Buffer.from(await response.arrayBuffer()) : await response.text()
     return {
+      rawCsv,
       status: response.status, headers: response.headers, location: response.headers.get('location'),
-      body: response.headers.get('content-disposition') && /^(image\/|application\/pdf)/.test(response.headers.get('content-type'))
-        ? Buffer.from(await response.arrayBuffer()) : await response.text(),
+      body,
       error: response.headers.get('x-facifolio-error'),
     }
   }

@@ -126,6 +126,37 @@ try {
   b.sql('UPDATE users SET is_admin=1 WHERE id=1')
   rename.nonce = hidden((await preview(only)).body, 'nonce')
   check((await to(page, rename)).status === 303 && b.sql('SELECT name FROM master_items WHERE id=1') === '街区公園', '明示選択時のみ同じIDで改名')
+
+  // 共有先の職員が保存した帳票を、管理者による項目の改名と旧名の再利用後に開く。
+  const report = b.actors[1].request
+  const reportPage = 'park-report&department_id=1'
+  const area = data.items.find(item => item.key === 'park.local.area')
+  const fieldId = key => b.sql(`SELECT id FROM custom_field_definitions WHERE template_key='${key}'`)
+  const original = fieldId(area.key)
+  b.sql("UPDATE facilities SET type_master_id=1,management_no='0012' WHERE id=1")
+  b.sql(`INSERT INTO custom_field_values(field_id,facility_id,value_state,value_raw) VALUES (${original},1,'entered','125.5')`)
+  const selection = { csrf: hidden((await report(reportPage)).body, 'csrf'), department_id: '1',
+    scope: 'selected', row_1: '1', purpose: '架空帳票' }
+  const saved = await report('park-report', { ...selection, action: 'save', revision: '',
+    order_management_no: '2', heading_management_no: '番号',
+    [`order_field_${original}`]: '1', [`heading_field_${original}`]: '帳票面積' })
+  check(saved.status === 303, '共有で追加した公園項目を含む列設定を保存')
+  const reused = 'park.local.other-area'
+  for (const item of [{ ...area, name: '公園面積' }, { ...area, key: reused }]) {
+    const nonce = hidden((await preview({ ...data, items: [item] })).body, 'nonce')
+    check((await to(page, { action: 'apply', csrf, nonce, take_0: 'on' })).status === 303, '共有で改名後に旧名を再利用')
+  }
+  const other = fieldId(reused)
+  b.sql(`INSERT INTO custom_field_values(field_id,facility_id,value_state,value_raw) VALUES (${other},1,'entered','999')`)
+  const reopened = (await report(reportPage)).body
+  const columns = Object.fromEntries([...reopened.matchAll(/name="((?:order|heading)_\w+)"[^>]* value="([^"]*)"/g)]
+    .map(([, key, value]) => [key, value]))
+  check(reopened.includes(`公園面積（項目ID ${original}）`) && reopened.includes(`面積（項目ID ${other}）`)
+    && columns[`order_field_${original}`] === '1' && columns[`heading_field_${original}`] === '帳票面積'
+    && columns[`order_field_${other}`] === '' && columns.order_management_no === '2', '項目IDで列順と出力名を復元')
+  const csv = await report('park-report', { ...selection, ...columns, action: 'export', revision: hidden(reopened, 'revision') })
+  check(csv.status === 200 && csv.body === '帳票面積,番号\r\n125.5,0012\r\n', '復元した設定で旧名の別項目を混ぜずに選択行だけ出力')
+
   for (const db of [a, b]) db.sql("INSERT INTO feature_limits VALUES ('park','equipment',NULL)")
   check((await from(page)).status === 200 && (await from(page, select)).status === 200, '設備停止中も設定の共有と書出しが可能')
   const additional = { ...data, items: [{ ...data.items[2], key: 'park.local.extra', name: '追加タイマー', is_required: 1 }] }
