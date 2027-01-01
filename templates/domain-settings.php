@@ -114,6 +114,11 @@ function settingsFields(array $state, string $action, string $domain = '', int $
   </details>
   <?php if (isset($state['applications'][$code])): ?>
   <p>無効にしても過去の記録は残ります。台帳を無効にすると、その領域の業務機能も利用できません。部署では自治体の制限を解除できません。</p>
+  <?php if ($v['enabled'][$code][0]['maintenance']): ?>
+    <nav class="settings-links" aria-label="<?= html($name) ?>の維持管理設定">
+      <a href="/?page=maintenance-settings">維持管理の訂正・取消権限</a>
+    </nav>
+  <?php endif ?>
   <?php if ($v['enabled'][$code][0]['budget']): ?>
     <nav class="settings-links" aria-label="<?= html($name) ?>の予算設定">
       <a href="/?page=budget-config&amp;domain=<?= html($code) ?>"><?= html($name) ?>の予算管理方式・年度費目</a>

@@ -63,6 +63,8 @@ try {
   migrate($db);
   $limits[] = ['park','budget',null];
   $limits[] = ['facility','budget',null];
+  $limits[] = ['park','maintenance',null];
+  $limits[] = ['facility','maintenance',null];
   sort($limits);
   utilityMigrationCheck($db->query($scopes)->fetchAll(PDO::FETCH_NUM) === $limits);
   utilityMigrationCheck($db->query('SELECT allowed FROM facility_import_grants')->fetchColumn() === 1);

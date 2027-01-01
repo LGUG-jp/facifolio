@@ -43,6 +43,7 @@ function managementLinks(array $v, string $page): void
       'repair-grants' => '修繕履歴・光熱費の原資料確認等',
       'utility-settings' => $v['utilitySettings'] ? '光熱費の一括登録' : null,
       'budget-settings' => $v['budgetSettings'] ? '予算の一括登録・取消' : null,
+      'maintenance-settings' => $v['maintenanceSettings'] ? '維持管理の訂正・取消' : null,
     ],
   ];
   ?>
@@ -98,6 +99,8 @@ function renderPage(string $page, array $v): void
     'utility-settings' => '光熱費の一括新規登録権限',
     'dashboard' => $labelDomain . 'のダッシュボード',
     'budget' => $labelDomain . 'の簡易予算',
+    'maintenance' => $labelDomain . 'の維持管理',
+    'maintenance-settings' => '維持管理の訂正・取消権限',
     'budget-config' => $labelDomain . 'の予算管理方式・年度費目',
     'budget-settings' => '予算の一括登録・取消権限',
     'attachments' => $labelDomain . 'の写真・図面',
@@ -139,7 +142,7 @@ function renderPage(string $page, array $v): void
   $error = $v['error'];
   $onboarding = isset($steps[$page]) || in_array($page, ['complete', 'activate', 'reset-password'], true);
   $input = $v['input'];
-  $grantPage = in_array($page, ['equipment-settings', 'work-settings', 'csv-settings', 'utility-settings', 'budget-settings', 'repair-grants', 'attachment-settings'], true);
+  $grantPage = in_array($page, [...GRANT_SETTINGS_PAGES, 'repair-grants', 'attachment-settings'], true);
   $ledgerForm = in_array($page, ['new', 'edit'], true)
     || ($page === 'fields' && $v['fields']['entity'] === 'facility');
   if ($ledger) $selected = $v['selected'];
@@ -243,6 +246,7 @@ function renderPage(string $page, array $v): void
   <?php if (in_array($page, ['dashboard', 'utility-summary', 'budget'], true)): ?><script src="/assets/dashboard.js" defer></script><?php endif ?>
   <?php if ($page === 'utility-summary'): ?><link rel="stylesheet" href="/assets/utility-summary.css"><?php endif ?>
   <?php if ($page === 'budget' || $page === 'budget-config'): ?><link rel="stylesheet" href="/assets/budget.css"><script src="/assets/budget.js" defer></script><?php endif ?>
+  <?php if ($page === 'maintenance'): ?><link rel="stylesheet" href="/assets/maintenance.css"><script src="/assets/maintenance.js" defer></script><?php endif ?>
   <?php if ($page === 'master-settings'): ?><link rel="stylesheet" href="/assets/master-settings.css"><?php endif ?>
   <?php if (in_array($page, ['new', 'equipment', 'fields'], true)): ?><script src="/assets/fields.js" defer></script><?php endif ?>
   <?php if (isset($v['preview'])): ?><script src="/assets/equipment-type.js" defer></script><?php endif ?>
@@ -336,7 +340,7 @@ function renderPage(string $page, array $v): void
     $page === 'login' => 'login',
     $page === 'staff-accounts' => 'sheet staff-accounts',
     $page === 'error' => 'sheet recovery',
-    isset($v['catalog']), in_array($page, ['equipment-batch', 'utility-batch', 'utility-summary', 'budget', 'budget-config', 'work-history', 'work-summary', 'repairs', 'inspection-coverage'], true) => 'sheet inspections',
+    isset($v['catalog']), in_array($page, ['equipment-batch', 'utility-batch', 'utility-summary', 'budget', 'budget-config', 'maintenance', 'work-history', 'work-summary', 'repairs', 'inspection-coverage'], true) => 'sheet inspections',
     default => 'sheet',
   } ?>" tabindex="-1"<?= ($grantPage || in_array($page, ['staff-accounts', 'change-password', 'domain-settings', 'master-settings', 'sharing', 'equipment-type', 'attachments'], true)
     || ($page === 'fields' && !$ledgerForm)) ? ' data-guard-navigation' : '' ?><?= ($error || ($input && in_array($page, ['equipment-type', 'master-settings'], true))) ? ' data-unsaved-input' : '' ?>>
@@ -496,6 +500,8 @@ function renderPage(string $page, array $v): void
       <?php require __DIR__ . '/' . $page . '.php' ?>
     <?php elseif ($page === 'dashboard'): ?>
       <?php require __DIR__ . '/dashboard.php' ?>
+    <?php elseif ($page === 'maintenance'): ?>
+      <?php require __DIR__ . '/maintenance.php' ?>
     <?php elseif ($page === 'budget' || $page === 'budget-config'): ?>
       <?php require __DIR__ . '/budget.php' ?>
     <?php elseif ($page === 'work-log'): ?>

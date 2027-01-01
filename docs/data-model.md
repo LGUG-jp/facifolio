@@ -58,7 +58,7 @@
 ### 2.2 業務履歴（初回対象と将来連携設計）
 
 初回対象は `Inspection`、`WorkLog`、`Repair`、`UtilityRecord`、`Budget`、`BudgetRevision` とする。
-`WorkOrder`（F-11）と `MaintenanceContract`（F-12）は将来連携を前提とした設計を示し、実装は後続とする。
+`WorkOrder`（F-11）と `MaintenanceContract`（F-12）は初回提供分とは別に追加する。維持管理の担当期間と契約の対象年度は独立している。
 業務履歴の論理取消状態は業務ステータス（`status`）と分離し、共通属性 `record_status`（`active` / `void`、取消時は `voided_at`・`void_reason` と監査ログを記録）で管理する。
 
 | エンティティ | 主な属性・関連 | 補足・未確定事項 |
@@ -67,7 +67,7 @@
 | **WorkLog（作業日誌・初回）** | `id`、`facility_id`、`equipment_id`（任意）、`work_on`、`work_type_id`、`duration_minutes`（任意。未入力は NULL）、`status`（作業状態）、`content`、当時スナップショット、`record_status`、`created_by`、`version` + **WorkLogWorker**（`work_log_id`, `person_id`） | 作業員を子テーブルで分離し、作業件数と時間未入力件数は作業員数によらず日誌の記録単位で数える。時間未入力の行は延べ時間の計算から除く（個人別時間の要否は #9 未決） |
 | **Repair（修繕履歴・初回）** | `id`、`facility_id`、`equipment_id`（任意）、`work_order_id`（任意・F-11 連携予約）、`repaired_on`、`target_name`、`reason`、`content`、`vendor_id`（任意）、`amount_yen`（整数）、当時スナップショット、`record_status`、`created_by`、`version` | 設備未指定（園路等）の修繕を許容。F-06 簡易予算（修繕費）の実績集計元。`work_order_id` は将来の工事完了連携（再入力防止）用に設計し、初回は未使用。0011 で予約列を追加。訂正は理由と変更前後を監査し、返金は未決 |
 | **WorkOrder（工事・修繕案件・将来連携設計）** | `id`、`facility_id`、`management_no`、`title`、`priority`、`due_on`、`emergency_action`、`planned_fiscal_year`、`estimated_yen`、`quoted_yen`、`contract_id`（発注後の親契約）、`status`（案件進捗）、当時スナップショット、`record_status`、`created_by`、`version` + 関連設備・関連指摘リンク | **実装は後続（F-11）**。決定業者・発注日・契約額は親契約で管理し、実績額は親契約の有効な支払から求める。単独契約の場合だけ契約額・実績額を案件の金額として参照する。一括契約では案件別の金額を算出しない。`Repair` との関連付けで修繕の再入力を防ぐ |
-| **MaintenanceContract（維持管理・委託・将来連携設計）** | `id`、対象施設・設備の関連、年度別内訳、`service_name`、`execution_type`（直営／委託／地域管理）、`vendor_id`（任意）、`frequency`、`period_from`、`period_to`、`contract_yen`、`actual_yen`、`note`、当時スナップショット、`record_status`、`created_by`、`version` | **実装は後続（F-12）**。契約単位で年度別内訳から契約額（`contract_yen`）、有効な支払から実績額（`actual_yen`）を求め、施設別の額として複製しない。将来予算実績へ連携する際は修繕履歴・光熱費・委託の間で計上元を 1 つに限定して二重計上を防ぐ |
+| **MaintenanceContract（維持管理・委託）** | 業務、対象施設・設備、担当期間、直営／委託／地域管理、担当先、頻度、備考、契約日、契約先、年度別内訳、支払、変更履歴、版 | 交代日の前日までが前任の担当期間。担当先が変わっても以前の契約と支払は移さない。年度別の契約額と有効な支払の合計を契約単位で求め、施設別の額として複製しない |
 | **UtilityContract（光熱費の契約マスタ・初回）** | `contract_key`（契約ごとに発行する不変の内部 ID）、対象施設、料金種別（電気／水道）、有効期間、管理主体、月別の検針日 | F-05 の月別明細とは別に契約を管理する。個別入力では対象施設・料金種別・対象年月に合う契約を候補とし、契約識別子と管理主体を表示する。 |
 | **UtilityRecord（光熱費・料金・初回）** | `id`、`facility_id`、`utility_type`（電気／水道）、`contract_key`（`UtilityContract` を参照）、`billing_ym`（対象年月）、`usage_state`（実測／不明／請求なし）、`usage_amount`（単位・精度明示）、`amount_yen`（整数・NULL=未入力と 0 円を区別）、当時スナップショット、`record_status`、`created_by`、`version` | F-05 対象。保存時にサーバーで契約マスタを参照し、契約の対象施設・料金種別が明細と一致し、検針日が対象年月と契約の有効期間に含まれることを検証する。施設と月だけで上書きしない。F-06 簡易予算（電気料金・水道料金）の実績集計元。施設間配賦は後続。 |
 | **Budget（予算・初回簡易版）** | `id`、`fiscal_year`、`domain`、`department_id`、`budget_item_id`（予算科目マスタ）、`management_unit`（`lump_sum`：一括／`by_type`：公園・施設種別別）、`target_type_id`（任意：`by_type` 時は種別 ID、`lump_sum` 時は NULL）、`initial_yen`（当初予算額。0 以上の整数、NULL 不可）、`record_status`、`created_by`、`version` | F-06 簡易予算対象。同一 `(fiscal_year, domain, department_id, budget_item_id)` 内で一括管理と種別別管理を混在させない。総額は一括行または種別別行の合計から算出し、総額行を重複保持しない。対象の有効行がない場合（未登録または取消済み）は予算未設定とし、0 円として計算しない。有効行があれば当初額に有効な増減額の合計を加える。増減履歴がなければ当初額が現行予算額となる。実績は光熱費・修繕明細から自動集計し、残額・執行率・警告・照合用明細を導出。発注残・見込額・施設間配賦・委託連携は後続。種別名・部署名変更は適用期間履歴を参照（実績帰属を現行種別と当時スナップショットのどちらで取るかは未決） |

@@ -82,6 +82,19 @@ try {
     const response = await actor(host, page)
     check(response.status === 200 && response.body.includes(label), page)
   }
+  const maintenance = 'maintenance&domain=park&department_id=1&year=2026&facility_id=1'
+  for (const [day, provider, frequency, excluded] of [
+    ['2026-03-31', '青空市公園班', '月1回', '月2回'],
+    ['2026-04-01', '青空造園（架空）', '月2回', '月1回'],
+  ]) {
+    const { status, body } = await actor(host, `${maintenance}&on=${day}`)
+    check(status === 200 && body.includes('園路の除草') && body.includes(provider)
+      && body.includes(frequency) && !body.includes(excluded), `${day} の担当先と除草頻度`)
+    check(['1,000,000', '400,000', '600,000'].every(amount => body.includes(amount)), `${day} の照会でも年度額を維持`)
+  }
+  const contract = await actor(host, `${maintenance}&selected=1`)
+  check(contract.status === 200 && contract.body.includes('2026-08-31') && contract.body.includes('400,000'),
+    '除草の契約明細に支払日と支払額を表示')
   const budget = await actor(host, 'budget&domain=park&department_id=1&year=2025')
   const row = item => budget.body.split(`data-budget-row="${item}:0"`)[1]?.split('</tr>')[0] ?? ''
   check(budget.status === 200 && budget.body.includes('夏季の追加配分') && row('electricity').includes('220,000')

@@ -34,7 +34,7 @@ function migration() {
     $db->exec('DROP TRIGGER stop_work');
     migrate($db);
     migrate($db);
-    $expected = [...$before, ['park','budget',null], ['facility','budget',null]];
+    $expected = [...$before, ['park','budget',null], ['facility','budget',null], ['park','maintenance',null], ['facility','maintenance',null]];
     sort($expected);
     $retained = $expected === $limits();
     $db->exec("INSERT INTO feature_limits VALUES ('park','work_log',NULL),('park','work_log',1)");

@@ -1,0 +1,71 @@
+.maintenance,
+.maintenance :is(#maintenance-view, form, fieldset, .field, section) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.maintenance [hidden] { display: none; }
+.maintenance .mn-bar,
+.maintenance .mn-fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ff-space-3);
+  margin-block: var(--ff-space-3);
+}
+.maintenance .mn-bar :is(h2, h3, .danger) { margin: 0 auto 0 0; }
+.maintenance .mn-bar.actions { justify-content: flex-end; }
+.maintenance .mn-bar.actions .danger { order: -1; }
+.maintenance .mn-fields { align-items: end; }
+.maintenance .mn-fields .field { flex: 1 1 12rem; }
+.maintenance .search .field { max-width: min(100%, 21rem); }
+.maintenance :is(select, input:not([type=checkbox]), textarea) { min-width: 0; max-width: 100%; }
+#maintenance-form :is(select, input:not([type=checkbox]), textarea) { width: 100%; }
+.maintenance .inspection-table {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--ff-line);
+  border-radius: var(--ff-radius);
+}
+.maintenance table {
+  border-collapse: collapse;
+  width: 100%;
+  background: var(--ff-paper);
+  font-size: var(--ff-sm);
+}
+.maintenance :is(td, th) {
+  height: var(--ff-row);
+  padding: var(--ff-space-2) var(--ff-space-3);
+  border-bottom: 1px solid var(--ff-line);
+  text-align: start;
+  white-space: normal;
+  min-width: 6em;
+}
+.maintenance thead th { background: var(--ff-mist); }
+.maintenance tbody th div { color: var(--ff-secondary); font-weight: normal; }
+.maintenance :is(#maintenance-accounts, #maintenance-terms) tbody th { min-width: 12rem; }
+.maintenance .mn-number {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+#maintenance-total > *,
+.maintenance tr:has([aria-current]) > * { background: var(--ff-tint); color: var(--ff-ink); }
+#maintenance-total { font-weight: bold; }
+.maintenance [aria-current] { color: var(--ff-accent); }
+#maintenance-detail,
+#maintenance-message,
+#maintenance-saved,
+#maintenance-form fieldset {
+  margin: var(--ff-space-4) 0;
+  padding: var(--ff-space-4);
+  background: var(--ff-paper);
+  border: 1px solid var(--ff-line);
+  border-radius: var(--ff-panel-radius);
+}
+#maintenance-form { max-width: 68rem; margin-inline: auto; }
+#maintenance-form legend { font-weight: bold; color: var(--ff-ink); }
+#maintenance-form [aria-invalid] { border-color: var(--ff-red); }
+#maintenance-message { background: var(--ff-danger-bg); border-color: var(--ff-red); }
+#maintenance-saved { color: var(--ff-green); background: var(--ff-success-bg); }
+.maintenance :is(input, select, textarea, [tabindex]) { scroll-margin-block: var(--ff-space-6); }
