@@ -473,6 +473,9 @@ function processInspection(PDO $db, array $input, bool $save): array
     return ['saved' => count($saved), 'revisions' => json_decode($prior['revisions'], true, flags: JSON_THROW_ON_ERROR),
       'person' => $saved[0]['local_person_id'] ?? 'm' . $saved[0]['inspector_person_id']];
   }
+  if ($park['status'] === 'retired') {
+    throw new HttpError(409, '廃止済みの公園には点検を登録できません。', reason: 'DELETED_CONFLICT');
+  }
   $data = validateInspection($db, $park['id'], $input, $catalog, $rows);
   // 入力画面を開いた後の改名も反映し、実際に確認した表示名を確定時に照合する。
   $summary = [

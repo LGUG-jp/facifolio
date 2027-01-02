@@ -57,7 +57,12 @@ try {
   check((await post('preview', csv(first.replace("'=1", "__CLEAR__")))).body.includes('→ 消去'), '明示消去は文字列と区別')
   const unknown = await post('preview', csv(option.replace(',21,21,東,entered,', ',,,,unknown,')))
   check(unknown.body.includes('→ 不明（状態）'), '入力した文字列と状態を区別')
-  const cancel = await preview()
+  check((await post('preview', csv(first, option, number))).status === 422 && values() === original,
+    '全行が変更なしなら確定に進まない')
+  sql("UPDATE facilities SET status='retired' WHERE id=2")
+  check((await post('preview', batch)).error === 'DELETED_CONFLICT', '廃止済みの移行先を版競合と区別')
+  sql("UPDATE facilities SET status='active' WHERE id=2")
+  const cancel = await app.withLock('IMMEDIATE', preview)
   check((await post('cancel', batch, cancel)).status === 200 && (await post('apply', batch, cancel)).status === 409, '取消後は確定不可')
   const conflict = await preview()
   sql('UPDATE master_items SET version=version+1 WHERE id=201')
@@ -78,6 +83,10 @@ try {
     && busy.body.includes('元11') && values() === original, 'DB待機上限でも移行先・入力・再送キーを保持')
   check((await post('apply', batch, save)).status === 303 && values() === "'先頭|未使用の旧値0001|42", '移行元IDと移行先IDを対応付けて一括保存')
   check((await post('apply', batch, save)).status === 303 && sql('SELECT sum(version) FROM facilities') === '4', '再送で版を二重に進めない')
+  sql("INSERT INTO departments(name,effective_from) VALUES ('別課','2020-01-01')")
+  sql('UPDATE facilities SET department_id=2 WHERE id=2')
+  check((await post('apply', batch, save)).status === 404 && sql('SELECT sum(version) FROM facilities') === '4',
+    '移行先の所管が一部変わった場合は保存結果を返さない')
   check(sql("SELECT count(*) FROM field_value_history WHERE label='符号'") === '2', '同名時の履歴を保持')
 } finally {
   await app.dispose()

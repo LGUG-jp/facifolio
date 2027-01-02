@@ -399,6 +399,17 @@ try {
   sql("DELETE FROM feature_limits WHERE feature='equipment'")
   const pendingPark = await payload(request, [0])
   check((await post(request, pendingPark)).status === 200, '点検の利用停止前に公園全体の点検を確認')
+  const beforeRetirement = count()
+  // 受付期限と公園の状態を独立に検証するため、期限内の受付を用意する。
+  sql(`UPDATE inspection_batches SET created_at=strftime('%Y-%m-%dT%H:%M:%S+09:00','now','+9 hours')
+    WHERE idempotency_key='${parkOnly.key}'`)
+  sql("UPDATE facilities SET status='retired' WHERE id=1")
+  check((await request(entry)).status === 409 && (await post(request, pendingPark)).error === 'DELETED_CONFLICT'
+    && (await save(pendingPark)).error === 'DELETED_CONFLICT' && count() === beforeRetirement,
+  '廃止後は入力・確認・確定を拒否する')
+  check((await request(history)).status === 200 && (await save(parkOnly)).status === 200
+    && count() === beforeRetirement, '廃止後も履歴と確定済みの結果は参照できる')
+  sql("UPDATE facilities SET status='active' WHERE id=1")
   for (const department of ['1', 'NULL']) {
     sql(`INSERT INTO feature_limits VALUES ('park','inspection',${department})`)
     const ledger = await request('parks' + scope)

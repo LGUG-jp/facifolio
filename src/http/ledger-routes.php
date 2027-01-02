@@ -78,6 +78,9 @@ function ledgerEntryRoute(PDO $db, string $page, bool $post, array $user, array 
       throw new HttpError(404, '対象が見つかりません。');
     }
     $park = $page === 'inspections' ? editablePark($db, $access, $department, $id) : findPark($db, $department, $id);
+    if ($page === 'inspections' && $park['status'] === 'retired') {
+      throw new HttpError(409, '廃止済みの公園には点検を登録できません。', reason: 'DELETED_CONFLICT');
+    }
     $view['park'] = $park;
     $view['catalog'] = inspectionCatalog($db, $park, $page === 'inspections' ? $user['id'] : null);
     if ($page === 'inspections') {
