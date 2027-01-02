@@ -50,6 +50,25 @@ try {
     activate($db,'editor',$codes['editor'],$original=newKey());
     echo json_encode(['original'=>$original,'initial'=>$codes['manager'],
       'id'=>$db->query("SELECT id FROM users WHERE login='editor'")->fetchColumn()],JSON_THROW_ON_ERROR);`))
+  check(app.php('-r', `require 'src/bootstrap.php';
+    $sample=newKey().'AbC';
+    $list=hash('sha256',strtolower($sample))."\\n";
+    echo (int) (listedPassword(strtoupper($sample),$list) && !listedPassword($sample.' ',$list)
+      && substr_count(passwordBlocklist(),"\\n")===3000);`) === '1', '同梱件数、英字の大小、空白を含む全体一致')
+  check(app.php('-r', `require 'src/bootstrap.php';
+    $db=connectDb(loadConfig());
+    $db->beginTransaction();
+    $name=str_repeat("架",14)."市";
+    $db->prepare('UPDATE app_settings SET municipality_name=?')->execute([$name]);
+    $login=newKey();
+    $rejected=0;
+    foreach ([$name,strtoupper($login)] as $value) {
+      try { validatePassword($db,$login,$value); }
+      catch (HttpError $e) { if ($e->status===422) ++$rejected; }
+    }
+    validatePassword($db,$login,$name."別");
+    $db->rollBack();
+    echo $rejected;`) === '2', '自治体名とログイン名は全体が一致した場合だけ拒否')
   const host = await app.serve()
   const devices = [device(host), device(await app.serve())]
   const [first, second] = devices
@@ -59,6 +78,10 @@ try {
     && (await guest(change)).status === 401 && (await guest(change, { csrf: hidden(entry.body, 'csrf') })).status === 401,
   '未認証では初回・再設定を区別して案内し本人変更を拒否')
   const activation = { csrf: await csrf(guest, 'activate'), login: 'manager', token: initial }
+  for (const password of [fresh().slice(0, 14), '架'.repeat(13) + '市', 'FACIFOLIOmanager', '字'.repeat(24) + 'a']) {
+    const refused = await guest('activate', { ...activation, password })
+    check(refused.status === 422 && refused.body.includes('id="error-password"'), '初回設定で長さと名称を検査')
+  }
   const weak = await guest('activate', { ...activation, password: '字'.repeat(24) })
   check(weak.status === 422 && weak.body.includes('id="error-password"')
     && sql("SELECT activation_hash IS NOT NULL FROM users WHERE login='manager'") === '1',
@@ -76,8 +99,8 @@ try {
   const fields = { csrf: await csrf(first, change), current_password: original, ...pair(fresh()) }
   async function invalid(agent, page, valid) {
     check((await agent(page, { ...valid, csrf: '' })).status === 403, `${page} のCSRF拒否`)
-    for (const [input, field] of [[pair(fresh().slice(0, 11)), 'password'], [pair('字'.repeat(25)), 'password'],
-      ...['x'.repeat(12), '890123456789', '210987654321', 'AbCdEfGhIjKl', 'ZYXWVUTSRQPO']
+    for (const [input, field] of [[pair(fresh().slice(0, 14)), 'password'], [pair('字'.repeat(25)), 'password'],
+      ...['x'.repeat(15), '890123456789012', '210987654321098', 'AbCdEfGhIjKlMnO', 'ZYXWVUTSRQPONML', 'FaciFolioeditor']
         .map(value => [pair(value), 'password']),
       [{ confirmation: fresh() }, 'confirmation']]) {
       const result = await agent(page, { ...valid, ...input })
@@ -194,7 +217,7 @@ try {
   const current = 'x'.repeat(12)
   check(await signIn(legacy, current) === 303, '既存のパスワードは新規設定条件で拒否しない')
   check((await legacy(change, { csrf: await csrf(legacy, change), current_password: current,
-    ...pair('abcdefghijk!') })).status === 303, '現在値を照合し、一部だけ連番の12文字へ変更')
+    ...pair('庭'.repeat(14) + '園') })).status === 303, '現在値を照合し、文字種の混在なしで日本語15文字へ変更')
   const audit = sql('SELECT group_concat(details) FROM audit_events')
   const security = readFileSync(join(app.root, 'logs', 'security.log'), 'utf8')
   const journal = readFileSync(join(app.root, 'logs', 'credentials.sqlite'))

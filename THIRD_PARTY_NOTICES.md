@@ -8,6 +8,65 @@ IIS 用 ZIP にはサーバーや PHP を同梱しません。各導入先が JP
 公園管理モックアップ v0.7 は、図面・生成物を含めて MIT License で提供でき、追加の権利表示が不要であることを提供者に確認しています。
 デザイン確定見本 v4.5 は架空データを使用し、素材・生成物を含めて MIT License で再配布でき、追加の権利表示が不要であることを提供者に確認しています。
 
+### パスワード設定時の照合データ（PWDB）
+
+初回設定、本人変更、再設定で頻出値を拒否するため、IIS 用 ZIP と Docker 用のアプリに `src/password-blocklist.sha256` を含めます。
+ネットワークを使わずに照合し、利用者のパスワードや認証用ハッシュをこのファイルに追加しません。
+
+- 原配布元は [PWDB の 100 万件版](https://github.com/ignis-sec/Pwdb-Public/blob/9b53917431ed5cd57cd6cbec8c3a19cf9a5cd8dd/wordlists/ignis-1M.txt)（[MIT](https://github.com/ignis-sec/Pwdb-Public/blob/9b53917431ed5cd57cd6cbec8c3a19cf9a5cd8dd/LICENSE)）です。
+- [SecLists の再配布版](https://github.com/danielmiessler/SecLists/blob/3a5f62f0e18a1b8a36b25399aff0077f3706e5af/Passwords/Common-Credentials/Pwdb_top-1000000.txt)（[MIT](https://github.com/danielmiessler/SecLists/blob/3a5f62f0e18a1b8a36b25399aff0077f3706e5af/LICENSE)）と同じ原本を使います。原本の SHA-256 は `e9a88f67aafe65496682dc374559ee714e978bee50314767494c3e37a18c9fc8` です。
+- 加工時は原本の行順を保ち、行末を除いて UTF-8 で 15 文字以上、72 バイト以内、NUL を含まない値を選びます。ASCII の英大文字を小文字にした値の SHA-256 を重複なく先頭から 3,000 件採用しました（第 660,563 行まで）。小文字の 16 進表記で昇順に並べ、各行を LF で終えます。
+- 過去の公表資料を使った補助的な検査です。最新の漏えいや日本語の使用頻度を網羅しません。両配布元の MIT 表示は、元の各値に関する第三者の権利や個人情報の不存在を保証しません。元の値は同梱せず、照合値も匿名性を保証しません。
+- 保守担当者は更新時に出典・利用条件と抽出範囲を再確認し、照合データ、アプリの整合性検査値、本書を同じ版で更新します。再配布時は次の著作権表示と許諾文を保持してください。
+
+```text
+MIT License
+
+Copyright (c) 2020 Ata Hakçıl
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+```text
+MIT License
+
+Copyright (c) 2018 Daniel Miessler
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ### 非公開の Docker 導入試験
 
 [Ubuntu 26.04 のパッケージ](https://packages.ubuntu.com/)から、ランナーに導入済みの Apache HTTP Server、PHP CLI・CGI と拡張、SQLite を含む共有ライブラリ、タイムゾーン情報を無改変で抽出します。

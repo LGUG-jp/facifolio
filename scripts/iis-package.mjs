@@ -72,7 +72,7 @@ const sources = [
   'public/assets/common.js',
   'public/assets/header.js', 'public/assets/feedback.js', 'public/assets/ledger.js', 'public/assets/equipment.js', 'public/assets/equipment-entry.css',
   'public/assets/setup.css', 'public/assets/setup.js',
-  'src/auth.php', 'src/bootstrap.php', 'src/database.php', 'src/parks.php', 'src/setup.php',
+  'src/auth.php', 'src/password-blocklist.sha256', 'src/bootstrap.php', 'src/database.php', 'src/parks.php', 'src/setup.php',
   'src/http/routes.php', 'src/http/ledger-routes.php', 'src/http/menu.php',
   'src/http/handlers.php', 'src/http/responses.php', 'src/http/errors.php',
   'src/equipment.php', 'src/equipment-settings.php', 'src/equipment-types.php',

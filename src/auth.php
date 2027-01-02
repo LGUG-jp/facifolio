@@ -7,7 +7,7 @@ const AUTH_MAX_SECONDS = 28800;
 const AUTH_TOKEN_SECONDS = 900;
 const LOGIN_WINDOW_SECONDS = 900;
 const LOGIN_BLOCK_SECONDS = 300;
-const NEW_PASSWORD_HINT = '12文字以上、72バイト以内（日本語の多くは1文字3バイト）。同じ文字の繰り返しだけ、または英字・数字の連番だけでは設定できません。';
+const NEW_PASSWORD_HINT = '15文字以上、72バイト以内（日本語の多くは1文字3バイト）。文字種は自由です。繰り返しや連番だけの値、ログイン名、よく使われるパスワードは避けてください。';
 
 function startSession(array $config): void
 {
@@ -127,11 +127,26 @@ function issueActivation(PDO $db, int $userId): string
   return $token;
 }
 
-function validatePassword(#[SensitiveParameter] mixed $password): void
+function passwordBlocklist(): string
+{
+  $data = file_get_contents(__DIR__ . '/password-blocklist.sha256');
+  if ($data === false || hash('sha256', $data) !== '75021da04ec288b203553dd7056f23036b25746f3b6955a6685d92ec60d1b223') {
+    throw new RuntimeException('パスワード検査用の配布ファイルを確認してください。');
+  }
+  return $data;
+}
+
+function listedPassword(#[SensitiveParameter] string $password, string $list): bool
+{
+  // 各行は固定長の SHA-256 と LF。照合時だけ ASCII 英字の大小を同一視する。
+  return str_contains($list, hash('sha256', strtolower($password)) . "\n");
+}
+
+function validatePassword(PDO $db, string $login, #[SensitiveParameter] mixed $password): void
 {
   if (!is_string($password) || strlen($password) > 72 || str_contains($password, "\0")
-      || !mb_check_encoding($password, 'UTF-8') || mb_strlen($password, 'UTF-8') < 12) {
-    throw new HttpError(422, 'パスワードは12文字以上、72バイト以内で入力してください。', 'password');
+      || !mb_check_encoding($password, 'UTF-8') || mb_strlen($password, 'UTF-8') < 15) {
+    throw new HttpError(422, 'パスワードは15文字以上、72バイト以内で入力してください。', 'password');
   }
   // 英字は大小を区別せず連番を判定する。数字は9と0をまたぐ最長72桁も含める。
   $letters = strtolower($password);
@@ -142,12 +157,17 @@ function validatePassword(#[SensitiveParameter] mixed $password): void
       || str_contains($digits, $password) || str_contains(strrev($digits), $password)) {
     throw new HttpError(422, '同じ文字の繰り返しや英字・数字の連番だけを使わずに入力してください。', 'password');
   }
+  $municipality = $db->query('SELECT municipality_name FROM app_settings')->fetchColumn();
+  if (in_array($letters, [strtolower($login), strtolower((string) $municipality), 'facifolio' . strtolower($login)], true)
+      || listedPassword($password, passwordBlocklist())) {
+    throw new HttpError(422, '推測されやすいパスワードです。別の語句を組み合わせてください。', 'password');
+  }
 }
 
-function confirmedPassword(#[SensitiveParameter] array $input): string
+function confirmedPassword(PDO $db, string $login, #[SensitiveParameter] array $input): string
 {
   $password = $input['password'] ?? '';
-  validatePassword($password);
+  validatePassword($db, $login, $password);
   if ($password !== ($input['confirmation'] ?? null)) {
     throw new HttpError(422, '確認用のパスワードが新しいパスワードと一致しません。', 'confirmation');
   }
@@ -171,7 +191,7 @@ function consumeActivation(PDO $db, string $login, #[SensitiveParameter] string 
 
 function activate(PDO $db, string $login, #[SensitiveParameter] string $token, #[SensitiveParameter] string $password): void
 {
-  validatePassword($password);
+  validatePassword($db, $login, $password);
   $hash = password_hash($password, PASSWORD_DEFAULT);
   $userId = transaction($db, function () use ($db, $login, $token, $hash) {
     $id = consumeActivation($db, $login, $token, $hash, false);
@@ -308,7 +328,7 @@ function changePassword(PDO $db, #[SensitiveParameter] array $input): void
   $user = currentUser($db);
   $id = $user['id'];
   $identifier = beginAuthAttempt($db, $user['login']);
-  $password = confirmedPassword($input);
+  $password = confirmedPassword($db, $user['login'], $input);
   $current = $input['current_password'] ?? '';
   if (!is_string($current) || $current === '') {
     throw new HttpError(422, '現在のパスワードを入力してください。', 'current_password');
@@ -351,7 +371,7 @@ function resetPassword(PDO $db, #[SensitiveParameter] array $input): void
   if (!is_string($token) || $token === '') {
     throw new HttpError(422, '再設定用の一時認証情報を入力してください。', 'token');
   }
-  $hash = password_hash(confirmedPassword($input), PASSWORD_DEFAULT);
+  $hash = password_hash(confirmedPassword($db, $login, $input), PASSWORD_DEFAULT);
   finishAuthAttempt($db, $identifier, function () use ($db, $login, $token, $hash, &$id) {
     $id = consumeActivation($db, $login, $token, $hash, true);
     if ($id === false) {
