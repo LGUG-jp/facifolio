@@ -92,6 +92,11 @@ bash manage.sh install /srv/facifolio
 同じホストの HTTPS 終端から、起動時に表示された内部アドレスの 8080 番に接続する。
 プロジェクト名は導入先から決まるため、別のディレクトリで単独の `docker compose up` を実行しない。
 
+[Docker の Apache](../deploy/apache.conf) は、同じホストの HTTPS 終端から受けた要求に応答するたびに接続を閉じる（`KeepAlive Off`）。
+次の要求を待つ接続が `prefork` の子プロセスを占有するのを防ぐためで、端末と HTTPS 終端の間の接続設定は変更しない。
+HTTPS 終端を経由して、連続操作と数秒間隔を空けた操作の両方で接続エラーや保存の重複がないことを確認する。
+要求ごとに TCP 接続を作るため、[同時利用の測定条件](concurrency-and-reliability.md#7-4-性能検証競合検証の測定条件と合否判定基準)で応答時間と接続数を確認し、起動直後とウォームアップ後の結果を分けて記録する。
+
 #### 導入結果を確認する
 
 内部 HTTPS の `/` と `/index.php` で初期設定画面を確認し、[初期設定と公園登録](development.md)を行う。
