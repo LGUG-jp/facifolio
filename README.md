@@ -18,7 +18,7 @@ LGUG — Local Government Underground の共同開発プロジェクトです。
 
 ## 現在の状態
 
-PHP + HTML/CSS + Vanilla TypeScript + SQLite の[技術方針案](docs/adr/0001-technology-stack.md)を基に、[Windows Server/IIS 用 ZIP と Linux 用 Docker イメージ](https://github.com/LGUG-jp/facifolio/issues/20)を初期設計から検討します。対応環境は実機検証後に確定します。
+PHP + HTML/CSS + Vanilla JavaScript + SQLite を[開発に採用](docs/adr/0001-technology-stack.md)し、Windows Server/IIS 用 ZIP と Linux 用 Docker イメージを作成しています。正式な対応環境は[配布前の閉域試験](https://github.com/LGUG-jp/facifolio/issues/305)で判定します。
 
 - [導入・更新・アンインストールの試験手順](docs/deployment-maintenance.md#公園台帳の導入試験)：IIS 用 ZIP は PowerShell、Linux 用イメージは Docker Compose で管理します。
 - [本体の起動方法](docs/development.md#現在の起動方法)：現行 UI の仕様は [UI 設計](docs/ui-design.md) と [共通デザインシステム](docs/design-system/tokens-and-components.md)、本体の CSS・JavaScript は `public/assets/` を参照してください。

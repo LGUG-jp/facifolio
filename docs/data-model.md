@@ -2,11 +2,13 @@
 
 [Issue #18](https://github.com/LGUG-jp/facifolio/issues/18) の基本設計案（提案段階）。
 [#9](https://github.com/LGUG-jp/facifolio/issues/9) の初回リリース範囲合意（A 14 機能、F-05 光熱費、F-06 簡易予算、F-08 添付閲覧を初回対象とし、F-11 工事・F-12 委託は将来連携の設計のみ先行して実装を後続、F-18 建物固有を後続）を反映した。
-本書の記載は設計案の更新であり、設計案や ADR の正式承認、実装完了を示すものではない。
+ADR 0004 の業務領域の分離と共通台帳の基本方針を開発に採用する。
+本書の設計案全体の実装完了や、配備先への正式対応を示すものではない。
 業務上の仮定は[動く機能で確認](requirements.md#5-動く機能での確認と残件)する。
 業務領域の分離方針と判断理由は [ADR 0004](adr/0004-domain-boundaries-and-common-data-model.md)、設定と履歴保全は [パラメータ基本設計](parameter-design.md)（[ADR 0002](adr/0002-parameter-and-history-preservation.md)）、認可は [認証・認可基本設計](authentication-authorization.md)（[ADR 0003](adr/0003-database-isolation-and-authorization.md)）、楽観ロックと冪等性は [同時編集・競合制御](concurrency-and-reliability.md) を正本とする。
 業務仕様の正本は [要求仕様](requirements.md) とする。
-物理テーブル名、SQLite 列型、インデックス詳細は実装規約（[#20](https://github.com/LGUG-jp/facifolio/issues/20)）および最小技術検証（[#4](https://github.com/LGUG-jp/facifolio/issues/4)）を経て確定する。
+実装済みの物理テーブル名、SQLite 列型、インデックスは本体の DB 移行手順を参照する。
+配布・実証前に[閉域配備・長期保守方針](deployment-maintenance.md)第 5 節に従い、両実機で領域間の権限分離と移行・復元後の整合性を確認する。
 
 ---
 

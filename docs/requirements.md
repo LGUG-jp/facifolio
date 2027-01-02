@@ -152,7 +152,7 @@ AppBox API 連携と Excel ファイルの直接入出力は追加しない。
 
 日本語 PC 画面の操作・表示条件は [UI 設計](ui-design.md)、検証観点は [品質不変条件](quality-invariants.md) に従う。
 閉域での導入・実行・更新、配布コードとデータの分離、DB と添付の整合した復元、標準形式での持出しを求める。
-[配備方針案](deployment-maintenance.md) に対し、IIS 用 ZIP と Docker イメージの両方を [#20](https://github.com/LGUG-jp/facifolio/issues/20) で設計し、[#4](https://github.com/LGUG-jp/facifolio/issues/4) で検証する。
+IIS 用 ZIP と Docker イメージの[配備方針](deployment-maintenance.md)は、[開発時の検証](https://github.com/LGUG-jp/facifolio/issues/4)と[配布・実証前の閉域試験](https://github.com/LGUG-jp/facifolio/issues/305)に分けて確認する。
 
 GIS、長寿命化計画、財務会計連携、住民公開、固定帳票エンジン、AppBox 側の変更、汎用フォームビルダーは初回対象外。既存帳票の再利用とデータ持出しを優先する。
 

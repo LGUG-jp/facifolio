@@ -173,7 +173,7 @@ Gitleaks の組み込み規則を使い、対象側の `.gitleaks.toml`、`.gitl
 ## 結合テストを追加する時期
 
 本体に次の処理を追加する時点から架空データで確認する。
-[#4](https://github.com/LGUG-jp/facifolio/issues/4) ではその結果を再利用し、配布環境での差分と実機でしか確認できない条件を検証する。
+[運用検証 #4](https://github.com/LGUG-jp/facifolio/issues/4) ではその結果を再利用する。配布環境との差分と閉域実機でしか確認できない条件は [#305](https://github.com/LGUG-jp/facifolio/issues/305) で検証する。
 利用者と台帳の記号は[認証・認可の検証条件](authentication-authorization/validation-scenarios.md)に合わせる。
 
 | 処理 | 入力と期待結果 |
@@ -217,7 +217,7 @@ Gitleaks の組み込み規則を使い、対象側の `.gitleaks.toml`、`.gitl
    [第三者通知](../THIRD_PARTY_NOTICES.md)と同梱物を照合し、必要なライセンス本文と著作権表示を確認する。
 4. 搬入後にハッシュを再照合する。
    [閉域での実機検証](deployment-maintenance.md)では、Windows Server / IIS と Linux / Docker で外部通信を遮断し、起動、初期設定、台帳 1 件の登録、再起動後の検索を試す。
-   更新、復元、性能を含む #4 の結果は環境別に記録し、CI や予備環境だけで実機の合格としない。
+   [配布前の受入 #305](https://github.com/LGUG-jp/facifolio/issues/305) に更新、復元、性能を含む結果を環境別に記録し、CI や開発環境だけで実機の合格としない。
 
 検査結果、未確認事項、残るリスクを[リリース判定](release.md)に引き渡す。
 公開には管理者の承認を別途要する。

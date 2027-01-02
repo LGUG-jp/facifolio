@@ -1,6 +1,6 @@
 # 標準テンプレート・設定共有の詳細設計
 
-状態：設計案（Phase 2B 詳細設計ドラフト）。本番コード未実装。全体の設計原則・パラメータ一覧・変更規則は [パラメータ基本設計](../parameter-design.md) を正本とし、履歴保全の判断根拠は [ADR 0002](../adr/0002-parameter-and-history-preservation.md) を参照する。関連 Issue：[Issue #11](https://github.com/LGUG-jp/facifolio/issues/11)、[Issue #9](https://github.com/LGUG-jp/facifolio/issues/9)。
+状態：設計案（Phase 2B 詳細設計ドラフト）。本体の実装範囲は[公園台帳での実装範囲と連携方法](../parameter-design.md#公園台帳での実装範囲と連携方法)を参照する。全体の設計原則・パラメータ一覧・変更規則は [パラメータ基本設計](../parameter-design.md) を正本とし、履歴保全の判断根拠は [ADR 0002](../adr/0002-parameter-and-history-preservation.md) を参照する。関連 Issue：[Issue #11](https://github.com/LGUG-jp/facifolio/issues/11)、[Issue #9](https://github.com/LGUG-jp/facifolio/issues/9)。
 
 ---
 
