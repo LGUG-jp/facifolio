@@ -401,6 +401,9 @@ function renderPage(string $page, array $v): void
         <span class="unsaved" role="status"<?= (($error?->status === 422 && !$error->unchanged) || $error?->reason === 'VERSION_CONFLICT') ? '' : ' hidden' ?>>未保存</span>
       <?php endif ?>
     </div>
+    <?php if (!empty($v['closedHttp']) && (isset($steps[$page]) || !empty($v['user']['is_admin']))): ?>
+      <p class="info" role="status">⚠ 注意　閉域 HTTP の例外設定が有効です。通信内容やパスワードを盗み見られたり、改ざんされたりするおそれがあります。接続範囲と承認期限を確認し、HTTPS に移行してください。</p>
+    <?php endif ?>
     <?php if ($error !== null): ?>
       <div class="alert" role="alert" tabindex="-1" autofocus<?= $error->status === 422 && ($ledgerForm || in_array($page, ['equipment-type', 'equipment', 'fields'], true)) ? ' data-ledger-validation' : '' ?><?= (($ledgerForm && !$error->unchanged)
         || $hasReceipt || ($page === 'error' && isset($v['retry']))) ? ' data-retained-input' : '' ?>>

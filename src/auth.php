@@ -9,13 +9,20 @@ const LOGIN_WINDOW_SECONDS = 900;
 const LOGIN_BLOCK_SECONDS = 300;
 const NEW_PASSWORD_HINT = '12文字以上、72バイト以内（日本語の多くは1文字3バイト）。同じ文字の繰り返しだけ、または英字・数字の連番だけでは設定できません。';
 
+function sessionTransportAllowed(array $config, string $peer): bool
+{
+  return $config['session_cookie_secure'] || $config['allow_closed_http']
+    || in_array($peer, ['127.0.0.1', '::1', '::ffff:127.0.0.1'], true);
+}
+
 function startSession(array $config): void
 {
   $path = dirname($config['db_path']) . '/sessions';
   if (!is_dir($path) && !mkdir($path, 0700) && !is_dir($path)) {
     throw new RuntimeException('セッション保存先を作成できません。');
   }
-  $name = 'FaciFolio' . substr(hash_hmac('sha256', 'cookie', $config['app_secret']), 0, 16);
+  $prefix = $config['session_cookie_secure'] ? '__Host-' : '';
+  $name = $prefix . 'FaciFolio' . substr(hash_hmac('sha256', 'cookie', $config['app_secret']), 0, 16);
   if (!session_start([
     'name' => $name,
     'save_handler' => 'files',

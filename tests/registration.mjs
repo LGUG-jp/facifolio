@@ -21,11 +21,29 @@ try {
   const missing = join(app.root, 'db', 'missing.sqlite')
   const migrate = spawnSync('php', ['bin/console.php', 'migrate'], { env: { ...app.env, FACIFOLIO_DB_PATH: missing } })
   check(migrate.status === 1 && !existsSync(missing), '移行時に欠落した DB を作成しない')
+  const warning = '閉域 HTTP の例外設定'
+  app.env.FACIFOLIO_SESSION_COOKIE_SECURE = 'true'
+  const secureHost = await app.serve()
+  const secure = await client()(secureHost, 'setup', null, { 'X-Forwarded-Proto': 'http' })
+  const cookie = secure.headers.get('set-cookie')
+  check(/^__Host-FaciFolio[a-f0-9]{16}=/.test(cookie) && /; secure(;|$)/i.test(cookie)
+    && /; path=\/(;|$)/i.test(cookie) && !/; domain=/i.test(cookie) && !secure.body.includes(warning),
+  'HTTPS では転送ヘッダに依存せずホスト限定 Cookie を使う')
+  await app.stop(secureHost)
+  delete app.env.FACIFOLIO_SESSION_COOKIE_SECURE
+  const localHost = await app.serve()
+  const local = await client()(localHost, 'setup')
+  check(local.status === 200 && !local.body.includes(warning), 'ローカル検証は閉域の運用例外と区別')
+  await app.stop(localHost)
+  app.env.FACIFOLIO_ALLOW_CLOSED_HTTP = 'true'
   let host = await app.serve()
   const second = await app.serve()
   const setup = client()
   const anonymous = client()
   const first = await setup(host, 'setup')
+  const plain = first.headers.get('set-cookie')
+  check(first.body.includes(warning) && /^FaciFolio/.test(plain) && !/; secure(;|$)/i.test(plain),
+    '閉域 HTTP の初期設定で警告')
   check((await anonymous(host, 'organization')).status === 401, '未認証開始')
   check((await anonymous(host, 'parks')).status === 401, '設定前の台帳')
   check((await setup(host, 'setup', { token: app.token })).status === 403, '開始時の CSRF')
@@ -70,7 +88,10 @@ try {
     const formLogin = await agent(host, 'login')
     check((await agent(host, 'login', { csrf: csrf(formLogin), login, password: pwd })).status === 303, '個人別ログイン')
   }
+  check((await admin(host, 'change-password')).body.includes(warning)
+    && !(await anonymous(host, 'login')).body.includes(warning), '管理者にだけ運用上の警告を表示')
   const fresh = await staff(host, 'new')
+  check(fresh.status === 200 && !fresh.body.includes(warning), '一般職員には運用設定を表示しない')
   const registration = { name: 'ＡＢＣ はなみずき公園', department_id: '1', key: hidden(fresh.body, 'key'), csrf: csrf(fresh) }
   const unauthenticated = await anonymous(host, 'new', registration)
   check(unauthenticated.status === 401 && unauthenticated.body.includes('開始画面から認証し直す')

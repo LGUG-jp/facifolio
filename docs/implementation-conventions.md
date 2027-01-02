@@ -105,7 +105,8 @@ IIS と Docker で設定キー体系と検証規則を統一する。配布物�
 | `storage_path` | 環境設定 | 必須 | 添付ファイル実体の非公開・非実行ローカル絶対パス（公開ルート外） |
 | `log_path` | 環境設定 | 必須 | ログ出力ディレクトリのローカル絶対パス（公開ルート外） |
 | `app_secret` | **秘密設定** | 必須 | セッション署名・保護鍵（32 バイト相当以上の乱数。初期値なし） |
-| `session_cookie_secure` | 環境設定 | 必須（既定 `true`） | HTTPS 前提の Cookie 保護（真偽値のみ許可、不正値拒否）。非 HTTPS の予備検証時のみ例外記録のうえ `false` を許容 |
+| `session_cookie_secure` | 環境設定 | 必須（既定 `true`） | HTTPS 前提の Cookie 保護（真偽値のみ許可、不正値拒否）。ループバック検証と承認済みの閉域 HTTP に限り `false` を許容 |
+| `allow_closed_http` | 環境設定 | 任意（既定 `false`） | [閉域 HTTP の例外](deployment-maintenance.md#閉域-http-の例外)に限り `true`。真偽値のみ。Secure 有効との併用を拒否 |
 | `sqlite_busy_timeout_ms` | 環境設定 | 任意 | SQLite 接続ごとの `busy_timeout`（正の整数・ミリ秒）。既定値は `1000` ms |
 | `sqlite_journal_mode` | 環境設定 | 任意 | 期待する SQLite ジャーナルモード（`DELETE` または `WAL`）。未指定時は整合チェックを省略せず既定の `DELETE` と照合 |
 
