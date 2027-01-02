@@ -5,6 +5,9 @@ require_once __DIR__ . '/../src/bootstrap.php';
 
 try {
   $command = $argv[1] ?? '';
+  if (in_array($command, ['init', 'check', 'migrate'], true)) {
+    passwordBlocklist();
+  }
   if ($command === 'init' && isset($argv[2])) {
     if (isset($argv[3]) && $argv[3] !== '--local') {
       throw new InvalidArgumentException();
