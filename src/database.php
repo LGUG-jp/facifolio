@@ -69,7 +69,8 @@ function loadConfig(): array
   // 公園登録の予備検証用。待機時間と WAL の採否は実機検証で判断する。
   $config = [
     'db_path' => null, 'storage_path' => null, 'log_path' => null, 'app_secret' => null,
-    'session_cookie_secure' => true, 'sqlite_busy_timeout_ms' => 1000, 'sqlite_journal_mode' => 'DELETE',
+    'session_cookie_secure' => true, 'allow_closed_http' => false,
+    'sqlite_busy_timeout_ms' => 1000, 'sqlite_journal_mode' => 'DELETE',
   ];
   foreach ($config as $key => $default) {
     $name = 'FACIFOLIO_' . strtoupper($key);
@@ -88,7 +89,7 @@ function loadConfig(): array
       $config[$key] = property_exists($settings, $key) ? $settings->$key : $default;
     } else {
       $config[$key] = match ($key) {
-        'session_cookie_secure' => match ($value) { 'true' => true, 'false' => false, default => null },
+        'session_cookie_secure', 'allow_closed_http' => match ($value) { 'true' => true, 'false' => false, default => null },
         'sqlite_busy_timeout_ms' => filter_var($value, FILTER_VALIDATE_INT),
         default => $value,
       };
@@ -96,7 +97,9 @@ function loadConfig(): array
   }
   $timeout = $config['sqlite_busy_timeout_ms'];
   if (!is_string($config['app_secret']) || strlen($config['app_secret']) < 32
-    || !is_bool($config['session_cookie_secure']) || !is_int($timeout) || $timeout < 1 || $timeout > 2147483647
+    || !is_bool($config['session_cookie_secure']) || !is_bool($config['allow_closed_http'])
+    || ($config['session_cookie_secure'] && $config['allow_closed_http'])
+    || !is_int($timeout) || $timeout < 1 || $timeout > 2147483647
     || !in_array($config['sqlite_journal_mode'], ['DELETE', 'WAL'], true)) {
     throw new RuntimeException('秘密設定、Cookie または SQLite 設定が不正です。');
   }

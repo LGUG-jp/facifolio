@@ -27,6 +27,10 @@ $requestPage = is_string($_GET['page'] ?? null) ? $_GET['page'] : '';
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
 try {
   $config = loadConfig();
+  if (!sessionTransportAllowed($config, $_SERVER['REMOTE_ADDR'] ?? '')) {
+    throw new HttpError(403, 'この接続元からは利用できません。');
+  }
+  $view['closedHttp'] = $config['allow_closed_http'];
   startSession($config);
   if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'POST'], true)) {
     header('Allow: GET, POST');

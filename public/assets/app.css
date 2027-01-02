@@ -625,7 +625,7 @@ header .bar-panel:popover-open {
   .ff-nav [aria-current] { text-decoration: underline; }
 }
 @media print {
-  .page-location, .entry-shell .app-bar { display: none; }
+  .page-location, .entry-shell .app-bar, .transport-warning { display: none; }
 }
 @media (max-width: 68rem) {
   .ledger-shell:has(> .ff-nav) { display: block; }

@@ -382,6 +382,7 @@ function testDatabase(string $root): void
   foreach ([
     ['db_path', $public . '/../public/new.sqlite'], ['storage_path', $public], ['log_path', $public],
     ['db_path', 'db/local.sqlite'], ['log_path', []], ['app_secret', bin2hex(random_bytes(15))],
+    ['allow_closed_http', 'true'], ['allow_closed_http', null],
     ['session_cookie_secure', 'false'], ['session_cookie_secure', null], ['sqlite_busy_timeout_ms', '20'],
     ['sqlite_busy_timeout_ms', 1.5], ['sqlite_busy_timeout_ms', 0], ['sqlite_journal_mode', 'OFF'],
   ] as [$key, $value]) {
@@ -405,11 +406,19 @@ function testDatabase(string $root): void
   file_put_contents($secretFile, "\n");
   expectDbFailure(loadConfig(...), '空ファイルを拒否し JSON へ戻さない');
   putenv('FACIFOLIO_APP_SECRET_FILE');
+  putenv('FACIFOLIO_ALLOW_CLOSED_HTTP=true');
+  expectDbFailure(loadConfig(...), 'HTTPS と閉域 HTTP の同時指定を拒否');
+  putenv('FACIFOLIO_ALLOW_CLOSED_HTTP');
   putenv('FACIFOLIO_SESSION_COOKIE_SECURE=off');
   expectDbFailure(loadConfig(...), '不正な環境変数を拒否');
   putenv('FACIFOLIO_SESSION_COOKIE_SECURE');
   $config = loadConfig();
   dbCheck($config['session_cookie_secure'] === false, '明示したローカル設定を読み込む');
+  dbCheck(sessionTransportAllowed($config, '127.0.0.1') && sessionTransportAllowed($config, '::1')
+    && !sessionTransportAllowed($config, '') && !sessionTransportAllowed($config, '192.0.2.1'), 'ローカル接続のみ許可');
+  putenv('FACIFOLIO_ALLOW_CLOSED_HTTP=true');
+  dbCheck(sessionTransportAllowed(loadConfig(), '192.0.2.1'), '閉域 HTTP の例外を明示');
+  putenv('FACIFOLIO_ALLOW_CLOSED_HTTP');
   expectDbFailure(fn() => connectDb($config), '通常接続は DB を作成しない');
   dbCheck(!file_exists($config['db_path']), '未初期化 DB を残さない');
   $db = connectDb($config, true);
