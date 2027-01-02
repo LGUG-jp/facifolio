@@ -166,6 +166,8 @@ try {
     draft_id: cancel.draft_id, draft_version: cancel.draft_version }
   check((await post('discard', drop)).discarded && !drafts(), '破棄で本文削除')
   check((await post('discard', drop)).discarded, '破棄の再送')
+  sql(`UPDATE work_draft_receipts SET expires_at=unixepoch() WHERE request_key='${drop.key}'`)
+  await post('discard', drop, 409)
   const expired = await post('draft', { ...extra, key: key() })
   const remaining = Number(sql('SELECT expires_at-unixepoch() FROM work_drafts'))
   check(remaining <= 30 * 86400 && remaining >= 30 * 86400 - 60, '最終更新から30日保持')

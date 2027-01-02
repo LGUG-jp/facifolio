@@ -25,7 +25,7 @@ function projectRepairWrite(PDO $db, array $s, ?array $before, array $values, st
   if (!$s['repair'] || !$s['staff']) throw new HttpError(403, '修繕を登録する権限がありません。');
   if ($before) {
     $grants = $s['repairGrants'][$before['facility_id']] ?? [];
-    if ($before['record_status'] !== 'active') throw new HttpError(409, '取消済みの修繕は更新できません。');
+    if ($before['record_status'] !== 'active') throw new HttpError(409, '取消済みの修繕は更新できません。', reason: 'DELETED_CONFLICT');
     if (!isset($grants[repairYear($before['repaired_on'])]['correct'],
         $grants[repairYear($values['repaired_on'] ?? $before['repaired_on'])]['correct'])) {
       throw new HttpError(403, '変更前後の年度の修繕訂正権限が必要です。');
@@ -110,7 +110,7 @@ function projectRestoreRepairs(PDO $db, array $s, int $contractId, string $reaso
   $repairs = $query->fetchAll();
   foreach ($repairs as $before) {
     $order = $s['orders'][$before['work_order_id']];
-    if ($before['facility_id'] !== $order['facility_id']) throw new HttpError(409, '関連する修繕履歴を確認してください。');
+    if ($before['facility_id'] !== $order['facility_id']) throw new HttpError(409, '関連する修繕履歴を確認してください。', reason: 'VERSION_CONFLICT');
     projectRepairWrite($db, $s, $before, ['work_order_id' => null], $reason);
   }
   if ($repairs) projectHistory($db, $s, $contractId, '修繕関連解除', count($repairs) . '件を単独修繕に復帰／理由：' . $reason);
@@ -136,7 +136,7 @@ function projectCompleteRepair(PDO $db, array $s, array $order, string $complete
   $before = $query->fetch() ?: null;
   if (($before && $before['facility_id'] !== $id) || ($before['id'] ?? null) !== $order['repair_id']
       || (!$before && $order['status'] === 'completed')) {
-    throw new HttpError(409, '関連する修繕履歴を確認してください。');
+    throw new HttpError(409, '関連する修繕履歴を確認してください。', reason: 'VERSION_CONFLICT');
   }
   // 既存修繕の設備は残し、複数設備から代表を選ばない。完了日は全設備について検査する。
   $equipmentId = $before ? $before['equipment_id'] : (count($order['equipment_ids']) === 1 ? $order['equipment_ids'][0] : null);
@@ -160,7 +160,7 @@ function projectSyncRepairs(PDO $db, array $s, int $contractId, string $reason):
   $amount = projectRepairAmount($db, $contractId);
   if ($amount === null) return;
   $query = $db->prepare("SELECT r.* FROM repairs r JOIN work_orders w ON w.id=r.work_order_id
-    WHERE w.contract_id=? AND w.status='completed'");
+    WHERE w.contract_id=? AND w.status='completed' AND r.record_status='active'");
   $query->execute([$contractId]);
   if (($before = $query->fetch()) && $before['amount_yen'] !== $amount) {
     projectRepairWrite($db, $s, $before, ['amount_yen' => $amount], $reason);

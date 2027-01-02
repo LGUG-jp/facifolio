@@ -40,7 +40,7 @@ const rows = Array.from({ length: 11 }, (_, i) => {
     return input
   }) : []
   const copy = element()
-  const refs = { a: element(`${i < 3 ? '東' : '西'}広場 契約 ID ${id}`), '[data-reading]': element('2026-03-01'),
+  const refs = { a: element(`${i < 3 ? '東' : '西'}広場 契約 ID ${id}${i ? '' : ' Ａがす'}`), '[data-reading]': element('2026-03-01'),
     '[data-snapshot]': element('緑地課 ／ 広場'), '[data-evidence]': i ? null : element(), 'input[type=checkbox]': select, button: copy }
   return { dataset: { contractKey: id, facilityId: '12', facilityVersion: '4', version: '2', estimateRevision: 'h' + id, grant: 'g1' },
     cells: Array.from({ length: 8 }, () => element()), select, copy, inputs,
@@ -78,6 +78,11 @@ const paste = (input, text) => input.onpaste({ clipboardData: { getData: () => t
 const submitted = () => JSON.parse(requests.at(-1).rows)
 let checks = 0
 function check(condition) { assert.ok(condition); checks++ }
+narrow.value = 'aｶﾞｽ'
+await narrow.oninput({})
+check(!rows[0].hidden && rows.slice(1).every(row => row.hidden))
+narrow.value = ''
+await narrow.oninput({})
 rows[0].select.checked = true
 narrow.compositionstart()
 narrow.value = 'ひ'
@@ -200,11 +205,19 @@ await notice.children[1].children.at(-1).onclick()
 replies.push({ checked: 2 })
 await click('preview')
 check(submitted().map(row => row.contract_key).join() === '1,3' && requests.at(-1).key === 'next')
+replies.push({ status: 500, message: '障害', key: 'unused' })
 const saving = proceed()
 check(notice.role === 'status' && notice.className === 'ff-progress' && notice.children[0].includes('登録中'))
 await saving
 check(get('editor').inert && notice.children[0].includes('保存結果がわかりません'))
 check(notice.role === 'alert' && notice.className === 'alert')
+const original = requests.at(-1)
+for (const status of [401, 403]) {
+  replies.push({ status, message: '再認証', key: 'unused' })
+  await notice.children.at(-1).onclick()
+  assert.deepEqual(requests.at(-1), original)
+  check(get('editor').inert && !get('reauth').hidden && form.elements.key.value === 'next')
+}
 replies.push({ status: 409, message: '再確認', latest: { unsaved: true }, key: 'renewed' })
 await notice.children.at(-1).onclick()
 check(!get('editor').inert && first.inputs[1].value === '0.00' && form.elements.key.value === 'renewed')
@@ -225,4 +238,11 @@ check(rows.filter(row => !row.hidden).length === 8 && first.hidden && !rows[9].h
 click('show')
 paste(rows[9].inputs[1], '1\n2')
 check(notice.children[0].includes('2行目') && rows[9].inputs[1].value === '')
+click('none')
+rows[9].select.checked = true
+replies.push({ checked: 1 }, { status: 409, reason: 'IDEMPOTENCY_CONFLICT', message: '受付済み', key: 'unused' })
+await click('preview')
+await proceed()
+check(get('editor').inert && form.elements.key.value === 'new' && notice.children[0].includes('登録状況'))
+check(!notice.children[0].includes('保存済み') && !notice.children.some(item => item.onclick))
 console.log(`utility-batch-table: ${checks} 件検証`)

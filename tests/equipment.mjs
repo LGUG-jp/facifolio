@@ -14,7 +14,8 @@ const settings = 'equipment-settings'
 const csrf = r => hidden(r.body, 'csrf')
 const key = r => hidden(r.body, 'key')
 try {
-  sql("INSERT INTO template_applications VALUES ('park',1,'2026-01-01','setup',2,'fixture')")
+  sql(`INSERT INTO template_applications VALUES ('park',1,'2026-01-01','setup',2,'fixture'),
+    ('common',1,'2026-01-01','setup',2,'fixture')`)
   sql(`INSERT INTO master_items(domain,template_key,category,name) VALUES
     ('park','park.etype.bench','equipment_type','ベンチ・東屋'), ('park','park.ftype.block','facility_type','街区公園')`)
   sql('UPDATE users SET is_admin=1 WHERE id=2')
@@ -201,11 +202,19 @@ try {
   const lost = await save({ ...again, type_version: '3', record_source: '0', destination_id: '4' })
   check(lost.status === 404 && lost.body.includes('記録しない') && !lost.body.includes('他部署公園') && !lost.body.includes('name="key"'),
     '移設先を参照できなくなっても任意設定で選択した記録方法を転記できる')
+  sql("INSERT INTO master_items(domain,template_key,category,name) VALUES ('common','common.cut','work_type','草刈り')")
+  sql(`INSERT INTO work_logs(facility_id,equipment_id,equipment_name,work_on,work_type_id,status,content,
+    created_by,created_at,updated_by,updated_at,department_name,facility_name,work_type_name,classification,snapshot_source)
+    VALUES (2,3,'木製ベンチ','2025-03-03',(SELECT id FROM master_items WHERE template_key='common.cut'),'done','清掃',
+      1,'2025-03-03',1,'2025-03-03','公園課','公園2','草刈り','{}','historical')`)
+  check((await save({ ...again, type_version: '3', transferred_on: '2025-03-02' })).status === 422
+    && sql('SELECT status FROM equipments WHERE id=3') === 'active', '作業日より前の移設を拒否して旧設備を維持')
   check((await save({ ...again, type_version: '3', transferred_on: '' })).status === 303 && (await request(detail(2))).body.includes('id=3#equipment-4'),
     '任意で記録する場合の鎖状追跡')
   const earlier = { ...again, id: '3', equipment_id: '4', destination_id: '1', management_no: '', type_version: '3',
     key: key(await request(form(3, 'move', 4))), transferred_on: '2025-02-28' }
   check((await save(earlier)).status === 422, '移設日不明の中間設備を挟んでも過去の移設より前に戻さない')
+  check((await save({ ...earlier, transferred_on: '2025-03-02' })).status === 422, '移設日不明でも旧設備の作業日より前に戻さない')
   check(sql("SELECT count(*) FROM audit_events WHERE action='equipment.conflict' AND target_id IN (1,3)") === '2'
     && sql("SELECT count(DISTINCT action) FROM audit_events WHERE action LIKE 'equipment.transfer_%_conflict'") === '2', '移設と設定の競合拒否を対象別に監査')
   check((await save(external)).status === 303 && sql('SELECT installed_on IS NULL AND transferred_from_equipment_id IS NULL FROM equipments WHERE id=5') === '1',

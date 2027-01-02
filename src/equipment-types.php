@@ -74,17 +74,21 @@ function equipmentTypeConflict(PDO $db, int $actor, int $expected, array $curren
 function prepareEquipmentType(PDO $db, array $input, array &$view): void
 {
   $id = isset($input['type_master_id']) ? positiveId($input['type_master_id']) : null;
-  $values = transaction($db, function () use ($db, $input, $id, &$view) {
+  $values = readSnapshot($db, function () use ($db, $input, $id, &$view) {
     $user = currentUser($db);
     $view['typeState'] = equipmentTypeState($db, $user, $id);
     $type = $view['typeState']['type'];
     if ($type !== null && ($input['expected_version'] ?? '') !== (string) $type['version']) {
-      return equipmentTypeConflict($db, $user['id'], (int) ($input['expected_version'] ?? 0), $type);
+      return null;
     }
     return equipmentTypeChange($db, $view['typeState'], $input);
   });
-  if ($values instanceof HttpError) {
-    throw $values;
+  if ($values === null) {
+    throw transaction($db, function () use ($db, &$view, $input, $id) {
+      $actor = currentUser($db);
+      $view['typeState'] = equipmentTypeState($db, $actor, $id);
+      return equipmentTypeConflict($db, $actor['id'], (int) ($input['expected_version'] ?? 0), $view['typeState']['type']);
+    });
   }
   // 反映する内容と確認した影響範囲をサーバー側に保持する。他のタブでの確認は古い確認を失効させる。
   $view['preview'] = $_SESSION['equipment_type_preview'] = [
@@ -100,7 +104,7 @@ function applyEquipmentType(PDO $db, array $input, array &$view): void
     $id = isset($input['type_master_id']) ? positiveId($input['type_master_id']) : null;
     $view['typeState'] = equipmentTypeState($db, $view['user'], $id);
     $view['input'] = array_intersect_key($input, array_flip(['name', 'sort_order', 'active']));
-    throw new HttpError(409, 'この確認は無効です。設備設定で保存結果を確認してから、変更内容を確認し直してください。');
+    throw new HttpError(409, 'この確認は無効です。設備設定で保存結果を確認してから、変更内容を確認し直してください。', reason: 'VERSION_CONFLICT');
   }
   $before = $preview['state']['type'];
   $id = $before['id'] ?? null;

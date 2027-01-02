@@ -117,7 +117,7 @@ try {
   check((await request(savedPage)).body.includes('value="selected" checked'), '再読込で選択が消えても全件出力に戻らない')
   check(!(await request(url + '&saved=1')).body.includes('列設定を保存しました'), 'URLだけで保存成功を表示しない')
   const conflict = await post({ action: 'save', heading_field_31: '競合した見出し' })
-  check(conflict.status === 409 && conflict.body.split('検索語　').length === 2
+  check(conflict.status === 409 && conflict.error === 'VERSION_CONFLICT' && conflict.body.split('検索語　').length === 2
     && conflict.body.includes('必要な内容を控えてから、<a') && conflict.body.includes('競合した見出し') && !conflict.body.includes('value="save"'), '古い設定で上書きせず入力を保持')
   check(sql('SELECT revision FROM park_csv_mappings') === 'original', '更新設定は独立')
   const inline = await request('park-report', {

@@ -67,7 +67,7 @@ function equipmentBatchFields(PDO $db, int $user, array $definitions, int $type,
   return $changes;
 }
 
-function processEquipmentBatch(PDO $db, array $input, array $rows, bool $save): array
+function processEquipmentBatch(PDO $db, array $input, array $rows, bool $save, array|HttpError|null $parsed): array
 {
   $user = currentUser($db)['id'];
   [$park] = equipmentContext($db, $user, ['mode' => 'new'] + $input);
@@ -75,7 +75,7 @@ function processEquipmentBatch(PDO $db, array $input, array $rows, bool $save): 
   $key = $input['key'];
   $scope = [$user, $department, $key];
   $hash = hash('sha256', serialize([$scope, $park['id'], $rows]));
-  $csv = isset($rows['csv']) ? equipmentCsvDestinations($db, $user, $department, $rows['csv']) : null;
+  $csv = $parsed !== null ? equipmentCsvDestinations($db, $user, $department, $parsed) : null;
   $query = $db->prepare('SELECT facility_id, request_hash, saved FROM equipment_batches
     WHERE created_by=? AND department_id=? AND idempotency_key=?');
   $query->execute($scope);
@@ -175,7 +175,7 @@ function processEquipmentBatch(PDO $db, array $input, array $rows, bool $save): 
       if ($csv) {
         $column = EQUIPMENT_CSV_KEYS[$error->field] ?? ($error->field ?: '設置先');
         $errors[] = "{$line}行目「{$column}」：" . $error->getMessage();
-        $failure ??= $error;
+        if (!isset($failure) || $error->status < $failure->status) $failure = $error;
         continue;
       }
       throw new HttpError($error->status, "{$line}行目：" . $error->getMessage(), "row_{$line}_" . $error->field,
@@ -214,14 +214,19 @@ function equipmentBatchRequest(PDO $db, array $input): array
   }
   $rows = equipmentBatchRows($input);
   $key = saveKey($input);
+  try {
+    $parsed = isset($rows['csv']) ? equipmentCsvRows($rows['csv']) : null;
+  } catch (HttpError $error) {
+    $parsed = $error;
+  }
   if ($action === 'preview') {
     unset($_SESSION['equipment_previews'][$key]);
-    return readSnapshot($db, fn() => processEquipmentBatch($db, $input, $rows, false));
+    return readSnapshot($db, fn() => processEquipmentBatch($db, $input, $rows, false, $parsed));
   }
-  $result = transaction($db, function () use ($db, $input, $rows) {
+  $result = transaction($db, function () use ($db, $input, $rows, $parsed) {
     $db->exec('SAVEPOINT equipment_rows');
     try {
-      return processEquipmentBatch($db, $input, $rows, true);
+      return processEquipmentBatch($db, $input, $rows, true, $parsed);
     } catch (HttpError $error) {
       if (!in_array($error->status, [403, 404, 409, 422], true)) throw $error;
       $db->exec('ROLLBACK TO equipment_rows');

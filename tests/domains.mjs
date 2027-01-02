@@ -89,6 +89,7 @@ async function scenario(choice) {
         '領域指定を優先し、未指定領域・共通画面には本人の基本色を適用。他職員には適用しない')
       const conflict = await save({ ...initial, park: 'blue' })
       check(conflict.status === 409 && JSON.parse(conflict.body).message.includes('再読み込み')
+        && sql(`SELECT count(*) FROM audit_events WHERE action='request.conflict' AND json_extract(details,'$.page')='color-preferences'`) === '1'
         && theme(await staff('parks')) === 'forest', '古い配色設定で上書きせず再読込を案内')
       check((await save({ base: 'navy', park: '', facility: 'slate', version: 1 })).status === 200
         && theme(await staff('parks')) === 'navy' && theme(await staff('facilities')) === 'slate'

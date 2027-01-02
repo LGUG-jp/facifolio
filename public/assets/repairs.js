@@ -575,9 +575,16 @@
 
     // 成否不明のときは入力を凍結し、確認時と同じ本文・同じキーでのみ再送する。
     const unknownSave = '保存結果が未確定です。入力を保持しています。別のタブで修繕履歴を確認してください。24時間を過ぎた場合は再送しないでください。'
-    function retry(body, again, uncertain) {
+    function retry(body, again, uncertain, denied = false) {
+      if (denied) {
+        const login = append(byId('errors'), 'a', ' 別のタブで再ログイン')
+        login.href = '/?page=login'
+        login.target = '_blank'
+        login.rel = 'noopener'
+      }
       byId('retry').hidden = false
-      byId('retry').onclick = () => request(body, again, uncertain)
+      byId('retry').textContent = denied ? '同じ職員と登録先を確認して再試行' : '同じ内容で再試行'
+      byId('retry').onclick = () => request(body, again, uncertain, denied)
       if (uncertain) {
         byId('inputs').disabled = true
         byId('change_reason').disabled = true
@@ -585,7 +592,23 @@
       }
     }
 
-    async function request(body, again = false, uncertain = false) {
+    async function renew(body) {
+      const response = await fetchSameOrigin(location.href)
+      if (!response.ok) throw Error()
+      const doc = new DOMParser().parseFromString(await response.text(), 'text/html')
+      const fresh = doc.getElementById('editor')
+      if (!fresh || !form.dataset.user || fresh.dataset.user !== form.dataset.user ||
+          fresh.getAttribute('action') !== form.getAttribute('action')) throw Error()
+      const target = facility(body.get('facility_id'))
+      const current = JSON.parse(doc.getElementById('history').dataset.repairs).facilities
+      if (!current.some(item => item.id === target.id && item.department_id === target.department_id && item.role === 'staff')) throw Error()
+      const token = fresh.elements.csrf.value
+      form.elements.csrf.value = token
+      if (byId('account-options')) byId('account-options').elements.csrf.value = token
+      body.set('csrf', token)
+    }
+
+    async function request(body, again = false, uncertain = false, denied = false) {
       if (busy) return
       busy = true
       dirty = true
@@ -596,13 +619,22 @@
       byId('progress').textContent = saving ? '修繕を保存しています。' : '修繕内容を確認しています。'
       let response, data
       try {
+        if (denied) {
+          await renew(body)
+          denied = false
+        }
         response = await fetchSameOrigin(form.action, { method: 'POST', body, timeout: 30000 })
         data = await response.json()
-        if (response.ok && (!data.record || (saving && !data.key))) throw new Error()
+        if (!data || (response.ok && (!data.record || (saving && !data.key)))) throw new Error()
       } catch {
         form.inert = false
-        errorMessage(saving ? unknownSave : '通信できませんでした。入力を保持しています。')
-        retry(body, again, saving)
+        if (denied) {
+          errorMessage('同じ職員と登録先を確認できません。' + (uncertain ? unknownSave : '入力を保持しています。'))
+          retry(body, again, uncertain, true)
+        } else {
+          errorMessage(saving ? unknownSave : '通信できませんでした。入力を保持しています。')
+          retry(body, again, saving)
+        }
         return
       } finally {
         form.inert = false
@@ -616,9 +648,11 @@
         }
         // 修繕の版・取消競合は受付済みの照合後に判定される。再送自体の失敗では初回の成否は分からない。
         const conflict = response.status === 409 && ['VERSION_CONFLICT', 'DELETED_CONFLICT'].includes(data.reason)
-        if (uncertain && !conflict) {
-          const reason = response.status === 503 ? '他の処理が続いているため再送できませんでした。'
-            : response.status === 500 ? '再送できませんでした。障害識別子 ' + data.request + '。' : data.message
+        const used = response.status === 409 && data.reason === 'IDEMPOTENCY_CONFLICT'
+        const unknown = !conflict && (uncertain || (saving && response.status >= 500 && data.reason !== 'DB_BUSY_RETRYABLE'))
+        if (unknown) {
+          const reason = data.reason === 'DB_BUSY_RETRYABLE' ? '他の処理が続いているため再送できませんでした。'
+            : response.status >= 500 ? (data.request ? `障害識別子 ${data.request}。` : '') : data.message
           errorMessage(reason + unknownSave)
         } else {
           if (uncertain) {
@@ -626,12 +660,16 @@
             byId('change_reason').disabled = creating()
             byId('preview').disabled = false
           }
-          if ([409, 422].includes(response.status)) form.elements.key.value = data.key
+          if (!used && [409, 422].includes(response.status) && data.key) form.elements.key.value = data.key
           errorMessage(response.status === 500 ? '保存結果を確認してください。障害識別子 ' + data.request : data.message, byId(data.field))
           if (response.status === 409 && data.latest?.id === original.id && data.latest?.id) compare(data.latest, body)
         }
-        if (response.status === 401) append(byId('errors'), 'a', ' ログインへ').href = '/?page=login'
-        if (response.status === 503 || response.status === 500) retry(body, again, uncertain)
+        if (used) {
+          refreshOnReturn = true
+          byId('preview').disabled = true
+        }
+        if ([401, 403].includes(response.status)) retry(body, again, unknown, true)
+        else if (response.status >= 500) retry(body, again, unknown)
         return
       }
       if (saving) {

@@ -235,7 +235,7 @@
       changed(cell)
     }
     body.onkeydown = event => {
-      if (event.key !== 'Enter' || event.isComposing || !event.target.dataset.field) return
+      if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || !event.target.dataset.field) return
       event.preventDefault()
       const editable = cells(body).filter(cell => !cell.disabled && !cell.closest('tr').hidden)
       const next = editable.indexOf(event.target) + (event.shiftKey ? -1 : 1)
@@ -270,7 +270,7 @@
 
     // 途中のセルで失敗しても入力を一部だけ置き換えないよう、表の外で全行を組み立てる。
     if (!config) budgetField('paste').onbeforeinput = event => event.preventDefault()
-    if (!config) form.onpaste = event => {
+    if (!config) form.onpaste = async event => {
       const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n$/, '')
       const whole = event.target === budgetField('paste')
       if (!whole && !event.target.dataset.field) return
@@ -309,7 +309,8 @@
         }
         staged.push(row)
       }
-      if (whole && dirty && !add && !confirm('入力行を貼り付けた内容に置き換えますか？')) return
+      if (whole && dirty && !add && !await confirmAction('入力行の置き換え',
+        '入力行を貼り付けた内容に置き換えますか？', '置き換える', { danger: true })) return
       changed()
       staged.forEach((row, index) => {
         const old = body.rows[first + index]
@@ -510,7 +511,13 @@
       // 再送時、受付履歴の照合前に失敗しても初回は確定している可能性がある。
       const rejected = (response?.status === 409 && data?.reason === 'VERSION_CONFLICT') ||
         (response?.status === 422 && data?.field?.startsWith('rows.'))
-      if (response?.ok || !data?.message || response.status === 500 || (retry && !rejected)) {
+      if (response?.status === 409 && data?.reason === 'IDEMPOTENCY_CONFLICT') {
+        message('この受付番号は再利用できません。入力を保持しています。別のタブで登録状況を確認してください。')
+        latestLink()
+        return
+      }
+      if (response?.ok || !data?.message || data.reason === 'IDEMPOTENCY_IN_PROGRESS' ||
+        (response.status >= 500 && data.reason !== 'DB_BUSY_RETRYABLE') || (retry && !rejected)) {
         message(`保存結果が不明です。入力を保持しています。登録状況を確認し、未反映の場合のみ同じ内容で再送してください。${data?.request ? `（障害識別子 ${data.request}）` : ''}`)
         latestLink()
         button('同じ内容で再送', () => save(payload, true))

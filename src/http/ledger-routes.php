@@ -310,6 +310,6 @@ function ledgerListRoute(PDO $db, string $page, array $user, array &$view): stri
   $view['parks'] = $department
     ? listParks($db, $user['id'], $domain, $department, $view['q'], $view['filters'], $view['options'],
       $view['progress'] ?? null) : [];
-  $view['missingFields'] = $department && $domain === 'park' ? missingLedgerFields($db, $department) : [];
+  $view['missingFields'] = $department ? missingLedgerFields($db, $department, $domain) : [];
   return 'parks';
 }

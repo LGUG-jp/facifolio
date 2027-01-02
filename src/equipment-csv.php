@@ -15,11 +15,8 @@ function equipmentCsvGrant(PDO $db, int $user, int $department): ?array
   return $park && $equipment ? [$park, $equipment] : null;
 }
 
-// 既存の表入力と異なり、一つの所管の複数公園を扱う。受付済み再送でも全設置先を再認可する。
-function equipmentCsvDestinations(PDO $db, int $user, int $department, string $csv): array
+function equipmentCsvRows(string $csv): array
 {
-  $grant = equipmentCsvGrant($db, $user, $department)
-    ?? throw new HttpError(403, '公園と設備のCSV新規登録権限が必要です。');
   if (strlen($csv) > 262144 || !mb_check_encoding($csv, 'UTF-8') || str_contains($csv, "\0")) {
     throw new HttpError(422, 'UTF-8のCSVを256 KiB以内で指定してください。', 'csv');
   }
@@ -35,20 +32,30 @@ function equipmentCsvDestinations(PDO $db, int $user, int $department, string $c
   }
   $missing = array_diff(array_slice(EQUIPMENT_CSV_KEYS, 0, 5), $headers);
   if ($missing) throw new HttpError(422, '必要な見出しがありません。' . implode('、', $missing), 'csv');
+  $rows = [];
+  foreach (parkCsvRows($lines, count($keys)) as $cells) $rows[] = array_combine($keys, $cells);
+  return $rows;
+}
+
+// 受付済み再送でも全設置先を再認可し、権限確認前には解析エラーを返さない。
+function equipmentCsvDestinations(PDO $db, int $user, int $department, array|HttpError $rows): array
+{
+  $grant = equipmentCsvGrant($db, $user, $department)
+    ?? throw new HttpError(403, '公園と設備のCSV新規登録権限が必要です。');
+  if ($rows instanceof HttpError) throw $rows;
   $access = domainAccess($db, $user, 'park', 'equipment');
-  $parks = $rows = $errors = [];
-  foreach (parkCsvRows($lines, count($keys)) as $line => $cells) {
-    $row = array_combine($keys, $cells);
+  $parks = $errors = [];
+  foreach ($rows as $index => $row) {
+    $line = $index + 2;
     try {
       $id = equipmentNumber($row, 'park_id', '公園ID');
       $parks[$id] ??= editablePark($db, $access, $department, $id);
     } catch (HttpError $error) {
       $errors[] = "{$line}行目の公園IDを確認してください。";
-      $status = $error->status;
+      if (!isset($failure) || $error->status < $failure->status) $failure = $error;
     }
-    $rows[] = $row;
   }
-  if ($errors) throw new HttpError($status, implode("\n", $errors), 'csv');
+  if ($errors) throw new HttpError($failure->status, implode("\n", $errors), 'csv', $failure->reason);
   return compact('parks', 'rows', 'grant');
 }
 

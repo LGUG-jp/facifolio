@@ -72,6 +72,8 @@ try {
   }
   const wrongType = await post('preview', { import_type: '2', csv: '台帳ID,出力時の版,管理番号,施設名,案内\n205,3,12,中央,西' })
   check(wrongType.status === 422, '共通項目だけでも選択した施設種別と台帳の不一致を拒否')
+  const multiline = await post('preview', { csv: csv.replace('中央,,', '中央,,"東' + '\n'.repeat(49) + '西"') })
+  check(multiline.status === 422 && multiline.body.includes('2行目の6列目'), '引用内改行を件数超過でなく該当セルの誤りとして表示')
   const invalid = await post('preview', { csv: csv.replace(',0,', ',1.5,') })
   check(invalid.status === 422 && invalid.body.includes('3行目の5列目') && invalid.body.includes('1.5')
     && invalid.body.includes('value="field_21" selected'), '入力と対応を保持し訂正箇所を表示')

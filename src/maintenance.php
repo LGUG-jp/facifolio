@@ -134,6 +134,8 @@ function contractRequest(PDO $db, string $feature, string $domain, array $input)
     $repairScope = [];
     $state['repairScope'] =& $repairScope;
     $id = $feature === 'projects' ? projectWrite($db, $state, $input) : contractWrite($db, $state, $input);
+    $db->exec('DELETE FROM contract_receipts WHERE rowid IN
+      (SELECT rowid FROM contract_receipts WHERE unixepoch(created_at)<=unixepoch()-86400 LIMIT 50)');
     $db->prepare('INSERT INTO contract_receipts(user_id,request_key,request_hash,contract_id,created_at,repair_scope) VALUES (?,?,?,?,?,?)')
       ->execute([$actor, $key, $hash, $id, $now, json_encode($repairScope, JSON_THROW_ON_ERROR)]);
     $before = $state['contracts'][$id]['version'] ?? 0;

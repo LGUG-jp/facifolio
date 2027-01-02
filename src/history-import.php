@@ -80,11 +80,11 @@ function historyRow(PDO $db, array $context, array $row, bool $replay): array
   $existing = $lookup->fetch();
   $hash = historyHash($row);
   if ($existing && $existing['row_hash'] !== $hash) {
-    throw new HttpError(409, '同じ移行元履歴ID・版に異なる内容が登録されています。', 'source_id');
+    throw new HttpError(409, '同じ移行元履歴ID・版に異なる内容が登録されています。', 'source_id', 'VERSION_CONFLICT');
   }
   if (!$existing && ($latest || $replay) && ($replay || $kind !== 'repair' || $latest['operation'] === '取消'
       || $latest['facility_id'] !== $facility['id'] || $version !== $latest['version'] + 1)) {
-    throw new HttpError(409, '移行済みの台帳・版・取消状態と一致しません。', 'version');
+    throw new HttpError(409, '移行済みの台帳・版・取消状態と一致しません。', 'version', 'VERSION_CONFLICT');
   }
   $operations = $kind === 'repair' && $version > 1 ? ['訂正', '取消'] : ['登録'];
   if (!in_array($operation, $operations, true) || ($kind === 'repair' && !$latest && $version !== 1)) {
@@ -93,7 +93,7 @@ function historyRow(PDO $db, array $context, array $row, bool $replay): array
   $previous = null;
   if ($kind === 'repair' && $version > 1) {
     $lookup->execute([...$scope, $version - 1]);
-    $previous = $lookup->fetch() ?: throw new HttpError(409, '直前の版がありません。', 'version');
+    $previous = $lookup->fetch() ?: throw new HttpError(409, '直前の版がありません。', 'version', 'VERSION_CONFLICT');
   }
   $handler = match ($kind) {
     'inspection' => 'historyInspection', 'work_log' => 'historyWork', 'repair' => 'historyRepair', 'utility' => 'historyUtility',
@@ -119,7 +119,13 @@ function historyBatch(PDO $db, array $scope, array $columns, string $csv, ?strin
 {
   [$actor, $unit, $domain, $kind] = $scope;
   $request = historyHash([$scope, $csv]);
-  $result = transaction($db, function () use ($db, $actor, $unit, $domain, $kind, $columns, $csv, $key, $request) {
+  // 解析はロックの外で行い、拒否の記録は再認可・受付照合後に行う。
+  try {
+    $rows = historyRows($csv, $columns);
+  } catch (HttpError $error) {
+    $rows = $error;
+  }
+  $result = transaction($db, function () use ($db, $actor, $unit, $domain, $kind, $columns, $rows, $key, $request) {
     $user = currentUser($db)['id'];
     if ($actor !== $user) throw new HttpError(403, '利用者を確認してください。');
     $info = ['domain' => $domain, 'department_id' => $unit, 'feature' => $kind];
@@ -132,10 +138,10 @@ function historyBatch(PDO $db, array $scope, array $columns, string $csv, ?strin
         $query->execute([$user, $key]);
         $receipt = $query->fetch();
         if (($receipt['request_hash'] ?? $_SESSION['history_import'][$key]['request'] ?? null) !== $request) {
-          throw new HttpError(409, '確認した内容と一致しません。再度確認してください。', 'csv');
+          throw new HttpError(409, '確認した内容と一致しません。再度確認してください。', 'csv', 'IDEMPOTENCY_CONFLICT');
         }
       }
-      $rows = historyRows($csv, $columns);
+      if ($rows instanceof HttpError) throw $rows;
       $plan = [];
       $context = compact('user', 'unit', 'domain', 'kind', 'department');
       foreach ($rows as $number => $row) {
@@ -153,7 +159,7 @@ function historyBatch(PDO $db, array $scope, array $columns, string $csv, ?strin
         return $receipt ? $receipt + ['replay' => true] : compact('rows', 'plan', 'request', 'proof');
       }
       if ($_SESSION['history_import'][$key]['proof'] !== $proof) {
-        throw new HttpError(409, '権限・移行先または履歴が変わりました。再度確認してください。', 'csv');
+        throw new HttpError(409, '権限・移行先または履歴が変わりました。再度確認してください。', 'csv', 'VERSION_CONFLICT');
       }
       $skipped = count(array_filter(array_column($plan, 'skip')));
       $inserted = count($rows) - $skipped;

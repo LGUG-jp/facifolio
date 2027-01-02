@@ -229,7 +229,7 @@ function applySharedItem(PDO $db, array $user, array $entry): void
     $query = $db->prepare("UPDATE $table SET $column = ?, version = version + 1 WHERE template_key = ? AND version = ?");
     $query->execute([$row['name'], $row['key'], $entry['version']]);
     if (!$query->rowCount()) {
-      throw new HttpError(409, '名称の更新対象が変わりました。差分を確認し直してください。');
+      throw new HttpError(409, '名称の更新対象が変わりました。差分を確認し直してください。', reason: 'VERSION_CONFLICT');
     }
     return;
   }
@@ -280,31 +280,35 @@ function processSharing(PDO $db, array &$view, string $action): ?string
   });
   if ($action === 'preview') return null;
   if ($action === 'export') {
-    return transaction($db, function () use ($db) {
+    $items = [];
+    foreach ($view['shareItems'] as $row) {
+      $key = 'include_' . hash('sha256', json_encode($row, JSON_THROW_ON_ERROR));
+      if (isset($_POST[$key])) $items[] = $row;
+    }
+    if (!$items || count($items) !== count(preg_grep('/^include_/', array_keys($_POST)))) {
+      throw new HttpError(422, '現在の設定から書き出す項目を選んでください。');
+    }
+    $json = json_encode([
+      'schema_version' => 1, 'package_format' => SHARE_FORMAT,
+      'domains' => ['common', 'park'], 'exported_at' => nowJst(), 'items' => $items,
+    ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
+    sharePackage($json);
+    return transaction($db, function () use ($db, $user, &$view, $items, $json) {
       $actor = currentUser($db);
       requireMasterAdmin($db, $actor);
-      $items = [];
-      foreach (shareItems($db) as $row) {
-        $key = 'include_' . hash('sha256', json_encode($row, JSON_THROW_ON_ERROR));
-        if (isset($_POST[$key])) {
-          $items[] = $row;
-        }
+      if ($actor['id'] !== $user['id']) throw new HttpError(403, '利用者を確認してください。');
+      $current = shareItems($db);
+      if ($current !== $view['shareItems']) {
+        $view['shareItems'] = $current;
+        throw new HttpError(409, '設定が変わりました。書き出す項目を選び直してください。', reason: 'VERSION_CONFLICT');
       }
-      if (!$items || count($items) !== count(preg_grep('/^include_/', array_keys($_POST)))) {
-        throw new HttpError(422, '現在の設定から書き出す項目を選んでください。');
-      }
-      $json = json_encode([
-        'schema_version' => 1, 'package_format' => SHARE_FORMAT,
-        'domains' => ['common', 'park'], 'exported_at' => nowJst(), 'items' => $items,
-      ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
-      sharePackage($json);
       audit($db, $actor['id'], 'settings.export', null, ['keys' => array_column($items, 'key')]);
       return $json;
     });
   }
   $preview = $_SESSION['sharePreview'] ?? null;
   if (!$preview || $preview['actor'] !== $user['id'] || !hash_equals($preview['nonce'], $_POST['nonce'] ?? '')) {
-    throw new HttpError(409, 'この確認は無効です。設定を確認してからファイルを選び直してください。');
+    throw new HttpError(409, 'この確認は無効です。設定を確認してからファイルを選び直してください。', reason: 'VERSION_CONFLICT');
   }
   if ($action === 'revise') {
     unset($_SESSION['sharePreview']);
@@ -345,7 +349,7 @@ function processSharing(PDO $db, array &$view, string $action): ?string
   });
   unset($_SESSION['sharePreview']);
   if (!$count) {
-    throw new HttpError(409, '確認後に設定が変更されました。取り込みを取り消しました。');
+    throw new HttpError(409, '確認後に設定が変更されました。取り込みを取り消しました。', reason: 'VERSION_CONFLICT');
   }
   $_SESSION['shareSaved'] = $count;
   return null;

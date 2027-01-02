@@ -42,7 +42,7 @@ function saveColorPreferences(PDO $db, array $input): array
       $after[$key] = $value;
     }
     if (($input['version'] ?? null) !== (string) $before['version']) {
-      throw new HttpError(409, '別の画面で配色設定が変更されました。再読み込みしてください。');
+      throw new HttpError(409, '別の画面で配色設定が変更されました。再読み込みしてください。', reason: 'VERSION_CONFLICT');
     }
     ++$after['version'];
     $save = $db->prepare('INSERT INTO color_preferences(user_id,base,park,facility,version)

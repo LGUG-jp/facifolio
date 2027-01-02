@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const { byId, fetchSameOrigin } = window.FaciFolio
+  const { byId, normalizeSearch, fetchSameOrigin } = window.FaciFolio
 
   const form = byId('utility-batch')
   if (form) setupBatch()
@@ -114,10 +114,10 @@
       // 確定直後に同じ input が続いても、確認中の条件を巻き戻さない。
       if (composing || event.isComposing || filtering || narrow.value === filter) return
       const text = narrow.value
-      const term = text.trim().normalize('NFKC')
+      const term = normalizeSearch(text.trim())
       filtering = true
       try {
-        await display(row => row.title.normalize('NFKC').includes(term), text)
+        await display(row => !term || normalizeSearch(row.title).includes(term), text)
       } finally {
         filtering = false
       }
@@ -520,18 +520,23 @@
         editor.removeAttribute('aria-busy')
       }
       const denied = response?.status === 401 || response?.status === 403
-      if (!data || (response.ok ? data[saving ? 'saved' : 'checked'] !== list.length
-        : !data.message || (uncertain && !data.latest?.unsaved))) {
+      const keyConflict = response?.status === 409 && data?.reason === 'IDEMPOTENCY_CONFLICT'
+      const unknown = saving && (keyConflict || data?.reason === 'IDEMPOTENCY_IN_PROGRESS' ||
+        (response?.status >= 500 && data?.reason !== 'DB_BUSY_RETRYABLE') || (uncertain && !data?.latest?.unsaved))
+      if (!data || (response.ok ? data[saving ? 'saved' : 'checked'] !== list.length : !data.message || unknown)) {
         uncertain = saving
         editor.inert = uncertain
         if (saving) {
-          message((data?.message ?? '') + '保存結果がわかりません。入力を保持しています。別のタブで登録状況を確認し、未反映の場合のみ同じ内容で再送してください。')
+          message(keyConflict
+            ? 'この受付番号は再利用できません。入力を保持しています。別のタブで登録状況を確認してください。'
+            : (data?.message ?? '') + '保存結果がわかりません。入力を保持しています。別のタブで登録状況を確認し、未反映の場合のみ同じ内容で再送してください。')
           for (const row of list) {
             const p = document.createElement('p')
             const item = record(row)
             p.textContent = [row.title, item.reading_date, ...amounts(item), history(row, item)].join(' ／ ')
             notice.append(p)
           }
+          if (keyConflict) return
           const resend = document.createElement('button')
           resend.textContent = '同じ内容で再送'
           resend.onclick = () => request(list, body)

@@ -282,6 +282,9 @@ try {
       && displays(await request(detail)) && only(await personal('favorite'), id), `${domain} 表示設定は本人のみ、検索条件は保存しない`)
     check((await apply()).status === 409 && (await apply({ reset: 1 })).status === 409 && restored(await other(detail)),
       `${domain} 別タブからの古い表示設定の保存・初期化を拒否`)
+    check(sql(`SELECT count(*) FROM audit_events WHERE action='request.conflict'
+      AND json_extract(details,'$.page')='ledger-display' AND json_extract(details,'$.domain')='${domain}'`) === '2',
+      `${domain} 表示設定の競合を認可済みの領域に記録`)
     display.display_version++
     sql(`CREATE TRIGGER reject_display BEFORE INSERT ON audit_events WHEN NEW.action='ledger.display_reset'
       BEGIN SELECT RAISE(IGNORE); END`)
@@ -429,6 +432,26 @@ try {
   check(inactive.count === 0 && only(inactive.parks) && (await other(destination('facility', 2, moved))).status === 404,
     '役割が残っていても所属失効後は件数・候補・移動先を非開示')
   await verifyFavorite(check)
+  const created = await request('facility-new', { ...await form(request, 'facility-new'), name, type_master_id: 5 })
+  const office = new URL(created.location, app.actors[0].host).searchParams.get('id')
+  sql(`INSERT INTO custom_field_definitions(domain, template_key, target_entity, target_type_id, label, data_type, is_required)
+    VALUES ('facility','facility.seats','facility',5,'庁舎座席数','integer',1)`)
+  const missing = await request('facilities&department_id=1')
+  check(missing.body.includes('必須項目未入力（1件）') && missing.body.includes('庁舎座席数')
+    && !(await request('parks&department_id=1')).body.includes('庁舎座席数'), '施設の必須未入力を領域と種別で抽出')
+  const editOffice = async type => request('facility-edit', {
+    ...await form(request, 'facility-edit', office), name, type_master_id: type,
+  })
+  check((await editOffice(5)).status === 303 && (await editOffice('')).status === 303,
+    '既存の必須未入力は同じ種別での編集と種別解除を妨げない')
+  const blocked = await editOffice(5)
+  check(blocked.status === 422 && blocked.body.includes('庁舎座席数')
+    && sql(`SELECT count(*) FROM facilities WHERE id=${office} AND type_master_id IS NULL`) === '1',
+    '新たに必須になる項目が未入力なら施設種別の変更を拒否')
+  sql(`INSERT INTO custom_field_values(facility_id,field_id,value_state,value_raw)
+    SELECT ${office},id,'entered','0' FROM custom_field_definitions WHERE template_key='facility.seats'`)
+  check((await editOffice(5)).status === 303 && !(await request('facilities&department_id=1')).body.includes('必須項目未入力'),
+    '保管済みの0は入力済みとして施設種別を戻せる')
   sql('ALTER TABLE ledger_display RENAME TO unavailable_display')
   const unavailable = await request('parks&department_id=1')
   check(unavailable.status === 200 && displays(unavailable)

@@ -3,6 +3,10 @@
 
   const byId = id => document.getElementById(id)
 
+  function normalizeSearch(value) {
+    return value.normalize('NFKC').toLowerCase().replace(/[ぁ-ゖ]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 96))
+  }
+
   function fetchSameOrigin(url, { signal, timeout = 15000, redirect, ...options } = {}) {
     const deadline = AbortSignal.timeout(timeout)
     return fetch(url, {
@@ -98,6 +102,6 @@
   }
 
   window.FaciFolio = Object.freeze({
-    byId, fetchSameOrigin, setupMenu, addErrorDescription, removeErrorDescription, validationExplanation,
+    byId, normalizeSearch, fetchSameOrigin, setupMenu, addErrorDescription, removeErrorDescription, validationExplanation,
   })
 })()

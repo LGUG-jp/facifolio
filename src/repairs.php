@@ -352,7 +352,7 @@ function processRepair(PDO $db, string $domain, array $input, bool $save): array
       throw new HttpError(409, '受付済みの操作です。履歴を確認してください。', reason: 'IDEMPOTENCY_CONFLICT');
     }
     $accepted = repairRecord($db, $id, $prior['repair_id'], $equipment);
-    if ($accepted['work_order_id'] !== null) throw new HttpError(409, '受付後に工事へ関連付けられました。履歴を確認してください。');
+    if ($accepted['work_order_id'] !== null) throw new HttpError(409, '受付後に工事へ関連付けられました。履歴を確認してください。', reason: 'IDEMPOTENCY_CONFLICT');
     return repairDisplay($accepted, $grants);
   }
   if ($before && ($before['record_status'] !== 'active' || (string) $before['version'] !== ($input['version'] ?? ''))) {

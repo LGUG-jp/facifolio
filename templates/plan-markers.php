@@ -41,7 +41,7 @@ $photo = $url . ledgerSuffix(['attachment_id' => $drawing['id'], 'revision' => $
       <?php if (!$plan['equipment']): ?><p>配置できる稼働中の設備がありません。</p>
       <?php elseif (!$plan['edit']): ?><p>閲覧のみ</p>
       <?php else: ?>
-        <form id="plan-form" action="<?= html($actionUrl) ?>" method="post" hidden>
+        <form id="plan-form" action="<?= html($actionUrl) ?>" method="post" data-actor="<?= html($v['user']['id']) ?>" hidden>
           <?php csrfInput(); foreach ($state['back'] + $identity + ['version' => $drawing['version'], 'key' => newKey()] as $field => $value): ?>
             <input type="hidden" name="<?= html($field) ?>" value="<?= html($value) ?>">
           <?php endforeach ?>
@@ -57,6 +57,7 @@ $photo = $url . ledgerSuffix(['attachment_id' => $drawing['id'], 'revision' => $
             <button type="button" class="danger" id="plan-clear">配置を解除</button>
           </div>
           <div class="alert" role="alert" tabindex="-1" hidden></div>
+          <a href="/?page=login" target="_blank" rel="noopener" id="plan-login" hidden>別のタブで再ログイン</a>
           <button type="button" class="secondary" id="plan-review" hidden>最新の位置を確認して再編集</button>
           <a href="<?= html($planUrl) ?>" hidden id="plan-reload">変更を破棄して再読込</a>
         </form>

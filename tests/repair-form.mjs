@@ -59,7 +59,8 @@ form.querySelector = () => fields.map(byId).find(input => input['aria-invalid'])
 form.querySelectorAll = selector => selector === '[aria-invalid]' ? fields.map(byId).filter(input => input['aria-invalid']) : []
 byId('filters').elements = { namedItem: name => filters[name] }
 byId('history').dataset = { repairs: JSON.stringify({ facilities, vendors, records: [] }) }
-form.elements = { key: { value: 'first' } }
+form.dataset.user = '1'
+form.elements = { key: { value: 'first' }, csrf: { value: 'old' } }
 form.reset = () => {
   for (const id of fields) byId(id).value = ''
 }
@@ -83,13 +84,21 @@ const context = {
         return
       }
       this.set('key', target.elements.key.value)
+      this.set('csrf', target.elements.csrf.value)
       for (const id of fields) if (!byId(id).disabled) this.set(id, byId(id).value)
     }
   },
   URLSearchParams, AbortSignal,
   window: { addEventListener(name, fn) { if (name === 'beforeunload') unload = fn } },
   confirmAction: () => false,
+  DOMParser: class {
+    parseFromString(user) {
+      const fresh = { ...form, dataset: { user }, elements: { csrf: { value: 'fresh' } } }
+      return { getElementById: id => id === 'editor' ? fresh : byId(id) }
+    }
+  },
   async fetch(url, { body }) {
+    if (!body) return { ok: true, text: () => responses.shift()[1] }
     sends.push(body.toString())
     const [status, data] = responses.shift()
     if (!status) throw Error('通信断')
@@ -251,20 +260,41 @@ for (const status of [401, 403, 404]) {
   }
   check(reloaded && byId('history').hidden, `${status} 後は保存・破棄から旧権限の履歴を表示せず再取得`)
 }
-for (const [status, reason] of [[401, 'UNAUTHENTICATED'], [409, 'IDEMPOTENCY_CONFLICT']]) {
+for (const [status, reason] of [[401, 'UNAUTHENTICATED'], [403, 'FORBIDDEN'], [409, 'IDEMPOTENCY_CONFLICT']]) {
   initRepairs()
   byId('records').children[0].children[0].children.at(-1).children[0].onclick()
   byId('change_reason').value = '対象の訂正'
   const key = form.elements.key.value
-  responses.push([200, { record: saved }], [0], [status, { reason, message: '履歴を確認してください。', key: 'unused' }])
+  form.elements.csrf.value = 'old'
+  responses.push([200, { record: saved }], [500, { request: 'failure' }], [status, { reason, message: '履歴を確認してください。', key: 'unused' }])
   await submit()
   await byId('save').onclick()
+  const original = sends.at(-1)
+  check(byId('inputs').disabled && byId('change_reason').disabled && byId('preview').disabled
+    && byId('errors').children.at(-1).textContent.includes('failure'), '初回500でも入力と理由を固定し障害識別子を表示')
   await byId('retry').onclick()
   const messages = byId('errors').children
-  check(messages.at(status === 401 ? -2 : -1).textContent.includes('未確定') && byId('retry').hidden
+  check(messages.at(status === 409 ? -1 : -2).textContent.includes('未確定') && byId('retry').hidden === (status === 409)
     && byId('change_reason').disabled && form.elements.key.value === key, `${reason} で結果不明のまま受付キーを取り替えない`)
-  if (status === 401) check(messages.at(-1).href === '/?page=login', '再送時のセッション失効でも再ログインを案内')
+  if (status !== 409) {
+    const login = messages.at(-1)
+    check(login.href === '/?page=login' && login.target === '_blank' && login.rel === 'noopener', '入力画面を残して別タブでログイン')
+    const count = sends.length
+    responses.push([200, '2'], [200, '1'], [200, { record: saved, key: 'confirmed' }])
+    await byId('retry').onclick()
+    check(sends.length === count && !byId('retry').hidden && byId('inputs').disabled, '別の職員には切り替えず再試行可能')
+    await byId('retry').onclick()
+    check(sends.length === count + 1 && sends.at(-1) === original.replace('csrf=old', 'csrf=fresh')
+      && form.elements.key.value === 'confirmed', '同一職員でCSRFのみ更新して再送')
+  }
 }
+initRepairs()
+byId('records').children[0].children[0].children.at(-1).children[0].onclick()
+const usedKey = form.elements.key.value
+responses.push([200, { record: saved }], [409, { reason: 'IDEMPOTENCY_CONFLICT', message: '履歴を確認してください。', key: 'unused' }])
+await submit()
+await byId('save').onclick()
+check(form.elements.key.value === usedKey && byId('preview').disabled && byId('retry').hidden, '初回の受付済み応答で新規保存に切り替えない')
 // 同日・同名・同額の6件から選択したIDを、ブラウザ履歴と明細の両方に残す。
 const recent = { mode: 'summary', from: '2026-04-01', to: '2026-04-30' }
 const records = Array.from({ length: 6 }, (_, i) => ({ ...saved, id: 101 + i }))

@@ -3,12 +3,15 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { client, fixture, hidden } from './fixture.mjs'
+import { verifySetupForm } from './setup-form.mjs'
 
 let checks = 0
 function check(ok, label) {
   assert.ok(ok, label)
   checks++
 }
+
+verifySetupForm(check)
 
 const change = 'change-password'
 const reset = 'reset-password'

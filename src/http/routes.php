@@ -55,7 +55,8 @@ function route(PDO $db, string $requestPage, bool $post, array &$view): string
   }
   $page = $facilityPages[$page] ?? $page;
   $view['page'] = $page;
-  $user = currentUser($db, !$post, deferTouch: in_array($page, ['parks', 'ledger-search'], true));
+  $thumbnail = $page === 'attachments' && ($_GET['file'] ?? '') === 'thumbnail';
+  $user = currentUser($db, !$post, deferTouch: $thumbnail || in_array($page, ['parks', 'ledger-search'], true));
   if ($post) {
     checkCsrf($_POST['csrf'] ?? '');
     if ($page === 'new' || $page === 'edit') {
@@ -68,15 +69,28 @@ function route(PDO $db, string $requestPage, bool $post, array &$view): string
   }
   $view['municipality'] = $settings;
   if ($post) {
-    if ($page === 'color-preferences') {
-      $saved = saveColorPreferences($db, $_POST);
-      sendJson(['version' => $saved['version']]);
-    }
     try {
+      if ($page === 'color-preferences') {
+        $saved = saveColorPreferences($db, $_POST);
+        sendJson(['version' => $saved['version']]);
+      }
       $screen = ledger($db, $page, true, $user, $view);
       if (in_array($screen, ['master-settings', 'staff-accounts'], true)) reloadPostMenu($db, $screen, $view);
       return $screen;
     } catch (Throwable $error) {
+      // 独自の拒否監査を持たない更新では、業務のロールバック後に競合だけを記録する。
+      if ($error instanceof HttpError && in_array($error->reason, ['VERSION_CONFLICT', 'DELETED_CONFLICT'], true)
+          && in_array($page, ['attachments', 'attachment-settings', 'repair-grants', 'utility', 'park-report',
+            'color-preferences', 'ledger-display'], true)) {
+        try {
+          $details = ['page' => $page, 'reason' => $error->reason];
+          if (in_array($page, ['attachments', 'utility', 'park-report'], true)) $details['domain'] = $view['domain'];
+          if ($page === 'ledger-display') $details['domain'] = $_POST['domain'];
+          transaction($db, fn() => audit($db, $user['id'], 'request.conflict', null, $details));
+        } catch (RuntimeException) {
+          securityLog('audit_failed:' . $page . ':' . $error->reason, $user['id']);
+        }
+      }
       restoreFailedPost($db, $page, $view, $error);
     }
   }
@@ -423,7 +437,8 @@ function settingsRoute(PDO $db, string $page, bool $post, array $user, array &$v
 {
   if ($page === 'master-settings' || $page === 'sharing') {
     if ($post) {
-      $user = $view['user'] = currentUser($db, true);
+      $user = $view['user'] = currentUser($db, true,
+        deferTouch: $page === 'master-settings' && ($_POST['action'] ?? '') === 'preview');
     }
     if ($page === 'master-settings') {
       $view['equipmentSettings'] = canManageDomains($user) && featureEnabled($db, null, 'park', 'equipment');
@@ -438,8 +453,8 @@ function settingsRoute(PDO $db, string $page, bool $post, array $user, array &$v
       $view['typeState'] = equipmentTypeState($db, $user, isset($_GET['type_master_id']) ? positiveId($_GET['type_master_id']) : null);
       return $page;
     }
-    $view['user'] = currentUser($db, true);
     $action = $_POST['action'] ?? '';
+    $view['user'] = currentUser($db, true, deferTouch: $action === 'preview');
     if ($action === 'preview') {
       $view['input'] = $_POST;
       prepareEquipmentType($db, $_POST, $view);

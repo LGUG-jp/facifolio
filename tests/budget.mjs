@@ -230,10 +230,45 @@ async function compareRepairs() {
     '前年度予算の取消後は実績差のみ表示し、残額差も率差も出さない')
 }
 
-async function saveWithRetry() {
+async function replaceByPaste() {
+  const form = { parentElement: { addEventListener() {} }, setAttribute() {} }
+  const body = { rows: [], append(row) { this.rows.push(row) }, addEventListener() {} }
+  const names = ['action', 'item', 'type', 'amount', 'date', 'reason']
+  const elements = {
+    'budget-form': form, 'budget-paste': {}, 'budget-check': {}, 'budget-saved': {},
+    'budget-notice': { hidden: true }, 'budget-search': { addEventListener() {} },
+    'budget-grid': { tBodies: [body], tHead: { rows: [{ cells: names }] } },
+    'budget-template': { content: { querySelector() {} } },
+  }
+  function makeRow() {
+    const fields = names.map((field, cellIndex) => ({
+      dataset: { field }, value: '', parentElement: { cellIndex }, setAttribute() {}, focus() {},
+      selectedOptions: [{ dataset: {} }], options: [], querySelectorAll: () => [],
+    }))
+    fields[0].value = 'initial'
+    return { cells: [{}], sectionRowIndex: 0, amount: fields[3], replaceWith(row) { body.rows[0] = row },
+      querySelectorAll: selector => selector === 'button' ? [] : fields }
+  }
+  let accept = false
+  loadAsset('budget.js')({
+    history: {}, addEventListener() {}, confirmAction: async () => accept,
+    document: { getElementById: id => elements[id], importNode: makeRow },
+  })
+  body.rows[0].amount.value = '100'
+  body.oninput({ target: body.rows[0].amount })
+  const paste = () => form.onpaste({ target: elements['budget-paste'], preventDefault() {},
+    clipboardData: { getData: () => '当初\t修繕\t全体\t2,000' } })
+  await paste()
+  check(body.rows[0].amount.value === '100', '置き換えを取り消すと入力額を保持')
+  accept = true
+  await paste()
+  check(body.rows[0].amount.value === '2000', '置き換えを承認すると貼り付けた額を反映')
+}
+
+async function saveWithRetry(...responses) {
   const attrs = new Map()
   const editor = {
-    dataset: { latest: '/?page=budget-config' }, elements: { key: {} },
+    dataset: { latest: '/?page=budget-config' }, elements: { key: { value: 'first' } },
     getAttribute: name => attrs.get(name), setAttribute: (name, value) => attrs.set(name, value),
     removeAttribute: name => attrs.delete(name),
   }
@@ -246,7 +281,10 @@ async function saveWithRetry() {
   const row = { cells: [{}], sectionRowIndex: 0, querySelectorAll: selector => selector === 'button' ? [] : fields }
   const body = { rows: [], append(item) { this.rows.push(item) }, addEventListener() {}, querySelectorAll: () => [] }
   const actions = []
-  const notice = { focus() {}, setAttribute() {}, replaceChildren() {}, append(item) { actions.push(item) } }
+  const notice = {
+    focus() {}, setAttribute() {}, replaceChildren() {}, append(item) { actions.push(item) },
+    set textContent(text) { this.text = text; actions.length = 0 },
+  }
   const elements = {
     'budget-form': editor, 'budget-notice': notice, 'budget-check': {}, 'budget-submit': {}, 'budget-title': {},
     'budget-grid': { tBodies: [body], tHead: { rows: [{ cells: fields }] } },
@@ -261,27 +299,50 @@ async function saveWithRetry() {
     document: { getElementById: id => elements[id], importNode: node => node, createElement: () => ({}) },
     fetch: async (_, { body }) => {
       sent.push(body)
-      if (sent.length === 1) throw new TypeError()
+      if (sent.length <= responses.length) {
+        const status = responses[sent.length - 1]
+        if (!status) throw new TypeError()
+        const reason = status === 409 ? 'IDEMPOTENCY_CONFLICT' : 'ERROR'
+        return Response.json({ reason, message: '要確認', key: 'unused' }, { status })
+      }
       return Response.json({ ok: true })
     },
   })
   fields.find(cell => cell.dataset.field === 'name').value = '修繕'
+  body.onkeydown({ key: 'Enter', isComposing: false, keyCode: 229, target: fields[3],
+    preventDefault() { assert.fail('IME確定で次のセルに移動しない') } })
   editor.onsubmit({ preventDefault() {} })
   const save = elements['budget-submit'].onclick
   const first = save()
   save()
   check(attrs.get('aria-busy') === 'true' && sent.length === 1 && editor.inert, '予算保存の連打では1回だけ送信')
   await first
-  const retry = actions.find(action => action.textContent === '同じ内容で再送')
-  check(!attrs.has('aria-busy') && editor.inert && retry && !reloaded, '応答消失時は処理中を解除し入力を保持')
-  const second = retry.onclick()
-  check(attrs.get('aria-busy') === 'true' && sent.length === 2 && sent[0] === sent[1], '予算再送中は同じ内容を保護')
-  await second
+  for (const status of responses) {
+    check(!reloaded && !attrs.has('aria-busy') && editor.inert && editor.elements.key.value === 'first', '未確定の入力と受付番号を保持')
+    if (status === 409) {
+      check(notice.text.includes('再利用できません') && !notice.text.includes('保存済み') &&
+        actions.length === 1 && actions[0].href === editor.dataset.latest,
+        '受付済みの場合は比較や再送ではなく登録状況の確認だけを案内')
+      return
+    }
+    if (status === 401 || status === 403) {
+      check(actions.some(action => action.textContent === '権限と最新の状態を確認'), '再送時の認証切れは権限確認を案内')
+    }
+    const retry = actions.find(action => action.textContent === '同じ内容で再送')
+    check(retry && notice.text.includes('不明'), '保存結果が不明なら同じ要求だけ再送できる')
+    const next = retry.onclick()
+    check(attrs.get('aria-busy') === 'true' && sent[0] === sent.at(-1), '予算再送中は同じ内容を保護')
+    await next
+  }
   check(!attrs.has('aria-busy') && reloaded, '予算保存後は処理中を解除して再読込')
 }
 
 try {
-  await saveWithRetry()
+  await replaceByPaste()
+  await saveWithRetry(0)
+  await saveWithRetry(500, 401, 403)
+  await saveWithRetry(409)
+  await saveWithRetry(502, 409)
   sql('UPDATE users SET is_admin=1 WHERE id=1')
   sql('DELETE FROM user_department_roles WHERE user_id=1')
   sql("UPDATE user_department_roles SET role='viewer' WHERE user_id=3")
@@ -322,6 +383,8 @@ try {
   await save(staff, page, first)
   await rejected(staff, page, { ...first, rows: stale.rows }, '同じキーで内容変更', [409])
   await rejected(staff, page, stale, '古い版で上書き不可', [409])
+  sql(`UPDATE budget_receipts SET created_at='2000-01-01T00:00:00+09:00' WHERE idempotency_key='${first.key}'`)
+  check((await staff(page, first)).error === 'IDEMPOTENCY_CONFLICT', '単件予算の期限後は再送拒否')
   await register(adjust('electricity', '200000', '追加配分'))
   await register(adjust('electricity', '-50000', '節電分', '2027-03-31'))
   const ledger = (await open(viewer)).body
@@ -337,7 +400,10 @@ try {
   const repair = initial('repair', '100')
   const error = await rejected(staff, page, await input(water, initial('repair', '-1')), '不正な後続行', [422])
   check(JSON.parse(error).field === 'rows.1.amount' && sql('SELECT count(*) FROM budgets') === '1', 'セル位置と全件取消')
-  await register(water, repair)
+  const multiple = await input(water, repair)
+  await save(staff, page, multiple)
+  sql(`UPDATE budget_receipts SET created_at='2000-01-01T00:00:00+09:00' WHERE idempotency_key='${multiple.key}'`)
+  await save(staff, page, multiple)
   await rejected(staff, page, await input(cancel('water')), '一括許可だけでは取消不可')
   await rejected(admin, config, await setup(mode('water', 'by_type')), '0 円でも方式変更不可', [409, 422])
   await register(adjust('water', '1', 'ゼロから増額'))

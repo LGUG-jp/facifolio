@@ -86,7 +86,7 @@ try {
   check(gallery.includes(`#attachment-${id}"`) && list.body.includes(`id="attachment-${id}"`)
     && list.body.includes('差し替える') && !list.body.includes('削除を確認'), '編集者は台帳から対象の差替えに進めるが削除はできない')
   const full = await request(original)
-  const thumb = await request(thumbnail)
+  const thumb = await app.withLock('IMMEDIATE', () => request(thumbnail))
   check(full.status === 200 && full.headers.get('content-disposition').startsWith('attachment')
     && full.headers.get('content-type') === png.type && full.body.equals(png.bytes) && read(old).equals(png.bytes), '原本の保存と取得')
   check(thumb.status === 200 && thumb.headers.get('content-type') === 'image/png'

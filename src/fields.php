@@ -322,22 +322,23 @@ function loadLedgerDetails(PDO $db, array &$view): void
   $view['equipmentFields'] = $equipment ? array_column(ledgerDefinitions($db, 'equipment'), 'target_type_id') : [];
 }
 
-function missingLedgerFields(PDO $db, int $department): array
+function missingLedgerFields(PDO $db, int $department, string $domain): array
 {
   $query = $db->prepare("WITH targets AS (
     SELECT 'facility' AS entity, id AS park_id, NULL AS equipment_id, name, type_master_id
-      FROM facilities WHERE domain = 'park' AND department_id = ? AND status <> 'retired'
+      FROM facilities WHERE domain = ? AND department_id = ? AND status <> 'retired'
     UNION ALL
     SELECT 'equipment', f.id, e.id, e.name, e.type_master_id
       FROM facilities f JOIN equipments e ON e.facility_id = f.id
       WHERE f.domain = 'park' AND f.department_id = ? AND e.status = 'active'
   )
   SELECT t.park_id, t.equipment_id, t.name, d.label, d.id FROM targets t JOIN custom_field_definitions d
-    ON d.domain = 'park' AND d.target_entity = t.entity AND d.is_active = 1 AND d.is_required = 1
+    ON d.domain = ? AND d.target_entity = t.entity AND d.is_active = 1 AND d.is_required = 1
       AND (d.target_type_id IS NULL OR d.target_type_id = t.type_master_id)
     WHERE NOT EXISTS (SELECT 1 FROM custom_field_values v WHERE v.field_id = d.id
       AND ((t.entity = 'facility' AND v.facility_id = t.park_id) OR v.equipment_id = t.equipment_id))
     ORDER BY t.park_id, t.equipment_id, d.sort_order, d.id");
-  $query->execute([$department, featureEnabled($db, $department, 'park', 'equipment') ? $department : null]);
+  $equipment = $domain === 'park' && featureEnabled($db, $department, $domain, 'equipment');
+  $query->execute([$domain, $department, $equipment ? $department : null, $domain]);
   return $query->fetchAll();
 }

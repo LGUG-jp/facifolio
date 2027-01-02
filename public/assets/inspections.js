@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const { byId, fetchSameOrigin } = window.FaciFolio
+  const { byId, normalizeSearch, fetchSameOrigin } = window.FaciFolio
 
   const digits = value => value.toLocaleString('ja-JP')
   const minutesText = value => /^\d+$/.test(value) ? digits(BigInt(value)) : value
@@ -168,11 +168,11 @@
 
   async function filter(errorsOnly = false) {
     const group = byId('filter').value
-    const term = narrow.value.trim()
+    const term = normalizeSearch(narrow.value.trim())
     const hide = rows.filter(row => {
       const type = cell(row, 'playground')?.selectedOptions[0]?.textContent || row.dataset.type
       return errorsOnly ? !errorRows.includes(row)
-        : Boolean((group && row.dataset.group !== group) || !(label(row) + ' ' + type).includes(term))
+        : Boolean((group && row.dataset.group !== group) || (term && !normalizeSearch(label(row) + ' ' + type).includes(term)))
     })
     const changed = hide.filter(row => !row.hidden && (selected(row) || entered(row)))
     if (changed.length && !await confirmAction('絞り込みの確認', '選択・入力済みの ' + digits(changed.length) + '件が隠れます。入力を残して絞り込みますか？', '絞り込む')) {
@@ -435,6 +435,7 @@
       message(data.message)
       noticeButton('履歴を確認して別の登録を開始', async () => {
         if (!await confirmAction('別の登録を開始', '前回の結果を履歴で照合しましたか？ 入力を残して新しい操作に切り替えます。', '新しい操作に切り替える')) return
+        holdInput(false)
         form.elements.key.value = data.key
         message('入力を確認し直してください。')
       })
@@ -609,6 +610,9 @@
       return unknownSave(list, body, again, data.request ? '障害識別子 ' + data.request + '。' : '')
     }
     if (uncertain) {
+      if (response.status === 409 && data.reason === 'IDEMPOTENCY_CONFLICT') {
+        return failedRequest(list, data, response.status)
+      }
       // processInspection は受付済みの照合後に対象の版・状態と入力を検査する。
       const unsaved = (response.status === 409 && ['VERSION_CONFLICT', 'DELETED_CONFLICT'].includes(data.reason))
         || (response.status === 422 && data.reason === 'VALIDATION_ERROR' && (data.latest?.errors || data.field === 'type'))

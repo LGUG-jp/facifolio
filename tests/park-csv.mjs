@@ -42,13 +42,13 @@ async function localFile() {
   }
   const { csvSelection } = loadAsset('park-csv.js', { functions: ['csvSelection'] })(context)
   const quoted = '公園名,数\n"東口, ""北""\n別館",abc\n同名,4'
-  check(quoted.slice(...csvSelection(quoted, 2, 2, true)) === 'abc'
-    && quoted.slice(...csvSelection(quoted, 3, 1, true)) === '同名', '新規登録で引用内のカンマ・改行・引用符を飛ばして対象セルへ移動')
-  check(csv.slice(...csvSelection(csv, 2, 6, false)) === '0', '更新で引用内のカンマ・引用符の次のセルへ移動')
+  check(quoted.slice(...csvSelection(quoted, 2, 2)) === 'abc'
+    && quoted.slice(...csvSelection(quoted, 3, 1)) === '同名', '引用内のカンマ・改行・引用符を飛ばして対象セルへ移動')
+  check(csv.slice(...csvSelection(csv, 2, 6)) === '0', '更新で引用内のカンマ・引用符の次のセルへ移動')
   const open = '公園名,数\n中央,"abc\n同名,4'
-  const [caret, limit] = csvSelection(open, 2, 2, true)
+  const [caret, limit] = csvSelection(open, 2, 2)
   check(caret === limit && open.slice(caret) === '"abc\n同名,4', '閉じ忘れはセル先頭に移動し、後続行を選択しない')
-  const [start, end] = csvSelection(quoted, 3, 0, true)
+  const [start, end] = csvSelection(quoted, 3, 0)
   check(start === end && quoted.slice(start) === '同名,4', '対象列不明なら先頭セルを選択せず行頭に移動')
   editor.value = '公'.repeat(87381) + '12'
   editor.input()
@@ -135,6 +135,10 @@ try {
     check([404, 409, 422].includes(r.status) && r.body.includes('textarea') && !r.body.includes('非公開公園')
       && state() === '3,3', '不正な見出し・引用符・桁・版・重複・型・所管を拒否し入力保持')
   }
+  const multiline = await post('preview', { csv: csv.replace('東口', '東口\r\n北側').replace('不明', '1.5') })
+  check(multiline.status === 422 && multiline.body.includes('2行目の5列目') && multiline.body.includes('3行目の6列目')
+    && multiline.body.includes('東口\n北側') && multiline.body.includes('value="field_31" selected'),
+  '引用内改行と次のレコードの数値エラーを論理行で案内し、入力と列対応を保持')
   const malformed = await post('preview', { csv: csv.replace('東口', '"東口') })
   check(malformed.status === 422 && malformed.body.includes('value="field_31" selected')
     && malformed.body.includes('name="remember" value="1" checked'), 'データ行の修正中も手動選択の列を保持')

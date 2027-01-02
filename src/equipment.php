@@ -125,7 +125,7 @@ function lastTransferDate(PDO $db, array $source, int $department): ?string
   if ($source['transferred_on'] !== null || $source['transferred_from_equipment_id'] === null) {
     return $source['transferred_on'];
   }
-  // 移設日自体は推定しない。たどれる旧所属での点検日も、次の所属で記録できる日付の下限になる。
+  // 移設日自体は推定しない。たどれる旧所属での履歴も、次の所属で記録できる日付の下限になる。
   $dates = $db->prepare("WITH RECURSIVE history(previous, moved, id) AS (
     SELECT ?, NULL, NULL
     UNION ALL
@@ -138,6 +138,8 @@ function lastTransferDate(PDO $db, array $source, int $department): ?string
     SELECT i.inspected_on FROM history h JOIN inspections i ON i.equipment_id=h.id WHERE i.record_status='active'
     UNION ALL
     SELECT r.repaired_on FROM history h JOIN repairs r ON r.equipment_id=h.id WHERE r.record_status='active'
+    UNION ALL
+    SELECT w.work_on FROM history h JOIN work_logs w ON w.equipment_id=h.id WHERE w.record_status='active'
   )");
   $dates->execute([$source['transferred_from_equipment_id'], $department]);
   return $dates->fetchColumn() ?: null;
@@ -255,15 +257,17 @@ function saveEquipment(PDO $db, array $input): int
     $previous = $transferred !== null && $source !== null ? lastTransferDate($db, $source, $department) : null;
     if ($transferred !== null && (($installed !== null && $transferred < $installed)
       || ($previous !== null && $transferred < $previous))) {
-      throw new HttpError(422, '移設日は当初設置日、前回の移設日、移設元の点検日以降にしてください。', 'transferred_on');
+      throw new HttpError(422, '移設日は当初設置日、前回の移設日、移設元の点検日・修繕日・作業日以降にしてください。', 'transferred_on');
     }
     if ($source && $transferred !== null) {
       $after = $db->prepare("SELECT 1 FROM inspections WHERE facility_id = ? AND equipment_id = ?
         AND record_status = 'active' AND inspected_on > ?
         UNION ALL SELECT 1 FROM repairs WHERE facility_id = ? AND equipment_id = ?
-        AND record_status = 'active' AND repaired_on > ? LIMIT 1");
+        AND record_status = 'active' AND repaired_on > ?
+        UNION ALL SELECT 1 FROM work_logs WHERE facility_id = ? AND equipment_id = ?
+        AND record_status = 'active' AND work_on > ? LIMIT 1");
       $dates = [$park['id'], $source['id'], $transferred];
-      $after->execute([...$dates, ...$dates]);
+      $after->execute([...$dates, ...$dates, ...$dates]);
       if ($after->fetchColumn()) {
         throw new HttpError(422, 'この移設日では登録できません。日付を確認してください。', 'transferred_on');
       }

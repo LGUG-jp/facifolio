@@ -67,7 +67,7 @@ $canAdd = array_filter($editable, fn($item) => $item['status'] !== 'retired');
 </section>
 <?php if ($editable): ?>
   <div class="ff-progress" id="progress" role="status"></div>
-  <form id="editor" class="fields" method="post" action="/?page=repairs&amp;domain=<?= html($domain) ?>" hidden novalidate>
+  <form id="editor" class="fields" method="post" action="/?page=repairs&amp;domain=<?= html($domain) ?>" data-user="<?= $v['user']['id'] ?>" hidden novalidate>
     <?php csrfInput() ?>
     <?php if ($recent): ?><input type="hidden" name="recent_department" value="<?= $recent['department'] ?>"><?php endif ?>
     <input type="hidden" name="key" value="<?= html($v['key']) ?>">

@@ -217,7 +217,7 @@ function prepareLedgerReport(PDO $db, $file, array $input, array &$view, string 
       $current = ledgerReportState($db, $user, $input, $domain);
       ledgerReportColumns($current, $input);
       if (array_diff_key($rows, array_column($current['parks'], null, 'id'))) {
-        throw new HttpError(409, '出力対象が変わりました。一覧を確認し直してください。');
+        throw new HttpError(409, '出力対象が変わりました。一覧を確認し直してください。', reason: 'VERSION_CONFLICT');
       }
       $unit = $current['unit'];
       audit($db, $user, $domain . '.report_export', $unit, [
@@ -246,7 +246,7 @@ function saveLedgerReportColumns(PDO $db, array $input, array &$view, string $do
     $rows = ledgerReportRows($state['parks'], $input, DOMAIN_NAMES[$domain]);
     if (($input['action'] ?? '') !== 'save') throw new HttpError(422, '操作を選び直してください。');
     if (($input['revision'] ?? null) !== $state['revision']) {
-      throw new HttpError(409, '列設定が変わりました。画面を開き直してください。');
+      throw new HttpError(409, '列設定が変わりました。画面を開き直してください。', reason: 'VERSION_CONFLICT');
     }
     $table = REPORT_TABLES[$domain];
     $save = $db->prepare("INSERT INTO {$table}_columns(user_id,department_id,columns_json,revision) VALUES (?,?,?,?)

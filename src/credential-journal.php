@@ -29,6 +29,7 @@ function initializeCredentialJournal(PDO $db, array $config): void
   }
   fclose($file);
   $journal = new Pdo\Sqlite('sqlite:' . $path);
+  $journal->exec(sprintf('PRAGMA busy_timeout = %d', $config['sqlite_busy_timeout_ms']));
   $journal->exec('PRAGMA journal_mode = DELETE; PRAGMA synchronous = EXTRA');
   transaction($journal, static function () use ($journal, $db) {
     $journal->exec('CREATE TABLE origin (id TEXT PRIMARY KEY NOT NULL);
@@ -62,6 +63,7 @@ function openCredentialJournal(PDO $db, array $config, bool $readOnly): PDO
     Pdo\Sqlite::ATTR_OPEN_FLAGS => $readOnly ? Pdo\Sqlite::OPEN_READONLY : Pdo\Sqlite::OPEN_READWRITE,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
   ]);
+  $journal->exec(sprintf('PRAGMA busy_timeout = %d', $config['sqlite_busy_timeout_ms']));
   $origin = $db->query('SELECT id FROM credential_origin')->fetchColumn();
   if (!$origin || $journal->query('SELECT id FROM origin')->fetchColumn() !== $origin) {
     throw new RuntimeException('認証変更記録の導入先が異なります。');
