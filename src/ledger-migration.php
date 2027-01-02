@@ -86,13 +86,17 @@ function ledgerMigrationCheck(bool $valid, string $column): void
   if (!$valid) throw new HttpError(422, '「' . MIGRATION_COLUMNS[$column] . '」の対応を確認してください。', 'csv');
 }
 
-function migrationPlan(PDO $db, string $domain, array $access, string $csv): array
+function migrationRows(string $csv): array
 {
   $lines = parkCsvRecords(rtrim(normalizeParkCsv($csv), "\n"));
   if (parkCsvHeaders($lines[0]) !== array_values(MIGRATION_COLUMNS)) {
     throw new HttpError(422, '台帳値の移行CSVの見出しを変更せずに指定してください。', 'csv');
   }
-  $rows = parkCsvRows($lines, count(MIGRATION_COLUMNS));
+  return parkCsvRows($lines, count(MIGRATION_COLUMNS));
+}
+
+function migrationPlan(PDO $db, string $domain, array $access, array $rows): array
+{
   $fields = ledgerDefinitions($db, 'facility', $domain);
   $types = masterCandidates($db, 'facility_type', $access['id'], $domain);
   $lookup = $db->prepare('SELECT field_id,value_state,value_raw,option_id FROM custom_field_values WHERE facility_id=? AND field_id=?');
@@ -116,8 +120,11 @@ function migrationPlan(PDO $db, string $domain, array $access, string $csv): arr
       if (isset($seen[$id][$fid])) throw new HttpError(422, '台帳IDと項目IDが重複しています。', 'csv', 'BUSINESS_DUPLICATE');
       $seen[$id][$fid] = true;
       $ledger = findPark($db, $access['id'], $id, $domain);
-      if ($ledger['status'] === 'retired' || $row['version'] !== (string) $ledger['version']) {
-        throw new HttpError(409, '台帳版と廃止状態を確認してください。', 'csv', 'VERSION_CONFLICT');
+      if ($ledger['status'] === 'retired') {
+        throw new HttpError(409, '廃止済みの台帳です。', 'csv', 'DELETED_CONFLICT');
+      }
+      if ($row['version'] !== (string) $ledger['version']) {
+        throw new HttpError(409, '台帳版を確認してください。', 'csv', 'VERSION_CONFLICT');
       }
       ledgerMigrationCheck($row['name'] === $ledger['name'], 'name');
       $type = $ledger['type_master_id'];
@@ -165,6 +172,9 @@ function migrationPlan(PDO $db, string $domain, array $access, string $csv): arr
     }
   }
   if (!$plan) throw new HttpError(422, '移行する値を入力してください。', 'csv');
+  if (!array_any($plan, fn($item) => $item['old'] !== $item['new'])) {
+    throw new HttpError(422, '移行前と異なる値がありません。', 'csv');
+  }
   return $plan;
 }
 
@@ -214,22 +224,52 @@ function processLedgerMigration(PDO $db, bool $post, array $actor, array &$view)
   }
   $view['migrationCsv'] = $csv = normalizeParkCsv($csv);
   $user = $actor['id'];
-  $result = transaction($db, function () use ($db, $user, $domain, $unit, $action, $csv, &$view) {
+  $rows = [];
+  if (in_array($action, ['preview', 'apply'], true)) {
+    try {
+      $rows = migrationRows($csv);
+    } catch (HttpError $error) {
+      $rows = $error;
+    }
+  }
+  $authorize = function () use ($db, $user, $domain, $unit) {
     $actor = currentUser($db);
     requireMasterAdmin($db, $actor);
     if ($actor['id'] !== $user) throw new HttpError(403, '利用者を確認してください。');
-    $access = ledgerCsvAccess($db, $user, $unit, false, $domain);
-    if (in_array($action, ['catalog', 'export'], true)) {
-      [$file, $count] = migrationExport($db, $domain, $unit, $action === 'catalog');
+    return ledgerCsvAccess($db, $user, $unit, false, $domain);
+  };
+  if (in_array($action, ['catalog', 'export'], true)) {
+    [$file, $count, $version] = readSnapshot($db, function () use ($db, $authorize, $domain, $unit, $action) {
+      $authorize();
+      return [...migrationExport($db, $domain, $unit, $action === 'catalog'), $db->query('PRAGMA data_version')->fetchColumn()];
+    });
+    transaction($db, function () use ($db, $authorize, $version, $user, $domain, $unit, $action, $count) {
+      $authorize();
+      // 別接続からの変更があれば、所管や非表示設定が変わった可能性があるため返さない。
+      if ($db->query('PRAGMA data_version')->fetchColumn() !== $version) {
+        throw new HttpError(409, '出力中にデータが更新されました。再度出力してください。', reason: 'VERSION_CONFLICT');
+      }
       audit($db, $user, 'migration.export', null, ['domain' => $domain, 'department_id' => $unit, 'kind' => $action, 'rows' => $count]);
-      return $file;
-    }
+    });
+    return $file;
+  }
+  $process = function () use ($db, $authorize, $user, $domain, $unit, $action, $csv, $rows, &$view) {
+    $access = $authorize();
     if (!in_array($action, ['preview', 'apply', 'revise', 'cancel'], true)) throw new HttpError(400, '操作を確認してください。');
     $hash = hash('sha256', serialize([$user, $domain, $unit, $csv]));
     if ($action !== 'preview') {
       $key = saveKey($_POST);
       $scope = [$user, 'value-migration', $unit, $key];
-      if ($action === 'apply' && priorSave($db, $scope, $hash, $domain) !== null) return null;
+      if ($action === 'apply' && priorSave($db, $scope, $hash, $domain) !== null) {
+        // 保存で版は進んでいるため、受付済みの入力から現在の所管だけを照合する。
+        $column = array_search('id', array_keys(MIGRATION_COLUMNS), true);
+        if ($rows instanceof HttpError) throw $rows;
+        $ids = array_unique(array_column($rows, $column));
+        $query = $db->prepare('SELECT count(*) FROM facilities WHERE domain=? AND department_id=? AND id IN (SELECT value FROM json_each(?))');
+        $query->execute([$domain, $unit, json_encode(array_values($ids), JSON_THROW_ON_ERROR)]);
+        if ((int) $query->fetchColumn() !== count($ids)) throw new HttpError(404, '対象が見つかりません。');
+        return null;
+      }
       $preview = $_SESSION['migrationPreview'] ?? null;
       if (!$preview || $preview['key'] !== $key || $preview['hash'] !== $hash) {
         throw new HttpError(409, '差分を確認し直してください。', 'csv', 'VERSION_CONFLICT');
@@ -241,7 +281,8 @@ function processLedgerMigration(PDO $db, bool $post, array $actor, array &$view)
       }
     }
     try {
-      $plan = migrationPlan($db, $domain, $access, $csv);
+      if ($rows instanceof HttpError) throw $rows;
+      $plan = migrationPlan($db, $domain, $access, $rows);
       $proof = hash('sha256', serialize([$access, $plan]));
       if ($action === 'preview') {
         $key = $view['migrationKey'] = newKey();
@@ -251,14 +292,18 @@ function processLedgerMigration(PDO $db, bool $post, array $actor, array &$view)
       }
       if ($proof !== $preview['proof']) throw new HttpError(409, '権限または移行先が変わりました。差分を確認し直してください。', 'csv', 'VERSION_CONFLICT');
     } catch (HttpError $error) {
-      audit($db, $user, 'migration.rejected', null, ['domain' => $domain, 'department_id' => $unit, 'reason' => $error->reason]);
       return $error;
     }
     applyMigration($db, $user, $domain, $unit, $plan);
     recordSave($db, $scope, $hash, reset($plan)['id'], $domain);
     return null;
-  });
-  if ($result instanceof HttpError) throw $result;
+  };
+  $result = $action === 'apply' ? transaction($db, $process) : readSnapshot($db, $process);
+  if ($result instanceof HttpError) {
+    transaction($db, fn() => audit($db, $user, 'migration.rejected', null,
+      ['domain' => $domain, 'department_id' => $unit, 'reason' => $result->reason]));
+    throw $result;
+  }
   if ($action === 'apply') {
     unset($_SESSION['migrationPreview']);
     $_SESSION['migrationSaved'] = true;
