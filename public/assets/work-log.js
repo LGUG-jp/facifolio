@@ -715,8 +715,18 @@
     }
   }
 
+  function resendExpired() {
+    return pending.uncertain && !pending.action && pending.list.length === 1 && Date.now() - pending.firstSent >= 86400000
+  }
+
   async function request(saving) {
     if (busy || !pending) return
+    if (saving && !pending.action && pending.list.length === 1) {
+      pending.firstSent ??= Date.now()
+      if (resendExpired()) {
+        return problem('再送期限を過ぎています。入力を保持しています。履歴で反映状況を確認してください。')
+      }
+    }
     busy = true
     const { body, list, mode, action } = pending
     clearNotice()
@@ -887,6 +897,10 @@
         form.elements.csrf.value = fresh.elements.csrf.value
         if (pending) pending.body.set('csrf', fresh.elements.csrf.value)
         if (removed) {
+          if (resendExpired()) {
+            message.textContent = '下書きが見つかりません。再送期限を過ぎています。作業履歴で反映状況を確認してください。'
+            return
+          }
           message.textContent = '下書きが見つかりません。入力を非表示のまま、同じ操作の受付結果を確認できます。'
           resend.hidden = false
           return

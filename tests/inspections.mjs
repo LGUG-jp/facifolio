@@ -129,6 +129,8 @@ try {
   check(JSON.parse(saved.body).previous[1].finding === '<摩耗>', '保存後も選択した対象の前回結果を更新できる')
   check((await save(resumed, renewed)).status === 200 && committedOnce(), '再認可と同じ要求の再送で重複なし')
   check((await save({ ...batch, type: '4' })).error === 'IDEMPOTENCY_CONFLICT', '異なる内容で再送')
+  sql(`UPDATE inspection_batches SET created_at='2000-01-01T00:00:00+09:00' WHERE idempotency_key='${batch.key}'`)
+  check((await save(batch)).status === 200 && committedOnce(), '一括点検は単件の期限後も再送可能')
   const report = (await request(history + '&group=play')).body
   check(report.includes('8 / 10件（80%）') && (report.match(/<td[^>]*>未点検（条件に合う記録なし）<\/td>/g) || []).length === 2, '8件だけを数える')
   check(report.includes('&lt;摩耗&gt;') && report.includes('確認中') && report.includes('点検員甲') && report.includes('15'),
@@ -392,6 +394,8 @@ try {
   const parkOnly = await payload(request, [0])
   check((await post(request, parkOnly)).status === 200 && (await save(parkOnly)).status === 200
     && (await save(parkOnly)).status === 200 && count() === priorCount + 4, '設備停止中も公園全体の点検は保存・再送できる')
+  sql(`UPDATE inspection_batches SET created_at='2000-01-01T00:00:00+09:00' WHERE idempotency_key='${parkOnly.key}'`)
+  check((await save(parkOnly)).error === 'IDEMPOTENCY_CONFLICT' && count() === priorCount + 4, '単件点検の期限後は履歴を保ち再送拒否')
   sql("DELETE FROM feature_limits WHERE feature='equipment'")
   const pendingPark = await payload(request, [0])
   check((await post(request, pendingPark)).status === 200, '点検の利用停止前に公園全体の点検を確認')

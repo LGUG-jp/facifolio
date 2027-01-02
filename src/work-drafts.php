@@ -154,9 +154,12 @@ function writeWorkDraft(PDO $db, array $scope, array $input, string $key, string
   [$user, $department] = $scope;
   $discard = $input['action'] === 'discard';
   if (!$discard) $catalog = workCatalog($db, $user, $department, null);
-  $query = $db->prepare('SELECT request_hash,draft_id,version FROM work_draft_receipts WHERE user_id=? AND request_key=?');
+  $query = $db->prepare('SELECT request_hash,draft_id,version,expires_at FROM work_draft_receipts WHERE user_id=? AND request_key=?');
   $query->execute([$user, $key]);
   if ($receipt = $query->fetch()) {
+    if ($receipt['expires_at'] <= time()) {
+      throw new HttpError(409, '受付期限を過ぎました。下書き一覧を確認してください。', reason: 'IDEMPOTENCY_CONFLICT');
+    }
     if ($receipt['request_hash'] !== $hash) {
       throw new HttpError(409, '同じ受付で入力が変わりました。', reason: 'IDEMPOTENCY_CONFLICT');
     }

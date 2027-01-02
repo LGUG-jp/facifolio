@@ -259,6 +259,19 @@ function updatePark(PDO $db, array $input, string $domain = 'park'): void
     }
     $classes = $domain === 'facility' ? parkClassifications($db, $department, $input, $park, $domain)
       : array_intersect_key($park, PARK_CLASSIFICATIONS);
+    // 基本情報の編集では追加項目を保存しない。種別を戻す場合は保管済みの値を使える。
+    if ($classes['type_master_id'] !== null && $classes['type_master_id'] !== $park['type_master_id']) {
+      $missing = $db->prepare("SELECT d.label FROM custom_field_definitions d
+        WHERE d.domain = ? AND d.target_entity = 'facility' AND d.target_type_id = ?
+          AND d.is_active = 1 AND d.is_required = 1
+          AND NOT EXISTS (SELECT 1 FROM custom_field_values v WHERE v.facility_id = ? AND v.field_id = d.id)
+        ORDER BY d.sort_order, d.id LIMIT 1");
+      $missing->execute([$domain, $classes['type_master_id'], $id]);
+      $label = $missing->fetchColumn();
+      if ($label !== false) {
+        throw new HttpError(422, "変更先の必須項目「{$label}」が未入力のため、この施設種別に変更できません。", 'type_master_id');
+      }
+    }
     $change = $db->prepare("UPDATE facilities SET name = :name, search_name = :search_name, version = version + 1,
         management_no = :management_no, reading = :reading, alias = :alias, address = :address, area_sqm = :area_sqm,
         installed_on = :installed_on, status = :status, note = :note, daily = :daily,

@@ -222,10 +222,12 @@ function budgetRequest(PDO $db, string $domain, array $input, bool $config = fal
     }
     $revision = $input['revision'] ?? '';
     $hash = hash('sha256', serialize([$config, $domain, $unit, $year, $revision, $rows]));
-    $lookup = $db->prepare('SELECT request_hash FROM budget_receipts WHERE created_by=? AND idempotency_key=?');
+    $lookup = $db->prepare('SELECT request_hash,created_at FROM budget_receipts WHERE created_by=? AND idempotency_key=?');
     $lookup->execute([$actor, $key]);
-    if ($prior = $lookup->fetchColumn()) {
-      if ($prior !== $hash) throw new HttpError(409, '受付済みの操作です。登録内容を確認してください。', reason: 'IDEMPOTENCY_CONFLICT');
+    if ($prior = $lookup->fetch()) {
+      if ($prior['request_hash'] !== $hash || (count($rows) === 1 && strtotime($prior['created_at']) + 86400 <= time())) {
+        throw new HttpError(409, '受付済みの操作です。登録内容を確認してください。', reason: 'IDEMPOTENCY_CONFLICT');
+      }
       return null;
     }
     $details = ['domain' => $domain, 'department_id' => $unit, 'fiscal_year' => (int) $year, 'config' => $config];

@@ -113,7 +113,7 @@ function applyTemplates(PDO $db, array $templates, string $key, ?int $actor, ?ar
     $previous = $applications[$domain] ?? null;
     $version = $template['version'];
     if ($previous > $version) {
-      throw new HttpError(409, '現在の設定より古い標準設定は適用できません。');
+      throw new HttpError(409, '現在の設定より古い標準設定は適用できません。', reason: 'VERSION_CONFLICT');
     }
     $added = array_filter($preview[$domain], fn($item) => $item['state'] === '追加');
     if ($selected !== null) {
@@ -125,7 +125,7 @@ function applyTemplates(PDO $db, array $templates, string $key, ?int $actor, ?ar
     $application->execute([$domain, $version, nowJst(), $actor ?? 'setup', count($added), $key]);
     $keys = array_keys($added);
     if (addStandardMasters($db, $domain, $template, $keys) !== $keys) {
-      throw new HttpError(409, '追加対象が変わりました。差分を確認し直してください。');
+      throw new HttpError(409, '追加対象が変わりました。差分を確認し直してください。', reason: 'VERSION_CONFLICT');
     }
     audit($db, $actor, 'template.apply', null, [
       'domain' => $domain, 'before' => $previous, 'after' => $version, 'items' => array_keys($added),
@@ -137,7 +137,7 @@ function completeSetup(PDO $db, array $wizard, string $key): array
 {
   $templates = standardTemplates($wizard['domain'] ?? 'park');
   if (!isset($wizard['key']) || !hash_equals($wizard['key'], $key) || $wizard['templates'] !== $templates) {
-    throw new HttpError(409, '設定が変わりました。標準設定から確認し直してください。');
+    throw new HttpError(409, '設定が変わりました。標準設定から確認し直してください。', reason: 'VERSION_CONFLICT');
   }
   $values = organization($wizard['input']);
   return transaction($db, function () use ($db, $values, $templates, $key) {

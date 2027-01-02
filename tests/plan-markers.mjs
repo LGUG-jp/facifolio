@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { editFixture, hidden } from './fixture.mjs'
+import { verifyMarkerForm } from './plan-marker-form.mjs'
 
 const app = await editFixture(2, 2)
 const { sql, actors: [{ request }, { request: other }] } = app
@@ -12,6 +13,7 @@ function check(ok, label) {
   checks++
 }
 try {
+  await verifyMarkerForm(check)
   sql("INSERT INTO template_applications VALUES ('park',1,'2026-01-01','setup',1,'fixture')")
   sql("INSERT INTO master_items(domain,template_key,category,name,semantic_role) VALUES ('park','park.etype.playground','equipment_type','遊具','playground_target')")
   for (const i of [1, 2, 3]) {
@@ -52,6 +54,8 @@ try {
   await post(303, first)
   await post(303, first)
   await post(409, { ...first, x: '0.1' })
+  const rejected = () => sql("SELECT count(*) FROM audit_events WHERE action='request.conflict' AND json_extract(details,'$.page')='attachments'")
+  check(rejected() === '0', '再送内容の不一致を版競合に含めない')
   await post(409, {})
   await post(303, { equipment_id: 2, x: '0.5', y: '0.6' })
   check(sql("SELECT count(*) FROM audit_events WHERE action='plan.place'") === '2', '再送で二重記録しない')
@@ -62,6 +66,10 @@ try {
   await post(303, move)
   const conflict = await post(409, { ...second, x: '0.9' }, other)
   assert.deepEqual(JSON.parse(conflict.body).latest, { x: 0.125, y: 1, version: 2 })
+  check(rejected() === '2', '先行登録と移動後の版競合を要求単位で記録')
+  sql("CREATE TRIGGER fail_rejection BEFORE INSERT ON audit_events WHEN NEW.action='request.conflict' BEGIN SELECT RAISE(ABORT,'stop'); END")
+  await post(409, second, other)
+  sql('DROP TRIGGER fail_rejection')
   const filtered = await request(plan + '&back_show=favorite')
   check(filtered.body.includes('&amp;show=favorite&amp;plan=1'), '詳細で台帳の絞り込みを維持')
   check((await request(detail + '&back_show=favorite&show=favorite')).body.includes('back_show=favorite&amp;plan=1'), '図面への復帰条件を維持')

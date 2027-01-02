@@ -88,6 +88,12 @@ check(!byId('no-targets').hidden && byId('all').disabled)
 byId('filter').value = 'play'
 byId('filter').onchange()
 check(byId('no-targets').hidden && !byId('all').disabled)
+rows[0].dataset.label += ' Ａぶらんこ'
+narrow.value = 'aﾌﾞﾗﾝｺ'
+await narrow.oninput({})
+check(!rows[0].hidden && rows.slice(1).every(row => row.hidden))
+narrow.value = ''
+await narrow.oninput({})
 byId('finding-1').value = '塗装の剥がれ'
 narrow.compositionstart()
 narrow.value = 'ひ'
@@ -304,6 +310,19 @@ context.fetch = async () => rejected(409, 'VERSION_CONFLICT')
 await retry().onclick()
 check(notice.textContent.includes('全件取消') && !retry() && !byId('preview').inert)
 check((await table.confirmationRows()).length === remaining.length && byId('result-4').value === 'normal')
+form.elements.key.value = 'expired'
+context.fetch = async () => rejected(500, 'INTERNAL_ERROR')
+await table.request([remaining[0]], table.payload([remaining[0]]), true)
+context.fetch = async () => rejected(409, 'IDEMPOTENCY_CONFLICT')
+await retry().onclick()
+check(!retry() && byId('preview').inert && form.elements.key.value === 'expired')
+const restart = notice.children.find(button => button.textContent === '履歴を確認して別の登録を開始')
+accept = false
+await restart.onclick()
+check(byId('preview').inert && form.elements.key.value === 'expired')
+accept = true
+await restart.onclick()
+check(!byId('preview').inert && form.elements.key.value === 'different' && byId('result-4').value === 'normal')
 // 絞り込みで隠れた行も、要約から展開して訂正し、他のエラーと元の保存範囲を保つ。
 focused = false
 table.failedRequest(remaining, {

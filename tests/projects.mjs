@@ -168,6 +168,8 @@ try {
   assert.deepEqual(accounts(excluded, id), [])
   totals(await open({ year: '2027' }), 0, 500000, 0, 500000)
   await register({ ...pay, year: '2027', amount: '500000', date: '2027-04-10' })
+  const payment_id = sql(`SELECT id FROM contract_payments WHERE contract_id=${id} AND year=2027`)
+  await invalid({ ...pay, action: 'correct', payment_id, amount: '0', reason: '年度訂正' }, '完済年度への0円支払移動')
   totals(await open({ year: '2027' }), 0, 500000, 500000, 0)
 
   // 発注と同じ費用だけを単独修繕から外し、無関係な修繕は修繕日に残す。
@@ -292,6 +294,12 @@ try {
   await invalid(attach(east), '別設備の修繕を追加')
   const parkOnly = await register({ ...plan, ...ordered, targets: JSON.stringify([target('1')]), orders: JSON.stringify([job('1', 'E03')]) })
   await invalid(attach(parkOnly), '設備なしの工事に設備付き修繕を追加')
+  const parkOrder = orderId(parkOnly)
+  await register({ ...complete, contract_id: parkOnly, order_id: parkOrder })
+  sql(`UPDATE repairs SET record_status='void',voided_at='2027-04-01',void_reason='重複' WHERE work_order_id=${parkOrder}`)
+  await register({ ...change, contract_id: parkOnly })
+  await register(zeros(parkOnly))
+  assert.equal(sql(`SELECT record_status||':'||amount_yen FROM repairs WHERE work_order_id=${parkOrder}`), 'void:1000000')
   const west = await register({ ...plan, ...ordered, orders: JSON.stringify([job('1', 'E04')]) })
   assert.match(await open({ selected: west }), /data-action="link"/)
   await register(attach(west))

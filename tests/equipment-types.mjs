@@ -42,7 +42,7 @@ try {
       && control.includes(`aria-describedby="error-${id}"`)
       && new RegExp(`id="error-${id}">[^<]*${message}`).test(invalid.body), `要約から ${id} 欄へ移動でき、対応する説明を参照する`)
   }
-  const preview = await admin(page, create)
+  const preview = await app.withLock('IMMEDIATE', () => admin(page, create))
   check(preview.body.includes('この内容で確定') && sql("SELECT count(*) FROM master_items WHERE category='equipment_type'") === '1',
     '別カテゴリと同名は許可し、確認前は保存しない')
   check((await admin(page, { ...create, name: '' })).status === 422, '別タブの入力失敗で有効な確認を消さない')

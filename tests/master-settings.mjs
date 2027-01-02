@@ -35,7 +35,7 @@ try {
     && invalidOrder.body.includes('href="/?page=master-settings" aria-current="page"'), '負の表示順を拒否し管理メニューと現在地を保つ')
   check((await prepare({ department_id: '1' })).status === 422, '公園種別の部署独自追加をサーバーで拒否')
   const stale = await prepare({ name: '先の入力' })
-  const first = await prepare({ name: '<緑地>' })
+  const first = await app.withLock('IMMEDIATE', () => prepare({ name: '<緑地>' }))
   const expired = await admin(page, { ...base, ...commit(stale), name: '先の入力' })
   check(expired.status === 409 && expired.body.includes('先の入力'), '無効な確認画面は入力を保ち、現在の確認を失効させない')
   check(first.body.includes('&lt;緑地&gt;') && sql('SELECT count(*) FROM master_items') === '0', '確認でHTMLをエスケープし、未確定のまま')

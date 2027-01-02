@@ -305,7 +305,7 @@ function saveLedgerDisplay(PDO $db, array $input): void
     }
     $before = ledgerDisplay($db, $user, $domain, true);
     if (($input['display_version'] ?? '') !== (string) $before['version']) {
-      throw new HttpError(409, '別の画面で表示設定が変更されました。再読み込みしてください。');
+      throw new HttpError(409, '別の画面で表示設定が変更されました。再読み込みしてください。', reason: 'VERSION_CONFLICT');
     }
     if ($reset) $values = LEDGER_DISPLAY_DEFAULTS;
     elseif (!isset($input['progress'])) $values['progress'] = $before['progress'];

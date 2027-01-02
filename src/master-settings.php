@@ -487,13 +487,14 @@ function processMasterSettings(PDO $db, bool $post, array $user, array &$view): 
   $valid = $preview && $preview['actor'] === $user['id'] && hash_equals($preview['nonce'], $_POST['nonce'] ?? '');
   $input = $view['input'] = $valid ? $preview['input'] : array_intersect_key($_POST, SETTING_INPUT_LABELS
     + array_flip(['id', 'field_id', 'kind', 'expected_version']));
-  $result = transaction($db, function () use ($db, &$view, $input, $action, $valid, $preview) {
+  $process = function () use ($db, &$view, $input, $action, $valid, $preview) {
     $user = currentUser($db);
     $state = $view['masterState'] = masterSettingState($db, $user, $input);
     if ($action !== 'preview' && !$valid) {
-      throw new HttpError(409, 'この確認は無効です。保存状況を確認してから、変更内容を確認し直してください。');
+      throw new HttpError(409, 'この確認は無効です。保存状況を確認してから、変更内容を確認し直してください。', reason: 'VERSION_CONFLICT');
     }
     if ($state['version'] !== null && ($input['expected_version'] ?? '') !== (string) $state['version']) {
+      if ($action === 'preview') return null;
       return settingConflict($db, $user['id'], $state, $input);
     }
     $change = masterSettingChange($db, $state, $input);
@@ -514,7 +515,19 @@ function processMasterSettings(PDO $db, bool $post, array $user, array &$view): 
       saveMasterSetting($db, $user['id'], $state, $change);
     }
     return null;
-  });
+  };
+  if ($action === 'preview') {
+    $result = readSnapshot($db, $process);
+    if ($result === null) {
+      throw transaction($db, function () use ($db, &$view, $input) {
+        $actor = currentUser($db);
+        $view['masterState'] = masterSettingState($db, $actor, $input);
+        return settingConflict($db, $actor['id'], $view['masterState'], $input);
+      });
+    }
+  } else {
+    $result = transaction($db, $process);
+  }
   if ($valid) {
     unset($_SESSION['master_preview']);
   }

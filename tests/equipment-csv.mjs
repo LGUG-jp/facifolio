@@ -47,6 +47,18 @@ try {
     const response = await post({ ...data, csv: bad })
     check([404, 422].includes(response.status) && !response.body.includes('所管外公園') && !count(), label)
   }
+  const denied = await save({ ...data, csv: csv.replace('1,001', '3,001').replace('2,001', 'x,001') })
+  const deniedMessage = JSON.parse(denied.body).message
+  check(denied.status === 404 && deniedMessage.includes('2行目') && deniedMessage.includes('3行目')
+    && !deniedMessage.includes('所管外公園') && !count(), '後続の公園ID形式エラーより所管外を優先し全行を案内')
+  check(sql(`SELECT count(*) FROM audit_events WHERE action='equipment.batch_denied' AND target_id=1
+    AND json_extract(details,'$.status')=404`) === '1', '公園IDの複数エラーでも確定拒否を監査')
+  sql("UPDATE facilities SET status='retired' WHERE id=2")
+  const conflict = await post({ ...data, csv: csv.replace('1,001', '1,') })
+  const { message, reason } = JSON.parse(conflict.body)
+  check(conflict.status === 409 && message.includes('2行目') && message.includes('3行目')
+    && reason === 'DELETED_CONFLICT' && !count(), '先行の管理番号エラーより後続の廃止競合を優先')
+  sql("UPDATE facilities SET status='active' WHERE id=2")
   const preview = JSON.parse((await post(data)).body)
   check(preview.checked === 2 && preview.summary[0].park.includes('公園1') && preview.summary[1].park.includes('公園2')
     && preview.summary[0].parkId === '1' && preview.summary[1].parkId === '2'

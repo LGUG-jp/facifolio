@@ -412,7 +412,7 @@ function processLedgerCsv(PDO $db, array $actor, bool $post, array &$view, strin
   $csv = normalizeParkCsv($csv);
   $view['csv'] = $csv;
   if (strlen($csv) > 262144) throw new HttpError(422, 'CSVを256 KiB以内に分けてください。', 'csv');
-  $lines = $create ? parkCsvRecords($csv) : explode("\n", preg_replace('/\n\z/', '', $csv), 52);
+  $lines = parkCsvRecords($csv);
   $headers = parkCsvHeaders($lines[0]);
   $remember = ($_POST['remember'] ?? '') === '1';
   $mapping = [];

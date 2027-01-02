@@ -447,6 +447,10 @@ function testDatabase(string $root): void
   $connection = connectDb($other);
   dbCheck($connection->query('PRAGMA foreign_keys')->fetchColumn() === 1, '通常接続でも外部キーを強制');
   dbCheck($connection->query('PRAGMA busy_timeout')->fetchColumn() === 25, '接続ごとに待機時間を反映');
+  foreach ([true, false] as $readOnly) {
+    dbCheck(openCredentialJournal($db, $config, $readOnly)->query('PRAGMA busy_timeout')->fetchColumn() === 25,
+      '認証変更記録の読取・更新にも設定した待機時間を反映');
+  }
   expectDbFailure(fn() => checkEnvironment($other, $connection), '通常接続はモードを上書きせず不一致を検出');
 }
 

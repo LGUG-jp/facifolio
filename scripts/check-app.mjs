@@ -80,6 +80,7 @@ const groups = [
   [process.execPath, 'tests/budget.mjs', 'budget', 86],
   [process.execPath, 'tests/budget-forecast.mjs', 'budget-forecast', 10],
   [process.execPath, 'tests/maintenance.mjs', 'maintenance', 84],
+  [process.execPath, 'tests/maintenance-form.mjs', 'maintenance-form', 12],
   [process.execPath, 'tests/projects.mjs', 'projects', 64],
   ['php', 'tests/attachment-migration.php', 'attachment-migration', 58],
   [process.execPath, 'tests/plan-markers.mjs', 'plan-markers', 51],

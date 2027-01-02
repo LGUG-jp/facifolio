@@ -43,8 +43,8 @@
   function rowFor(list, template) {
     const row = get(template).content.firstElementChild.cloneNode(true)
     const remove = row.querySelector('button')
-    remove.onclick = () => {
-      if (!confirm('この行の入力を破棄しますか？')) return
+    remove.onclick = async () => {
+      if (!await confirmAction('行の削除', 'この行の入力を破棄しますか？', '行を削除', { danger: true })) return
       dirty = true
       const next = row.nextElementSibling || row.previousElementSibling
       row.remove()
@@ -221,15 +221,15 @@
     event.preventDefault()
     event.returnValue = true
   })
-  get('close').onclick = () => {
+  get('close').onclick = async () => {
     if (uncertain || blocked || rebased) {
-      if (confirm('入力を破棄し、最新の登録状況を読み込みますか？')) {
+      if (await confirmAction('入力の破棄', '入力を破棄し、最新の登録状況を読み込みますか？', '破棄して再読込', { danger: true })) {
         dirty = uncertain = false
         location.reload()
       }
       return
     }
-    if (dirty && !confirm('入力を破棄しますか？')) return
+    if (dirty && !await confirmAction('入力の破棄', '入力を破棄しますか？', '破棄して戻る', { danger: true })) return
     dirty = false
     form.hidden = true
     view.hidden = false
@@ -333,11 +333,52 @@
   }
 
   let payload
+  const unknownSave = '保存結果が不明です。入力を保持しています。未反映の場合のみ24時間以内に再送してください。'
+
+  function reauthenticate() {
+    const login = document.createElement('a')
+    login.href = '/?page=login'
+    login.target = '_blank'
+    login.rel = 'noopener'
+    login.textContent = '別のタブで再ログイン'
+    const resume = document.createElement('button')
+    resume.type = 'button'
+    resume.textContent = '同じ職員で登録先を再確認'
+    message.append(' ', login, ' ', resume)
+    resume.onclick = async () => {
+      resume.disabled = true
+      get('close').disabled = true
+      try {
+        const response = await fetchSameOrigin(location.href)
+        if (!response.ok) throw Error()
+        const doc = new DOMParser().parseFromString(await response.text(), 'text/html')
+        const fresh = doc.getElementById(form.id)
+        if (!fresh || !form.dataset.user || fresh.dataset.user !== form.dataset.user ||
+            fresh.getAttribute('action') !== form.getAttribute('action') ||
+            fresh.elements.department_id.value !== fields.department_id.value ||
+            (action !== 'create' && fresh.elements.contract_id.value !== fields.contract_id.value)) throw Error()
+        const token = fresh.elements.csrf.value
+        fields.csrf.value = token
+        if (byId('account-options')) byId('account-options').elements.csrf.value = token
+        if (uncertain) payload.set('csrf', token)
+        blocked = false
+        error(uncertain ? unknownSave : '同じ職員と登録先を確認しました。入力内容を確認してください。')
+        if (uncertain) latestLink()
+      } catch {
+        error('同じ職員と登録先を確認できません。' + (uncertain ? unknownSave : '入力を保持しています。'))
+        latestLink()
+        reauthenticate()
+      } finally {
+        lock(false)
+      }
+    }
+  }
+
   form.onsubmit = async event => {
     event.preventDefault()
     if (pending || blocked) return
     if (uncertain) {
-      if (!confirm('未反映であることを確認しましたか？ 同じ内容で再送します。')) return
+      if (!await confirmAction('保存の再送', '24時間以内で、未反映であることを確認しましたか？', '同じ内容で再送')) return
     } else {
       const settlements = action === 'cancel' ? Array.from(form.querySelectorAll('[data-settlement]'),
         input => ({ year: input.dataset.settlement, amount: input.value })) : []
@@ -345,11 +386,12 @@
         const impact = settlements.length ? settlements.map(row =>
           `${row.year}年度 精算額 ${Number(row.amount).toLocaleString('ja-JP')}円`).join('\n') : action === 'cancel' ? '全年度の予定を取り消します。' : ''
         const amount = fields.amount.disabled ? '' : `${fields.year.value}年度 ${Number(fields.amount.value).toLocaleString('ja-JP')}円`
-        if (!confirm(`${get('context').textContent}\n${impact}${amount}\n理由：${fields.reason.value}\n「${opener.textContent}」を実行しますか？`)) return
+        if (!await confirmAction(`${opener.textContent}の確認`, `${get('context').textContent}\n${impact}${amount}\n理由：${fields.reason.value}`,
+          opener.textContent, { danger: ['cancel', 'void'].includes(action) })) return
       }
       if (action === 'classify') {
         const selected = fields.namedItem('item').selectedOptions[0]
-        if (!selected || !confirm(`${get('item-title').textContent}\n予定・未払・支払の計上先を「${selected.textContent}」に変更しますか？`)) return
+        if (!selected || !await confirmAction('計上先の変更', `${get('item-title').textContent}\n予定・未払・支払の計上先を「${selected.textContent}」に変更しますか？`, '変更する')) return
       }
       payload = new FormData(form)
       if (action === 'classify') payload.set('year', opener.dataset.year)
@@ -376,21 +418,24 @@
       location.reload()
       return
     }
-    if (!data?.message || (response.status >= 500 && (uncertain || response.status !== 503))) {
-      uncertain = true
-      error(`保存結果が不明です。入力を保持しています。未反映の場合のみ再送してください。${data?.request ? `（障害識別子 ${data.request}）` : ''}`)
+    const versionConflict = response?.status === 409 && data?.reason === 'VERSION_CONFLICT'
+    const denied = [401, 403].includes(response?.status)
+    // 受付照合より前の拒否は、先行する保存が未反映である証拠にならない。
+    uncertain = !versionConflict && (uncertain || !data?.message ||
+      (response.status >= 500 && data.reason !== 'DB_BUSY_RETRYABLE'))
+    blocked = denied || response?.status === 404 || response?.status === 409
+    if (uncertain) {
+      const reason = response?.status < 500 ? data?.message || '' : data?.request ? `（障害識別子 ${data.request}）` : ''
+      error(reason + (blocked && !denied ? '保存結果が不明です。入力を保持しています。登録状況を確認してください。' : unknownSave))
       latestLink()
     } else {
-      uncertain = false
-      if (data.key) fields.key.value = data.key
+      if (!blocked && data.key) fields.key.value = data.key
       lock(false)
       error(data.message, data.field ? errorField(data.field) : null)
-      if (response.status === 409 && data.reason === 'VERSION_CONFLICT') conflict()
-      else if ([401, 403, 404, 409].includes(response.status)) {
-        blocked = true
-        latestLink()
-      }
+      if (versionConflict) conflict()
+      else if (blocked) latestLink()
     }
+    if (denied) reauthenticate()
     lock(false)
   }
 })()

@@ -89,7 +89,7 @@ function attachmentPage(PDO $db, array &$view, array $input): void
 
 function openAttachment(PDO $db, string $root, array $input): array
 {
-  return transaction($db, function () use ($db, $root, $input) {
+  $open = function () use ($db, $root, $input) {
     $user = currentUser($db)['id'];
     $context = attachmentContext($db, $user, $input);
     $facility = $context['facility'];
@@ -131,7 +131,8 @@ function openAttachment(PDO $db, string $root, array $input): array
     }
     return [$stream, $thumbnail ? 'image/png' : $row['mime_type'], $thumbnail ? null : $name,
       $thumbnail ? $row['thumbnail_sha256'] : $row['sha256']];
-  });
+  };
+  return $input['file'] === 'thumbnail' ? readSnapshot($db, $open) : transaction($db, $open);
 }
 
 function verifyAttachmentStream($stream, string $hash): void

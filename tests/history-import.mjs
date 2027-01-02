@@ -52,7 +52,8 @@ try {
     check((await post('save', form)).status === 409, '破棄済みの確認から保存不可')
   }
   const first = await preview()
-  check((await post('save', { ...first, csv: csv.replace('1000', '2000') })).status === 409, '確認後の改変')
+  const changed = await post('save', { ...first, csv: csv.replace('1000', '2000') })
+  check(changed.status === 409 && changed.error === 'IDEMPOTENCY_CONFLICT', '確認後の改変')
   await grant('0')
   const denied = await post('save', first)
   check(denied.status === 403 && denied.body.includes('submitted-csv') && !denied.body.includes('架空施設'), '解除後は入力控えのみ')

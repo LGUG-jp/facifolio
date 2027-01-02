@@ -135,7 +135,7 @@ async function parkPicker(html) {
     getBoundingClientRect: () => ({}), querySelector: () => ({}), querySelectorAll: () => [],
     replaceChildren(...nodes) { this.children = nodes },
     add(item) { this.children.push(item) },
-    append(item) { this.children.push(...(item.fragment ? item.children : [item])) },
+    append(...items) { for (const item of items) this.children.push(...(item.fragment ? item.children : [item])) },
     get childElementCount() { return this.children.length },
   })
   const get = id => controls[id] ??= node()
@@ -160,11 +160,11 @@ async function parkPicker(html) {
   }
   get('new-row').content = { querySelector: () => ({ cloneNode: newRow }) }
   const context = {
-    confirmAction: () => true, window: node(), innerHeight: 768, innerWidth: 1366,
+    confirmAction: () => true, window: node(), innerHeight: 768, innerWidth: 1366, AbortSignal,
     document: { ...node(), body: { prepend(item) { controls.lock = item } }, getElementById: get, createElement: node, createDocumentFragment: () => ({ ...node(), fragment: true }) },
     Option: class { constructor(label, value) { this.value = String(value) } },
   }
-  loadAsset('work-log.js')(context)
+  const work = loadAsset('work-log.js', { functions: ['request', 'selectDraft', 'setPending(value) { pending = value }'] })(context)
   context.document.hidden = true
   await context.document.visibilitychange()
   check(controls.lock.id === 'work-lock' && !controls.lock.hidden, '日誌タブを離れた時点で入力を非表示')
@@ -207,6 +207,25 @@ async function parkPicker(html) {
   form.compositionend({ target: invalid, data: '45' })
   check(controls.focused === invalid && !invalid['aria-invalid'] && !invalid['aria-describedby'] && invalid.following.removed
     && tbody.rows[0].fields.content.value === '清掃', '時間を訂正してもフォーカスと他行の入力を保つ')
+  let attempts = 0
+  context.fetch = async () => { attempts++; throw Error('応答消失') }
+  const operation = { list: [tbody.rows[0]], mode: 'create', body: new URLSearchParams() }
+  work.setPending(operation)
+  await work.request(true)
+  operation.firstSent -= 86400000
+  await get('notice').children.find(button => button.textContent === '同じ内容を再送').onclick()
+  check(attempts === 1 && get('notice').children[0].textContent.includes('履歴') && get('review').inert
+    && tbody.rows[0].fields.content.value === '清掃', '単件の初回送信から24時間後は再送せず入力を保持して履歴確認へ案内')
+  Object.assign(context, { URL, location: { href: 'https://example.test/?draft_id=7' }, history: { replaceState() {} },
+    DOMParser: class { parseFromString() { return { getElementById: () => form } } },
+    fetch: async url => url.includes('draft_id') ? { status: 404 } : { ok: true, text: async () => '' },
+  })
+  form.elements.csrf = { value: 'fresh' }
+  work.selectDraft(7, 1)
+  operation.body.set('draft_id', '7')
+  await context.document.visibilitychange()
+  check(!controls.lock.hidden && controls.lock.children[0].textContent.includes('作業履歴')
+    && controls.lock.children[3].hidden, '確定済み下書きの再送期限後はロック画面からも履歴確認へ案内')
 }
 
 async function inspect() {
@@ -314,6 +333,10 @@ try {
     const error = await preview(data)
     check(error.status === 404 && !/別課|架空器具12|非表示の人物|点検のみ/.test(error.body) && !count(), '不許可の直接指定で存在を開示しない')
   }
+  sql("UPDATE equipments SET registration_kind='transfer',transferred_on='2026-04-01' WHERE id=11")
+  const early = await preview(batch)
+  check(early.status === 422 && JSON.parse(early.body).field === 'work_on' && !count(), '移設前の作業を含む日誌は一括登録できない')
+  sql("UPDATE equipments SET transferred_on='2026-03-31' WHERE id=11")
   const switched = patch(batch, { equipment_id: '11' })
   check([404, 422].includes((await preview(switched)).status) && !count(), '公園変更後に旧設備のまま保存できない')
 
@@ -435,7 +458,10 @@ try {
   const extra = await payload([{ ...rows[0], work_type_id: '2', equipment_id: '', duration_minutes: '0', status: 'ongoing' }])
   check((await preview(extra)).status === 404, '新規には無効な人物を選べない')
   sql("UPDATE persons SET active=1,version=version+1 WHERE id=11")
+  sql("UPDATE work_receipts SET created_at='2000-01-01T00:00:00+09:00'")
   check((await preview(extra)).status === 200 && (await save(extra)).status === 200, '部署独自種別で単件登録')
+  check(sql('SELECT count(*) FROM work_receipts WHERE json_array_length(log_ids)=1') === '1'
+    && (await save(batch)).status === 200, '単件の期限切れだけを清掃し一括の再送を保つ')
   const mixed = await totals({}, 4, 120, 1)
   check(mixed.some(row => row['作業種別'] === '公園課専用清掃' && row['一人当たり分数'] === '0'), '0分は未入力にしない')
   const cancel = { ...await payload(editedRows, request, '1', '2'), mode: 'cancel', reason: '誤登録' }

@@ -77,8 +77,8 @@
     })
   }
 
-  // 位置の案内専用。引用符内のカンマと、新規登録で行ごとに報告される引用内改行を区別する。
-  function csvSelection(text, row, column, create) {
+  // サーバーと同じく、引用符内のカンマと改行は区切りに数えない。
+  function csvSelection(text, row, column) {
     let line = 1
     let field = 1
     let start = 0
@@ -90,7 +90,7 @@
       // 閉じ忘れで次の行まで選択し、修正時に正常な行を消さない。
       if (line === row && field === column && quoted && (char === '\n' || i === text.length)) return [start, start]
       if (char === '"') quoted = !quoted
-      const newline = char === '\n' && (!create || !quoted)
+      const newline = char === '\n' && !quoted
       if (newline || (char === ',' && !quoted) || i === text.length) {
         if (line === row && field === column) return [start, i]
         if (newline) {
@@ -173,7 +173,6 @@
       }, { once: true })
     }
     if (!summary) return
-    const create = !!input.form.elements.namedItem('create')
     const headers = byId('headers')?.value.split(',') ?? []
     for (const match of message.matchAll(/^(\d+)行目(?:の(\d+)列目)?(.*)$/gm)) {
       const row = Number(match[1])
@@ -186,7 +185,7 @@
       link.addEventListener('click', event => {
         event.preventDefault()
         input.focus()
-        const range = csvSelection(input.value, row, column, create)
+        const range = csvSelection(input.value, row, column)
         // 訂正で列が移動している場合は別のセルを上書きしないよう先頭にカーソルだけ置く。
         if (range) input.setSelectionRange(range[0], input.hasAttribute('aria-invalid') ? range[1] : range[0])
       })

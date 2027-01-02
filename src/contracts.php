@@ -404,14 +404,17 @@ function contractPayment(PDO $db, array $record, array $input): string
   if ($date < $record['ordered_on']) throw new HttpError(422, '支払日は契約日以降にしてください。', 'date');
   $year = $input['year'] ?? '';
   $available = $record['years'][$year]['unpaid'] ?? throw new HttpError(422, '契約の対象年度を選んでください。', 'year');
-  if ($before && (string) $before['year'] === $year) $available = utilityAdd($available, $before['amount']);
+  if ($before && (string) $before['year'] === $year) {
+    $available = utilityAdd($available, $before['amount']);
+  } elseif (!contractCanPay($record['status'], $record['years'][$year])) {
+    throw new HttpError(422, 'この年度は支払済みです。', 'year');
+  }
   $amount = contractAmount($input['amount'] ?? '', 'amount');
   if (budgetCompare($amount, $available) > 0) throw new HttpError(422, '対象年度の未払額を超えています。', 'amount');
   if ($before) {
     contractExecute($db, 'UPDATE contract_payments SET year=?,date=?,amount=?,version=version+1 WHERE contract_id=? AND id=? AND version=?',
       [$year, $date, $amount, $id, $payment, $before['version']]);
   } else {
-    if (!contractCanPay($record['status'], $record['years'][$year])) throw new HttpError(422, 'この年度は支払済みです。', 'year');
     contractExecute($db, 'INSERT INTO contract_payments(contract_id,year,date,amount) VALUES (?,?,?,?)', [$id, $year, $date, $amount]);
     $payment = (int) $db->lastInsertId();
   }

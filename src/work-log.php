@@ -300,6 +300,20 @@ function processWork(PDO $db, array $input, string $key, bool $save): array
   $catalog = workCatalog($db, $user, $department, $old);
   $draft = isset($input['draft_id']) ? readWorkDraft($db, $scope, $input, $catalog) : null;
   [$items, $people, $versions] = workValidate($db, $input, $catalog, $old);
+  $period = null;
+  foreach ($items as $index => $item) {
+    if (!isset($item['equipment_id'])) continue;
+    $period ??= $db->prepare('SELECT installed_on, transferred_on, transferred_from_equipment_id, retired_on
+      FROM equipments WHERE id=? AND facility_id=?');
+    $period->execute([$item['equipment_id'], $item['facility_id']]);
+    $equipment = $period->fetch();
+    $date = $item['work_on'];
+    if ($date < ($equipment['installed_on'] ?? '') || $date < (lastTransferDate($db, $equipment, $department) ?? '')
+        || ($equipment['retired_on'] !== null && $date > $equipment['retired_on'])) {
+      $line = $index + 1;
+      throw new HttpError(422, "{$line}行目：作業日は設備の設置・移設日から撤去日までの期間にしてください。", 'work_on');
+    }
+  }
   if (in_array('confirmed', array_column($items, 'snapshot_source'), true)) {
     $versions['confirmation'] = $catalog['confirmation'];
   }
@@ -349,6 +363,8 @@ function processWork(PDO $db, array $input, string $key, bool $save): array
     ]);
   }
   if ($draft) removeWorkDraft($db, $scope, $draft, 'confirm');
+  $db->exec('DELETE FROM work_receipts WHERE rowid IN
+    (SELECT rowid FROM work_receipts WHERE unixepoch(created_at)<=unixepoch()-86400 AND json_array_length(log_ids)=1 LIMIT 50)');
   $receipt = $db->prepare('INSERT INTO work_receipts VALUES (?,?,?,?,?)');
   $receipt->execute([$user, $key, $hash, json_encode($ids, JSON_THROW_ON_ERROR), nowJst()]);
   if ($receipt->rowCount() !== 1) throw new RuntimeException('日誌の受付を保存できませんでした。');

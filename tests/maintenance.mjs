@@ -104,7 +104,9 @@ try {
   const pay = { ...contract, action: 'pay', year: '2026', date: '2027-04-01', amount: '400000' }
   const stale = await form(pay, other)
   const payment = await form(pay)
+  sql("UPDATE contract_receipts SET created_at='2000-01-01T00:00:00+09:00'")
   await save(payment)
+  assert.equal(sql('SELECT count(*) FROM contract_receipts'), '1')
   await save(payment)
   await reject(staff(park, { ...payment, amount: '1' }), [409], '同一受付キーで金額変更')
   await reject(other(park, stale), [409], '別職員が部分払前の版で保存')
@@ -232,6 +234,7 @@ try {
   await register({ ...cancel, contract_id: full, settlements: JSON.stringify([{ year: '2026', amount: '0' }]) })
 
   const lastPayment = sql(`SELECT max(id) FROM contract_payments WHERE contract_id=${id}`)
+  await invalid({ ...correct, payment_id: lastPayment, amount: '0' }, '中止後の精算額0円の年度への支払移動')
   await register({ ...correct, year: '2026', payment_id: lastPayment, amount: '280000' })
   assert.match(await open({ selected: id }), /精算額を減額訂正/)
   await invalid(settle('700000'), '再精算で変更なし')

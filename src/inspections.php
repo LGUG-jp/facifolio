@@ -466,7 +466,8 @@ function processInspection(PDO $db, array $input, bool $save): array
         throw new HttpError(404, '対象が見つかりません。');
       }
     }
-    if (!$save || $prior['request_hash'] !== $hash || count($rows) !== count($saved)) {
+    if (!$save || $prior['request_hash'] !== $hash || count($rows) !== count($saved)
+        || (count($saved) === 1 && strtotime($prior['created_at']) + 86400 <= time())) {
       throw new HttpError(409, '受付済みの操作です。履歴を確認してください。', reason: 'IDEMPOTENCY_CONFLICT');
     }
     return ['saved' => count($saved), 'revisions' => json_decode($prior['revisions'], true, flags: JSON_THROW_ON_ERROR),
